@@ -167,6 +167,65 @@ export const CHAT_THEMES: Record<ChatThemeKey, {
   },
 }
 
+// ─── 浅色主题下的气泡配色（2026-11-28）─────────────────────────
+// 【为什么单独一张表】气泡颜色是 chatStyleVars 生成的**内联 CSS 变量**，
+// html.light 的 CSS 覆盖不到内联样式，所以浅色模式必须在 JS 侧换一套值。
+// 口径：bot = 近白卡片 + 深字；user = 主题色 12%~16% 淡底 + 深字；边线同色系 30%。
+export const LIGHT_CHAT_THEMES: Record<ChatThemeKey, {
+  vars: Record<string, string>
+}> = {
+  midnight: {
+    vars: {
+      '--chat-user-bg': '#0f172a14',
+      '--chat-user-border': '#0f172a33',
+      '--chat-user-text': '#0f172a',
+      '--chat-bot-bg': '#ffffff',
+      '--chat-bot-border': '#cbd5e1',
+      '--chat-bot-text': '#1e293b',
+    },
+  },
+  ocean: {
+    vars: {
+      '--chat-user-bg': '#0ea5e91f',
+      '--chat-user-border': '#0284c759',
+      '--chat-user-text': '#0c4a6e',
+      '--chat-bot-bg': '#f8fbff',
+      '--chat-bot-border': '#bae6fd',
+      '--chat-bot-text': '#0c4a6e',
+    },
+  },
+  forest: {
+    vars: {
+      '--chat-user-bg': '#22c55e1f',
+      '--chat-user-border': '#16a34a59',
+      '--chat-user-text': '#14532d',
+      '--chat-bot-bg': '#f7fdf9',
+      '--chat-bot-border': '#bbf7d0',
+      '--chat-bot-text': '#14532d',
+    },
+  },
+  warm: {
+    vars: {
+      '--chat-user-bg': '#f973161f',
+      '--chat-user-border': '#ea580c59',
+      '--chat-user-text': '#7c2d12',
+      '--chat-bot-bg': '#fffbf5',
+      '--chat-bot-border': '#fed7aa',
+      '--chat-bot-text': '#7c2d12',
+    },
+  },
+  purple: {
+    vars: {
+      '--chat-user-bg': '#a855f71f',
+      '--chat-user-border': '#7c3aed59',
+      '--chat-user-text': '#4c1d95',
+      '--chat-bot-bg': '#fcfaff',
+      '--chat-bot-border': '#e9d5ff',
+      '--chat-bot-text': '#4c1d95',
+    },
+  },
+}
+
 // ─── 气泡样式 / 字号（legacy 同款三档） ────────────────────────
 
 export type ChatBubbleKey = 'rounded' | 'modern' | 'minimal'
@@ -345,12 +404,20 @@ export const useChatPrefsStore = create<ChatPrefsState>()(
   ),
 )
 
-/** 由偏好折算容器 CSS 变量（主题 + 气泡 + 字号），供消息列表容器直接铺开 */
+/**
+ * 由偏好折算容器 CSS 变量（主题 + 气泡 + 字号），供消息列表容器直接铺开。
+ * @param prefs - 对话主题/气泡/字号
+ * @param resolved - 当前生效的界面主题；light 时换浅色气泡配色
+ */
 export function chatStyleVars(
   prefs: Pick<ChatPrefsState, 'theme' | 'bubbleStyle' | 'fontSize'>,
+  resolved: 'light' | 'dark' = 'dark',
 ): Record<string, string> {
+  const themeVars = resolved === 'light'
+    ? (LIGHT_CHAT_THEMES[prefs.theme]?.vars ?? LIGHT_CHAT_THEMES.midnight.vars)
+    : (CHAT_THEMES[prefs.theme]?.vars ?? CHAT_THEMES.midnight.vars)
   return {
-    ...(CHAT_THEMES[prefs.theme]?.vars ?? CHAT_THEMES.midnight.vars),
+    ...themeVars,
     ...(CHAT_BUBBLE_STYLES[prefs.bubbleStyle]?.vars ?? CHAT_BUBBLE_STYLES.rounded.vars),
     '--chat-fs': CHAT_FONT_SIZES[prefs.fontSize]?.value ?? '14px',
   }

@@ -12,6 +12,7 @@ import { Sparkles, Square } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import { isHistoryMessageId, subscribeStreamLog, useLayoutStore } from '../../../stores/useLayoutStore';
 import { chatStyleVars, useChatPrefsStore } from '../../../stores/useChatPrefsStore';
+import { useResolvedTheme } from '../../../lib/theme';
 import { MessageItem, isToolStep } from '../chat/MessageItem';
 import { computeTurnMeta, shouldFoldProcess, shouldHideIntermediateReply } from '../chat/transcriptFold';
 import { MessageInput } from '../chat/MessageInput';
@@ -126,7 +127,9 @@ export function ChatPanel() {
   const transcriptView = useChatPrefsStore((s) => s.transcriptView);
   const collapseTiming = useChatPrefsStore((s) => s.collapseTiming);
   const foldedReplies = useChatPrefsStore((s) => s.foldedReplies);
-  const styleVars = chatStyleVars({ theme, bubbleStyle, fontSize });
+  // 浅色主题下气泡配色要换一套（气泡色是内联 CSS 变量，CSS 覆盖不到）
+  const resolvedTheme = useResolvedTheme();
+  const styleVars = chatStyleVars({ theme, bubbleStyle, fontSize }, resolvedTheme);
 
   // 轮次信息（每条消息属于哪一轮、这一轮是否已"翻篇"、是否轮内最后一条回复）：
   // 折叠时机「下次输入时折叠」与「仅最终回复」都依赖它，见 chat/transcriptFold.ts

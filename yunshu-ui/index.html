@@ -5,6 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>云枢工作台</title>
+    <!-- 主题 pre-paint：先贴 class 再渲染，避免浅色用户每次刷新闪一下深色 -->
+    <script>
+      (function () {
+        try {
+          var m = localStorage.getItem('yunshu-theme')
+          var light = m === 'light' || (m === 'system' && window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches)
+          if (light) document.documentElement.classList.add('light')
+        } catch (e) {}
+      })()
+    </script>
     <script type="module">
       if (import.meta.hot?.on) {
         import.meta.hot.on('vite:error', (error) => {

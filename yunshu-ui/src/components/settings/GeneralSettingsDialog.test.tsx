@@ -101,6 +101,17 @@ describe('通用设置 · 偏好行', () => {
     expect(useChatPrefsStore.getState().mode).toBe('retrieval')
   })
 
+  it('外观分区切界面主题：html.light 生效并持久化', () => {
+    localStorage.removeItem('yunshu-theme')
+    document.documentElement.classList.remove('light')
+    renderDialog({ section: 'appearance' })
+    fireEvent.change(screen.getByLabelText('界面主题'), { target: { value: 'light' } })
+    expect(document.documentElement.classList.contains('light')).toBe(true)
+    expect(localStorage.getItem('yunshu-theme')).toBe('light')
+    fireEvent.change(screen.getByLabelText('界面主题'), { target: { value: 'dark' } })
+    expect(document.documentElement.classList.contains('light')).toBe(false)
+  })
+
   it('外观分区改输出格式，不动显示开关', () => {
     renderDialog({ section: 'appearance' })
     fireEvent.change(screen.getByLabelText('输出格式'), { target: { value: 'terminal' } })

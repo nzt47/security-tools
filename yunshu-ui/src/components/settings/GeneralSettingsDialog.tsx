@@ -11,7 +11,7 @@
  * 【为什么没有「界面主题 亮/暗」】云枢目前只有一套深色 token（index.css 无 .dark 覆盖块），
  * 做一个点了没效果的开关比不做更糟；等真有浅色 token 再加这一行。
  */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, ModalBase, Select, Switch, Tabs } from '@/components/ui'
 import {
   CHAT_BUBBLE_STYLES,
@@ -34,6 +34,7 @@ import {
   type PermissionMode,
   type TranscriptViewMode,
 } from '@/stores/useChatPrefsStore'
+import { applyTheme, readThemeMode, useResolvedTheme, type ThemeMode } from '@/lib/theme'
 import AboutSection from './AboutSection'
 import { SHORTCUT_ITEMS } from './shortcuts'
 
@@ -96,6 +97,13 @@ export default function GeneralSettingsDialog({
   const bubbleStyle = useChatPrefsStore((s) => s.bubbleStyle)
   const fontSize = useChatPrefsStore((s) => s.fontSize)
   const setStyle = useChatPrefsStore((s) => s.setStyle)
+  // 界面主题（亮/暗/跟随系统）：值住在 lib/theme，不进 zustand
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => readThemeMode())
+  const resolvedTheme = useResolvedTheme()
+  const changeThemeMode = (next: ThemeMode) => {
+    setThemeModeState(next)
+    applyTheme(next)
+  }
 
   return (
     <ModalBase
@@ -189,6 +197,29 @@ export default function GeneralSettingsDialog({
 
         {section === 'appearance' && (
           <div className="divide-y divide-border">
+            <Row
+              title="界面主题"
+              description={
+                themeMode === 'system'
+                  ? `跟随系统（当前：${resolvedTheme === 'light' ? '浅色' : '深色'}）`
+                  : themeMode === 'light'
+                    ? '浅色：整站换肤（对话气泡也会换浅色配色）'
+                    : '深色：工作台默认观感'
+              }
+            >
+              <Select
+                aria-label="界面主题"
+                className="w-40"
+                size="sm"
+                options={[
+                  { label: '亮色', value: 'light' },
+                  { label: '暗色', value: 'dark' },
+                  { label: '跟随系统', value: 'system' },
+                ]}
+                value={themeMode}
+                onChange={(value) => changeThemeMode(value as ThemeMode)}
+              />
+            </Row>
             <Row title="输出格式" description={CHAT_FORMATS[format]?.hint}>
               <Select
                 aria-label="输出格式"

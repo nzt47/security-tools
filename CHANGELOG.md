@@ -4,6 +4,31 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-28: 浅色主题（立项 + P0 机制）✅
+
+**影响模块**: `yunshu-ui/src/styles/light-theme.css`（新）、`src/lib/theme.ts`（新）、`src/index.css`、
+`index.html`、`src/main.tsx`、`src/stores/useChatPrefsStore.ts`、`panels/ChatPanel.tsx`、`settings/GeneralSettingsDialog.tsx`、
+`docs/plan/2026-11-28-浅色主题迁移方案.md`
+
+### Added
+- **三态界面主题**（通用设置 → 外观 → 界面主题）：亮色 / 暗色（默认）/ 跟随系统；
+  持久化沿用 `yunshu-theme`（旧值直接兼容），`index.html` pre-paint 脚本防闪白。
+- **浅色实现走变量层**：Tailwind v4 的工具类在产物里是 `var(--color-*)`，因此在 `html.light` 下
+  镜像调色板即可整体换肤（中性色明度反序；强调色只压浅档、500+ 不动，保住"实心底 + 白字"）。
+  另换语义 token（`--background/--card/…`）与工作台 chrome（`--wbp-*`）两套变量。
+- **气泡浅色配色**：`--chat-*` 是内联变量，CSS 覆盖不到 ⇒ 新增 `LIGHT_CHAT_THEMES`（5 套），
+  `chatStyleVars(prefs, resolved)` 按当前主题选表。
+
+### 边界
+- 代码块（atom-one-dark）与 DevConsole 保持深色（深色岛，二期再议）；登录页/VisualEditor 本来就是浅色面。
+- 弹窗遮罩保持黑色半透明；图表类深色配置待 P2 逐页确认。
+- 默认深色：不选主题 = 与改版前完全一致。
+
+### 实测
+- `theme.test.ts` 4 条（三态解析 / system 跟随 / 旧值兼容 / boot 不回写）+ `chatLightTheme.test.ts` 3 条
+  + 设置页切主题 1 条；dev 真机 1440×960：工作台 / 通用设置 / 治理看板 / 记忆管理浅色截图，
+  深色回归截图与改版前一致，system+系统浅色解析为 light；0 pageerror；`npm run ui:check` 全绿。
+
 ## [CHG] - 2026-11-28: 工作细节 —— 四档密度 + 折叠时机 + 折叠保留（对齐 DSH）✅
 
 **影响模块**: `yunshu-ui/src/stores/useChatPrefsStore.ts`、`components/workbench/chat/transcriptFold.ts`（新）、

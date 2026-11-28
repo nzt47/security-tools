@@ -3,12 +3,18 @@ import { createRoot } from 'react-dom/client'
 import AppRouter from './router'
 import './index.css'
 import { initObservability } from './observability'
+import { bootTheme } from './lib/theme'
 
 // ─── 可观测性初始化（Sentry/GlitchTip 错误上报 + rrweb 行为回放）───
 // 失败安全：DSN（VITE_SENTRY_DSN）未配置时 initSentry 返回 false 自动禁用，
 // 任何初始化异常均被吞掉不阻塞渲染；配置 DSN 后下次构建即自动生效。
 // 必须在 createRoot 之前调用，确保 React ErrorBoundary 可捕获根组件错误。
 initObservability();
+
+// ─── 主题引导（2026-11-28）：html.light = 浅色；持久化在 yunshu-theme ───
+// 与 index.html 的 pre-paint 脚本同源：那边先按 localStorage 贴上 class 防闪白，
+// 这边把 system 模式与 matchMedia 订阅接上。
+bootTheme();
 
 /**
  * 入口（统一路由收敛：摘除第二套管理后台外壳后）：

@@ -1,0 +1,173 @@
+/**
+ * light-theme.css —— 浅色主题（2026-11-28，见 docs/plan/2026-11-28-浅色主题迁移方案.md）
+ * ------------------------------------------------------------------
+ * 原理：Tailwind v4 的调色板工具类全部编译成 `var(--color-slate-800)` 这种变量引用
+ * （构建产物已核对），因此**在 html.light 下镜像翻转调色板变量**即可整体换肤，
+ * 不必去改 3000+ 处调用点。镜像规则 = 明度反序（50↔950、100↔900 … 500↔500），
+ * 保持相邻层次关系与对比度方向；语义 token / 工作台 chrome 变量单独给浅色值。
+ *
+ * 边界：chat 气泡的 --chat-* 是**内联变量**（chatStyleVars），CSS 覆盖不到，
+ * 由 useChatPrefsStore 的浅色主题表负责；代码块（highlight.js atom-one-dark）保持深色。
+ */
+html.light {
+  color-scheme: light;
+
+  /* 语义 token：深色基线是 hsl 分量，浅色只需换分量 */
+  --background: 210 25% 98%;
+  --foreground: 222 47% 11%;
+  --border: 214 20% 88%;
+  --overlay: 220 20% 20%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --muted: 210 25% 95%;
+  --muted-foreground: 215 16% 42%;
+  --secondary: 210 25% 93%;
+  --secondary-foreground: 222 47% 11%;
+  --primary: 190 90% 36%;
+  --primary-foreground: 0 0% 100%;
+  --danger: 0 72% 45%;
+  --danger-foreground: 0 0% 100%;
+  --success: 152 55% 32%;
+  --warning: 33 90% 38%;
+  --unknown: 265 60% 48%;
+
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.08), 0 1px 3px 0 rgb(15 23 42 / 0.06);
+
+  /* 中性色镜像：明度反序（文本/底色/描边同向翻转，对比度关系保持） */
+  --color-slate-50: oklch(12.9% 0.042 264.695);
+  --color-slate-100: oklch(20.8% 0.042 265.755);
+  --color-slate-200: oklch(27.9% 0.041 260.031);
+  --color-slate-300: oklch(37.2% 0.044 257.287);
+  --color-slate-400: oklch(44.6% 0.043 257.281);
+  --color-slate-500: oklch(55.4% 0.046 257.417);
+  --color-slate-600: oklch(70.4% 0.04 256.788);
+  --color-slate-700: oklch(86.9% 0.022 252.894);
+  --color-slate-800: oklch(92.9% 0.013 255.508);
+  --color-slate-900: oklch(96.8% 0.007 247.896);
+  --color-slate-950: oklch(98.4% 0.003 247.858);
+
+  /* 强调色：浅色档（50~400）压到深色档，保证浅色底上文字/图标仍有对比；
+     500 及更深保持原值 —— 它们是"实心底色 + 白字"的用法，翻成浅底会让白字消失 */
+  --color-cyan-50: oklch(39.8% 0.07 227.392);
+  --color-cyan-100: oklch(45% 0.085 224.283);
+  --color-cyan-200: oklch(52% 0.105 223.128);
+  --color-cyan-300: oklch(52% 0.105 223.128);
+  --color-cyan-400: oklch(52% 0.105 223.128);
+  --color-cyan-500: oklch(71.5% 0.143 215.221);
+  --color-cyan-600: oklch(60.9% 0.126 221.723);
+  --color-cyan-700: oklch(52% 0.105 223.128);
+  --color-cyan-800: oklch(45% 0.085 224.283);
+  --color-cyan-900: oklch(39.8% 0.07 227.392);
+  --color-cyan-950: oklch(30.2% 0.056 229.695);
+
+  --color-sky-50: oklch(39.1% 0.09 240.876);
+  --color-sky-100: oklch(44.3% 0.11 240.79);
+  --color-sky-200: oklch(50% 0.134 242.749);
+  --color-sky-300: oklch(50% 0.134 242.749);
+  --color-sky-400: oklch(50% 0.134 242.749);
+  --color-sky-500: oklch(68.5% 0.169 237.323);
+  --color-sky-600: oklch(58.8% 0.158 241.966);
+  --color-sky-700: oklch(50% 0.134 242.749);
+  --color-sky-800: oklch(44.3% 0.11 240.79);
+  --color-sky-900: oklch(39.1% 0.09 240.876);
+  --color-sky-950: oklch(29.3% 0.066 243.157);
+
+  --color-emerald-50: oklch(37.8% 0.077 168.94);
+  --color-emerald-100: oklch(43.2% 0.095 166.913);
+  --color-emerald-200: oklch(50.8% 0.118 165.612);
+  --color-emerald-300: oklch(50.8% 0.118 165.612);
+  --color-emerald-400: oklch(50.8% 0.118 165.612);
+  --color-emerald-500: oklch(69.6% 0.17 162.48);
+  --color-emerald-600: oklch(59.6% 0.145 163.225);
+  --color-emerald-700: oklch(50.8% 0.118 165.612);
+  --color-emerald-800: oklch(43.2% 0.095 166.913);
+  --color-emerald-900: oklch(37.8% 0.077 168.94);
+  --color-emerald-950: oklch(26.2% 0.051 172.552);
+
+  --color-amber-50: oklch(41.4% 0.112 45.904);
+  --color-amber-100: oklch(47.3% 0.137 46.201);
+  --color-amber-200: oklch(55.5% 0.163 48.998);
+  --color-amber-300: oklch(55.5% 0.163 48.998);
+  --color-amber-400: oklch(55.5% 0.163 48.998);
+  --color-amber-500: oklch(76.9% 0.188 70.08);
+  --color-amber-600: oklch(66.6% 0.179 58.318);
+  --color-amber-700: oklch(55.5% 0.163 48.998);
+  --color-amber-800: oklch(47.3% 0.137 46.201);
+  --color-amber-900: oklch(41.4% 0.112 45.904);
+  --color-amber-950: oklch(27.9% 0.077 45.635);
+
+  --color-red-50: oklch(39.6% 0.141 25.723);
+  --color-red-100: oklch(44.4% 0.177 26.899);
+  --color-red-200: oklch(50.5% 0.213 27.518);
+  --color-red-300: oklch(50.5% 0.213 27.518);
+  --color-red-400: oklch(50.5% 0.213 27.518);
+  --color-red-500: oklch(63.7% 0.237 25.331);
+  --color-red-600: oklch(57.7% 0.245 27.325);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  --color-red-800: oklch(44.4% 0.177 26.899);
+  --color-red-900: oklch(39.6% 0.141 25.723);
+  --color-red-950: oklch(25.8% 0.092 26.042);
+
+  --color-rose-50: oklch(41% 0.159 10.272);
+  --color-rose-100: oklch(45.5% 0.188 13.697);
+  --color-rose-200: oklch(51.4% 0.222 16.935);
+  --color-rose-300: oklch(51.4% 0.222 16.935);
+  --color-rose-400: oklch(51.4% 0.222 16.935);
+  --color-rose-500: oklch(64.5% 0.246 16.439);
+  --color-rose-600: oklch(58.6% 0.253 17.585);
+  --color-rose-700: oklch(51.4% 0.222 16.935);
+  --color-rose-800: oklch(45.5% 0.188 13.697);
+  --color-rose-900: oklch(41% 0.159 10.272);
+  --color-rose-950: oklch(27.1% 0.105 12.094);
+
+  --color-violet-50: oklch(38% 0.189 293.745);
+  --color-violet-100: oklch(43.2% 0.232 292.759);
+  --color-violet-200: oklch(49.1% 0.27 292.581);
+  --color-violet-300: oklch(49.1% 0.27 292.581);
+  --color-violet-400: oklch(49.1% 0.27 292.581);
+  --color-violet-500: oklch(60.6% 0.25 292.717);
+  --color-violet-600: oklch(54.1% 0.281 293.009);
+  --color-violet-700: oklch(49.1% 0.27 292.581);
+  --color-violet-800: oklch(43.2% 0.232 292.759);
+  --color-violet-900: oklch(38% 0.189 293.745);
+  --color-violet-950: oklch(28.3% 0.141 291.089);
+
+  --color-indigo-50: oklch(35.9% 0.144 278.697);
+  --color-indigo-100: oklch(39.8% 0.195 277.366);
+  --color-indigo-200: oklch(45.7% 0.24 277.023);
+  --color-indigo-300: oklch(45.7% 0.24 277.023);
+  --color-indigo-400: oklch(45.7% 0.24 277.023);
+  --color-indigo-500: oklch(58.5% 0.233 277.117);
+  --color-indigo-600: oklch(51.1% 0.262 276.966);
+  --color-indigo-700: oklch(45.7% 0.24 277.023);
+  --color-indigo-800: oklch(39.8% 0.195 277.366);
+  --color-indigo-900: oklch(35.9% 0.144 278.697);
+  --color-indigo-950: oklch(25.7% 0.09 281.288);
+
+  /* 工作台 chrome（workbench.css 的 --wbp-* 字面值，浅色下必须整套换） */
+  --wbp-accent: #0e7490;
+  --wbp-brand-text: #155e75;
+  --wbp-accent-text: #0e7490;
+  --wbp-accent-alt: #0284c7;
+  --wbp-brand-glow: #38bdf8;
+  --wbp-accent-contrast: #062a3a;
+  --wbp-accent-strong: #2563eb;
+  --wbp-success: #059669;
+  --wbp-success-text: #047857;
+  --wbp-text-muted: #64748b;
+  --wbp-text-secondary: #475569;
+  --wbp-text-strong: #0f172a;
+  --wbp-danger: #dc2626;
+  --wbp-danger-text: #b91c1c;
+  --wbp-tool-accent: #7c3aed;
+  --wbp-tool-accent-text: #6d28d9;
+  --wbp-warning: #b45309;
+  --wbp-text-primary: #1e293b;
+  --wbp-text-heading: #0f172a;
+  --wbp-canvas: #f8fafc;
+  --wbp-canvas-raised: #ffffff;
+  --wbp-canvas-sunken: #f1f5f9;
+  --wbp-surface: #ffffff;
+  --wbp-surface-sunken: #f8fafc;
+  --wbp-shadow: rgb(15 23 42 / 0.18);
+}
