@@ -149,3 +149,30 @@ def test_灰名单内_L1_覆盖_L2_的全部步骤与触发面():
     # 整体基线（全部技能）也不许被这 5 条拉低
     assert data["steps_kept_pct"] == 100.0
     assert data["trigger_kept_pct"] == 100.0
+
+
+class TestLayerMode:
+    """layer_mode() 是「本轮装配」读数与注入决策的**同一处**口径（2026-11-29）。
+
+    为什么单独立用例：面板上的「技能层 l1（5）」与注入实际走的档位必须同源 ——
+    两处各读一次 env 就会在拼写 / 大小写 / 空格上分叉（这类分叉在 2026-11-08 已经出过一次）。
+    """
+
+    @pytest.mark.parametrize("raw,expected", [
+        (None, "full"), ("", "full"), ("  ", "full"), ("full", "full"),
+        ("L1", "l1"), (" l1 ", "l1"), ("l2", "full"), ("1", "full"), ("true", "full"),
+    ])
+    def test_规范化(self, monkeypatch, raw, expected):
+        if raw is None:
+            monkeypatch.delenv("CP_SKILL_LAYER_MODE", raising=False)
+        else:
+            monkeypatch.setenv("CP_SKILL_LAYER_MODE", raw)
+        assert layered.layer_mode() == expected
+
+    def test_读数与注入同源(self, monkeypatch):
+        monkeypatch.setenv("CP_SKILL_LAYER_MODE", "l1")
+        assert layered.layer_mode() == "l1"
+        assert layered.l1_enabled_for(layered.canary_ids()[0]) is True
+        monkeypatch.setenv("CP_SKILL_LAYER_MODE", "l1x")   # 拼错 ⇒ 回 full，注入也回 L2
+        assert layered.layer_mode() == "full"
+        assert layered.l1_enabled_for(layered.canary_ids()[0]) is False

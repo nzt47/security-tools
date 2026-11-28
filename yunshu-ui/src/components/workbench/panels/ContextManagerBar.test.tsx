@@ -59,6 +59,11 @@ beforeEach(() => {
       system_tokens: 1234,
       tools_tokens: 6700,
       history_tokens: 12000,
+      // 【2026-11-29】「本轮装配」摘要的四个事实（装配点实测，面板只查表）
+      tool_count: 26,
+      dropped_messages: 3,
+      skill_layer_mode: 'l1',
+      skill_layer_canary: 5,
     },
     // 【2026-11-26 · E0-2④】实测口径：最近一轮真实装配量 + 最近一次触发的判据
     metered: {
@@ -151,7 +156,8 @@ describe('ContextManagerBar · DSH 三组读数', () => {
 
     // 上下文已用：系统提示词 / 工具定义 / 对话消息
     expect(screen.getByText('系统提示词')).toBeTruthy()
-    expect(screen.getByText('1,234 tok')).toBeTruthy()
+    // 「1,234 tok」现在出现两处：本轮装配摘要（系统）+ 上下文已用卡片 ⇒ 用 getAllByText
+    expect(screen.getAllByText('1,234 tok').length).toBeGreaterThan(0)
     expect(screen.getByText('工具定义')).toBeTruthy()
     expect(screen.getByText('6,700 tok')).toBeTruthy()
     expect(screen.getByText('对话消息')).toBeTruthy()
@@ -172,6 +178,51 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.queryByText('7 次')).toBeNull()
     // 9% 折叠条与展开网格各出现一次 ⇒ 用 getAllByText
     expect(screen.getAllByText('9%').length).toBeGreaterThan(0)
+  })
+
+  it('本轮装配摘要：四个事实来自装配点实测，并可跳到 LLM 通信监控', async () => {
+    render(<ContextManagerBar />)
+    expand()
+
+    const row = await screen.findByTestId('assembly-summary')
+    expect(row.textContent).toContain('本轮装配')
+    // 工具条数 = 本轮裁剪后**真的下发**的个数（不是注册表总数 114）
+    expect(row.textContent).toContain('26 个')
+    // 历史预算真实截断：丢了几条要说出来，而不是只给一个 token 数
+    expect(row.textContent).toContain('预算丢弃 3 条')
+    // 技能层模式 = 装配时那一档（含灰名单条数），不是面板另行猜测
+    expect(row.textContent).toContain('l1（5）')
+    // 压缩次数取「当前窗口」(2)，与窗口概览同一口径（不是累计 7）
+    expect(row.textContent).toContain('2 次')
+
+    // 跳转：完整请求在 LLM 通信监控里逐条可查
+    const link = row.querySelector('a')
+    expect(link?.getAttribute('href')).toContain('panel=prompt-lab')
+    expect(link?.getAttribute('href')).toContain('tab=llm-monitor')
+  })
+
+  it('本轮装配无实测样本时如实显示 — 与提示（不冒充 0）', async () => {
+    envMock.mockResolvedValue({
+      current_tokens: 0,
+      token_limit: 131072,
+      percentage: null,
+      per_message_send_limit: 131072,
+      per_message_recv_limit: 393216,
+      compress_threshold: 0.8,
+      compress_rounds: 0,
+      status_level: 'ok',
+      send_tokens: 0,
+      recv_tokens: 0,
+      messages_count: 0,
+    })
+    render(<ContextManagerBar />)
+    expand()
+
+    const row = await screen.findByTestId('assembly-summary')
+    expect(row.textContent).toContain('本轮装配')
+    expect(row.textContent).toContain('还没有实测样本')
+    // 一个数字都不该冒出来（宁可显示 —）
+    expect(row.textContent).not.toContain('0 个')
   })
 
   it('占用率与压缩触发同源：口径说明 + 会话累计同屏', async () => {

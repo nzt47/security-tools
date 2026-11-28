@@ -59,14 +59,21 @@ def canary_ids() -> List[str]:
     return [s.strip() for s in str(raw).split(",") if s.strip()]
 
 
-def l1_enabled_for(skill_id: str) -> bool:
-    """这次要不要**只注入 L1**：MODE=l1 且该技能在灰名单内。
+def layer_mode() -> str:
+    """当前技能装配层模式（**规范化**后的 'full' | 'l1'）。
 
-    [不易] 只认 full / l1；其余值（含拼错、空串）一律当 full ——
-    灰度开关的失效方向必须是「回到旧行为」，不能悄悄改变模型看到的内容。
+    [不易] 只认 l1；其余值（含拼错、空串）一律当 full —— 灰度开关的失效方向必须是
+    「回到旧行为」，不能悄悄改变模型看到的内容。
+    [简易] 全仓**只此一处**读 CP_SKILL_LAYER_MODE：`l1_enabled_for`（决定注入哪一档）
+    与「本轮装配」读数（面板显示当前是哪一档）因此不可能各说一套。
     """
     mode = str(os.environ.get("CP_SKILL_LAYER_MODE", "full") or "").strip().lower()
-    if mode != "l1":
+    return "l1" if mode == "l1" else "full"
+
+
+def l1_enabled_for(skill_id: str) -> bool:
+    """这次要不要**只注入 L1**：MODE=l1 且该技能在灰名单内。"""
+    if layer_mode() != "l1":
         return False
     return skill_id in canary_ids()
 

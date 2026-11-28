@@ -3019,6 +3019,20 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
 
     # 【2026-10-14 对齐 DSH】把本轮读数累计进会话暂存区
     # （/api/context/status 的 session_stats / context_breakdown 读这里）
+    #
+    # 【2026-11-29 · 「本轮装配」摘要】上面四个 token 数只说明"多大"，不说明"装了什么"：
+    #   本轮**真的下发**了几个工具（裁剪后）、历史被预算丢了几条、技能走的是哪一档 ——
+    #   这三个事实只有装配方自己知道，所以在这里一并记下；面板只查表，不再自己算一遍
+    #   （再算一遍就是 2026-11-08 修过的"两套统计"分裂）。
+    #   注意：只记**已发生**的事实（宁缺不造）；编排链路不写这份读数，面板如实显示 —。
+    _skill_layer_mode, _skill_layer_canary = "full", 0
+    try:
+        from agent.skills_mgmt import layered as _layered
+        _skill_layer_mode = _layered.layer_mode()
+        if _skill_layer_mode == "l1":
+            _skill_layer_canary = len(_layered.canary_ids())
+    except Exception as _sl_e:  # noqa: BLE001 读数失败绝不影响对话
+        logger.debug("[workbench][SSE] 技能层读数失败: %s", _sl_e)
     try:
         from agent.context_stats import record_turn as _record_turn
         _record_turn(
@@ -3028,6 +3042,10 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
                 "system_tokens": _system_tokens,
                 "tools_tokens": int(_tokens) if _tokens is not None else None,
                 "history_tokens": int(_used) if _used is not None else None,
+                "tool_count": len(tool_defs or []),
+                "dropped_messages": int(_dropped or 0),
+                "skill_layer_mode": _skill_layer_mode,
+                "skill_layer_canary": _skill_layer_canary,
             })
     except Exception as _rs_e:  # noqa: BLE001 读数暂存失败绝不影响对话
         logger.debug("[workbench][SSE] 会话读数暂存失败: %s", _rs_e)

@@ -24,6 +24,7 @@ import {
   LLM_MONITOR_STATS,
 } from '@/api/endpoints';
 
+import { hubHref } from '../../../workbench/hubNav';
 import { CompressPrefixSwitch } from './CompressPrefixSwitch';
 import { Button, ModalBase, Notice, Slider } from '@/components/ui';
 
@@ -79,6 +80,13 @@ interface CtxStatus {
     system_tokens?: number
     tools_tokens?: number | null
     history_tokens?: number | null
+    /** 【2026-11-29】本轮**真的下发**的工具条数（Schema 裁剪后；装配点实测） */
+    tool_count?: number
+    /** 【2026-11-29】历史预算丢掉的条数（_select_within_budget 的 dropped，真实截断） */
+    dropped_messages?: number
+    /** 【2026-11-29】技能装配层模式：full | l1（l1 时 canary 为灰名单条数） */
+    skill_layer_mode?: string
+    skill_layer_canary?: number
   }
   /** 【2026-11-26 · E0-2④】实测口径：最近一轮**真实装配量**（系统提示+工具+历史）。
    *  无样本时是 null —— 面板显示 —，不折算成 0（本仓纪律）。 */
@@ -284,6 +292,28 @@ export function ContextManagerBar() {
   // 【2026-10-14 对齐 DSH】三组读数的取数（取不到就显示 —，不拿占位数字冒充）
   const ss = status?.session_stats ?? {}
   const bk = status?.context_breakdown ?? {}
+  // 【2026-11-29 · B 档「本轮装配」】只把 **已发生的事实** 拼成一行（取不到就不出现）：
+  //   · 系统 / 工具 / 历史 token 来自装配点实测（context_breakdown）；
+  //   · 工具条数、丢弃条数、技能层模式同样来自装配点（不是面板再算一遍）；
+  //   · 完整请求（system + messages + tools）在「提示词实验室 · LLM 通信监控」里逐条可查，
+  //     这里只做"要不要跳过去"的判断 —— 刻意不做成对话时间线的第三束（见交接 §11.19）。
+  const assemblyItems: [string, string][] = []
+  if (bk.system_tokens != null) assemblyItems.push(['系统', `${fmt(bk.system_tokens)} tok`])
+  if (bk.tool_count != null) {
+    assemblyItems.push(['工具', `${bk.tool_count} 个${bk.tools_tokens != null ? ` · ${fmt(bk.tools_tokens)} tok` : ''}`])
+  }
+  if (bk.history_tokens != null) {
+    const dropped = bk.dropped_messages ?? 0
+    assemblyItems.push(['历史', `${fmt(bk.history_tokens)} tok${dropped > 0 ? `（预算丢弃 ${dropped} 条）` : ''}`])
+  }
+  if (bk.skill_layer_mode) {
+    const canary = bk.skill_layer_canary ?? 0
+    assemblyItems.push(['技能层', bk.skill_layer_mode === 'l1'
+      ? `l1${canary > 0 ? `（${canary}）` : ''}`
+      : bk.skill_layer_mode])
+  }
+  const windowCompress = status?.compress_rounds_window ?? status?.compress_rounds ?? 0
+  if (windowCompress > 0) assemblyItems.push(['压缩', `${windowCompress} 次`])
   const msText = (ms?: number | null) =>
     ms == null ? '—'
       : ms >= 60000 ? `${(ms / 60000).toFixed(1)} min`
@@ -339,6 +369,35 @@ export function ContextManagerBar() {
                     · Token 用量 ← /api/llm-monitor/stats（前缀缓存命中/未命中/输出）
                     · 上下文已用 ← status.context_breakdown（最近一轮装配明细）
                   任一项取不到就显示 —，**不拿占位数字冒充**（本仓纪律）。 */}
+
+              {/* ── 本轮装配（只读摘要 + 跳转）────────────────────────────────
+                  取数全部来自装配点实测（见上方 assemblyItems 注释）；取不到就显示 — 与提示，
+                  不拿占位数字冒充。为什么不做成对话里第三束：完整请求已在 LLM 通信监控
+                  逐条可查，两处都做 = 第二套口径（交接 §11.19 的结论）。 */}
+              <div
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption"
+                data-testid="assembly-summary"
+              >
+                <span className="text-micro font-medium text-cyan-300">本轮装配</span>
+                {assemblyItems.length === 0 ? (
+                  <span className="text-slate-500">— 本轮还没有实测样本（演示模式 / 编排链路不写这份读数）</span>
+                ) : (
+                  assemblyItems.map(([label, value]) => (
+                    <span key={label} className="flex items-center gap-1">
+                      <span className="text-slate-500">{label}</span>
+                      <span className="font-mono text-slate-200">{value}</span>
+                    </span>
+                  ))
+                )}
+                <a
+                  href={hubHref('prompt-lab', { tab: 'llm-monitor' })}
+                  className="ml-auto shrink-0 text-micro text-cyan-400 hover:text-cyan-300 hover:underline"
+                  title="打开「提示词实验室 · LLM 通信监控」：逐条查看每次调用的完整请求（system prompt + messages + tools）与响应"
+                >
+                  查看完整请求 →
+                </a>
+              </div>
+
               <div className="grid gap-2 sm:grid-cols-3">
                 {([
                   {
