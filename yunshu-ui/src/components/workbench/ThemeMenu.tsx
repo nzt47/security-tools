@@ -2,7 +2,7 @@
  * ThemeMenu —— 顶栏「界面主题」切换（2026-11-28）
  * ------------------------------------------------------------------
  * 从「通用设置 → 外观」搬到顶栏（Owner 决定取消外观分区）：
- *   · 图标随当前模式变（亮=太阳 / 暗=月亮 / 跟随系统=显示器）；
+ *   · 图标随当前模式变（亮=太阳 / 暗=月亮 / 跟随系统=按解析结果显示太阳或月亮）；
  *   · 点开是三选一菜单（亮 / 暗 / 跟随系统），选中即生效并持久化；
  *   · 行为（外点关闭 / Esc 捕获阶段 / portal 定位）交给 ui/Menu，不手写。
  */
@@ -22,7 +22,9 @@ export default function ThemeMenu() {
   const [mode, setMode] = useState<ThemeMode>(() => readThemeMode())
   const resolved = useResolvedTheme()
   const current = MODES.find((item) => item.id === mode) ?? MODES[1]
-  const CurrentIcon = current.icon
+  // 跟随系统时按**解析结果**显示太阳/月亮：只显示显示器的话看不出此刻到底是浅还是深
+  // （2026-11-29 Owner 观察项）。菜单里「跟随系统」那一项仍用显示器图标，否则看不出选的是系统档。
+  const CurrentIcon = mode === 'system' ? (resolved === 'light' ? Sun : Moon) : current.icon
 
   const choose = (next: ThemeMode) => {
     setMode(next)

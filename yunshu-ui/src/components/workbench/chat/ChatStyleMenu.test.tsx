@@ -136,18 +136,30 @@ describe('ChatStyleMenu · 风格切换真的生效且持久化', () => {
   })
 
   it('刷新后风格仍在（真在 LocalStorage 里，而不是只活在内存）', async () => {
-    render(<ChatStyleMenu />)
+    const { unmount } = render(<ChatStyleMenu />)
     openMenu()
     fireEvent.click(screen.getByTitle(CHAT_THEMES.warm.label))
     await waitFor(() => expect(storedPrefs().theme).toBe('warm'))
 
-    // 模拟刷新：留住"刷新前"的存储 → 清内存态 → 还原存储 → 重新水合
+    // 模拟刷新：留住"刷新前"的存储 → 清内存态 → 还原存储 → 重新水合 → 再挂载
     // （persist 的 setState 会回写存储，故顺序不能颠倒，否则测的是"重置"而非"刷新"）
     const raw = localStorage.getItem(CHAT_PREFS_STORAGE_KEY)
+    // 先卸载再改 store：刷新语义本来就是"旧页面没了"；且已挂载组件在 act 之外收到
+    // setState 更新会报 act 警告（历史噪声，2026-11-29 顺手修）。
+    unmount()
     useChatPrefsStore.setState({ ...DEFAULT_STYLE, showThinking: true, showToolCalls: true })
     expect(useChatPrefsStore.getState().theme).toBe(DEFAULT_STYLE.theme)
     localStorage.setItem(CHAT_PREFS_STORAGE_KEY, raw as string)
     await act(async () => { await useChatPrefsStore.persist.rehydrate() })
     await waitFor(() => expect(useChatPrefsStore.getState().theme).toBe('warm'))
+
+    // 刷新后重新挂载：预览区吃到的还是刷新前那套变量（存储对了、界面也真的对）
+    render(<ChatStyleMenu />)
+    openMenu()
+    await waitFor(() =>
+      expect(previewRoot().style.getPropertyValue('--chat-bot-bg')).toBe(
+        CHAT_THEMES.warm.vars['--chat-bot-bg'],
+      ),
+    )
   })
 })
