@@ -214,7 +214,21 @@ def api_context_status():
     两个都同批改，否则 contextMonitorApi 会在 {code,data,message} 上读 percentage 而**静默拿到 undefined**。
     """
     from app_server import _get_current_session_id, _session_mgr, _get_token_counter, _cfg, _Yunshu
-    session_id = _get_current_session_id()
+    # 【2026-11-29 修「读数张冠李戴」】面板要显示的是**当前选中会话**，不是后端"全局当前会话"：
+    #   工作台切换会话只发生在导航层（前端 store），后端 current 可能还停在别的会话上
+    #   ⇒ 之前面板显示的 token/轮数/压缩次数其实是另一个会话的。
+    #   口径：显式 ?session_id= 且该会话确实存在 ⇒ 用它；缺失 / 非法 / 已删 ⇒ 回落 current，
+    #   面板不因外部参数 400（切换中的竞态不该把整块读数打成错误）。
+    _requested_sid = str(request.args.get("session_id") or "").strip()
+    session_id = ""
+    if _requested_sid:
+        try:
+            if _session_mgr.get_session(_requested_sid):
+                session_id = _requested_sid
+        except Exception:  # noqa: BLE001 校验失败按"未指定"处理
+            session_id = ""
+    if not session_id:
+        session_id = _get_current_session_id()
     messages = _session_mgr.get_messages(session_id, limit=0)  # 全部消息
 
     counter = _get_token_counter()
@@ -357,6 +371,9 @@ def api_context_status():
         status_reasons.append("summary_warn")
 
     return _ok({
+        # 【2026-11-29】回显**这份读数属于哪个会话**：界面据此确认没有张冠李戴
+        # （显式 ?session_id= 时就是它；未指定时是后端 current）。
+        "session_id": session_id,
         # 分子 = 最近 N 条正文（与压缩触发同源）；会话累计另给 session_total_tokens。
         "current_tokens": counted,
         "session_total_tokens": total,

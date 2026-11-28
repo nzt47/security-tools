@@ -25,10 +25,13 @@ import {
 } from '@/api/endpoints';
 
 import { hubHref } from '../../../workbench/hubNav';
+import { useLayoutStore } from '../../../stores/useLayoutStore';
 import { CompressPrefixSwitch } from './CompressPrefixSwitch';
 import { Button, ModalBase, Notice, Slider } from '@/components/ui';
 
 interface CtxStatus {
+  /** 【2026-11-29】后端回显"这份读数属于哪个会话"（未传 ?session_id= 时是后端 current） */
+  session_id?: string
   /** 分子 = 本会话最近 percentage_window_messages 条正文（与压缩触发同源） */
   current_tokens: number
   /** 会话「收+发」累计（仅供参考；与压缩触发不是同一个数） */
@@ -172,19 +175,36 @@ export function ContextManagerBar() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const msgTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const activeSessionId = useLayoutStore((s) => s.activeSessionId)
+  // 会话切换后"上一个会话的回包"可能后到 ⇒ 用 ref 只接受当前会话的响应，
+  // 否则面板会短暂（甚至永久，若轮询被打断）显示别人会话的 token / 轮数 / 压缩次数。
+  const sessionRef = useRef<string | null>(activeSessionId)
+  sessionRef.current = activeSessionId
+
   const load = useCallback(() => {
+    const sid = activeSessionId
+    // 【2026-11-29 修】必须按**当前选中会话**取数：后端 /api/context/status 默认读"全局当前会话"，
+    //   而工作台切换会话只发生在前端导航层 ⇒ 不传 id 就是张冠李戴（Owner 报的就是这个）。
+    const url = sid ? `${CONTEXT_STATUS}?session_id=${encodeURIComponent(sid)}` : CONTEXT_STATUS
     // 显式信封解析：data 就是状态对象本身（原来靠 pickObj 猜形状）
-    getEnvelope<CtxStatus>(CONTEXT_STATUS).then((d) => {
+    getEnvelope<CtxStatus>(url).then((d) => {
+      if (sessionRef.current !== sid) return          // 已切走：丢弃过期回包
+      if (sid && d.session_id && d.session_id !== sid) {
+        // 后端回落到了别的会话（还不存在/已删除）⇒ 宁可显示提示，也不显示别人的读数
+        setStatus(null)
+        setError('该会话在后端还不存在（还没有消息），读数等第一条消息发出后再显示')
+        return
+      }
       setStatus(d)
       setError('')
-    }).catch((e) => setError(String(e)))
+    }).catch((e) => { if (sessionRef.current === sid) setError(String(e)) })
     // 会话级 LLM 读数（tok/s、缓存命中、调用频数、总 tokens）：与上下文状态同轮询。
     // 该端点走裸 JSON（非信封）⇒ 用 hubGet 并兼容 data 包裹形态。
     hubGet<LlmStats | { data?: LlmStats }>(LLM_MONITOR_STATS).then((r) => {
       setLlm((r as { data?: LlmStats })?.data ?? (r as LlmStats) ?? null)
     }).catch(() => { /* 读数失败不打断上下文水位展示 */ })
 
-  }, [])
+  }, [activeSessionId])
 
   useEffect(() => {
     load()
@@ -330,19 +350,24 @@ export function ContextManagerBar() {
         <div className="h-1.5 min-w-[60px] max-w-[140px] flex-1 overflow-hidden rounded-full bg-slate-800">
           <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${Math.min(pct, 100)}%` }} />
         </div>
-        <span className={`shrink-0 font-mono text-micro ${pct >= 80 ? 'text-red-400' : pct >= 60 ? 'text-amber-400' : 'text-slate-300'}`}>
+        <span
+          className={`shrink-0 font-mono text-micro ${pct >= 80 ? 'text-red-400' : pct >= 60 ? 'text-amber-400' : 'text-slate-300'}`}
+          title="窗口已用（分子 = 最近 200 条正文，与压缩触发同一口径）"
+        >
           {pctKnown ? `${pct.toFixed(0)}%` : '—%'}
         </span>
-        <span className="hidden shrink-0 font-mono text-micro text-slate-500 sm:inline">{fmt(status?.current_tokens)}/{fmt(status?.token_limit)}</span>
-        {llm?.tok_per_s != null && (
-          <span className="hidden shrink-0 font-mono text-micro text-cyan-500 md:inline">{Number(llm.tok_per_s).toFixed(0)} tok/s</span>
-        )}
-        {llm?.cache_hit_ratio != null && (
-          <span
-            className="hidden shrink-0 font-mono text-micro text-emerald-500 lg:inline"
-            title={`前缀缓存命中 ${(llm.cache_hit_ratio * 100).toFixed(1)}% · 命中 ${fmt(llm.cache_hit_tokens)} / 计 ${fmt((llm.cache_hit_tokens ?? 0) + (llm.cache_miss_tokens ?? 0))} tok`}
-          >
-            缓存 {(llm.cache_hit_ratio * 100).toFixed(0)}%
+        {/* 【2026-11-29 Owner】窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩**只在状态条出现一次**，
+            展开面板不再重复放四张卡片；tok/s 与缓存命中是**全局**读数（LLM 监控不是按会话的），
+            放在状态条会被误读成"本会话的"，故只留在展开面板的会话统计/Token 用量里。 */}
+        <span
+          className="hidden shrink-0 font-mono text-micro text-slate-500 sm:inline"
+          title="窗口 Token（当前窗口已用 / 上限）"
+        >
+          {fmt(status?.current_tokens)}/{fmt(status?.token_limit)}
+        </span>
+        {status?.turns != null && (
+          <span className="hidden shrink-0 font-mono text-micro text-slate-500 sm:inline" title="轮数（用户发言条数，一轮 = 一次用户发言）">
+            {fmt(status.turns)} 轮
           </span>
         )}
         {status && (status.compress_rounds_window ?? status.compress_rounds) > 0 && (
@@ -446,20 +471,8 @@ export function ContextManagerBar() {
                 ))}
               </div>
 
-              {/* 窗口概览（水位/压缩/轮数/调用频数） */}
-              <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-                {[
-                  { l: '窗口已用', v: pctKnown ? `${pct.toFixed(0)}%` : '—', c: pct >= 80 ? 'text-red-400' : pct >= 60 ? 'text-amber-400' : 'text-emerald-400' },
-                  { l: '窗口 Token', v: `${fmt(status.current_tokens)}/${fmt(status.token_limit)}`, c: 'text-slate-200' },
-                  { l: '轮数', v: fmt(status.turns), c: 'text-slate-200' },
-                  { l: '当前窗口压缩', v: `${fmt(status.compress_rounds_window ?? status.compress_rounds)} 次`, c: 'text-cyan-400' },
-                ].map((s) => (
-                  <div key={s.l} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2 py-1.5">
-                    <div className="text-micro text-slate-500">{s.l}</div>
-                    <div className={`font-mono text-sm font-semibold ${s.c}`}>{s.v}</div>
-                  </div>
-                ))}
-              </div>
+              {/* 【2026-11-29】原「窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩」四张卡片已上移到折叠条，
+                  这里删除以免同一读数重复出现（Owner 要求）。 */}
 
               {/* 窗口来源与成因（读数必须可复核：分母从哪来、红色是因为什么） */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-slate-500">

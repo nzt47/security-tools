@@ -11,7 +11,7 @@
  *        + /api/llm-monitor/stats。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const envMock = vi.hoisted(() => vi.fn())
 const postMock = vi.hoisted(() => vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true })))
@@ -27,11 +27,14 @@ vi.mock('../../../pages/hub/components/ui', async (importOriginal) => {
 })
 
 import { ContextManagerBar } from './ContextManagerBar'
+import { useLayoutStore } from '../../../stores/useLayoutStore'
 
 beforeEach(() => {
   // 展开状态持久化在 LocalStorage（见组件 STORAGE_KEY）⇒ 用例间必须隔离，
   // 否则第 2 个用例会带着"已展开"启动，expand() 反而把它折叠回去。
   localStorage.clear()
+  // 当前选中会话也是全局 store：不重置会把上一个用例的会话漏给下一个
+  useLayoutStore.setState({ activeSessionId: null } as never)
   envMock.mockResolvedValue({
     // 【2026-11-09】current_tokens 的语义改成「最近 200 条正文」（与压缩触发同源），
     // 会话累计单列 session_total_tokens。
@@ -167,17 +170,70 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.getByText('22,234 tok（17%）')).toBeTruthy()
     expect(screen.getByText('实测（token-meter）')).toBeTruthy()
 
-    // 窗口概览 + 压缩次数取「当前窗口」(2)，不是全局累计 (7)
-    expect(screen.getByText('窗口已用')).toBeTruthy()
-    expect(screen.getByText('窗口 Token')).toBeTruthy()
-    expect(screen.getByText('轮数')).toBeTruthy()
-    expect(screen.getByText('当前窗口压缩')).toBeTruthy()
-    // 「2 次」现在出现在两处：窗口概览格子 + 常驻的机制说明正文（① 当前窗口已压缩 2 次）
-    expect(screen.getAllByText('2 次').length).toBeGreaterThan(0)
+    // 【2026-11-29】四项读数已上移到折叠条，展开面板不再有「窗口概览」四张卡片
+    expect(screen.queryByText('窗口已用')).toBeNull()
+    expect(screen.queryByText('窗口 Token')).toBeNull()
+    expect(screen.queryByText('当前窗口压缩')).toBeNull()
+  })
+
+  it('四项读数只在顶部状态条出现一次（窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩）', async () => {
+    render(<ContextManagerBar />)
+    const strip = document.querySelector(
+      'button[title="点击展开/折叠上下文监视器"]',
+    ) as HTMLElement
+    expect(strip).toBeTruthy()
+    await waitFor(() => expect(strip.textContent).toContain('9%'))
+    expect(strip.textContent).toContain('800/131,072')   // 窗口 Token：已用 / 上限
+    expect(strip.textContent).toContain('10 轮')         // 轮数 = 用户发言条数
+    expect(strip.textContent).toContain('压缩 2 次')      // 当前窗口压缩（不是累计 7）
+    // 展开后同一读数不重复出现
+    expand()
+    await screen.findByText('会话统计')
+    expect(screen.queryByText('窗口已用')).toBeNull()
+    expect(screen.queryByText('窗口 Token')).toBeNull()
+    expect(screen.queryByText('当前窗口压缩')).toBeNull()
+    expect(screen.getAllByText('9%').length).toBe(1)
     // 累计摘要版本只在机制说明里以「（累计摘要版本 7）」出现，不再作为「7 次」展示
     expect(screen.queryByText('7 次')).toBeNull()
-    // 9% 折叠条与展开网格各出现一次 ⇒ 用 getAllByText
-    expect(screen.getAllByText('9%').length).toBeGreaterThan(0)
+  })
+
+  it('按当前选中会话取数：?session_id= 跟着 activeSessionId 走', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    render(<ContextManagerBar />)
+    await waitFor(() => expect(envMock).toHaveBeenCalled())
+    expect(String(envMock.mock.calls[0][0])).toContain('session_id=sess-A')
+
+    // 切会话 ⇒ 重新取数（不是等 5s 轮询才换）。组件已挂载 ⇒ 必须包 act，否则是新的 act 噪声
+    await act(async () => {
+      useLayoutStore.setState({ activeSessionId: 'sess-B' } as never)
+    })
+    await waitFor(() =>
+      expect(envMock.mock.calls.some((c: unknown[]) => String(c[0]).includes('session_id=sess-B'))).toBe(true),
+    )
+  })
+
+  it('后端回显的会话与本会话不符时，宁可提示也不显示别人的读数', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    envMock.mockResolvedValue({
+      session_id: 'sess-OTHER',
+      current_tokens: 800,
+      token_limit: 131072,
+      percentage: 9.2,
+      per_message_send_limit: 131072,
+      per_message_recv_limit: 393216,
+      compress_threshold: 0.8,
+      compress_rounds: 0,
+      status_level: 'ok',
+      send_tokens: 0,
+      recv_tokens: 0,
+      messages_count: 0,
+    })
+    render(<ContextManagerBar />)
+    // 收起时状态条只显示 —（不给别人的数）；展开后才看得到具体原因
+    const strip = document.querySelector('button[title="点击展开/折叠上下文监视器"]') as HTMLElement
+    await waitFor(() => expect(strip.textContent).toContain('—%'))
+    expand()
+    expect(await screen.findByText(/该会话在后端还不存在/)).toBeTruthy()
   })
 
   it('本轮装配摘要：四个事实来自装配点实测，并可跳到 LLM 通信监控', async () => {
