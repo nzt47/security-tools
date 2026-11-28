@@ -12,8 +12,30 @@
     python scripts/check_scripts_coverage.py --xml coverage_scripts.xml --fail-under 60 --warn-gap 3
 """
 import argparse
+import os
 import sys
 import xml.etree.ElementTree as ET
+
+
+def _in_github_actions() -> bool:
+    """是否真的跑在 GitHub Actions 里（决定要不要输出 workflow command）。
+
+    【不易·2026-11-29】tests/unit/test_scripts_coverage_gate.py 在 pytest 进程内直接调
+    main()，它 print 的 "::error::" 会被 Actions 解析成 job annotation —— 于是一次
+    全绿的 run 上挂着一条"scripts 覆盖率缺口 1.0pp ≥ 0pp，阻断部署"的红字，误导排障
+    （本门禁其实没接任何 workflow：git grep 只命中本文件与测试）。
+    【变易】真在 Actions 里跑（GITHUB_ACTIONS=true）时输出不变，仍是 workflow command。
+    【简易】只多一个布尔判断，两个分支都有用例钉住。
+    """
+    return os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+
+
+def _emit(level: str, message: str) -> None:
+    """CI 里输出 ::level::（job 注解），其它场合退回普通带级别前缀的一行文本。"""
+    if _in_github_actions():
+        print(f"::{level}::{message}")
+    else:
+        print(f"[{level}] {message}")
 
 
 def main() -> int:
@@ -27,15 +49,15 @@ def main() -> int:
         root = ET.parse(args.xml).getroot()
         rate = float(root.attrib["line-rate"]) * 100
     except (ET.ParseError, KeyError, FileNotFoundError) as exc:
-        print(f"::error::无法解析覆盖率报告 {args.xml}: {exc}")
+        _emit("error", f"无法解析覆盖率报告 {args.xml}: {exc}")
         return 1
 
     print(f"scripts 层覆盖率: {rate:.2f}% (红线 {args.fail_under:.0f}%, 告警缺口 {args.warn_gap:.0f}pp)")
     if rate < args.fail_under - args.warn_gap:
-        print(f"::error::scripts 覆盖率缺口 {args.fail_under - rate:.1f}pp ≥ {args.warn_gap:.0f}pp，阻断部署")
+        _emit("error", f"scripts 覆盖率缺口 {args.fail_under - rate:.1f}pp ≥ {args.warn_gap:.0f}pp，阻断部署")
         return 1
     if rate < args.fail_under:
-        print(f"::warning::scripts 覆盖率低于红线 {args.fail_under:.0f}%（缺口 {args.fail_under - rate:.1f}pp），请优先补测")
+        _emit("warning", f"scripts 覆盖率低于红线 {args.fail_under:.0f}%（缺口 {args.fail_under - rate:.1f}pp），请优先补测")
         return 0
     print(f"✅ scripts 覆盖率达标（≥ {args.fail_under:.0f}%）")
     return 0
