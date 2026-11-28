@@ -4,6 +4,47 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 顶栏跟随系统图标 / ChatStyleMenu act 警告 ✅
+
+**影响模块**: `yunshu-ui/src/components/workbench/ThemeMenu.tsx`、
+`ThemeMenu.test.tsx`、`components/workbench/chat/ChatStyleMenu.test.tsx`
+
+### Changed
+- **跟随系统时图标按解析结果走**：`mode=system` 时顶栏按钮显示太阳（解析为浅色）或月亮（深色），
+  不再恒为显示器（看不出此刻到底是浅还是深）；菜单里「跟随系统」那一项仍是显示器图标，
+  否则看不出选的是系统档。tooltip 的「当前浅色/深色」保持不变。
+- **ChatStyleMenu act 警告（历史噪声）**：「刷新后风格仍在」用例原先在组件仍挂载时
+  `useChatPrefsStore.setState(...)`，已挂载组件在 act 之外更新 ⇒ React 警告。改为先
+  `unmount()`（刷新语义本来就是"旧页面没了"）再清内存态 / 还原存储 / 重新水合，
+  并在重新挂载后断言预览区变量仍是刷新前那套（顺带补上"界面也真的对"）。
+
+### 实测
+- `ThemeMenu.test.tsx` 3 条（新增 1 条：stub matchMedia=浅色 + system ⇒ `.lucide-sun`，
+  菜单项 `.lucide-monitor`；afterEach 还原模块级主题单例）、`ChatStyleMenu.test.tsx` 7 条通过，
+  stderr 无 act 警告；
+- `src/components/workbench` 全量 43 文件 / 268 用例通过；`npm run ui:check` 全绿（tsc + eslint + 18 条守卫 + 原语量具）。
+
+## [CHG] - 2026-11-29: 覆盖率"阻断部署"注解其实是测试里的 workflow command ✅
+
+**影响模块**: `scripts/check_scripts_coverage.py`、`tests/unit/test_scripts_coverage_gate.py`
+
+### 性质（先定性，再动手）
+- CI 覆盖率 job 上那条 `::error::scripts 覆盖率缺口 1.0pp ≥ 0pp，阻断部署` **不是覆盖率红**：
+  run 46161901528 的「覆盖率检查」job `annotations=0`；全仓 `git grep check_scripts_coverage`
+  只命中脚本自身与单测（**没有任何 workflow 调用它**）。真正来源是
+  `test_custom_warn_gap_zero` 在 pytest 进程内直接调 `main()`，它 print 的 `::error::`
+  落到 job 日志后被 Actions 当成 workflow command 解析成注解 ⇒ 一次全绿 run 上出现红字。
+- 所以「阈值该不该红」这个问题不存在：门禁没接 CI，注解是噪声。
+
+### Changed
+- `_emit()` 只在 `GITHUB_ACTIONS=true` 时输出 `::level::`，其它场合退回 `[error]/[warning] …`
+  纯文本；解析失败那条也走同一通道。真 CI 里的 job 注解契约不变（仍有用例钉住）。
+
+### 实测
+- 干净 worktree：`test_scripts_coverage_gate.py` **13 passed**（含 3 条新用例：CI 发 `::error::` /
+  非 CI 只发 `[error]` 且不含 `::error::` / CI 发 `::warning::`）；`scan_settings.py --check` 零缺口。
+- 本地脏树的 5 条 `test_settings_registry` 红是 `agent/tools/custom/` 运行期副本造成的**假红**（§4 坑 10）。
+
 ## [CHG] - 2026-11-28: 品牌带 v3 / 对话外观预览跟随浅色 ✅
 
 **影响模块**: `yunshu-ui/src/WorkbenchApp.tsx`、`components/workbench/BuildStamp.tsx`、
