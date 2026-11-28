@@ -19,6 +19,7 @@ import {
   CHAT_FORMATS,
   CHAT_THEMES,
   DEFAULT_STYLE,
+  LIGHT_CHAT_THEMES,
   chatStyleVars,
   useChatPrefsStore,
   type ChatBubbleKey,
@@ -26,6 +27,7 @@ import {
   type ChatFormat,
   type ChatThemeKey,
 } from '../../../stores/useChatPrefsStore'
+import { useResolvedTheme } from '../../../lib/theme'
 
 export function ChatStyleMenu() {
   const [open, setOpen] = useState(false)
@@ -54,7 +56,10 @@ export function ChatStyleMenu() {
     }
   }, [open])
 
-  const previewVars = chatStyleVars({ theme, bubbleStyle, fontSize })
+  // 深浅两态各用一套气泡变量：浅色下预览与真实消息必须一致（Owner 2026-11-28：预览不准确）
+  const resolvedTheme = useResolvedTheme()
+  const themeVars = resolvedTheme === 'light' ? LIGHT_CHAT_THEMES : CHAT_THEMES
+  const previewVars = chatStyleVars({ theme, bubbleStyle, fontSize }, resolvedTheme)
   const isDefault =
     format === DEFAULT_STYLE.format &&
     theme === DEFAULT_STYLE.theme &&
@@ -109,6 +114,7 @@ export function ChatStyleMenu() {
             <div className="flex gap-2">
               {(Object.keys(CHAT_THEMES) as ChatThemeKey[]).map((k) => {
                 const t = CHAT_THEMES[k]
+                const vars = themeVars[k].vars
                 return (
                   <Button variant="plain" size="bare"
                     key={k}
@@ -116,8 +122,8 @@ export function ChatStyleMenu() {
                     title={t.label}
                     onClick={() => setStyle({ theme: k })}
                     style={{
-                      background: t.vars['--chat-bot-bg'],
-                      borderColor: theme === k ? '#22d3ee' : t.vars['--chat-bot-border'],
+                      background: vars['--chat-bot-bg'],
+                      borderColor: theme === k ? 'var(--color-primary)' : vars['--chat-bot-border'],
                     }}
                     className={`flex h-8 w-8 items-center justify-center rounded-lg border text-body-lg transition-transform ${
                       theme === k ? 'scale-105 ring-2 ring-cyan-400/60' : 'hover:scale-105'
@@ -167,7 +173,7 @@ export function ChatStyleMenu() {
           </div>
 
           {/* 预览 */}
-          <div className="mb-2 rounded-lg border border-slate-700/70 bg-slate-950/60 p-2">
+          <div className="mb-2 rounded-lg border border-border bg-background/60 p-2">
             <div className="mb-1 text-micro text-slate-500">效果预览</div>
             <div
               style={previewVars as React.CSSProperties}

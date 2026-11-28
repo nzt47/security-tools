@@ -4,6 +4,24 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-28: 品牌带 v3 / 对话外观预览跟随浅色 ✅
+
+**影响模块**: `yunshu-ui/src/WorkbenchApp.tsx`、`components/workbench/BuildStamp.tsx`、
+`components/workbench/chat/ChatStyleMenu.tsx`
+
+### Changed
+- **品牌直接带版本**：「云枢工作台」+ 小号 **v3**（大写渐变标题后跟小字，保持 lowercase），
+  删掉顶栏右侧单独一行「云枢 · 统一工作台 v3」；构建戳仍在顶栏右侧。
+- **对话外观预览跟随深浅主题**：`ChatStyleMenu` 的主题色卡与「效果预览」改用
+  `chatStyleVars(prefs, resolvedTheme)`（浅色取 `LIGHT_CHAT_THEMES`），预览区的
+  `bg-slate-950/60`、`border-slate-700/70` 改成语义 `bg-background/60`、`border-border`；
+  选中描边由硬编码 `#22d3ee` 改 `var(--color-primary)`。
+
+### 实测
+- 浅色下预览气泡实测 `background-color: rgb(255,255,255)`（与真实消息一致）；
+- `ChatStylePreview.light.test.tsx`（mock 生效主题为 light）1 条 + ChatStyleMenu 7 条 + ThemeMenu 2 条通过；
+  `npm run ui:check` 全绿；真机深浅两态截图核对。
+
 ## [CHG] - 2026-11-28: 界面主题上顶栏 / 取消设置·外观分区 / 版本与构建戳移到顶栏 ✅
 
 **影响模块**: `yunshu-ui/src/components/workbench/ThemeMenu.tsx`（新）、`WorkbenchApp.tsx`、

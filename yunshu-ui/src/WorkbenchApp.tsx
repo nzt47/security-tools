@@ -64,9 +64,9 @@ import { startCrossWindowSync } from './electron/sync';
 // 显式设 true 才开，缺省关闭时 DevConsole 返回 null、install() 为空操作）。
 const ObservabilityDevtools = lazy(() => import('./components/ObservabilityDevtools'));
 
-/* 【2026-11-21】顶栏不再显示「当前叶子」与构建戳：
-   · 叶子标题已经由各页自己的 PageTabsHeader/PageHeader 提供，顶栏再显示一遍是重复；
-   · 构建戳移到导航栏页脚，与「云枢 · 统一工作台 v3」同处（见 components/workbench/BuildStamp）。 */
+/* 【2026-11-28】顶栏布局：
+   · 品牌 =「云枢工作台 v3」（版本不再单独一行）；
+   · 构建戳在右侧工具区（见 components/workbench/BuildStamp），导航栏页脚已清空。 */
 import { PanelMenu } from './components/workbench/PanelMenu';
 import { isElectron } from './electron/types';
 import type { DetachablePanelId } from './electron/ipc';
@@ -301,24 +301,24 @@ export default function WorkbenchApp() {
       <header className="wb-topbar">
         <div className="flex items-center gap-2.5">
           {/* 2026-10-31：按 Owner 要求**恢复**顶栏品牌区（左侧导航栏的品牌块仍保持移除）。
-              保留 logo 徽标 + 「云枢工作台」字样，状态胶囊 / 当前导航 / 构建戳紧随其后。 */}
+              保留 logo 徽标 + 「云枢工作台 v3」，状态胶囊紧随其后。 */}
           <div className="wb-logo-badge">
             <Cloud size={15} />
           </div>
-          <span className="wb-brand-title">云枢工作台</span>
+          {/* 2026-11-28 Owner：品牌直接带版本（不再单独一行「云枢 · 统一工作台 v3」） */}
+          <span className="flex items-baseline gap-1">
+            <span className="wb-brand-title">云枢工作台</span>
+            <span className="text-caption text-slate-500">v3</span>
+          </span>
           <span className="wb-status-pill">
             <span className="wb-pulse-dot" />
             {isElectron() ? '桌面模式' : 'Web 模式'}
           </span>
-          {/* 当前叶子标签与构建戳已移除（2026-11-21）：叶子标题在页面里，
-              构建戳在导航栏页脚。 */}
+          {/* 叶子标题由各页自己的 PageTabsHeader/PageHeader 提供；构建戳在右侧工具区 */}
         </div>
 
         <div className="flex items-center gap-3">
-          {/* 应用身份 + 构建戳（2026-11-28 从导航栏页脚移到顶栏）：放在右侧工具区的最左端 */}
-          <span className="hidden items-center gap-1 text-micro text-muted-foreground lg:flex" title="应用版本与页面构建时间">
-            云枢 · 统一工作台 v3
-          </span>
+          {/* 构建戳（2026-11-28 从导航栏页脚移到顶栏）：版本已在左侧品牌上，这里只留构建时间 */}
           <BuildStamp />
           <span className="hidden font-mono text-caption text-slate-500 sm:inline">
             {isElectron()
