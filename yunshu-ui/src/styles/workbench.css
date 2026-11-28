@@ -165,9 +165,9 @@ body,
 
 /* 构建戳（顶栏）：分辨"页面跑的是哪次构建"——未刷新会一直跑旧 bundle */
 .wb-build-stamp {
-  /* 2026-11-21：构建戳从顶栏移到导航栏页脚，与品牌行**分两行** ⇒ 去掉左侧外边距 */
-  margin-left: 0;
-  align-self: flex-start;
+  /* 2026-11-28：从导航栏页脚移回顶栏，与「统一工作台 v3」同一行 */
+  margin-left: 6px;
+  align-self: center;
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--wb-border);

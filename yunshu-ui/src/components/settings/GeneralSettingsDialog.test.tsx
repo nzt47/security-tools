@@ -65,15 +65,16 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof GeneralSett
 }
 
 describe('通用设置 · 外壳', () => {
-  it('渲染四个分区，点击分区交给受控回调', () => {
+  it('渲染三个分区（外观已取消），点击分区交给受控回调', () => {
     const { onSectionChange } = renderDialog()
     expect(screen.getByRole('tab', { name: '通用' })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: '外观' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: '快捷键' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: '关于' })).toBeTruthy()
+    // 2026-11-28 Owner：外观分区取消（界面主题在顶栏、对话外观在对话工具条）
+    expect(screen.queryByRole('tab', { name: '外观' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('tab', { name: '外观' }))
-    expect(onSectionChange).toHaveBeenCalledWith('appearance')
+    fireEvent.click(screen.getByRole('tab', { name: '快捷键' }))
+    expect(onSectionChange).toHaveBeenCalledWith('shortcuts')
   })
 
   it('Esc 关闭（ModalBase 捕获阶段）', () => {
@@ -101,22 +102,10 @@ describe('通用设置 · 偏好行', () => {
     expect(useChatPrefsStore.getState().mode).toBe('retrieval')
   })
 
-  it('外观分区切界面主题：html.light 生效并持久化', () => {
-    localStorage.removeItem('yunshu-theme')
-    document.documentElement.classList.remove('light')
-    renderDialog({ section: 'appearance' })
-    fireEvent.change(screen.getByLabelText('界面主题'), { target: { value: 'light' } })
-    expect(document.documentElement.classList.contains('light')).toBe(true)
-    expect(localStorage.getItem('yunshu-theme')).toBe('light')
-    fireEvent.change(screen.getByLabelText('界面主题'), { target: { value: 'dark' } })
-    expect(document.documentElement.classList.contains('light')).toBe(false)
-  })
-
-  it('外观分区改输出格式，不动显示开关', () => {
-    renderDialog({ section: 'appearance' })
-    fireEvent.change(screen.getByLabelText('输出格式'), { target: { value: 'terminal' } })
-    expect(useChatPrefsStore.getState().format).toBe('terminal')
-    expect(useChatPrefsStore.getState().showThinking).toBe(true)
+  it('通用分区不再出现界面主题/输出格式（已外移）', () => {
+    renderDialog({ section: 'general' })
+    expect(screen.queryByLabelText('界面主题')).toBeNull()
+    expect(screen.queryByLabelText('输出格式')).toBeNull()
   })
 })
 

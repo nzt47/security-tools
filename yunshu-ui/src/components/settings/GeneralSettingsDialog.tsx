@@ -8,42 +8,34 @@
  *   · 写入即时生效（zustand 持久化），失败无从发生（本地存储），故不需要 DSH 那套
  *     「写入中禁用 + 失败重试」的状态机；开关立即反映 store 真值。
  *
- * 【为什么没有「界面主题 亮/暗」】云枢目前只有一套深色 token（index.css 无 .dark 覆盖块），
- * 做一个点了没效果的开关比不做更糟；等真有浅色 token 再加这一行。
+ * 【2026-11-28 Owner 调整】取消「外观」分区：
+ *   · 界面主题搬到**顶栏**（ThemeMenu：亮 / 暗 / 跟随系统）；
+ *   · 对话外观（输出格式 / 主题 / 气泡 / 字号）本来就有对话工具条的「外观」菜单，不在这里重复。
+ *   本弹窗只留「通用（行为偏好）/ 快捷键 / 关于」三分区。
  */
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Button, ModalBase, Select, Switch, Tabs } from '@/components/ui'
 import {
-  CHAT_BUBBLE_STYLES,
-  CHAT_FONT_SIZES,
-  CHAT_FORMATS,
   CHAT_MODES,
-  CHAT_THEMES,
   COLLAPSE_TIMINGS,
   FOLDED_REPLIES,
   PERMISSION_MODES,
   TRANSCRIPT_VIEW_MODES,
   useChatPrefsStore,
-  type ChatBubbleKey,
-  type ChatFontKey,
-  type ChatFormat,
   type ChatMode,
-  type ChatThemeKey,
   type CollapseTiming,
   type FoldedReplies,
   type PermissionMode,
   type TranscriptViewMode,
 } from '@/stores/useChatPrefsStore'
-import { applyTheme, readThemeMode, useResolvedTheme, type ThemeMode } from '@/lib/theme'
 import AboutSection from './AboutSection'
 import { SHORTCUT_ITEMS } from './shortcuts'
 
-export type SettingsSectionId = 'general' | 'appearance' | 'shortcuts' | 'about'
+export type SettingsSectionId = 'general' | 'shortcuts' | 'about'
 
 /** 分区表（顺序即导航顺序；与 Tabs 的 items 一一对应） */
 export const SETTINGS_SECTIONS: { id: SettingsSectionId; label: string }[] = [
   { id: 'general', label: '通用' },
-  { id: 'appearance', label: '外观' },
   { id: 'shortcuts', label: '快捷键' },
   { id: 'about', label: '关于' },
 ]
@@ -92,18 +84,6 @@ export default function GeneralSettingsDialog({
   const setCollapseTiming = useChatPrefsStore((s) => s.setCollapseTiming)
   const foldedReplies = useChatPrefsStore((s) => s.foldedReplies)
   const setFoldedReplies = useChatPrefsStore((s) => s.setFoldedReplies)
-  const format = useChatPrefsStore((s) => s.format)
-  const theme = useChatPrefsStore((s) => s.theme)
-  const bubbleStyle = useChatPrefsStore((s) => s.bubbleStyle)
-  const fontSize = useChatPrefsStore((s) => s.fontSize)
-  const setStyle = useChatPrefsStore((s) => s.setStyle)
-  // 界面主题（亮/暗/跟随系统）：值住在 lib/theme，不进 zustand
-  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => readThemeMode())
-  const resolvedTheme = useResolvedTheme()
-  const changeThemeMode = (next: ThemeMode) => {
-    setThemeModeState(next)
-    applyTheme(next)
-  }
 
   return (
     <ModalBase
@@ -190,74 +170,6 @@ export default function GeneralSettingsDialog({
                 checked={showToolCalls}
                 onCheckedChange={(next) => setDisplay('toolcalls', next)}
                 label="显示工具调用"
-              />
-            </Row>
-          </div>
-        )}
-
-        {section === 'appearance' && (
-          <div className="divide-y divide-border">
-            <Row
-              title="界面主题"
-              description={
-                themeMode === 'system'
-                  ? `跟随系统（当前：${resolvedTheme === 'light' ? '浅色' : '深色'}）`
-                  : themeMode === 'light'
-                    ? '浅色：整站换肤（对话气泡也会换浅色配色）'
-                    : '深色：工作台默认观感'
-              }
-            >
-              <Select
-                aria-label="界面主题"
-                className="w-40"
-                size="sm"
-                options={[
-                  { label: '亮色', value: 'light' },
-                  { label: '暗色', value: 'dark' },
-                  { label: '跟随系统', value: 'system' },
-                ]}
-                value={themeMode}
-                onChange={(value) => changeThemeMode(value as ThemeMode)}
-              />
-            </Row>
-            <Row title="输出格式" description={CHAT_FORMATS[format]?.hint}>
-              <Select
-                aria-label="输出格式"
-                className="w-40"
-                size="sm"
-                options={toOptions(CHAT_FORMATS)}
-                value={format}
-                onChange={(value) => setStyle({ format: value as ChatFormat })}
-              />
-            </Row>
-            <Row title="对话主题" description="只改对话气泡配色，不动全局界面主题。">
-              <Select
-                aria-label="对话主题"
-                className="w-40"
-                size="sm"
-                options={toOptions(CHAT_THEMES)}
-                value={theme}
-                onChange={(value) => setStyle({ theme: value as ChatThemeKey })}
-              />
-            </Row>
-            <Row title="气泡样式" description="圆角大小与尾巴形状。">
-              <Select
-                aria-label="气泡样式"
-                className="w-40"
-                size="sm"
-                options={toOptions(CHAT_BUBBLE_STYLES)}
-                value={bubbleStyle}
-                onChange={(value) => setStyle({ bubbleStyle: value as ChatBubbleKey })}
-              />
-            </Row>
-            <Row title="对话字号" description="只作用于消息区，不影响其他页面。">
-              <Select
-                aria-label="对话字号"
-                className="w-40"
-                size="sm"
-                options={toOptions(CHAT_FONT_SIZES)}
-                value={fontSize}
-                onChange={(value) => setStyle({ fontSize: value as ChatFontKey })}
               />
             </Row>
           </div>

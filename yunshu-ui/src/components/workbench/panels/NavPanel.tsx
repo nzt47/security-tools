@@ -15,7 +15,6 @@ import { ChevronDown, Search, X } from 'lucide-react'
 import { Button, Input, RowButton } from '@/components/ui'
 import { HUB_NAV, filterNav, type HubNavItem } from '../../../workbench/hubNav'
 import { useWorkbenchNav } from '../../../workbench/navStore'
-import BuildStamp from '../BuildStamp'
 
 function NavLeaf({ item, depth }: { item: HubNavItem; depth: number }) {
   const activeKey = useWorkbenchNav((s) => s.activeKey)
@@ -164,12 +163,7 @@ export function NavPanel() {
         )}
       </div>
 
-      {/* 页脚：应用身份 + 构建戳（2026-11-21 从顶栏移到此处 —— 顶栏的构建戳与「当前叶子」
-          都不是导航/操作，放这里与「云枢 · 统一工作台 v3」同处更自然）。 */}
-      <div className="flex flex-col gap-0.5 border-t border-border p-3 text-micro text-muted-foreground">
-        <span>云枢 · 统一工作台 v3</span>
-        <BuildStamp />
-      </div>
+      {/* 页脚已清空（2026-11-28）：应用身份 + 构建戳移到顶栏，与工具区同处一行 */}
     </div>
   )
 }

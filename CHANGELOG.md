@@ -4,6 +4,24 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-28: 界面主题上顶栏 / 取消设置·外观分区 / 版本与构建戳移到顶栏 ✅
+
+**影响模块**: `yunshu-ui/src/components/workbench/ThemeMenu.tsx`（新）、`WorkbenchApp.tsx`、
+`panels/NavPanel.tsx`、`styles/workbench.css`、`components/settings/GeneralSettingsDialog.tsx`
+
+### Changed
+- **界面主题搬到顶栏**：新增 `ThemeMenu`（亮色 / 暗色 / 跟随系统）；图标随当前模式变
+  （太阳 / 月亮 / 显示器），点开三选一，选中即生效并持久化（沿用 `yunshu-theme`）。
+- **通用设置取消「外观」分区**：分区收敛为 通用 / 快捷键 / 关于。
+  对话外观（输出格式/主题/气泡/字号）本来就有对话工具条「外观」菜单，不在设置里重复。
+- **「云枢 · 统一工作台 v3」+ 构建戳从导航栏页脚移到顶栏**右侧工具区（lg 以下隐藏版本文字），
+  导航栏页脚清空；构建戳样式改为顶栏同一行的胶囊。
+
+### 实测
+- `ThemeMenu.test.tsx` 2 条（切亮色 ⇒ html.light + 持久化；切回暗色移除 class）；
+  设置页外壳测试改为「三分区、无外观 tab」；工作台壳测试 22 条通过；`npm run ui:check` 全绿。
+- 真机（dev 1440×900）：深浅两态顶栏、主题菜单、三分区设置截图核对。
+
 ## [CHG] - 2026-11-28: fix 浅色 —— 提示词实验室整页仍深色（--pl-* 是 :root 级色板）✅
 
 **影响模块**: `yunshu-ui/src/pages/PromptLab.css`、`yunshu-ui/src/styles/lightTheme.coverage.test.ts`

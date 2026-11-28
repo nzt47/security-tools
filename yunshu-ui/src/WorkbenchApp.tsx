@@ -50,6 +50,8 @@ import Toaster from './components/Toaster';
 import AlarmBell from './components/AlarmBell'
 import LlmGateControl from './components/workbench/LlmGateControl';
 import GeneralSettingsDialog, { type SettingsSectionId } from './components/settings/GeneralSettingsDialog';
+import ThemeMenu from './components/workbench/ThemeMenu';
+import BuildStamp from './components/workbench/BuildStamp';
 import ServiceUpdateNotice from './components/settings/ServiceUpdateNotice';
 import ServiceHealthPill from './components/workbench/ServiceHealthPill';
 import { useGlobalShortcuts } from './components/settings/useGlobalShortcuts';
@@ -313,6 +315,11 @@ export default function WorkbenchApp() {
         </div>
 
         <div className="flex items-center gap-3">
+          {/* 应用身份 + 构建戳（2026-11-28 从导航栏页脚移到顶栏）：放在右侧工具区的最左端 */}
+          <span className="hidden items-center gap-1 text-micro text-muted-foreground lg:flex" title="应用版本与页面构建时间">
+            云枢 · 统一工作台 v3
+          </span>
+          <BuildStamp />
           <span className="hidden font-mono text-caption text-slate-500 sm:inline">
             {isElectron()
               ? '拖面板顶部抓手移动 · 拖到窗口边缘分离为独立窗口'
@@ -370,6 +377,8 @@ export default function WorkbenchApp() {
           <ServiceHealthPill />
           {/* LLM 禁用时段（2026-11-20）：顶栏开关 + 时段配置弹窗。 */}
           <LlmGateControl />
+          {/* 界面主题（2026-11-28 从通用设置·外观搬到顶栏）：亮 / 暗 / 跟随系统 */}
+          <ThemeMenu />
           {/* 通用设置（2026-11-28）：用户偏好统一入口；Ctrl/⌘+, 同效。 */}
           <Button
             type="button"
