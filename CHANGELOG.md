@@ -4,6 +4,33 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 上下文面板「本轮装配」摘要（B 档，只读 + 深链） ✅
+
+**影响模块**: `plugins/chat.py`、`agent/skills_mgmt/layered.py`、
+`yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`（+ 相关测试）
+
+### 为什么做这一档（先评估，再动手）
+- 对话里只有「思考 / 工具」两束是**刻意**的：2026-10-02 删掉四条拟态阶段（意图识别/知识检索/
+  规划分解/工具调用总是显示完成），口径是「界面声称的必须真的执行过」。
+- 但「这轮到底装了什么」原先要跨页猜：面板只给 token，不给工具条数、不给历史被预算丢了几条、
+  不给技能走的是哪一档。完整请求（system + messages + tools）已在「LLM 通信监控」逐条可查 ⇒
+  **不再做对话第三束**（两处都做 = 第二套更粗的口径，必然与实测漂移），只做只读摘要 + 深链。
+
+### Changed
+- 后端 `context_breakdown` 新增四个装配点实测字段：`tool_count`（本轮裁剪后真下发的条数）、
+  `dropped_messages`（历史预算丢掉的条数）、`skill_layer_mode` / `skill_layer_canary`；
+  `layered.layer_mode()` 收成全仓唯一读 `CP_SKILL_LAYER_MODE` 的地方（注入决策与面板显示同源）。
+- 前端展开面板新增一行「本轮装配」：系统 / 工具 n 个·tok / 历史 tok（预算丢弃 k 条）/
+  技能层 full|l1（灰名单数）/ 压缩 k 次 + 右侧「查看完整请求 →」深链到提示词实验室 · LLM 通信监控；
+  取不到就显示 — 与「还没有实测样本」，不拿 0 冒充。
+
+### 实测
+- 真实一轮（部署后）：`context_breakdown = {tool_count: 37, dropped_messages: 0, skill_layer_mode:
+  "full", system_tokens: 236, tools_tokens: 10104, history_tokens: 8}`，三数相加 10348 = 同轮
+  `metered.prompt_tokens`（口径自洽）；工具 37 与主线可见集一致。
+- 测试：ContextManagerBar 12 条（新增 2）、workbench 全量 270 条、`npm run ui:check` 全绿；
+  干净 worktree `scan_settings --check` 零缺口 + 82 passed（含 10 条 layer_mode 用例）。
+
 ## [CHG] - 2026-11-29: 顶栏跟随系统图标 / ChatStyleMenu act 警告 ✅
 
 **影响模块**: `yunshu-ui/src/components/workbench/ThemeMenu.tsx`、
