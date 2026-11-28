@@ -4,6 +4,26 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-28: fix 浅色 —— 提示词实验室整页仍深色（--pl-* 是 :root 级色板）✅
+
+**影响模块**: `yunshu-ui/src/pages/PromptLab.css`、`yunshu-ui/src/styles/lightTheme.coverage.test.ts`
+
+### 根因
+- PromptLab 有一套自己的页面色板 `--pl-*`（23 个），定义在 **`:root`** 上、是字面量深色值。
+  Tailwind 调色板镜像只覆盖 `--color-*`，管不到这套变量 ⇒ 浅色下整页（顶栏、卡片、预览、雷达图）仍是深色。
+  Owner 报「提示词叶子下的浅色都还不正常」即此。
+
+### 修复
+- `PromptLab.css` 追加 `html.light` 覆盖块：23 个 `--pl-*` 逐一给浅色值
+  （页面底/卡片/文字/状态色，色相不变、明度反向；accent 取 cyan-700 保证浅底对比度）。
+- 守卫升级：`lightTheme.coverage.test.ts` 新增「**:root 里的颜色字面量色板必须有 html.light 覆盖**」
+  （别名 var()/color-mix() 与非颜色值自动跳过）；例外只有 `--dc-`（DevConsole 深色浮层）/ `--ve-`（白底编辑器）。
+
+### 实测
+- 提示词三个 Tab（影响因素 / 身份提示词 / LLM 通信监控）浅色截图正常；
+- 25 个页面像素级亮度扫描：内容区平均亮度 **0.93~0.98**（阈值 0.45 判深色），无残留深色页；
+- `npm run ui:check` 全绿，`css_hardcoded_color` 仍 0（色板定义行不计，与 index.css 同口径）。
+
 ## [CHG] - 2026-11-28: 浅色主题 P1/P2/P3 —— 逐页检查 + 代码块浅色 + 覆盖守卫 ✅
 
 **影响模块**: `yunshu-ui/src/styles/light-theme.css`、`yunshu-ui/src/styles/lightTheme.coverage.test.ts`（新）、

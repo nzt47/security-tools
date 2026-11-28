@@ -46,6 +46,22 @@ function usedFamilies(): Set<string> {
   return families
 }
 
+/** 有意不跟随浅色的：DevConsole 是深色开发浮层；VisualEditor 本身就是白底编辑器 */
+const PALETTE_ALLOW = new Set(['--dc-', '--ve-'])
+
+function cssFiles(): string[] {
+  const out: string[] = []
+  const walkCss = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name)
+      if (statSync(full).isDirectory()) walkCss(full)
+      else if (name.endsWith('.css')) out.push(full)
+    }
+  }
+  walkCss(findSrc())
+  return out
+}
+
 describe('浅色主题覆盖守卫', () => {
   it('所有在用的调色板家族都在 light-theme.css 里有变量；例外必须有理由', () => {
     const css = readFileSync(join(findSrc(), 'styles', 'light-theme.css'), 'utf-8')
@@ -54,6 +70,30 @@ describe('浅色主题覆盖守卫', () => {
       .filter((family) => !css.includes('--color-' + family + '-50:'))
       .sort()
     expect(missing, '这些家族没有浅色变量，浅色下不会换肤：' + missing.join(', ')).toEqual([])
+  })
+
+  it('页面级色板（定义在 :root 的整套颜色）必须有 html.light 覆盖', () => {
+    const all = cssFiles().map((file) => readFileSync(file, 'utf-8'))
+    const lightBlocks = all
+      .flatMap((text) => [...text.matchAll(/html\.light\s*\{([^}]*)\}/g)])
+      .map((m) => m[1])
+      .join('\n')
+    const missing: string[] = []
+    for (const text of all) {
+      for (const block of text.matchAll(/:root\s*\{([^}]*)\}/g)) {
+        for (const decl of block[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+          const name = decl[1]
+          const value = decl[2].trim()
+          if (PALETTE_ALLOW.has(name.slice(0, 5))) continue
+          // 别名（var(...) / color-mix(...)）跟着 token 走；非颜色值（圆角/字体/尺寸）不参与
+          if (/^(var|color-mix)\(/.test(value)) continue
+          if (!/^(#|rgb|hsl|oklch|color\()/i.test(value)) continue
+          if (!lightBlocks.includes(name + ':')) missing.push(name)
+        }
+      }
+    }
+    const unique = [...new Set(missing)]
+    expect(unique, '这些 :root 色板没有浅色覆盖（页面会整页保持深色）：' + unique.join(', ')).toEqual([])
   })
 
   it('守卫不是永远绿：抽掉 slate 变量就会被判缺失', () => {

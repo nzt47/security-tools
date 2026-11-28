@@ -1143,4 +1143,32 @@
   .pl-card-grid {
     grid-template-columns: 1fr;
   }
+}/* ── 浅色主题（2026-11-28）──────────────────────────────────────────
+   --pl-* 定义在 :root 上（全局），浅色下必须整套覆盖，否则这一页会保持深色：
+   页面底色 / 卡片 / 文字 / 状态色全部按浅色底重取值，色相不变、明度反向。 */
+html.light {
+  --pl-canvas: #f5f8fc;
+  --pl-canvas-raised: #ffffff;
+  --pl-overlay: #ffffff;
+  --pl-surface-sunken: #eef2f7;
+  --pl-surface: #ffffff;
+  --pl-scrim: #e2e8f0;
+  --pl-accent: #0e7490;
+  --pl-accent-alt: #0284c7;
+  --pl-text-muted: #64748b;
+  --pl-text-primary: #0f172a;
+  --pl-text-secondary: #475569;
+  --pl-success-text: #047857;
+  --pl-tool-accent-text: #6d28d9;
+  --pl-token-accent: #db2777;
+  --pl-token-accent-text: #be185d;
+  --pl-danger: #dc2626;
+  --pl-danger-text: #b91c1c;
+  --pl-warning: #b45309;
+  --pl-warning-text: #92400e;
+  --pl-warning-strong: #78350f;
+  --pl-text-highlight: #0c4a6e;
+  --pl-shadow: rgb(15 23 42 / 0.18);
+  --pl-tool-accent: #7c3aed;
 }
+
