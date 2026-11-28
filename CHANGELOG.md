@@ -4,6 +4,25 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-28: 浅色主题 P1/P2/P3 —— 逐页检查 + 代码块浅色 + 覆盖守卫 ✅
+
+**影响模块**: `yunshu-ui/src/styles/light-theme.css`、`yunshu-ui/src/styles/lightTheme.coverage.test.ts`（新）、
+`docs/plan/2026-11-28-浅色主题迁移方案.md`
+
+### Changed
+- **P1**：浅色下逐页目检 15 个页面（工作台 / 治理看板 / 记忆管理 / 能力获取 / 工具与接入 / 运行监控 / 技能中心 /
+  工作流 / 回放中心 / 平台能力 / 系统总览 / 日志与审计 / 资产管理 / 业务看板 / 工具详情），未见不可读；
+  边角页（消息中心/分身/提示词/操作组）随日常使用再看。
+- **P2**：代码块接浅色高亮（`atom-one-light` 14 条规则，选择器统一 `html.light` 前缀，颜色登记成 10 个
+  `--hljs-*` 变量）；指标/性能图表抽查可读；终端面板与 DevConsole 保留深色（有意）。
+- **P3**：新增 `lightTheme.coverage.test.ts` 守卫 —— 源码里出现的调色板家族必须在 `light-theme.css` 有变量，
+  例外只有 gray/green/blue（Profile 白底页，写在 ALLOW 里并注明理由）。
+
+### 实测
+- `npm run ui:check` 全绿（`css_hardcoded_color` 保持 0：高亮色全部走自定义属性定义，与 index.css 同口径）；
+  `lightTheme.coverage.test.ts` 2 条 + theme/chat 9 条通过；
+  真机：浅色 hljs 探针 `bg=#fafafa / fg=#383a42`，深色仍 `bg=#282c34 / fg=#abb2bf`（互不串色）。
+
 ## [CHG] - 2026-11-28: 浅色主题（立项 + P0 机制）✅
 
 **影响模块**: `yunshu-ui/src/styles/light-theme.css`（新）、`src/lib/theme.ts`（新）、`src/index.css`、

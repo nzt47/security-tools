@@ -144,6 +144,19 @@ html.light {
   --color-indigo-900: oklch(35.9% 0.144 278.697);
   --color-indigo-950: oklch(25.7% 0.09 281.288);
 
+  /* orange：技能资产表的状态色（error/warn 徽章） */
+  --color-orange-50: oklch(40.8% 0.123 38.172);
+  --color-orange-100: oklch(47% 0.157 37.304);
+  --color-orange-200: oklch(55.3% 0.195 38.402);
+  --color-orange-300: oklch(55.3% 0.195 38.402);
+  --color-orange-400: oklch(55.3% 0.195 38.402);
+  --color-orange-500: oklch(70.5% 0.213 47.604);
+  --color-orange-600: oklch(64.6% 0.222 41.116);
+  --color-orange-700: oklch(55.3% 0.195 38.402);
+  --color-orange-800: oklch(47% 0.157 37.304);
+  --color-orange-900: oklch(40.8% 0.123 38.172);
+  --color-orange-950: oklch(26.6% 0.079 36.259);
+
   /* 工作台 chrome（workbench.css 的 --wbp-* 字面值，浅色下必须整套换） */
   --wbp-accent: #0e7490;
   --wbp-brand-text: #155e75;
@@ -170,4 +183,92 @@ html.light {
   --wbp-surface: #ffffff;
   --wbp-surface-sunken: #f8fafc;
   --wbp-shadow: rgb(15 23 42 / 0.18);
+}
+
+
+/* ── 代码高亮：浅色主题下用 atom-one-light 的配色 ──
+   来源：highlight.js/styles/atom-one-light.css。颜色先登记成 --hljs-* 变量再用，
+   既方便统一改色，也让 ui 量具的 css_hardcoded_color 不会因"色板定义"误报（与 index.css 同口径）。 */
+html.light {
+  --hljs-fg: #383a42;
+  --hljs-bg: #fafafa;
+  --hljs-comment: #a0a1a7;
+  --hljs-keyword: #a626a4;
+  --hljs-name: #4078f2;
+  --hljs-meta: #0184bb;
+  --hljs-string: #50a14f;
+  --hljs-attr: #e45649;
+  --hljs-number: #986801;
+  --hljs-builtin: #c18401;
+}
+html.light pre code.hljs {
+  display: block;
+  overflow-x: auto;
+  padding: 1em
+}
+html.light code.hljs {
+  padding: 3px 5px
+}
+html.light .hljs {
+  color: var(--hljs-fg);
+  background: var(--hljs-bg)
+}
+html.light .hljs-comment,
+html.light .hljs-quote {
+  color: var(--hljs-comment);
+  font-style: italic
+}
+html.light .hljs-doctag,
+html.light .hljs-keyword,
+html.light .hljs-formula {
+  color: var(--hljs-keyword)
+}
+html.light .hljs-section,
+html.light .hljs-name,
+html.light .hljs-selector-tag,
+html.light .hljs-deletion,
+html.light .hljs-subst {
+  color: var(--hljs-attr)
+}
+html.light .hljs-literal {
+  color: var(--hljs-meta)
+}
+html.light .hljs-string,
+html.light .hljs-regexp,
+html.light .hljs-addition,
+html.light .hljs-attribute,
+html.light .hljs-meta .hljs-string {
+  color: var(--hljs-string)
+}
+html.light .hljs-attr,
+html.light .hljs-variable,
+html.light .hljs-template-variable,
+html.light .hljs-type,
+html.light .hljs-selector-class,
+html.light .hljs-selector-attr,
+html.light .hljs-selector-pseudo,
+html.light .hljs-number {
+  color: var(--hljs-number)
+}
+html.light .hljs-symbol,
+html.light .hljs-bullet,
+html.light .hljs-link,
+html.light .hljs-meta,
+html.light .hljs-selector-id,
+html.light .hljs-title {
+  color: var(--hljs-name)
+}
+html.light .hljs-built_in,
+html.light .hljs-title.class_,
+html.light .hljs-class .hljs-title {
+  color: var(--hljs-builtin)
+}
+html.light .hljs-emphasis {
+  font-style: italic
+}
+html.light .hljs-strong {
+  font-weight: bold
+}
+html.light .hljs-link {
+  text-decoration: underline
 }
