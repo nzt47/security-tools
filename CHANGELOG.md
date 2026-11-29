@@ -4,6 +4,17 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 状态条改三组读数（会话 / Token / 上下文） ✅
+
+**影响模块**: `yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`
+
+- Owner 定稿：折叠条一屏三组 ——「会话 X 轮 X 步 · X tok/s ｜ Token X M tok · 缓存命中 X% ｜
+  上下文 X k/X k · X%」；条上的水位条撤掉（展开面板里仍有进度明细）。
+- 取数不变：会话/步数 ← `/api/context/status`；TPS / Token / 缓存 ← `/api/llm-monitor/stats`（按选中会话）；
+  上下文 ← metered 实测装配量 / token_limit。取不到一律 —；缓存比例 null 时写「未上报」，不折算成 0。
+- 上下文组的悬浮说明仍是 DSH 三段式明细（系统提示词 / 工具定义 / 对话消息 + 实测装配）。
+- 测试：ContextManagerBar 27 条（重写状态条用例 + 新增「无 LLM 读数如实显示 —」），`ui:check` 全绿。
+
 ## [CHG] - 2026-11-29: 摘要版本历史（每版快照 + 面板回看） ✅
 
 **影响模块**: `agent/context/summary_history.py`（新）、`memory/storage.py`、`memory/memory_manager.py`、
