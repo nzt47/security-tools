@@ -4,6 +4,22 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 永不裁名单（跑验证 / 交互原语）+ 预算 shadow 复测 ✅
+
+**影响模块**: `agent/capregistry/pruning.py`、`tests/unit/test_tool_pruning.py`
+
+- `ALWAYS_KEEP = {run_tests, run_lint, ask_user_question, present}`：按名字**无条件保护**，
+  优先于「显式声明可裁」的逃逸口；判定原因写「在永不裁名单（跑验证 / 交互原语）」——
+  这四个多为 low/L0，靠 risk/confirm 推断永远保不住；
+- preview（当前 line / `max_tools=37`，零副作用）：boost + run_tests/run_lint **无增减**；
+  把 ask_user_question/present 加进 boost 反而挤掉 run_tests / run_sandbox ⇒ 这四个只走保护名单，
+  **不动 boost / max_tools**；
+- shadow 复测（部署后真实一轮）：
+  · 预算 6000：37 个工具、受保护 12 个，`would_drop` 10 个（含 search_files / docx_read 等）⇒ **太紧**；
+  · 预算 7000（已调）：`would_drop` 只剩 **compress / read_spill**，`used_tokens` 6,898，
+    四个永不裁工具都不在计划里，`applied=false`，工具集不变；
+- 测试：pruner + 装配层 60 条全绿（判据 +1；全量基线改为「两轴并集 + 永不裁名单」；生产口径 11→13）。
+
 ## [CHG] - 2026-11-29: 工具 schema 收到 60/50 + token 预算 shadow（只看不裁） ✅
 
 **影响模块**: `agent/tool_schema_pruner.py`、`agent/capregistry/pruning.py`、`agent/lines/assembler.py`、

@@ -68,3 +68,9 @@
   `merge_meta_tools` 追加在末尾）排得靠后 ⇒ 真开预算会先裁掉它们；
   **因此本轮只保留 shadow**；真开之前必须先把「跑测试 / 跑 lint」提进 boost（或改成按问句的相关性排序），
   再用 shadow 账目确认「被裁的都是这一轮用不到的」。
+- **永不裁名单（2026-11-29 21:00 落地）**：`run_tests` / `run_lint` / `ask_user_question` / `present`
+  进 `ALWAYS_KEEP`（按名字无条件保护，优先于「显式可裁」）。preview（cap 37）：boost 这四个
+  **无增减**；把交互原语加进 boost 反而挤掉 run_tests / run_sandbox ⇒ 只走保护名单，不动 boost / max_tools。
+- **shadow 复测**：预算 6000 太紧（would_drop 10，含 search_files / docx_read）；调到 **7000** 后
+  would_drop 只剩 **compress / read_spill**（used 6,898、applied=false、工具集不变），四个永不裁一个不碰。
+  下一步：观察一周，若 `would_drop` 始终只含可选工具，再把 `CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW` 置 0 真开。
