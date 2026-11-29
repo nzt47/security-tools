@@ -21,6 +21,11 @@
 - **前端持久化契约补三项**（`0ba7e7fc9`）：`transcriptView`/`collapseTiming`/`foldedReplies` 11-29 已进
   `partialize`，契约用例仍写 8 项 ⇒ `yunshui-ui-tests` 一直红在「运行 vitest」。改成 11 项后该 workflow
   run `46288821075` 四 job 全绿（本地全量：1 failed/1735 passed → 全绿）。
+- **编排包静态环修复**（observability-ci「架构规则校验」长期红的根因）：
+  `runs.py` 只为一个常量 `RUN_ROOT` 从 `runtime` 导入 ⇒ `runs ↔ runtime` 成环；
+  常量下沉到叶子模块 `agent/orchestration/paths.py`，另把 `runtime` 里两处
+  `from agent.orchestration import x` 改成指向子模块。`arch_rules --check` 由 1 条高严重度违规 → 0；
+  编排相关 54 条用例全绿。
 - **每日回归定性脚本**（`scripts/audit/daily_regression_triage.py`）：直接读 junit 产物列出唯一失败用例，
   绕开经常被中断的 GitHub log 流；4 条纯函数用例（产物挑选 / failure+error / 首行 message / 全绿措辞）。
 - **daily regression 的 Windows 唯一失败**（`401ee6a93`）：junit 产物显示 27,720 条里只有

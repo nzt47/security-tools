@@ -21,7 +21,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from agent.orchestration.runtime import RUN_ROOT
+# 【2026-11-30】常量下沉到叶子模块，别再从 runtime 导入（会形成 runs ↔ runtime 静态环）
+from agent.orchestration.paths import RUN_ROOT
 
 logger = logging.getLogger(__name__)
 

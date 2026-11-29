@@ -38,9 +38,9 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
-_ROOT = Path(__file__).resolve().parents[2]
-#: run 目录根（常量路径；每个 run 一个子目录，只写这里）
-RUN_ROOT = _ROOT / "data" / "orchestration"
+# 【2026-11-30】RUN_ROOT 下沉到叶子模块 agent/orchestration/paths.py：
+#   runs.py 只需要这个常量，却原来要从 runtime 导入 ⇒ runs ↔ runtime 成静态环。
+from agent.orchestration.paths import RUN_ROOT
 #: 冻结的 JS runner（与运行时同目录；node --allow-fs-read 会把它一起放行）
 RUNNER_PATH = Path(__file__).resolve().parent / "node_runner.mjs"
 #: 入口脚本在 run 目录里的固定文件名
@@ -448,8 +448,13 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
     if not probe.get("ok"):
         return _fail("no_net_fence" if probe.get("permission") else "no_node")
 
-    from agent.orchestration import whitelist as _whitelist
-    resolved = _whitelist.resolve(line=line, allow_tools=allow_tools)
+    # 【2026-11-30】直接从**子模块**导入，不再 `from agent.orchestration import whitelist`：
+    #   包 `agent/orchestration/__init__.py` 自己会 import runtime（第 8 行），
+    #   于是这条语句在包初始化期形成 runtime → 包 → runtime 的环
+    #   （arch_rules: no_circular_dependency，observability-ci「架构规则校验」因此长期红）。
+    #   指向子模块不改变加载顺序，只是把静态依赖边的目标从「包」挪到「叶子模块」。
+    from agent.orchestration.whitelist import resolve as _resolve_whitelist
+    resolved = _resolve_whitelist(line=line, allow_tools=allow_tools)
     if not resolved.get("ok"):
         payload = _fail(str(resolved.get("code") or "line_unavailable"))
         payload["line"] = str(resolved.get("line") or "")
@@ -604,7 +609,8 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
                     code = "cap_state"
                     break
                 op = str(msg.get("op") or "")
-                from agent.orchestration import state as _state
+                # 【2026-11-30】同 451 行：指向子模块，避开 runtime → 包 → runtime 的静态环
+                import agent.orchestration.state as _state
                 envelope = _state.apply(op, msg.get("value"),
                                         session_id=session_id, root=RUN_ROOT)
                 _audit("orchestration_state", {
@@ -733,7 +739,7 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
     # ── E4-2：只读投影（checkpoint + run 索引）────────────────────────────
     # 【为什么是旁路】结果面坏了只是"看不到这次 run"，不该让已经跑完的 run 报错。
     try:
-        from agent.orchestration import runs as _runs
+        import agent.orchestration.runs as _runs
 
         # checkpoint 带上 session_id（详情面板要显示"哪个会话的 run"）；
         # 索引本来就有（结果面按会话过滤用）。
