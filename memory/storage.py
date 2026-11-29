@@ -7,6 +7,7 @@ import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 #: 每会话摘要文件名里的 sid 摘要长度（sha256 前 16 位十六进制）
 #: 【为什么用 sha256 而不是原样拼】会话 id 来自请求，直接拼路径就是路径注入；
@@ -182,23 +183,39 @@ class Storage:
             logger.info(f"[Storage.delete_message] 已删除 {removed} 条 id={target}")
             return True
 
-    def _summary_paths(self, session_id: str = "") -> tuple[Path, Path]:
-        """返回 (摘要文件, 版本文件)。session_id 为空 = 全局文件（旧口径）。"""
+    def summary_token(self, session_id: str = "") -> str:
+        """摘要文件名里的 token（= 该摘要的唯一后缀）。
+
+        【为什么单独抽出来】摘要正文、版本号、以及 2026-11-29 新增的**版本历史目录**
+        必须用同一个 token 命名；三处各算一遍哈希，迟早有一处改了长度/前后缀而对不上。
+        空会话 = 旧口径的全局摘要（文件名就是 summary.txt），token 记作 "global"。
+        """
         sid = str(session_id or "")
         if not sid:
-            return self.summary_file, self.version_file
-        key = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:_SESSION_SUMMARY_HEX]
-        return (self.data_dir / ("summary_%s.txt" % key),
-                self.data_dir / ("summary_%s.version.txt" % key))
+            return "global"
+        return hashlib.sha256(sid.encode("utf-8")).hexdigest()[:_SESSION_SUMMARY_HEX]
 
-    def save_summary(self, summary: str, version: int, session_id: str = ""):
-        """保存摘要（线程安全）。
+    def _summary_paths(self, session_id: str = "") -> tuple[Path, Path]:
+        """返回 (摘要文件, 版本文件)。session_id 为空 = 全局文件（旧口径）。"""
+        token = self.summary_token(session_id)
+        if token == "global":
+            return self.summary_file, self.version_file
+        return (self.data_dir / ("summary_%s.txt" % token),
+                self.data_dir / ("summary_%s.version.txt" % token))
+
+    def save_summary(self, summary: str, version: int, session_id: str = "",
+                     meta: Optional[dict] = None):
+        """保存摘要（线程安全），并留一份**版本快照**。
 
         Args:
             session_id: 空 = 全局摘要（旧行为）；非空 = 该会话自己的摘要文件。
+            meta: 可选元数据（messages / trigger / source / used_prefix），只进版本历史索引；
+                摘要正文文件本身不受影响。这里是摘要**唯一**的落盘入口：压缩与手工编辑
+                都经过它 ⇒ 历史天然覆盖两条写路径（不要在调用方另记一份）。
         """
         logger.info(f"[Storage.save_summary] 开始保存摘要，版本: {version}，会话: {session_id or '(全局)'}")
         summary_file, version_file = self._summary_paths(session_id)
+        token = self.summary_token(session_id)
         self._ensure_dir()
         try:
             with self._write_lock:
@@ -207,6 +224,13 @@ class Storage:
                 logger.info(f"[Storage.save_summary] 写入版本文件: {version_file}")
                 version_file.write_text(str(version), encoding="utf-8")
                 logger.info(f"[Storage.save_summary] 摘要保存成功")
+            # 【2026-11-29】版本快照：best-effort，失败只记日志，绝不让摘要保存失败。
+            #   放在锁外：历史模块自带锁，且它的失败与摘要落盘无关。
+            try:
+                from agent.context import summary_history as _history
+                _history.record(self.data_dir, token, version, summary, meta=meta)
+            except Exception:  # noqa: BLE001 历史失败不影响摘要
+                logger.debug("[Storage.save_summary] 版本快照失败（摘要已保存）")
         except OSError as e:
             logger.error(f"[Storage.save_summary] 写入失败: {e}")
             raise StorageError(f"写入摘要失败: {e}") from e
@@ -235,7 +259,12 @@ class Storage:
             raise StorageError(f"读取摘要失败: {e}") from e
 
     def clear_summary(self, session_id: str = ""):
-        """清空摘要文件并重置版本号（session_id 非空 = 只清该会话）"""
+        """清空摘要文件并重置版本号（session_id 非空 = 只清该会话）
+
+        【2026-11-29】同时清掉该摘要的**版本历史**：版本号会从 1 重计，旧条目留着就会与
+        "当前版本"对不上（界面会出现两个 v3、且旧 v3 被当成当前摘要）。清空是显式重置，
+        历史随摘要一起走。历史清不掉不影响清空本身。
+        """
         logger.info("[Storage.clear_summary] 开始清空摘要（会话: %s）", session_id or "(全局)")
         summary_file, version_file = self._summary_paths(session_id)
         try:
@@ -247,6 +276,12 @@ class Storage:
                     version_file.write_text("0", encoding="utf-8")
                     logger.info("[Storage.clear_summary] 版本号已重置为 0")
                 logger.info("[Storage.clear_summary] 摘要清空成功")
+            # 【2026-11-29】历史随摘要一起清（见 docstring）；失败只记日志，不阻断清空。
+            try:
+                from agent.context import summary_history as _history
+                _history.clear(self.data_dir, self.summary_token(session_id))
+            except Exception:  # noqa: BLE001
+                logger.debug("[Storage.clear_summary] 版本历史清理失败（摘要已清空）")
         except OSError as e:
             logger.error(f"[Storage.clear_summary] 清空失败: {e}")
             raise StorageError(f"清空摘要失败: {e}") from e

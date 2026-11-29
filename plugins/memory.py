@@ -443,6 +443,89 @@ def api_context_status():
     })
 
 
+@bp.route("/api/context/summary-versions")
+@_view(log=False)
+def api_context_summary_versions():
+    """摘要版本历史（**已迁移到统一信封**）：列出留存的摘要快照；指定 ?version=N 时回正文。
+
+    【为什么需要】2026-11-29 Owner 问「摘要有没有版本历史」。此前只存最新摘要 + 版本号，
+    界面只能看到"压缩了几次"，看不到"每次摘要长什么样、怎么变的"。现在每次落盘
+    （Storage.save_summary 这个唯一写入点，压缩与手工编辑都走它）留一份快照。
+
+    【口径】
+      · 会话解析与 /api/context/status 完全一致（显式且存在 ⇒ 用它；缺失/非法/已删 ⇒ 回落 current；
+        不 400 —— 切换中的竞态不该把历史打成错误）；
+      · 摘要键（token）由 MemoryManager.summary_history_key 给，与摘要文件名/版本号同源；
+      · 只读、不写任何文件；没有历史就回空表（界面如实写"还没有留存版本"，不伪造）；
+      · 正文按需读（?version=N），列表只给 preview，避免一次回几十 KB。
+    """
+    from app_server import _get_current_session_id, _session_mgr, _Yunshu
+    from agent.context import summary_history as _history
+
+    _requested = str(request.args.get("session_id") or "").strip()
+    session_id = ""
+    if _requested:
+        try:
+            if _session_mgr.get_session(_requested):
+                session_id = _requested
+        except Exception:  # noqa: BLE001 校验失败按"未指定"处理
+            session_id = ""
+    if not session_id:
+        session_id = _get_current_session_id()
+
+    try:
+        limit = int(request.args.get("limit") or 10)
+    except (TypeError, ValueError):
+        limit = 10
+
+    try:
+        key = _Yunshu._memory.summary_history_key(session_id)
+    except Exception:  # noqa: BLE001 取不到键 ⇒ 如实空表（不猜会话）
+        key = ""
+    rows = _Yunshu._memory.summary_versions(session_id, limit=limit) if key else []
+    try:
+        stored = int(_Yunshu._memory.summary_versions_count(session_id)) if key else 0
+    except Exception:  # noqa: BLE001
+        stored = len(rows)
+    current_version = 0
+    try:
+        current_version = int(_Yunshu._memory.compress_rounds_for(session_id) or 0)
+    except Exception:  # noqa: BLE001 取不到按 0（界面显示 — 由前端判空，不编版本）
+        current_version = 0
+
+    detail = None
+    raw_version = request.args.get("version")
+    if raw_version not in (None, ""):
+        try:
+            want = int(raw_version)
+        except (TypeError, ValueError):
+            want = 0
+        if want > 0:
+            try:
+                detail = _Yunshu._memory.summary_version_text(session_id, want)
+            except Exception:  # noqa: BLE001 读不到正文 = 未留存，不是错误
+                detail = None
+
+    return _ok({
+        # 回显"这份历史属于哪个会话"（与 status 同一套解析）
+        "session_id": session_id,
+        # 摘要作用域：session = 按会话分家（token 是会话哈希）；global = 全仓一份摘要
+        "summary_scope": ("session" if key and key != "global" else "global"),
+        # 与 summary_<token>.txt / 版本号同源的键（可人工核对磁盘文件）
+        "summary_token": key,
+        "current_version": current_version,
+        "stored": stored,
+        "max_versions": _history.MAX_VERSIONS,
+        # 新→旧：[{version, ts, chars, delta_chars, messages, trigger, source, used_prefix, preview}]
+        "versions": rows,
+        # 请求了 ?version=N 时的正文；未留存 ⇒ null（界面说"该版本没有保留正文"）
+        "version_detail": detail,
+        "note": ("每个版本一份快照（最多保留 %d 个）；列表只回前 %d 字预览，正文按 ?version=N 单独读。"
+                 "历史只从本功能上线后的写入开始；摘要被清空时历史一并清空。"
+                 % (_history.MAX_VERSIONS, _history.PREVIEW_CHARS)),
+    })
+
+
 @bp.route("/api/context/config", methods=["POST"])
 @_view(auth=True)
 def api_context_config():
@@ -783,7 +866,10 @@ def api_memory_update_summary():
     try:
         old = _Yunshu._memory.load_summary()
         version = old[1] if old else 0
-        _Yunshu._memory._storage.save_summary(summary, version + 1)
+        # 【2026-11-29】手工编辑也是一次摘要落盘：版本快照由 save_summary 统一记（source 标明来源），
+        #   否则「版本历史」会漏掉人工改出来的那一版，当前版本与历史列表对不上。
+        _Yunshu._memory._storage.save_summary(
+            summary, version + 1, meta={"source": "manual_edit"})
         _Yunshu._memory._black_box.log("summary_updated", {"version": version + 1, "length": len(summary)})
         return jsonify({"ok": True, "version": version + 1})
     except Exception as e:

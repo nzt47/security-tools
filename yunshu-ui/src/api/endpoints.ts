@@ -287,6 +287,8 @@ export const knowledgeCard = (slug: string) => `/api/knowledge/cards/${encodeURI
 export const CONTEXT_STATUS = '/api/context/status';
 export const CONTEXT_CONFIG = '/api/context/config';
 export const CONTEXT_COMPRESS = '/api/context/compress';
+/** 【2026-11-29】摘要版本历史：列表（?session_id=）与某一版正文（&version=N）同一端点 */
+export const CONTEXT_SUMMARY_VERSIONS = '/api/context/summary-versions';
 
 // ═══════════════════════════════════════════════════════════════
 //  经验库（/api/experience）

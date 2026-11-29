@@ -523,3 +523,158 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '窗口取值参考' })).toBeNull())
   })
 })
+
+/* ── 2026-11-29 摘要版本历史 ────────────────────────────────────────────────
+   Owner 问「摘要有没有版本历史」：面板现在能从 /api/context/summary-versions 回看每一版。
+   这里钉四件事：打开才取数且带选中会话、列表/正文分开取、没留存如实说"没有"、
+   未分家时如实标"全局摘要"。 */
+describe('ContextManagerBar · 摘要版本历史', () => {
+  const now = Math.floor(Date.now() / 1000)
+  const statusPayload = () => ({
+    session_id: 'sess-A',
+    current_tokens: 800,
+    token_limit: 131072,
+    percentage: 9.2,
+    per_message_send_limit: 131072,
+    per_message_recv_limit: 393216,
+    compress_threshold: 0.8,
+    compress_rounds: 12,
+    compress_rounds_window: 1,
+    status_level: 'ok',
+    send_tokens: 0,
+    recv_tokens: 0,
+    messages_count: 3,
+    turns: 2,
+    compactions_recent: [],
+  })
+  const versionsPayload = () => ({
+    session_id: 'sess-A',
+    summary_scope: 'session',
+    summary_token: 'abcabcabcabcabca',
+    current_version: 12,
+    stored: 2,
+    max_versions: 20,
+    note: '每个版本一份快照（最多保留 20 个）；列表只回前 200 字预览，正文按 ?version=N 单独读。',
+    versions: [
+      { version: 12, ts: now - 60, chars: 2341, delta_chars: 412, messages: 7,
+        trigger: 'manual', source: 'compression', preview: '第十二版的预览' },
+      { version: 11, ts: now - 7200, chars: 1929, delta_chars: null, messages: 3,
+        trigger: 'auto', source: 'compression', preview: '第十一版的预览' },
+    ],
+    version_detail: null,
+  })
+
+  const routeByUrl = (impl: (url: string) => unknown) => {
+    envMock.mockImplementation((url: string) => {
+      const u = String(url)
+      if (u.includes('/api/context/summary-versions')) return Promise.resolve(impl(u))
+      return Promise.resolve(statusPayload())
+    })
+  }
+
+  it('打开才取数：列表带选中会话，正文按 version 单独取', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    routeByUrl((u) => {
+      if (u.includes('version=12')) {
+        return { ...versionsPayload(), version_detail: {
+          version: 12, text: '第十二版全文', chars: 6, ts: now, messages: 7,
+          trigger: 'manual', source: 'compression', truncated: false } }
+      }
+      return versionsPayload()
+    })
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+
+    // 打开前不请求版本历史（不打开 = 不读盘）
+    await waitFor(() => expect(envMock).toHaveBeenCalled())
+    expect(envMock.mock.calls.every((c: unknown[]) => !String(c[0]).includes('summary-versions'))).toBe(true)
+
+    fireEvent.click(screen.getByTestId('summary-versions-open'))
+    const dlg = await screen.findByRole('dialog', { name: '摘要版本历史' })
+    expect(await screen.findByText('第十二版全文')).toBeTruthy()
+    expect(dlg.textContent).toContain('当前摘要')
+    expect(dlg.textContent).toContain('v12')
+    expect(dlg.textContent).toContain('留存')
+    expect(dlg.textContent).toContain('2')
+    expect(dlg.textContent).toContain('20')
+    // 两行版本都在（新→旧）
+    expect(screen.getByTestId('summary-version-12')).toBeTruthy()
+    expect(screen.getByTestId('summary-version-11')).toBeTruthy()
+    // 增量如实显示（+412 / 最早一版没有增量）
+    expect(dlg.textContent).toContain('+412')
+
+    const urls = envMock.mock.calls.map((c: unknown[]) => String(c[0]))
+    expect(urls.some((u) => u.includes('/api/context/summary-versions?session_id=sess-A'))).toBe(true)
+    expect(urls.some((u) => u.includes('version=12'))).toBe(true)
+  })
+
+  it('点另一版：正文换成那一版（不拿当前摘要冒充）', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    routeByUrl((u) => {
+      if (u.includes('version=11')) {
+        return { ...versionsPayload(), version_detail: {
+          version: 11, text: '第十一版全文', chars: 6, ts: now, messages: 3,
+          trigger: 'auto', source: 'compression', truncated: false } }
+      }
+      if (u.includes('version=12')) {
+        return { ...versionsPayload(), version_detail: {
+          version: 12, text: '第十二版全文', chars: 6, ts: now, messages: 7,
+          trigger: 'manual', source: 'compression', truncated: false } }
+      }
+      return versionsPayload()
+    })
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+    fireEvent.click(screen.getByTestId('summary-versions-open'))
+    expect(await screen.findByText('第十二版全文')).toBeTruthy()
+
+    fireEvent.click(screen.getByTestId('summary-version-11'))
+    expect(await screen.findByText('第十一版全文')).toBeTruthy()
+    expect(screen.queryByText('第十二版全文')).toBeNull()
+  })
+
+  it('请求的那一版没留存：如实说"没有留存正文"', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    routeByUrl(() => versionsPayload())   // version_detail 恒 null
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+    fireEvent.click(screen.getByTestId('summary-versions-open'))
+    const missing = await screen.findByTestId('summary-version-missing')
+    expect(missing.textContent).toContain('v12 没有留存正文')
+  })
+
+  it('没有留存版本时如实写"还没有留存版本"（不伪造一条）', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    routeByUrl(() => ({
+      ...versionsPayload(),
+      current_version: 0,
+      stored: 0,
+      versions: [],
+    }))
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+    fireEvent.click(screen.getByTestId('summary-versions-open'))
+    expect(await screen.findByTestId('summary-versions-empty')).toBeTruthy()
+    expect(screen.queryByTestId('summary-version-12')).toBeNull()
+  })
+
+  it('摘要未按会话分家时：如实标"全局摘要"并说明开关', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    routeByUrl(() => ({
+      ...versionsPayload(),
+      summary_scope: 'global',
+      summary_token: 'global',
+    }))
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+    fireEvent.click(screen.getByTestId('summary-versions-open'))
+    const dlg = await screen.findByRole('dialog', { name: '摘要版本历史' })
+    expect(dlg.textContent).toContain('全局摘要（未按会话分家）')
+    expect(dlg.textContent).toContain('CP_SESSION_SUMMARY_SCOPED')
+  })
+})

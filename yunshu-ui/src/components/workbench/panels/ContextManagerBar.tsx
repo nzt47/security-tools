@@ -10,7 +10,7 @@
  * 注：config/compress 写操作需 FLASK_API_TOKEN（401 时提示）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, Gauge, Info, RefreshCw, Minimize2, X } from 'lucide-react'
+import { ChevronDown, Gauge, History, Info, RefreshCw, Minimize2, X } from 'lucide-react'
 import { hubGet, Loading } from '../../../pages/hub/components/ui'
 // 【P1-front 第七批】GET /api/context/status 已带 X-Envelope: v2，改用显式信封解析。
 // 【P1-front 第九批】同页两个 POST（config/compress）也已迁移，一并改用 postEnvelope。
@@ -21,6 +21,7 @@ import {
   CONTEXT_COMPRESS,
   CONTEXT_CONFIG,
   CONTEXT_STATUS,
+  CONTEXT_SUMMARY_VERSIONS,
   LLM_MONITOR_STATS,
 } from '@/api/endpoints';
 
@@ -163,6 +164,47 @@ interface CompressResp {
   error?: string
 }
 
+/** GET /api/context/summary-versions 的消费子集（2026-11-29 摘要版本历史） */
+interface SummaryVersionRow {
+  version: number
+  /** 落盘时间（epoch 秒，与「最近压缩」同一套相对时间显示） */
+  ts?: number
+  chars?: number
+  /** 与上一版相比的字数增量；最早一版为 null */
+  delta_chars?: number | null
+  messages?: number | null
+  /** compression = 压缩写入；manual_edit = 手工编辑 */
+  trigger?: string
+  source?: string
+  used_prefix?: boolean | null
+  preview?: string
+}
+
+interface SummaryVersionDetail {
+  version: number
+  ts?: number
+  chars?: number
+  messages?: number | null
+  trigger?: string
+  source?: string
+  used_prefix?: boolean | null
+  text?: string
+  truncated?: boolean
+}
+
+interface SummaryVersions {
+  session_id?: string
+  /** session = 按会话分家；global = 全仓一份摘要 */
+  summary_scope?: string
+  summary_token?: string
+  current_version?: number
+  stored?: number
+  max_versions?: number
+  versions?: SummaryVersionRow[]
+  version_detail?: SummaryVersionDetail | null
+  note?: string
+}
+
 /** /api/agent-lines 的消费子集（各分身的默认窗口） */
 interface LineListPayload {
   active?: string | null
@@ -196,6 +238,15 @@ function relTime(ts?: number): string {
   return new Date(ts * 1000).toLocaleDateString()
 }
 
+/** 摘要版本历史 URL（session_id / version 都经端点常量；前端不写 /api 字面量） */
+function summaryVersionsUrl(sid: string | null, extra?: string): string {
+  const base = sid
+    ? `${CONTEXT_SUMMARY_VERSIONS}?session_id=${encodeURIComponent(sid)}`
+    : CONTEXT_SUMMARY_VERSIONS
+  if (!extra) return base
+  return `${base}${base.includes('?') ? '&' : '?'}${extra}`
+}
+
 export function ContextManagerBar() {
   const [status, setStatus] = useState<CtxStatus | null>(null)
   const [llm, setLlm] = useState<LlmStats | null>(null)
@@ -211,6 +262,14 @@ export function ContextManagerBar() {
   const [localRecv, setLocalRecv] = useState<number | null>(null)
   // 【2026-11-15】各分身（主线）的窗口一览：直接读 /api/agent-lines（同一份档案事实，不前端另造）
   const [lines, setLines] = useState<Array<{ id: string; name: string; window: number }>>([])
+  // 【2026-11-29 摘要版本历史】列表与正文**分开取**：打开弹窗才拉列表，点某一版才拉正文
+  // （列表只给 preview，避免一次回几十 KB；没打开过的会话不产生任何额外读盘）。
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const [versions, setVersions] = useState<SummaryVersions | null>(null)
+  const [versionsErr, setVersionsErr] = useState('')
+  const [versionDetail, setVersionDetail] = useState<SummaryVersionDetail | null>(null)
+  const [versionAsked, setVersionAsked] = useState<number | null>(null)
+  const [versionLoading, setVersionLoading] = useState(false)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const msgTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -350,6 +409,42 @@ export function ContextManagerBar() {
     }
   }
 
+  /** 读某一版的完整摘要（点列表行时调用；没留存就保持 null，界面如实说"未留存"） */
+  const loadVersion = (version: number) => {
+    const sid = activeSessionId
+    setVersionAsked(version)
+    setVersionDetail(null)
+    setVersionLoading(true)
+    getEnvelope<SummaryVersions>(summaryVersionsUrl(sid, `version=${version}`)).then((d) => {
+      if (sessionRef.current !== sid) return   // 已切走：丢弃过期回包
+      setVersionDetail(d.version_detail ?? null)
+    }).catch(() => {
+      if (sessionRef.current === sid) setVersionDetail(null)
+    }).finally(() => {
+      if (sessionRef.current === sid) setVersionLoading(false)
+    })
+  }
+
+  /** 打开「摘要版本历史」：每次打开都重取（手动压缩后 version 会变，缓存列表会过期） */
+  const openVersions = () => {
+    const sid = activeSessionId
+    setVersionsOpen(true)
+    setVersions(null)
+    setVersionsErr('')
+    setVersionDetail(null)
+    setVersionAsked(null)
+    getEnvelope<SummaryVersions>(summaryVersionsUrl(sid)).then((d) => {
+      if (sessionRef.current !== sid) return
+      setVersions(d)
+      const first = (d.versions ?? [])[0]
+      if (first) loadVersion(first.version)
+    }).catch((e) => {
+      if (sessionRef.current === sid) {
+        setVersionsErr(e instanceof Error ? e.message : String(e))
+      }
+    })
+  }
+
   // percentage 可能为 null（后端取不到真实窗口时**如实报 None**，不拿硬编码冒充分母）
   const pct = status?.percentage ?? 0
   const pctKnown = status?.percentage != null
@@ -453,7 +548,20 @@ export function ContextManagerBar() {
               >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-micro font-medium text-cyan-300">最近压缩</span>
-                  <span className="text-micro text-slate-600">进程内记录，后端重启即清空</span>
+                  {/* 【2026-11-29】上面是「这次压成没成」（进程内事件环），右边入口进「每版的摘要正文」
+                      （落盘快照）。两件事分开：事件环重启即空，版本历史是持久的。 */}
+                  <span className="flex items-center gap-2">
+                    <span className="text-micro text-slate-600">进程内记录，后端重启即清空</span>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={openVersions}
+                      data-testid="summary-versions-open"
+                      title="摘要版本历史：每次摘要落盘留一份快照（最多 20 个），可回看每一版的全文"
+                    >
+                      <History size={11} /> 版本历史
+                    </Button>
+                  </span>
                 </div>
                 {recentCompactions.length === 0 ? (
                   <div className="text-slate-500">— 本会话还没有压缩记录（没触发过 / 后端刚重启）</div>
@@ -888,6 +996,106 @@ export function ContextManagerBar() {
                       改分身默认：工作台 → 智能体主线（主线档案页，列表里有「窗口 …」徽章、编辑区有 context_window_tokens 字段）；改本机当前值：用上面的滑块。
                     </div>
                   </div>
+                </ModalBase>
+              )}
+
+              {/* 【2026-11-29 摘要版本历史】左边版本列表（新→旧）、右边选中版本的全文。
+                  数据来自 GET /api/context/summary-versions：列表只给 preview，正文按 ?version=N 取；
+                  没留存就如实写"未留存"，不拿当前摘要冒充历史。 */}
+              {versionsOpen && (
+                <ModalBase
+                  open
+                  onClose={() => setVersionsOpen(false)}
+                  title="摘要版本历史"
+                  header={<span className="flex items-center gap-1.5"><History size={11} className="text-primary" /> 摘要版本历史（每次落盘一份快照）</span>}
+                  width="max-w-4xl"
+                  scrollable
+                  closeButton
+                  bodyClassName="space-y-2"
+                >
+                  {versionsErr ? (
+                    <div className="text-caption text-red-400">读取失败：{versionsErr}</div>
+                  ) : !versions ? (
+                    <Loading text="加载摘要版本…" />
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-slate-500">
+                        <span>当前摘要 <span className="font-mono text-slate-300">v{versions.current_version ?? 0}</span></span>
+                        <span>留存 <span className="font-mono text-slate-300">{versions.stored ?? 0}</span> / {versions.max_versions ?? 20} 个版本</span>
+                        <span>{versions.summary_scope === 'global' ? '全局摘要（未按会话分家）' : `会话 ${versions.session_id ?? ''}`}</span>
+                      </div>
+                      {(versions.versions ?? []).length === 0 ? (
+                        <div className="text-caption text-slate-500" data-testid="summary-versions-empty">
+                          — 还没有留存版本：本功能上线后第一次压缩才会开始记录（更早的版本没有快照，不补造）。
+                        </div>
+                      ) : (
+                        <div className="grid gap-2 sm:grid-cols-[250px_1fr]">
+                          <div className="max-h-[55vh] space-y-0.5 overflow-y-auto pr-1" aria-label="版本列表">
+                            {(versions.versions ?? []).map((v) => {
+                              const selected = versionAsked === v.version
+                              return (
+                                <Button
+                                  key={v.version}
+                                  variant="ghost"
+                                  size="xs"
+                                  className={`w-full justify-start ${selected ? 'bg-slate-800/70' : ''}`}
+                                  onClick={() => loadVersion(v.version)}
+                                  aria-pressed={selected}
+                                  title={v.preview || `v${v.version}`}
+                                  data-testid={`summary-version-${v.version}`}
+                                >
+                                  <span className="flex w-full items-baseline justify-between gap-2">
+                                    <span className="font-mono text-slate-200">v{v.version}</span>
+                                    <span className="text-micro text-slate-500">{relTime(v.ts)}</span>
+                                    <span className="font-mono text-micro text-slate-400">
+                                      {fmt(v.chars)} 字
+                                      {v.delta_chars != null && v.delta_chars !== 0
+                                        ? ` (${v.delta_chars > 0 ? '+' : ''}${v.delta_chars})`
+                                        : ''}
+                                    </span>
+                                  </span>
+                                </Button>
+                              )
+                            })}
+                          </div>
+                          <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption" data-testid="summary-version-detail">
+                            {versionDetail ? (
+                              <>
+                                <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-micro text-slate-500">
+                                  <span>
+                                    v{versionDetail.version} · {relTime(versionDetail.ts)} · {fmt(versionDetail.chars)} 字
+                                    {versionDetail.messages != null ? ` · ${versionDetail.messages} 条` : ''}
+                                    {' · '}
+                                    {versionDetail.source === 'manual_edit'
+                                      ? '手工编辑'
+                                      : versionDetail.trigger === 'manual' ? '手动压缩' : '自动压缩'}
+                                  </span>
+                                  {versionDetail.truncated && <span className="text-amber-400">已截断显示</span>}
+                                </div>
+                                <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap leading-relaxed text-slate-300">
+                                  {versionDetail.text || '（该版本正文为空）'}
+                                </div>
+                              </>
+                            ) : versionLoading ? (
+                              <div className="text-slate-500">读取中…</div>
+                            ) : versionAsked != null ? (
+                              <div className="text-slate-500" data-testid="summary-version-missing">
+                                v{versionAsked} 没有留存正文 —— 历史只从本功能上线后的写入开始，更早的版本没有快照。
+                              </div>
+                            ) : (
+                              <div className="text-slate-500">选左边一个版本看当次摘要全文。</div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      <div className="text-micro leading-relaxed text-slate-600">
+                        {versions.note}
+                        {versions.summary_scope === 'global'
+                          ? ' 摘要未按会话分家（CP_SESSION_SUMMARY_SCOPED 关）⇒ 这份历史是全局摘要的，不是本会话专用。'
+                          : ''}
+                      </div>
+                    </>
+                  )}
                 </ModalBase>
               )}
 

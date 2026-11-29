@@ -603,7 +603,19 @@ class MemoryManager:
             step_start = time.time()
             logger.warning("├─ [步骤5] 保存摘要 (版本 %d，%s)", new_version,
                            ("会话 " + _ssid) if _ssid else "全局")
-            self._storage.save_summary(summary, new_version, session_id=_ssid)
+            # 【2026-11-29】版本快照的元数据（存进 data/summary_versions 的索引）：
+            #   界面「摘要版本历史」要能说清"这一版是哪次压缩写的、并入了几条、走没走前缀"。
+            #   正文快照由 Storage.save_summary 统一落（摘要唯一写入点），这里只补事实。
+            self._storage.save_summary(
+                summary, new_version, session_id=_ssid,
+                meta={
+                    "messages": len(recent_messages),
+                    "trigger": ("manual" if str(getattr(self, "_compress_trigger", "auto")) == "manual"
+                                else "auto"),
+                    "used_prefix": bool(getattr(self, "_last_compress_used_prefix", False)),
+                    "source": "compression",
+                },
+            )
             self._empty_compress_streak = 0
             # [2026-08-15 并发修复] 写入后同步刷新摘要缓存，避免请求线程
             # 读到一帧旧摘要（compress_rounds / get_context 使用）
@@ -1166,6 +1178,42 @@ class MemoryManager:
     def session_summary_scoped(self) -> bool:
         """面板/端点判断用：摘要是否已按会话分家（热读 env，改完即生效）"""
         return _session_summary_scoped()
+
+    def summary_history_key(self, session_id: Optional[str] = None) -> str:
+        """该会话「摘要版本历史」的键（= 摘要文件名 token：会话 sha256 前 16 位 / "global"）。
+
+        与摘要正文、版本号用**同一个**键（走 _summary_sid + Storage.summary_token），
+        否则界面拿着会话 id 去查历史、存储按另一个 token 落盘，两边永远对不上。
+        """
+        return self._storage.summary_token(self._summary_sid(session_id))
+
+    def summary_versions(self, session_id: Optional[str] = None,
+                         limit: int = 10) -> list[dict]:
+        """该会话留存的历史版本（新→旧）；读失败/没历史都回空表（界面如实说"没有"）。"""
+        try:
+            from agent.context import summary_history as _history
+            return _history.versions(self._storage.data_dir,
+                                     self.summary_history_key(session_id), limit=limit)
+        except Exception:  # noqa: BLE001
+            return []
+
+    def summary_versions_count(self, session_id: Optional[str] = None) -> int:
+        """该会话留存了几个版本（界面显示"留存 N/MAX"）。"""
+        try:
+            from agent.context import summary_history as _history
+            return _history.count(self._storage.data_dir,
+                                  self.summary_history_key(session_id))
+        except Exception:  # noqa: BLE001
+            return 0
+
+    def summary_version_text(self, session_id: Optional[str], version: int) -> Optional[dict]:
+        """读某个留存版本的完整摘要；没留存回 None（不拿当前摘要冒充历史）。"""
+        try:
+            from agent.context import summary_history as _history
+            return _history.read(self._storage.data_dir,
+                                 self.summary_history_key(session_id), version)
+        except Exception:  # noqa: BLE001
+            return None
 
     def _load_summary_cached(self, session_id: Optional[str] = None) -> tuple[str, int] | None:
         """读取摘要（内存缓存优先，避免每个请求同步文件 IO）。
