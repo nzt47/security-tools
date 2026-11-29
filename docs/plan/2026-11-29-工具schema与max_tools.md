@@ -50,3 +50,21 @@
   GET /api/context/status 的 context_breakdown.tools_tokens / tool_count；
 - 回滚：改回 100/80（或预算 0）+ 重启；**不需要**改代码/YAML；
 - 判据：tools token 降 ≥15% 且路由 top1 / τ 不掉（τ 现为 0.0295）；掉点就回滚，别硬上。
+
+## 5. 执行记录（2026-11-29 18:00，按本文第 3 节第 2/3 步）
+
+- **字段级**：`.env` 收到 `SCHEMA_DESC_MAX_LEN=60` / `SCHEMA_PROP_DESC_MAX_LEN=50`；重启后实测
+  `context_breakdown.tools_tokens` = **9,033**（37 个工具；100/80 时同口径约 10,065，-10.3%）；
+  全量 114 个 schema 29,294 → 23,776 tok（-18.84%）。
+- **预算 shadow**：`CP_TOOLSET_SCHEMA_TOKEN_BUDGET=6000` + `CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW=1`；
+  工具集不变，`context_breakdown.tools_budget_shadow` 与日志给「若真开会裁谁」。
+- **先修排序再谈真开**：预算裁剪原先按**传入顺序**（=工具注册表顺序）从尾部裁，
+  实际会裁「注册得晚」的工具；已改为 `budget_order`（chat 传主线装配顺序、orchestrator 传路由白名单），
+  输出仍保持原顺序（不破坏前缀缓存）。
+- **shadow 真实一轮账目**（37 个工具、预算 6000）：计划裁 8 个 ——
+  ui_guard_check / xlsx_read / compress / read_spill / **run_lint / run_tests** /
+  **ask_user_question / present**；受保护保留 5 个；估算 5,855 tok；**工具集实际未变**。
+- **结论**：静态排序下 `run_tests` / `run_lint` 以及交互原语（`ask_user_question` / `present`，
+  `merge_meta_tools` 追加在末尾）排得靠后 ⇒ 真开预算会先裁掉它们；
+  **因此本轮只保留 shadow**；真开之前必须先把「跑测试 / 跑 lint」提进 boost（或改成按问句的相关性排序），
+  再用 shadow 账目确认「被裁的都是这一轮用不到的」。

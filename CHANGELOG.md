@@ -4,6 +4,26 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 工具 schema 收到 60/50 + token 预算 shadow（只看不裁） ✅
+
+**影响模块**: `agent/tool_schema_pruner.py`、`agent/capregistry/pruning.py`、`agent/lines/assembler.py`、
+`plugins/chat.py`、`agent/orchestrator/orchestrator.py`、`agent/settings/registry.py`
+
+- 本机 `.env`（部署配置，不入库）：`SCHEMA_DESC_MAX_LEN=100→60`、`SCHEMA_PROP_DESC_MAX_LEN=80→50`；
+  37 个可见工具 schema 10,065→9,019 tok（**-10.4%**），真实装配 `tools_tokens` 9,033；
+- 新增 `CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW`（A 级、已登记）：`CP_TOOLSET_SCHEMA_TOKEN_BUDGET=6000`
+  + SHADOW=1 ⇒ 只把「若真开会裁谁」写进日志与 `context_breakdown.tools_budget_shadow`，**工具集不变**；
+- 预算裁剪支持 `budget_order`：此前按传入顺序（=注册表顺序）裁尾，会裁掉「注册得晚」的工具而不是
+  「这一轮用不到」的；现在 chat 传主线装配顺序、orchestrator 传路由白名单，输出仍保持原顺序
+  （工具段字节顺序影响前缀缓存，不因裁剪抖动）；
+- shadow 首份账目（部署后真实一轮：37 个工具 / 预算 6000）：计划裁 8 个 ——
+  ui_guard_check / xlsx_read / compress / read_spill / **run_lint / run_tests** /
+  **ask_user_question / present**，受保护保留 5 个，估算 5,855 tok；工具集实际未变；
+  **结论：静态排序会先裁 run_tests/run_lint 以及交互原语（ask_user_question/present）⇒
+  真开前必须先修排序（或把它们提进 boost/保护集）**，本轮只观察、不真裁；
+- 顺手修：`agent/lines/assembler.py` 引用了未定义的 `logger`（既有两处 warning 分支会 NameError）。
+- 测试：pruner 20 条（+shadow、+顺序）、装配层 39 条（+shadow）、SSE / 会话统计 11 条，全绿。
+
 ## [CHG] - 2026-11-29: 状态条改三组读数（会话 / Token / 上下文） ✅
 
 **影响模块**: `yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`
