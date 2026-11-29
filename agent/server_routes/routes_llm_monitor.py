@@ -60,7 +60,10 @@ def register_routes(app, state):
         """获取 LLM 通信统计概览（含会话快照持久化信息）"""
         try:
             monitor = _get_monitor()
-            stats = monitor.get_stats()
+            # 【2026-11-29】按会话取数：面板的「Token 用量 / 输出速度」必须跟选中会话走
+            #   （记录本身带 session_id；不传 = 全局，保持旧行为）。
+            _sid = str(request.args.get("session_id") or "").strip()
+            stats = monitor.get_stats(_sid)
             stats.update({
                 "enabled": monitor.enabled,
                 "max_records": monitor._max,

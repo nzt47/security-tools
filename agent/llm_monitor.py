@@ -405,25 +405,34 @@ class LLMMonitor:
         except Exception as e:  # noqa: BLE001 删除快照失败不影响清空内存
             logger.debug("删除 LLM 监控快照失败: %s", e)
 
-    def get_stats(self) -> dict:
-        """获取汇总统计（含 tok/s 与前缀缓存命中）。
+    def get_stats(self, session_id: str = "") -> dict:
+        """汇总统计（含 tok/s 与前缀缓存命中）；session_id 非空时**只算该会话**。
 
         【2026-10-13 新增】会话上下文面板要对齐 DeepSeek Harness 的读数
         （tok/s、缓存命中、总 tokens），故在既有键之上**只增不改**。
+        【2026-11-29】加会话维度：面板的「Token 用量 / 输出速度」原先读的是**全局**监控，
+          切到别的会话后数字不动 —— 与「上下文已用」摆在一起会被误读成本会话的。
+          记录本身带 session_id（见 LlmRecord），这里只做过滤；不传 = 保持全局（旧行为）。
         """
         with self._lock:
-            total = len(self._records)
+            records = list(self._records)
+            if session_id:
+                records = [r for r in records if getattr(r, "session_id", "") == session_id]
+            total = len(records)
             if total == 0:
+                # 【2026-11-29】零样本分支补齐 total_tokens / estimated_cost_usd：
+                #   与有样本时的键集一致，否则"切到没有记录的会话"会缺键而不是 0。
                 return {"total": 0, "total_request_tokens": 0,
-                        "total_response_tokens": 0, "total_cost_estimate": 0,
+                        "total_response_tokens": 0, "total_tokens": 0,
+                        "total_cost_estimate": 0, "estimated_cost_usd": 0.0,
                         "avg_duration_ms": 0, "total_duration_ms": 0, "by_source": {},
                         "tok_per_s": 0.0, "cache_hit_tokens": 0,
                         "cache_miss_tokens": 0, "cache_reported_calls": 0,
                         "cache_hit_ratio": None}
 
-            total_req_tok = sum(r.request_tokens for r in self._records)
-            total_res_tok = sum(r.response_tokens for r in self._records)
-            total_dur_ms = sum(r.duration_ms for r in self._records)
+            total_req_tok = sum(r.request_tokens for r in records)
+            total_res_tok = sum(r.response_tokens for r in records)
+            total_dur_ms = sum(r.duration_ms for r in records)
             avg_dur = total_dur_ms / total
 
             # 生成吞吐：输出 token / 总耗时（records 的 duration_ms 是每次调用耗时）
@@ -432,17 +441,17 @@ class LLMMonitor:
             # 前缀缓存命中：只统计 API **明确上报过**缓存字段的调用（cache_reported），
             # 否则"没上报"会被错算成"未命中"而拉低命中率（口径见 extract_usage）。
             cache_hit_tokens = sum(int(getattr(r, "prompt_cache_hit_tokens", 0) or 0)
-                                   for r in self._records)
+                                   for r in records)
             cache_miss_tokens = sum(int(getattr(r, "prompt_cache_miss_tokens", 0) or 0)
-                                    for r in self._records)
+                                    for r in records)
             cache_reported_calls = sum(
-                1 for r in self._records if getattr(r, "cache_reported", False))
+                1 for r in records if getattr(r, "cache_reported", False))
             cache_total = cache_hit_tokens + cache_miss_tokens
             cache_hit_ratio = (round(cache_hit_tokens / cache_total, 4)
                                if cache_total > 0 else None)
 
             by_source = {}
-            for r in self._records:
+            for r in records:
                 s = r.source or "unknown"
                 by_source.setdefault(s, {"count": 0, "req_tokens": 0, "res_tokens": 0})
                 by_source[s]["count"] += 1
