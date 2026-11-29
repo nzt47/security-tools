@@ -467,6 +467,10 @@ class MemoryManager:
         #   手工/自动两条路都走同一个真实执行点 —— 不在调用方各记一份（否则两套口径）。
         old_version = 0
         new_version = 0
+        #: 本次实际并入的消息数。嵌套函数 _note_compaction 里 locals() 只有它自己的参数，
+        #: 读不到外层的 recent_messages（2026-11-29 端到端实测：events.messages 恒 0，
+        #: 面板「最近压缩」永远显示 0 条）⇒ 用容器把值带进去。
+        _msg_stat = {"messages": 0}
 
         def _note_compaction(ok: bool, reason: str) -> None:
             try:
@@ -475,7 +479,7 @@ class MemoryManager:
                     _ssid or sid, ok=ok, reason=reason,
                     version_before=old_version,
                     version_after=(new_version if ok else None),
-                    messages=len(locals().get("recent_messages") or []),
+                    messages=int(_msg_stat.get("messages") or 0),
                     scope=("session" if _ssid else "global"),
                     used_prefix=getattr(self, "_last_compress_used_prefix", None),
                     trigger=getattr(self, "_compress_trigger", "auto"),
@@ -512,6 +516,7 @@ class MemoryManager:
             logger.warning("├─ [步骤2] 加载最近消息 (limit=%d, session=%s)",
                            COMPRESS_INPUT_WINDOW, sid or "(未分会话)")
             recent_messages = self._recent_messages(sid, COMPRESS_INPUT_WINDOW)
+            _msg_stat["messages"] = len(recent_messages)
             step_elapsed = (time.time() - step_start) * 1000
             logger.warning("│   └─ 加载到消息数: %d, 耗时: %.2fms", len(recent_messages), step_elapsed)
 
