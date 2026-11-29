@@ -1,22 +1,22 @@
 {
-  "generated_at": "2026-11-28T17:59:54",
+  "generated_at": "2026-11-29T13:05:26",
   "totals": {
-    "routes": 552,
-    "live": 552,
+    "routes": 553,
+    "live": 553,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 492,
+    "ui": 493,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 492,
+      "ui": 493,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
     },
     "by_intent": {
-      "should_be_in_ui": 448,
+      "should_be_in_ui": 449,
       "should_not_be_in_ui": 80,
       "unclassified": 24
     },
@@ -26,7 +26,7 @@
       "观测与诊断": 84,
       "系统与配置": 51,
       "治理与审批": 47,
-      "对话与会话": 55,
+      "对话与会话": 56,
       "资产与文件": 21,
       "管理与后台": 18,
       "调度与任务": 26,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 496,
+  "frontend_endpoints": 497,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -1593,7 +1593,7 @@
         "scripts/yunshu_cli.py"
       ],
       "where": [
-        "plugins/chat.py:102"
+        "plugins/chat.py:116"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -1618,7 +1618,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:449"
+        "plugins/chat.py:470"
       ],
       "description": "聊天附件上传（E3-3）：把文件落到 data/uploads/<会话>/，回可读路径。",
       "description_source": "handler",
@@ -1643,7 +1643,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:3400"
+        "plugins/chat.py:3446"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -1666,7 +1666,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1351"
+        "plugins/chat.py:1372"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -1872,7 +1872,7 @@
         "scripts/compress_memory_now.py"
       ],
       "where": [
-        "plugins/memory.py:470"
+        "plugins/memory.py:590"
       ],
       "description": "手动触发上下文压缩（**已迁移到统一信封**）。",
       "description_source": "handler",
@@ -1897,7 +1897,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:409"
+        "plugins/memory.py:529"
       ],
       "description": "更新上下文控制参数（**已迁移到统一信封**）。",
       "description_source": "handler",
@@ -1918,7 +1918,8 @@
       "dead_copy": false,
       "dead_defs": [],
       "ui_refs": [
-        "yunshu-ui/src/api/endpoints.ts"
+        "yunshu-ui/src/api/endpoints.ts",
+        "yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx"
       ],
       "non_ui_refs": [
         "agent/modules_api.py"
@@ -1927,6 +1928,32 @@
         "plugins/memory.py:205"
       ],
       "description": "获取当前上下文使用状态（**已迁移到统一信封**）。",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话侧/工作区",
+      "intent_note": "上下文管理。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/context/summary-versions",
+      "norm": "/api/context/summary-versions",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts",
+        "yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "plugins/memory.py:446"
+      ],
+      "description": "摘要版本历史（**已迁移到统一信封**）：列出留存的摘要快照；指定 ?version=N 时回正文。",
       "description_source": "handler",
       "intent": "should_be_in_ui",
       "intent_area": "会话侧/工作区",
@@ -3892,7 +3919,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:900"
+        "plugins/chat.py:921"
       ],
       "description": "生成会话交接文档 —— LLM 把当前会话压缩成 Markdown，落盘到 OS 临时目录。",
       "description_source": "handler",
@@ -4363,7 +4390,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1329"
+        "plugins/chat.py:1350"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -4388,7 +4415,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1365"
+        "plugins/chat.py:1386"
       ],
       "description": "删除指定索引的历史记录（同时删除用户消息和助手回复）",
       "description_source": "handler",
@@ -4713,7 +4740,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1026"
+        "plugins/memory.py:1165"
       ],
       "description": "添加知识文档（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -4980,7 +5007,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_llm_monitor.py:95"
+        "agent/server_routes/routes_llm_monitor.py:98"
       ],
       "description": "清除所有记录",
       "description_source": "handler",
@@ -5030,7 +5057,8 @@
       "dead_copy": false,
       "dead_defs": [],
       "ui_refs": [
-        "yunshu-ui/src/api/endpoints.ts"
+        "yunshu-ui/src/api/endpoints.ts",
+        "yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx"
       ],
       "non_ui_refs": [],
       "where": [
@@ -5059,7 +5087,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_llm_monitor.py:81"
+        "agent/server_routes/routes_llm_monitor.py:84"
       ],
       "description": "启用或禁用监控",
       "description_source": "handler",
@@ -5396,7 +5424,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:611"
+        "plugins/memory.py:747"
       ],
       "description": "【2026-10-25 修正】按序号删除**未实现**，此前恒返回 ok:true 却没删任何东西。",
       "description_source": "handler",
@@ -5421,7 +5449,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:711"
+        "plugins/memory.py:847"
       ],
       "description": "清空长期摘要",
       "description_source": "handler",
@@ -5448,7 +5476,7 @@
         "agent/modules_registry.py"
       ],
       "where": [
-        "plugins/memory.py:573"
+        "plugins/memory.py:709"
       ],
       "description": "触发记忆压缩（记忆运维面板的「触发压缩」按钮）。",
       "description_source": "handler",
@@ -5551,7 +5579,7 @@
         "agent/modules_registry.py"
       ],
       "where": [
-        "plugins/memory.py:532"
+        "plugins/memory.py:668"
       ],
       "description": "手动添加记忆",
       "description_source": "handler",
@@ -5576,7 +5604,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:632"
+        "plugins/memory.py:768"
       ],
       "description": "按 id 删除一条长期记忆：**默认 dry-run**，真删必须 confirm=true。",
       "description_source": "handler",
@@ -5603,7 +5631,7 @@
         "agent/modules_api.py"
       ],
       "where": [
-        "plugins/memory.py:500"
+        "plugins/memory.py:636"
       ],
       "description": "获取记忆概览",
       "description_source": "handler",
@@ -5629,7 +5657,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:740"
+        "plugins/memory.py:879"
       ],
       "description": "记忆库审查接口（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -5654,7 +5682,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:723"
+        "plugins/memory.py:859"
       ],
       "description": "更新长期摘要内容",
       "description_source": "handler",
@@ -5679,7 +5707,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1140"
+        "plugins/memory.py:1279"
       ],
       "description": "清空窗口事件记录",
       "description_source": "handler",
@@ -5705,7 +5733,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1123"
+        "plugins/memory.py:1262"
       ],
       "description": "获取或更新窗口监控配置",
       "description_source": "handler",
@@ -5730,7 +5758,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1113"
+        "plugins/memory.py:1252"
       ],
       "description": "获取当前活跃窗口",
       "description_source": "handler",
@@ -5755,7 +5783,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1055"
+        "plugins/memory.py:1194"
       ],
       "description": "获取窗口切换事件",
       "description_source": "handler",
@@ -5780,7 +5808,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1071"
+        "plugins/memory.py:1210"
       ],
       "description": "获取窗口使用统计",
       "description_source": "handler",
@@ -6094,7 +6122,7 @@
         "scripts/verify_key_revocation.ps1"
       ],
       "where": [
-        "plugins/chat.py:598"
+        "plugins/chat.py:619"
       ],
       "description": "新闻直通接口 — 搜索+翻译+格式化，绕过 LLM",
       "description_source": "handler",
@@ -7228,8 +7256,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1166",
-        "plugins/chat.py:1174"
+        "plugins/chat.py:1187",
+        "plugins/chat.py:1195"
       ],
       "description": "列出全部项目（id / name / workspace_root / created_at / updated_at）",
       "description_source": "handler",
@@ -7255,8 +7283,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1199",
-        "plugins/chat.py:1228"
+        "plugins/chat.py:1220",
+        "plugins/chat.py:1249"
       ],
       "description": "改名 / 改工作空间：body {name?, path|workspace_root?, create?}（只改传了的字段）",
       "description_source": "handler",
@@ -7281,7 +7309,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:3075"
+        "plugins/chat.py:3121"
       ],
       "description": "提示词实验室「真实接口」的后端代理（2026-10-14 修 404）。",
       "description_source": "handler",
@@ -8316,8 +8344,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1263",
-        "plugins/chat.py:1272"
+        "plugins/chat.py:1284",
+        "plugins/chat.py:1293"
       ],
       "description": "列出分组及 会话→分组 归属表；?project_id= 只返回该项目下的分组",
       "description_source": "handler",
@@ -8343,8 +8371,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1287",
-        "plugins/chat.py:1302"
+        "plugins/chat.py:1308",
+        "plugins/chat.py:1323"
       ],
       "description": "重命名分组",
       "description_source": "handler",
@@ -8399,8 +8427,8 @@
         "scripts/yunshu_acp.py"
       ],
       "where": [
-        "plugins/chat.py:680",
-        "plugins/chat.py:719"
+        "plugins/chat.py:701",
+        "plugins/chat.py:740"
       ],
       "description": "获取会话列表",
       "description_source": "handler",
@@ -8425,7 +8453,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:741"
+        "plugins/chat.py:762"
       ],
       "description": "删除会话",
       "description_source": "handler",
@@ -8450,7 +8478,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:798"
+        "plugins/chat.py:819"
       ],
       "description": "设置/清除会话级智能体：body {agent: string|null}；null/空 = 母体。",
       "description_source": "handler",
@@ -8500,7 +8528,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1313"
+        "plugins/chat.py:1334"
       ],
       "description": "把会话移入/移出分组：body {group_id: string|null}；null = 未分组",
       "description_source": "handler",
@@ -8527,8 +8555,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:851",
-        "plugins/chat.py:861"
+        "plugins/chat.py:872",
+        "plugins/chat.py:882"
       ],
       "description": "获取会话消息",
       "description_source": "handler",
@@ -8578,7 +8606,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:776"
+        "plugins/chat.py:797"
       ],
       "description": "把会话归入/移出项目：body {project_id: string|null}；null = 未归属项目。",
       "description_source": "handler",
@@ -8603,7 +8631,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:761"
+        "plugins/chat.py:782"
       ],
       "description": "重命名会话",
       "description_source": "handler",
@@ -8705,7 +8733,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1001"
+        "plugins/chat.py:1022"
       ],
       "description": "列出会话工作空间文件树（会话不存在 404）",
       "description_source": "handler",
@@ -8731,8 +8759,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1024",
-        "plugins/chat.py:1050"
+        "plugins/chat.py:1045",
+        "plugins/chat.py:1071"
       ],
       "description": "绑定/切换会话工作空间到本地绝对路径（仿 DSH 添加工作区）",
       "description_source": "handler",
@@ -8757,7 +8785,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1062"
+        "plugins/chat.py:1083"
       ],
       "description": "在系统文件管理器中打开该会话的工作空间目录（本机桌面应用场景）",
       "description_source": "handler",
@@ -8782,7 +8810,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:822"
+        "plugins/chat.py:843"
       ],
       "description": "切换当前会话",
       "description_source": "handler",
@@ -8807,7 +8835,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:939"
+        "plugins/chat.py:960"
       ],
       "description": "用交接文档开一个新会话（可选的续接入口）",
       "description_source": "handler",
@@ -12598,7 +12626,7 @@
         "agent/memory_import/targets.py"
       ],
       "where": [
-        "plugins/memory.py:841"
+        "plugins/memory.py:980"
       ],
       "description": "添加单条向量记忆（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12623,7 +12651,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:864"
+        "plugins/memory.py:1003"
       ],
       "description": "批量添加向量记忆（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12648,7 +12676,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1001"
+        "plugins/memory.py:1140"
       ],
       "description": "清空向量记忆（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12674,8 +12702,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:886",
-        "plugins/memory.py:901"
+        "plugins/memory.py:1025",
+        "plugins/memory.py:1040"
       ],
       "description": "按 ID 获取记忆项（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12700,7 +12728,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:953"
+        "plugins/memory.py:1092"
       ],
       "description": "获取最近的向量记忆（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12725,7 +12753,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:795"
+        "plugins/memory.py:934"
       ],
       "description": "语义搜索向量记忆",
       "description_source": "handler",
@@ -12750,7 +12778,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:827"
+        "plugins/memory.py:966"
       ],
       "description": "获取向量记忆统计（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12775,6 +12803,7 @@
       ],
       "non_ui_refs": [
         "scripts/deploy_workbench.py",
+        "scripts/handoff_export.py",
         "scripts/handoff_snapshot.py",
         "scripts/yunshu_cli.py",
         "scripts/yunshu_observe.py"
@@ -13553,9 +13582,9 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:1126",
-        "plugins/chat.py:1134",
-        "plugins/chat.py:1150"
+        "plugins/chat.py:1147",
+        "plugins/chat.py:1155",
+        "plugins/chat.py:1171"
       ],
       "description": "列出已添加的工作区（路径/名称/添加时间）",
       "description_source": "handler",
@@ -14152,5 +14181,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "77ade7be61afaa81"
+  "content_hash": "86cfd246550b4b7b"
 }
