@@ -66,6 +66,7 @@ flowchart LR
         agent_context_ask["agent.context.ask"]:::crosslayer
         agent_context_assembler["agent.context.assembler"]:::crosslayer
         agent_context_checkpoint["agent.context.checkpoint"]:::crosslayer
+        agent_context_cot_translate["agent.context.cot_translate"]
         agent_context_goal["agent.context.goal"]:::crosslayer
         agent_context_image_offload["agent.context.image_offload"]:::crosslayer
         agent_context_plan_mode["agent.context.plan_mode"]:::crosslayer
@@ -104,6 +105,7 @@ flowchart LR
         agent_error_handler["agent.error_handler"]:::crosslayer
         agent_error_reporting_config["agent.error_reporting_config"]:::crosslayer
         agent_feedback["agent.feedback"]:::crosslayer
+        agent_git_worktree["agent.git_worktree"]
         agent_graceful_degrade["agent.graceful_degrade"]:::crosslayer
         agent_jsonl_history["agent.jsonl_history"]:::crosslayer
         agent_lazy_loader_async["agent.lazy_loader_async"]
@@ -463,6 +465,14 @@ flowchart LR
         agent_office_pptx_text["agent.office.pptx_text"]:::crosslayer
         agent_office_xlsx_text["agent.office.xlsx_text"]:::crosslayer
     end
+    subgraph orchestration [orchestration]
+        agent_orchestration["agent.orchestration"]:::crosslayer
+        agent_orchestration_paths["agent.orchestration.paths"]
+        agent_orchestration_runs["agent.orchestration.runs"]
+        agent_orchestration_runtime["agent.orchestration.runtime"]
+        agent_orchestration_state["agent.orchestration.state"]
+        agent_orchestration_whitelist["agent.orchestration.whitelist"]
+    end
     subgraph orchestrator [orchestrator]
         agent_orchestrator["agent.orchestrator"]:::crosslayer
         agent_orchestrator_dialog_state["agent.orchestrator.dialog_state"]
@@ -597,6 +607,7 @@ flowchart LR
         agent_server_routes_routes_goal["agent.server_routes.routes_goal"]
         agent_server_routes_routes_health["agent.server_routes.routes_health"]
         agent_server_routes_routes_knowledge["agent.server_routes.routes_knowledge"]
+        agent_server_routes_routes_liveshare["agent.server_routes.routes_liveshare"]
         agent_server_routes_routes_llm_gate["agent.server_routes.routes_llm_gate"]
         agent_server_routes_routes_llm_monitor["agent.server_routes.routes_llm_monitor"]
         agent_server_routes_routes_logging["agent.server_routes.routes_logging"]
@@ -606,6 +617,7 @@ flowchart LR
         agent_server_routes_routes_process_distill["agent.server_routes.routes_process_distill"]
         agent_server_routes_routes_replay["agent.server_routes.routes_replay"]
         agent_server_routes_routes_semantic_config["agent.server_routes.routes_semantic_config"]
+        agent_server_routes_routes_session_import["agent.server_routes.routes_session_import"]
         agent_server_routes_routes_session_insight["agent.server_routes.routes_session_insight"]
         agent_server_routes_routes_session_search["agent.server_routes.routes_session_search"]
         agent_server_routes_routes_settings["agent.server_routes.routes_settings"]
@@ -616,6 +628,7 @@ flowchart LR
         agent_server_routes_routes_ui_panels["agent.server_routes.routes_ui_panels"]
         agent_server_routes_routes_units["agent.server_routes.routes_units"]
         agent_server_routes_routes_visual_workflows["agent.server_routes.routes_visual_workflows"]
+        agent_server_routes_routes_voice["agent.server_routes.routes_voice"]
         agent_server_routes_routes_workflow_learning["agent.server_routes.routes_workflow_learning"]
         agent_server_routes_tracing_decorator["agent.server_routes.tracing_decorator"]
         agent_server_routes_tracing_middleware["agent.server_routes.tracing_middleware"]
@@ -760,8 +773,10 @@ flowchart LR
         agent_tools_governance["agent.tools.governance"]
         agent_tools_lint_tools["agent.tools.lint_tools"]:::crosslayer
         agent_tools_mcp_connector["agent.tools.mcp_connector"]
+        agent_tools_mcp_resource_tools["agent.tools.mcp_resource_tools"]:::crosslayer
         agent_tools_notify_tools["agent.tools.notify_tools"]:::crosslayer
         agent_tools_observability["agent.tools.observability"]
+        agent_tools_orchestration_tools["agent.tools.orchestration_tools"]:::crosslayer
         agent_tools_pdf_tools["agent.tools.pdf_tools"]:::crosslayer
         agent_tools_persistence["agent.tools.persistence"]:::crosslayer
         agent_tools_plan_tools["agent.tools.plan_tools"]:::crosslayer
@@ -816,6 +831,9 @@ flowchart LR
     end
     subgraph verification [verification]
         agent_verification_output_validator["agent.verification.output_validator"]:::crosslayer
+    end
+    subgraph voice [voice]
+        agent_voice["agent.voice"]:::crosslayer
     end
     subgraph web [web]
         agent_web["agent.web"]:::crosslayer
@@ -998,6 +1016,7 @@ flowchart LR
     agent_context_assembler -.-> agent_guardrails_foreign_taint
     agent_context_checkpoint -.-> agent_utils
     agent_context_checkpoint --> agent_context_session_bind
+    agent_context_cot_translate --> agent_context
     agent_context_goal --> agent_context
     agent_context_goal --> agent_context
     agent_context_goal --> agent_context
@@ -1192,8 +1211,10 @@ flowchart LR
     agent_extensions_manager --> agent_extensions_channels_installer
     agent_extensions_manager --> agent_extensions_plugins_installer
     agent_extensions_manager -.-> agent_logging_utils
+    agent_extensions_market --> agent_extensions
     agent_extensions_market --> agent_extensions_base
     agent_extensions_market -.-> agent_logging_utils
+    agent_extensions_market -.-> agent_guardrails
     agent_extensions_mcp_installer --> agent_extensions_base
     agent_extensions_mcp_installer --> agent_extensions_installer
     agent_extensions_mcp_installer --> agent_extensions_store
@@ -1234,6 +1255,7 @@ flowchart LR
     agent_feedback -.-> agent_utils_singleton_manager
     agent_feedback -.-> agent_cognitive_failure_analysis
     agent_feedback --> agent_learning_metrics
+    agent_git_worktree -.-> agent_utils
     agent_graceful_degrade -.-> agent_observability_model_degrade
     agent_guardrails_boundary_words -.-> agent_audit_facade
     agent_guardrails_boundary_words -.-> agent_audit_facade
@@ -1460,6 +1482,7 @@ flowchart LR
     agent_learning_metrics -.-> agent_monitoring_metrics
     agent_learning_metrics -.-> agent_utils_singleton_manager
     agent_learning_metrics_api --> agent_learning_metrics
+    agent_lines_assembler -.-> agent_capregistry_pruning
     agent_lines_assembler -.-> agent_capregistry_pruning
     agent_lines_assembler -.-> agent_capregistry_pruning
     agent_lines_assembler -.-> agent_capregistry_pruning
@@ -1820,6 +1843,25 @@ flowchart LR
     agent_observability_utc -.-> agent_model_router_cost_tracker
     agent_observability_utc -.-> agent_eval_baseline
     agent_observability_utc -.-> agent_utils_atomic_write
+    agent_orchestration --> agent_orchestration_runtime
+    agent_orchestration --> agent_orchestration_whitelist
+    agent_orchestration_runs --> agent_orchestration_paths
+    agent_orchestration_runtime --> agent_orchestration_paths
+    agent_orchestration_runtime -.-> agent_utils
+    agent_orchestration_runtime -.-> agent_sandbox
+    agent_orchestration_runtime --> agent_orchestration_whitelist
+    agent_orchestration_runtime -.-> agent_utils
+    agent_orchestration_runtime -.-> agent_audit_facade
+    agent_orchestration_runtime --> agent_orchestration_state
+    agent_orchestration_runtime --> agent
+    agent_orchestration_runtime --> agent
+    agent_orchestration_runtime --> agent_orchestration_runs
+    agent_orchestration_runtime -.-> agent_proc_tree
+    agent_orchestration_runtime --> agent_orchestration_state
+    agent_orchestration_state -.-> agent_sandbox
+    agent_orchestration_whitelist -.-> agent_lines
+    agent_orchestration_whitelist -.-> agent_subagent_assembly
+    agent_orchestration_whitelist --> agent
     agent_orchestrator_lifecycle_manager -.-> agent_logging_utils
     agent_orchestrator_lifecycle_manager --> agent_orchestrator_turn_state
     agent_orchestrator_lifecycle_manager -.-> agent_monitoring_tracing
@@ -1853,6 +1895,8 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_docx_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_xlsx_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_pptx_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_orchestration_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_mcp_resource_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_skill_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_core_tools
     agent_orchestrator_lifecycle_manager -.-> agent_utils_compatibility
@@ -2277,6 +2321,8 @@ flowchart LR
     agent_server_routes_routes_background -.-> agent_jsonl_history
     agent_server_routes_routes_background --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_background --> agent_server_routes__errors
+    agent_server_routes_routes_background -.-> agent_orchestration
+    agent_server_routes_routes_background -.-> agent_orchestration
     agent_server_routes_routes_background -.-> agent_async_executor
     agent_server_routes_routes_business_dashboard -.-> agent_server_auth
     agent_server_routes_routes_business_dashboard -.-> agent_monitoring_tracing
@@ -2293,9 +2339,14 @@ flowchart LR
     agent_server_routes_routes_capabilities -.-> agent_security_tenant
     agent_server_routes_routes_capabilities -.-> agent_server_auth
     agent_server_routes_routes_capabilities -.-> agent_capregistry_skillsearch
+    agent_server_routes_routes_changes -.-> agent_server_auth
     agent_server_routes_routes_changes --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_changes --> agent_server_routes__errors
     agent_server_routes_routes_changes -.-> agent_context
+    agent_server_routes_routes_changes --> agent
+    agent_server_routes_routes_changes --> agent
+    agent_server_routes_routes_changes --> agent
+    agent_server_routes_routes_changes --> agent
     agent_server_routes_routes_dashboard -.-> agent_server_auth
     agent_server_routes_routes_dashboard -.-> agent_monitoring_tracing
     agent_server_routes_routes_dashboard -.-> agent_monitoring_metrics
@@ -2335,6 +2386,9 @@ flowchart LR
     agent_server_routes_routes_knowledge -.-> agent_api_envelope
     agent_server_routes_routes_knowledge --> agent_server_routes__errors
     agent_server_routes_routes_knowledge -.-> agent_tool_router_reranker
+    agent_server_routes_routes_liveshare --> agent
+    agent_server_routes_routes_liveshare -.-> agent_server_auth
+    agent_server_routes_routes_liveshare --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_llm_gate -.-> agent_server_auth
     agent_server_routes_routes_llm_gate --> agent_server_routes__errors
     agent_server_routes_routes_llm_gate --> agent_server_routes_tracing_decorator
@@ -2398,8 +2452,12 @@ flowchart LR
     agent_server_routes_routes_semantic_config -.-> agent_orchestrator_orchestrator
     agent_server_routes_routes_semantic_config -.-> agent_monitoring_metrics
     agent_server_routes_routes_semantic_config -.-> agent_monitoring_metrics
+    agent_server_routes_routes_session_import --> agent
+    agent_server_routes_routes_session_import -.-> agent_server_auth
+    agent_server_routes_routes_session_import --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_session_insight --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_session_insight --> agent_server_routes__errors
+    agent_server_routes_routes_session_insight -.-> agent_context
     agent_server_routes_routes_session_insight -.-> agent_context
     agent_server_routes_routes_session_search --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_session_search -.-> agent_context
@@ -2541,6 +2599,10 @@ flowchart LR
     agent_server_routes_routes_visual_workflows -.-> agent_server_auth
     agent_server_routes_routes_visual_workflows --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_visual_workflows --> agent_server_routes__errors
+    agent_server_routes_routes_voice -.-> agent_context
+    agent_server_routes_routes_voice -.-> agent_server_auth
+    agent_server_routes_routes_voice --> agent_server_routes_tracing_decorator
+    agent_server_routes_routes_voice -.-> agent_voice
     agent_server_routes_routes_workflow_learning -.-> agent_server_auth
     agent_server_routes_routes_workflow_learning -.-> agent_api_envelope
     agent_server_routes_routes_workflow_learning --> agent_server_routes_tracing_decorator
@@ -2557,8 +2619,11 @@ flowchart LR
     agent_session_manager -.-> agent_context_ask
     agent_session_manager -.-> agent_context_goal
     agent_session_manager --> agent
+    agent_session_manager --> agent
     agent_session_manager -.-> agent_context
+    agent_session_manager --> agent
     agent_session_manager -.-> agent_observability_trace_v2
+    agent_session_manager --> agent
     agent_settings --> agent_settings_masking
     agent_settings --> agent_settings_overrides
     agent_settings --> agent_settings_registry
@@ -3079,9 +3144,16 @@ flowchart LR
     agent_tools_lint_tools -.-> agent_utils
     agent_tools_mcp_connector --> agent
     agent_tools_mcp_connector -.-> agent_guardrails
+    agent_tools_mcp_connector -.-> agent_tool_router
+    agent_tools_mcp_resource_tools --> agent
+    agent_tools_mcp_resource_tools --> agent_tools_mcp_connector
+    agent_tools_mcp_resource_tools -.-> agent_audit_facade
     agent_tools_notify_tools --> agent
     agent_tools_observability -.-> agent_logging_utils
     agent_tools_observability -.-> agent_monitoring_business_metrics
+    agent_tools_orchestration_tools --> agent
+    agent_tools_orchestration_tools -.-> agent_orchestration
+    agent_tools_orchestration_tools -.-> agent_context
     agent_tools_pdf_tools --> agent
     agent_tools_pdf_tools -.-> agent_logging_utils
     agent_tools_pdf_tools -.-> agent_pdf_tools
@@ -3253,9 +3325,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 825
-- 模块节点数: 716
-- 依赖边数: 2403
-- 跨层调用数: 1531
+- 扫描文件数: 847
+- 模块节点数: 730
+- 依赖边数: 2457
+- 跨层调用数: 1557
 - 违规调用数: 0
 - 动态 import 数: 1
