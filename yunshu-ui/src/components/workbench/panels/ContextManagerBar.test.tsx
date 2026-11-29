@@ -69,6 +69,15 @@ beforeEach(() => {
       skill_layer_canary: 5,
     },
     // 【2026-11-26 · E0-2④】实测口径：最近一轮真实装配量 + 最近一次触发的判据
+    // 【2026-11-29】最近压缩：一条成功（手动）+ 一条失败（空摘要），失败必须显示原因
+    compactions_recent: [
+      { ts: Math.floor(Date.now() / 1000) - 120, ok: true, reason: 'ok',
+        version_before: 101, version_after: 102, messages: 120, scope: 'session',
+        used_prefix: true, trigger: 'manual' },
+      { ts: Math.floor(Date.now() / 1000) - 7200, ok: false, reason: 'empty_summary',
+        version_before: 100, version_after: null, messages: 80, scope: 'session',
+        used_prefix: false, trigger: 'auto' },
+    ],
     metered: {
       prompt_tokens: 22234,
       window_tokens: 131072,
@@ -234,6 +243,34 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     await waitFor(() => expect(strip.textContent).toContain('—%'))
     expand()
     expect(await screen.findByText(/该会话在后端还不存在/)).toBeTruthy()
+  })
+
+  it('最近压缩：成功与失败原因都要看得见（不是只给一个次数）', async () => {
+    render(<ContextManagerBar />)
+    expand()
+
+    const box = await screen.findByTestId('compaction-recent')
+    expect(box.textContent).toContain('最近压缩')
+    // 成功那条：时间 + 触发来源 + 版本 + 条数 + 复用前缀
+    expect(box.textContent).toContain('手动')
+    expect(box.textContent).toContain('101→102')
+    expect(box.textContent).toContain('120 条')
+    expect(box.textContent).toContain('复用前缀')
+    expect(box.textContent).toContain('成功')
+    // 失败那条：必须说清"为什么没压成"，不能显示成"压了 0 条"
+    expect(box.textContent).toContain('自动')
+    expect(box.textContent).toContain('摘要为空，已拒绝落盘')
+    expect(box.textContent).toContain('80 条')
+  })
+
+  it('没有压缩记录时如实说没有（不伪造历史）', async () => {
+    const base = await envMock()
+    envMock.mockResolvedValue({ ...(base as Record<string, unknown>), compactions_recent: [] })
+    render(<ContextManagerBar />)
+    expand()
+
+    const box = await screen.findByTestId('compaction-recent')
+    expect(box.textContent).toContain('还没有压缩记录')
   })
 
   it('本轮装配摘要：四个事实来自装配点实测，并可跳到 LLM 通信监控', async () => {

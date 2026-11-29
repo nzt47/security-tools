@@ -91,6 +91,18 @@ interface CtxStatus {
     skill_layer_mode?: string
     skill_layer_canary?: number
   }
+  /** 【2026-11-29】最近几次压缩的**结果**（进程内事件环，重启即清空；空表 = 无记录） */
+  compactions_recent?: Array<{
+    ts?: number
+    ok?: boolean
+    reason?: string
+    version_before?: number | null
+    version_after?: number | null
+    messages?: number
+    scope?: string
+    used_prefix?: boolean | null
+    trigger?: string
+  }>
   /** 【2026-11-26 · E0-2④】实测口径：最近一轮**真实装配量**（系统提示+工具+历史）。
    *  无样本时是 null —— 面板显示 —，不折算成 0（本仓纪律）。 */
   metered?: {
@@ -156,6 +168,24 @@ interface LineListPayload {
 }
 
 const STORAGE_KEY = 'yunshu_ctx_monitor'
+
+/** 压缩失败原因的中文（键与后端 agent/context/compaction_log.REASONS 对齐；未知回落原文） */
+const COMPACT_REASON: Record<string, string> = {
+  no_messages: '没有可压缩的消息',
+  empty_summary: '摘要为空，已拒绝落盘',
+  merge_empty: '与旧摘要合并为空，已保留旧摘要',
+  error: '执行异常',
+}
+
+/** 相对时间（秒级时间戳 → "刚刚 / N 分钟前 / N 小时前 / 日期"） */
+function relTime(ts?: number): string {
+  if (!ts) return '—'
+  const diff = Date.now() / 1000 - ts
+  if (diff < 60) return '刚刚'
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`
+  return new Date(ts * 1000).toLocaleDateString()
+}
 
 export function ContextManagerBar() {
   const [status, setStatus] = useState<CtxStatus | null>(null)
@@ -334,6 +364,9 @@ export function ContextManagerBar() {
   }
   const windowCompress = status?.compress_rounds_window ?? status?.compress_rounds ?? 0
   if (windowCompress > 0) assemblyItems.push(['压缩', `${windowCompress} 次`])
+  // 【2026-11-29】最近压缩：后端事件环（唯一执行点写的），失败必须说清原因 ——
+  //   否则面板上"压缩 2 次"不动，用户不知道是没触发还是压失败了。
+  const recentCompactions = status?.compactions_recent ?? []
   const msText = (ms?: number | null) =>
     ms == null ? '—'
       : ms >= 60000 ? `${(ms / 60000).toFixed(1)} min`
@@ -394,6 +427,46 @@ export function ContextManagerBar() {
                     · Token 用量 ← /api/llm-monitor/stats（前缀缓存命中/未命中/输出）
                     · 上下文已用 ← status.context_breakdown（最近一轮装配明细）
                   任一项取不到就显示 —，**不拿占位数字冒充**（本仓纪律）。 */}
+
+              {/* ── 最近压缩（结果 + 失败原因）────────────────────────────────
+                  数据来自 /api/context/status.compactions_recent：进程内事件环，
+                  MemoryManager._execute_compression（唯一真实执行点）写，手动/自动同一口径。 */}
+              <div
+                className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption"
+                data-testid="compaction-recent"
+              >
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-micro font-medium text-cyan-300">最近压缩</span>
+                  <span className="text-micro text-slate-600">进程内记录，后端重启即清空</span>
+                </div>
+                {recentCompactions.length === 0 ? (
+                  <div className="text-slate-500">— 本会话还没有压缩记录（没触发过 / 后端刚重启）</div>
+                ) : (
+                  <div className="space-y-0.5">
+                    {recentCompactions.map((c, index) => {
+                      const reason = COMPACT_REASON[String(c.reason ?? '')] ?? '执行失败'
+                      const version = c.version_before != null
+                        ? `${c.version_before}→${c.version_after ?? '—'}`
+                        : (c.version_after != null ? `→${c.version_after}` : '版本 ?')
+                      const meta = [
+                        relTime(c.ts),
+                        c.trigger === 'manual' ? '手动' : '自动',
+                        version,
+                        `${c.messages ?? 0} 条`,
+                        c.used_prefix ? '复用前缀' : null,
+                      ].filter(Boolean).join(' · ')
+                      return (
+                        <div key={`${c.ts ?? index}-${index}`} className="flex items-start justify-between gap-2">
+                          <span className="font-mono text-micro text-slate-400">{meta}</span>
+                          <span className={c.ok ? 'shrink-0 text-micro text-emerald-400' : 'shrink-0 text-micro text-amber-400'}>
+                            {c.ok ? '成功' : reason}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
 
               {/* ── 本轮装配（只读摘要 + 跳转）────────────────────────────────
                   取数全部来自装配点实测（见上方 assemblyItems 注释）；取不到就显示 — 与提示，
