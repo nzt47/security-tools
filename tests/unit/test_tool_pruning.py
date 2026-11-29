@@ -127,6 +127,16 @@ class Test判据与规格一致:
         """未知风险 ⇒ 不裁（"裁剪误伤率=0"唯一正确的失败方向）"""
         assert is_prune_protected(risk=risk, confirm_level=level) is True
 
+    def test_永不裁名单_优先于显式可裁(self, meta):
+        """2026-11-29 Owner：run_tests/run_lint/ask_user_question/present 永不裁"""
+        for n in ("run_tests", "run_lint", "ask_user_question", "present"):
+            assert is_prune_protected(risk="low", confirm_level="L0",
+                                      explicitly_prunable=True, name=n) is True
+        assert is_prune_protected(risk="low", confirm_level="L0", name="read_file") is False
+        # 判定原因要能说清是"名单保护"，不是"恰好高危"
+        v = lookup_protection("run_tests", meta=meta)
+        assert v.protected is True and "永不裁" in v.reason
+
     def test_元数据缺失的工具也判保护(self, meta):
         """运行时注册的 MCP/插件/生成工具不在 YAML 里 ⇒ 不得假设它可裁"""
         v = lookup_protection("这个工具不在任何YAML里", meta=meta)
@@ -158,14 +168,16 @@ class Test真实数据两个口径:
         prot = _protected(meta)
         high = {n for n, m in meta.items() if m.risk in ("high", "critical")}
         cl2 = {n for n, m in meta.items() if m.effective_confirm_level in ("L2", "L3")}
+        # 【2026-11-29】永不裁名单（跑验证/交互原语）按名字保护，不属于 risk/confirm 两轴
+        always = {n for n in meta if n in P.ALWAYS_KEEP}
         print(f"[全量口径] 工具 {len(meta)} 个：受保护 {len(prot)} 个"
               f"（risk>=high {len(high)}，confirm_level>=L2 {len(cl2)}，"
-              f"并集 {len(high | cl2)}）")
+              f"并集 {len(high | cl2)}，永不裁名单 {len(always)}）")
         assert len(meta) >= 91
         assert len(high) >= 16, "risk>=high 的实测基线是 16（13 high + 3 critical）"
         assert len(cl2) >= 20
-        # 判据算出的集合必须等于"两条轴取并集"（口径一致性，与规格对拍同源）
-        assert prot == (high | cl2)
+        # 判据算出的集合 = 两条轴并集 + 永不裁名单（口径一致性，与规格对拍同源）
+        assert prot == (high | cl2 | always)
 
     def test_口径二_生产实际上限与截断(self, meta):
         """**生产实际口径**：激活主线 `engineering` 的 27 个工具里 9 个受保护
@@ -200,7 +212,9 @@ class Test真实数据两个口径:
         # 【2026-11-21】仍 9：ui_guard_check 是只读（不入受保护集合），受保护数不变
         # 【2026-11-27】9 → 10：run_orchestration_script（execute/high ⇒ 受保护）
         # 【2026-11-28】10 → 11：terminal（execute/high ⇒ 受保护）
-        assert len(in_line) == 11
+        # 【2026-11-29】11 → 13：run_tests / run_lint 进永不裁名单（按名字保护；
+        #   ask_user_question / present 是装配后追加的交互原语，不在 res.tools 里）
+        assert len(in_line) == 13
         assert res.truncated == []
         assert res.token_pruned == []
 
@@ -271,7 +285,11 @@ class TestToken预算零误伤:
         """
         total = _total_tokens(real_defs)
         budget = int(total * 0.6)
-        prot = _protected(meta)
+        # 这里要证明的是「规格内高危」的误裁，故用 risk/confirm 两轴集合，
+        # 不用 _protected(meta)（它现在还含永不裁名单，会虚增基线）
+        prot = {n for n, m in meta.items()
+                if m.risk in ("high", "critical")
+                or m.effective_confirm_level in ("L2", "L3")}
         _kept_off, plan_off = prune_tool_defs_for_budget(
             real_defs, budget_tokens=budget, meta=meta, protect=False)
         hit = [n for n in plan_off.dropped if n in prot]

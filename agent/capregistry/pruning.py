@@ -136,6 +136,14 @@ def default_token_budget() -> int:
 #: 受保护的风险档（v1.4 §7：`risk >= high`）
 PROTECTED_RISKS: Tuple[str, ...] = ("high", "critical")
 
+#: 【2026-11-29 Owner】永不裁工具：跑验证 + 交互原语。
+#: 【为什么按名字保护】预算/名额不足时，这四个一旦被裁掉，模型要么无法跑测试/lint、
+#: 要么无法向人提问或交付卡片 —— 损失远大于多带几个辅助工具。它们多半是 low/L0，
+#: 靠 risk/confirm 推断**永远保不住**，所以单独列名单；且**优先于**"显式声明可裁"的逃逸口。
+ALWAYS_KEEP: frozenset[str] = frozenset({
+    "run_tests", "run_lint", "ask_user_question", "present",
+})
+
 #: 受保护的确认级别序号（v1.4 §7：`confirm_level >= L2`）
 PROTECTED_CONFIRM_RANK: int = 2
 PROTECTED_CONFIRM_LEVELS: Tuple[str, ...] = ("L2", "L3")
@@ -180,7 +188,8 @@ def _confirm_rank(level: Any) -> int:
 
 
 def is_prune_protected(*, risk: Any, confirm_level: Any,
-                       explicitly_prunable: bool = False) -> bool:
+                       explicitly_prunable: bool = False,
+                       name: str = "") -> bool:
     """该工具是否**不得**被裁剪（纯函数，判据的唯一实现）
 
     Args:
@@ -188,10 +197,13 @@ def is_prune_protected(*, risk: Any, confirm_level: Any,
         confirm_level: 确认级别（`L0`–`L3`）；空/未知 ⇒ 判"受保护"
         explicitly_prunable: 调用方**显式声明可裁**的逃逸口；仅当它是 `True`
             时才可能返回 `False`（未知风险也不例外 —— 显式声明优先于推断）
+        name: 工具名；在 `ALWAYS_KEEP` 名单里 ⇒ 无条件保护（优先于逃逸口）
 
     Returns:
         `True` = 不参与裁剪
     """
+    if name and str(name) in ALWAYS_KEEP:
+        return True
     if explicitly_prunable:
         return False
     r = _risk_rank(risk)
@@ -252,9 +264,15 @@ def protection_for(*, name: str, risk: Any, confirm_level: Any,
                    explicitly_prunable: bool = False) -> ProtectionVerdict:
     """判据 + 人类可读原因的组装（trace 与测试用）"""
     protected = is_prune_protected(risk=risk, confirm_level=confirm_level,
-                                   explicitly_prunable=explicitly_prunable)
+                                   explicitly_prunable=explicitly_prunable,
+                                   name=str(name or ""))
     r = str(risk or "").strip().lower()
     c = str(confirm_level or "").strip().upper()
+    if str(name or "") in ALWAYS_KEEP:
+        why = "不参与裁剪：在永不裁名单（跑验证 / 交互原语，2026-11-29 Owner）"
+        return ProtectionVerdict(name=str(name or ""), protected=True, reason=why,
+                                 risk=r or "", confirm_level=c or "",
+                                 declared_prunable=bool(explicitly_prunable))
     if not protected and explicitly_prunable:
         why = "调用方显式声明可裁（逃逸口）"
     elif not protected:
