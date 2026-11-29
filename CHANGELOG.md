@@ -4,6 +4,32 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 上下文状态条改看**当前选中会话**；四项读数不再重复 ✅
+
+**影响模块**: `plugins/memory.py`（/api/context/status）、
+`yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`（+2 组测试）
+
+### 现象与根因
+- **状态条显示的不是当前选中会话**：端点只读后端"全局当前会话"（`_get_current_session_id`），
+  而工作台切换会话只发生在前端导航层（`useLayoutStore.activeSessionId`）⇒ token / 轮数 /
+  压缩次数全是别的会话的。
+- **四项读数重复**：状态条与展开面板「窗口概览」四张卡片各显示一遍。
+
+### Changed
+- 后端 `GET /api/context/status` 接受 `?session_id=`：会话存在 ⇒ 用它；缺失 / 非法 / 已删 ⇒
+  回落 current（**不 400**，切换中的竞态不该把整块读数打成错误）；载荷**回显** `session_id`。
+- 前端按 `activeSessionId` 取数，会话一变立即重取（不等 5s 轮询）；用 ref 丢弃上一个会话的
+  过期回包；后端回显与本地不一致时**不显示别人的数**（收起显示 —，展开显示原因）。
+- 窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩**只留在折叠状态条**（带 title 说明），
+  展开面板删掉那四张卡片；tok/s 与缓存命中从状态条移走 —— 它们是**全局** LLM 监控读数，
+  放在按会话的状态条上会被误读（展开面板的会话统计 / Token 用量里仍有）。
+
+### 实测
+- 三会话读数（部署后）：默认 ⇒ `verify-assembly-1130` / 10 tok；`?session_id=probe-pptx` ⇒
+  回显 `probe-pptx` / **211 tok**（确实换了会话）；非法 id ⇒ 回落 current 且 200。
+- ContextManagerBar 15 条（+3）；workbench 全量 273 条；`ui:check` 全绿；干净 worktree
+  `scan_settings --check` 零缺口 + session-scope/envelope7/envelope9 共 15 passed。
+
 ## [CHG] - 2026-11-29: 上下文面板「本轮装配」摘要（B 档，只读 + 深链） ✅
 
 **影响模块**: `plugins/chat.py`、`agent/skills_mgmt/layered.py`、
