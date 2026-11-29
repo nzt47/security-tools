@@ -4,6 +4,39 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 压缩结果可见 + 手动压缩按选中会话 + 轮次大纲 ✅
+
+**影响模块**: `agent/context/compaction_log.py`（新）、`memory/memory_manager.py`、
+`plugins/memory.py`、`yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`、
+`chat/TurnOutlineMenu.tsx`（新）、`panels/ChatPanel.tsx`
+
+### 1. 压缩结果做成可见事件
+- 新增进程内事件环 `compaction_log`（按会话分桶、每会话 20 条、只存计数与版本号）；
+- 在**唯一真实执行点** `MemoryManager._execute_compression` 记录结果与原因
+  （`no_messages` / `empty_summary` / `merge_empty` / `error` / `ok`），手动与自动同一口径；
+- `GET /api/context/status` 新增 `compactions_recent`（跟 `?session_id=` 走，最多 5 条）；
+- 面板新增「最近压缩」块：时间 · 手动/自动 · 版本 a→b · N 条 · 复用前缀；失败显示中文原因；
+  没有记录时如实写「还没有压缩记录（没触发过 / 后端刚重启）」。
+
+### 2. 手动压缩按**选中会话**执行（修的既有 bug）
+- 端到端验证时发现事件记进全局桶：`compress_now()` 无参，只能压「最近触发压缩的会话」；
+  同时 `messages_compressed` 读的是全局最近 N 条（会话分家后恒报 0）。
+- `compress_now(session_id=None)` 显式会话优先（版本键与执行同一会话）；`messages_compressed`
+  改读 `_recent_messages(sid, …)`；`POST /api/context/compress` 接受 `session_id` 并回显；
+  前端手动压缩带 `activeSessionId`，成功后刷新读数。
+
+### 3. 对话工具条「轮次」大纲
+- 把已加载消息按「user 开一轮」切成大纲（轮号 / 首句 / 工具数），点一行复用既有
+  `setHighlightMsg` 定位 + 闪烁；空会话禁用；最多列最近 30 轮。
+
+### 实测
+- 端到端（部署后）：`POST /api/context/compress {session_id}` → 响应回显该会话；
+  `compactions_recent = [{ok:false, reason:"no_messages", trigger:"manual", scope:"session",
+  version_before:104}]` —— 失败原因如实可见；
+- 新增 `test_compaction_log.py` 8 条、`test_context_status_session_scope.py` +4 条、
+  `memory/tests/test_memory_manager.py` +1 条；前端 `ContextManagerBar` 19 条（+4）、
+  `TurnOutlineMenu` 5 条；workbench 全量 282 条；`npm run ui:check` 全绿。
+
 ## [CHG] - 2026-11-29: `handoff_export.py` —— 交接草稿从会话日志一键生成 ✅
 
 **影响模块**: `scripts/handoff_export.py`（新）、`tests/unit/test_handoff_export.py`
