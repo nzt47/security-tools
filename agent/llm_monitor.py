@@ -62,6 +62,38 @@ PERSIST_FILE = os.path.join(_PROJECT_ROOT, "data", "llm_monitor_last.json")
 # 进程退出时 atexit 必写一次，所以"最后一次"永远不会丢。
 PERSIST_MIN_INTERVAL_S = 60.0
 
+# 【2026-11-29】会话归属的**请求级**传递：LLMService 实例属性只能覆盖"我们拿得到实例"的路径
+#   （工作台流式），编排链路（/api/chat）的 LLM 实例是生命周期管理器按需造的，拿不到。
+#   故加一个 ContextVar：请求入口 set，记录点读它 —— 同线程/同事件循环内自动继承，
+#   跨线程（后台压缩）读不到就是空串（全局），不会串会话。
+try:
+    from contextvars import ContextVar as _ContextVar
+    _SESSION_CTX = _ContextVar("llm_monitor_session", default="")
+except Exception:  # noqa: BLE001 极端环境没有 contextvars：退化为进程级变量
+    _SESSION_CTX = None
+
+
+def set_session_context(session_id: str) -> None:
+    """在请求入口标记"这次调用属于哪个会话"（空串 = 清除）。"""
+    if _SESSION_CTX is not None:
+        try:
+            _SESSION_CTX.set(str(session_id or ""))
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def clear_session_context() -> None:
+    set_session_context("")
+
+
+def current_session_context() -> str:
+    if _SESSION_CTX is None:
+        return ""
+    try:
+        return str(_SESSION_CTX.get() or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
 
 @dataclass
 class LLMInteraction:
@@ -636,6 +668,8 @@ class LLMMonitor:
             messages = []
         if tools is None:
             tools = []
+        # 显式传入优先；否则用请求级上下文（见 set_session_context）——两条来源都空就是全局。
+        session_id = str(session_id or "") or current_session_context()
 
         # 提取响应
         response_text = ""

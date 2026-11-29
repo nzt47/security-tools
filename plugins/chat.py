@@ -31,6 +31,20 @@ from config import (  # noqa: E402
 
 bp = Blueprint("chat", __name__)
 
+
+@bp.teardown_request
+def _clear_session_context(_exc=None):
+    """请求结束清掉 LLM 会话上下文（2026-11-29）。
+
+    ContextVar 在线程池里会**残留**：下一个请求若没设置，就会继承上一个请求的会话，
+    于是 LLM 记录张冠李戴。入口设置 + 出口清空，两端都做才闭环。
+    """
+    try:
+        from agent.llm_monitor import clear_session_context as _clear_sess_ctx
+        _clear_sess_ctx()
+    except Exception:  # noqa: BLE001 清理失败不影响响应
+        pass
+
 #: 模块级 logger：**只给没有在函数内延迟 import app_server.logger 的视图用**。
 #: 2026-11-07 修：llm-preview 的 except 分支此前直接引用全局 `logger`，而本模块的
 #: `logger` 只在各视图里 `from app_server import ... logger` 得到局部名 ⇒ 那条分支
@@ -160,6 +174,13 @@ def api_chat():
     try:
         _session_mgr.set_current(session_id)
     except Exception:  # noqa: BLE001 指针失败不得击穿对话主链路
+        pass
+    # 【2026-11-29】请求级会话上下文：编排链路的 LLM 实例由生命周期管理器按需创建，
+    #   拿不到实例属性 ⇒ 用 ContextVar 让监控记录带上 session_id（面板按会话统计才准）。
+    try:
+        from agent.llm_monitor import set_session_context as _set_sess_ctx2
+        _set_sess_ctx2(session_id)
+    except Exception:  # noqa: BLE001
         pass
 
     # 安全检查（受技能开关控制）
@@ -3483,6 +3504,12 @@ def api_chat_stream():
         _sm_now.set_current(session_id)
     except Exception as _ce:  # noqa: BLE001 指针失败不影响对话
         logger.debug("[workbench][SSE] 更新当前会话失败: %s", _ce)
+    # 【2026-11-29】LLM 记录按会话归集（请求级上下文；teardown 清空，见模块底部）
+    try:
+        from agent.llm_monitor import set_session_context as _set_sess_ctx
+        _set_sess_ctx(session_id)
+    except Exception:  # noqa: BLE001 标记失败只影响统计归属，不影响对话
+        pass
 
     # ── 计划模式命令（E1-1）──────────────────────────────────────────
     # 纯状态命令（/plan、/plan exit、/plan status、/plan submit）不进 LLM；

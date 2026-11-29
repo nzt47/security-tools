@@ -73,3 +73,18 @@ def test_记录保留会话字段():
     rec2 = LLMMonitor.create_from_api_call(model="m", provider="p")
     assert rec2.session_id == ""
 
+
+
+def test_请求级上下文兜底():
+    """编排链路的 LLM 实例拿不到属性 ⇒ 靠请求级 ContextVar（入口 set / teardown clear）。"""
+    from agent.llm_monitor import clear_session_context, set_session_context
+
+    set_session_context("ctx-1")
+    try:
+        rec = LLMMonitor.create_from_api_call(model="m", provider="p")
+        assert rec.session_id == "ctx-1", "没有显式 session_id 时应取请求级上下文"
+        rec2 = LLMMonitor.create_from_api_call(model="m", provider="p", session_id="explicit")
+        assert rec2.session_id == "explicit", "显式参数必须优先于上下文"
+    finally:
+        clear_session_context()
+    assert LLMMonitor.create_from_api_call(model="m", provider="p").session_id == ""
