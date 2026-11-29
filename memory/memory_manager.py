@@ -1197,7 +1197,7 @@ class MemoryManager:
         """
         return self._summarizer.compress(old_messages)
 
-    def compress_now(self) -> dict:
+    def compress_now(self, session_id: Optional[str] = None) -> dict:
         """手动压缩（同步）：执行一次**真正的**压缩，并回报可核实的结果。
 
         【为什么需要它】工作台面板的「手动压缩」此前调用的是上面那个
@@ -1222,8 +1222,12 @@ class MemoryManager:
         面板就会显示「成功但版本没变」。现在读写同键（_compression_session_key），
         并额外回报 scope（session/global）让人一眼看出这次压到了哪儿。
         """
-        sid = str(getattr(self, "_pending_session", "") or "")
-        key = self._compression_session_key()
+        # 【2026-11-29】显式会话优先：面板"手动压缩"必须压**当前选中的那个会话**。
+        #   此前只有 _pending_session（最近一次触发压缩的会话）可用 ⇒ 面板看着会话 A、
+        #   实际压的是 B（甚至进程刚起时压到全局桶），事件也记到错的桶里。
+        sid = (str(session_id or "") if session_id is not None
+               else str(getattr(self, "_pending_session", "") or ""))
+        key = self._compression_session_key(session_id)
         version_before = 0
         try:
             summary = self._storage.load_summary(key)
@@ -1231,7 +1235,10 @@ class MemoryManager:
         except Exception:  # noqa: BLE001 旧版本读不到不阻断压缩
             version_before = 0
         try:
-            messages = self._storage.load_recent_messages(limit=COMPRESS_INPUT_WINDOW)
+            # 【2026-11-29】与 _execute_compression 同一取数口径（按会话切最近 N 条）：
+            #   原来读全局最近 N 条 ⇒ 面板报"并入 M 条"经常与真正被压的条数不符
+            #   （会话分家后尤其明显：全局桶是空的，于是恒报 0 条）。
+            messages = self._recent_messages(sid, COMPRESS_INPUT_WINDOW)
         except Exception:  # noqa: BLE001 消息读不到按 0 计
             messages = []
         # 不传参调用：`_execute_compression()` 自己按 `_pending_session` 解析（与上面 key 同一解析），
@@ -1240,7 +1247,7 @@ class MemoryManager:
         _prev_trigger = getattr(self, "_compress_trigger", "auto")
         self._compress_trigger = "manual"
         try:
-            ok = self._execute_compression()
+            ok = self._execute_compression(session_id)
         finally:
             self._compress_trigger = _prev_trigger
         version_after = version_before

@@ -45,10 +45,18 @@ class _SessionMgr:
 
 class _Memory:
     compress_rounds = 0
+    #: 记录 compress_now 被传了什么会话（面板"手动压缩"必须压选中会话）
+    compress_calls: list = []
 
     @staticmethod
     def session_summary_scoped() -> bool:
         return True
+
+    @classmethod
+    def compress_now(cls, session_id=None):
+        cls.compress_calls.append(session_id)
+        return {"ok": True, "summary_version": 1, "version_before": 0,
+                "messages_compressed": 2, "used_prefix": False, "prefix_messages": 0}
 
 
 class _Yunshu:
@@ -145,3 +153,21 @@ class TestCompactionsRecent:
         clog.reset()
         data = _data(ctx_client, "/api/context/status")
         assert data["compactions_recent"] == []
+
+class TestCompressTarget:
+    """手动压缩必须压**当前选中的会话**（2026-11-29）：否则面板看得是 A、压的是 B。"""
+
+    def test_按_body_里的会话压缩并回显(self, ctx_client):
+        _Memory.compress_calls.clear()
+        resp = ctx_client.post("/api/context/compress", json={"session_id": "sess-B"})
+        body = resp.get_json()
+        assert body.get("code") == 200, repr(body)[:200]
+        assert _Memory.compress_calls == ["sess-B"], "应把会话透传给 compress_now"
+        assert body["data"]["session_id"] == "sess-B"
+
+    def test_不存在的会话按缺省处理(self, ctx_client):
+        _Memory.compress_calls.clear()
+        body = ctx_client.post("/api/context/compress", json={"session_id": "sess-gone"}).get_json()
+        assert body.get("code") == 200
+        assert _Memory.compress_calls == [None], "非法会话回落到旧行为，不 400"
+        assert body["data"]["session_id"] == ""

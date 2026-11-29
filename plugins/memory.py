@@ -507,11 +507,23 @@ def api_context_compress():
     """
     from app_server import _Yunshu, logger
     try:
+        # 【2026-11-29】面板"手动压缩"必须压**当前选中的会话**：接受 body/query 里的 session_id，
+        #   缺省才回落到"最近一次触发压缩的会话"（旧行为）。非法/不存在 ⇒ 按缺省处理，不 400。
+        _payload = request.get_json(silent=True) or {}
+        _requested = str(_payload.get("session_id") or request.args.get("session_id") or "").strip()
+        _target = ""
+        if _requested:
+            try:
+                from app_server import _session_mgr as _sm_c
+                if _sm_c.get_session(_requested):
+                    _target = _requested
+            except Exception:  # noqa: BLE001 校验失败按缺省处理
+                _target = ""
         # 【2026-10-14 修 500】原实现调 compress()（无参）+ 按 dict 取 freed/current：
         #   MemoryManager.compress(old_messages) 缺参直接 TypeError，面板恒 500。
         #   现走 compress_now()（真正的压缩入口），并**如实**回报结果 ——
         #   "释放多少 token"在当前实现下不可核实（压缩不删消息），故不编数字。
-        result = _Yunshu._memory.compress_now()
+        result = _Yunshu._memory.compress_now(_target or None)
         return _ok({
             "ok": bool(result.get("ok")),
             "summary_version": result.get("summary_version"),
@@ -520,6 +532,8 @@ def api_context_compress():
             # 【2026-11-09】压缩路径可核实：True = 复用了本轮对话前缀（CP_COMPRESS_REUSE_CHAT_PREFIX 打开且命中条件满足）
             "used_prefix": bool(result.get("used_prefix")),
             "prefix_messages": int(result.get("prefix_messages") or 0),
+            # 回显压到了哪个会话（面板据此确认压的是选中的那个，而不是"最近触发过压缩"的）
+            "session_id": _target,
         })
     except Exception as e:
         logger.warning(f"手动压缩失败: {e}")

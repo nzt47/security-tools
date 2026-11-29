@@ -245,6 +245,32 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(await screen.findByText(/该会话在后端还不存在/)).toBeTruthy()
   })
 
+  it('手动压缩带当前选中会话（否则会压到"最近触发压缩"的别的会话）', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+
+    fireEvent.click(screen.getByRole('button', { name: /手动压缩/ }))
+    await waitFor(() => expect(postMock).toHaveBeenCalled())
+
+    const [url, body] = postMock.mock.calls[0] as unknown as [string, Record<string, unknown>]
+    expect(String(url)).toContain('/api/context/compress')
+    expect(body).toEqual({ session_id: 'sess-A' })
+  })
+
+  it('没有选中会话时不硬造会话 id（不带 body，交给后端缺省行为）', async () => {
+    useLayoutStore.setState({ activeSessionId: null } as never)
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+
+    fireEvent.click(screen.getByRole('button', { name: /手动压缩/ }))
+    await waitFor(() => expect(postMock).toHaveBeenCalled())
+    const [, body] = postMock.mock.calls[0] as unknown as [string, unknown]
+    expect(body).toBeUndefined()
+  })
+
   it('最近压缩：成功与失败原因都要看得见（不是只给一个次数）', async () => {
     render(<ContextManagerBar />)
     expand()

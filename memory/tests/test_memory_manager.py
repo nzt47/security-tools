@@ -290,3 +290,20 @@ def test_compression_version_increment(manager):
     assert summary is not None
     _, version = summary
     assert version == 3
+
+
+def test_compress_now_可指定会话(manager, monkeypatch):
+    """手动压缩必须能指定会话：面板按选中会话压，而不是"最近触发压缩的会话"。
+
+    【2026-11-29】此前 compress_now() 无参，只能压 _pending_session；面板看着会话 A、
+    实际压 B（进程刚起时压到全局桶），事件也记到错的桶里。
+    """
+    calls = []
+    monkeypatch.setattr(manager, "_execute_compression",
+                        lambda sid=None: (calls.append(sid), True)[1])
+
+    assert manager.compress_now("sess-x")["ok"] is True
+    assert calls == ["sess-x"], "显式会话必须透传给 _execute_compression"
+
+    manager.compress_now()
+    assert calls[-1] is None, "不传会话时保持旧行为（按 _pending_session 解析）"
