@@ -462,6 +462,27 @@ class MemoryManager:
         #   与 compress_now() 读版本用**同一个**解析（_compression_session_key），避免读写分家。
         _ssid = self._compression_session_key(session_id)
         total_start = time.time()
+        # 【2026-11-29】版本初值 + 结果记录助手：压缩此前只在日志/黑匣子里留痕，界面只看到一个
+        #   "压缩次数"。这里把**结果**（含失败原因）记进进程内事件环，/api/context/status 读它，
+        #   手工/自动两条路都走同一个真实执行点 —— 不在调用方各记一份（否则两套口径）。
+        old_version = 0
+        new_version = 0
+
+        def _note_compaction(ok: bool, reason: str) -> None:
+            try:
+                from agent.context import compaction_log as _clog
+                _clog.record(
+                    _ssid or sid, ok=ok, reason=reason,
+                    version_before=old_version,
+                    version_after=(new_version if ok else None),
+                    messages=len(locals().get("recent_messages") or []),
+                    scope=("session" if _ssid else "global"),
+                    used_prefix=getattr(self, "_last_compress_used_prefix", None),
+                    trigger=getattr(self, "_compress_trigger", "auto"),
+                )
+            except Exception:  # noqa: BLE001 读数失败绝不影响压缩
+                pass
+
         try:
             logger.warning("┌─────────────────────────────────────────────")
             logger.warning("│ [压缩] 开始执行压缩任务")
@@ -496,6 +517,7 @@ class MemoryManager:
 
             if not recent_messages:
                 logger.warning("│   └─ ⚠️ 无消息需要压缩，跳过")
+                _note_compaction(False, "no_messages")
                 return False
 
             step_start = time.time()
@@ -538,6 +560,7 @@ class MemoryManager:
                     # 连续空摘要说明当前模型/预算组合不可用：先放弃本轮，别每分钟烧 LLM
                     logger.error("│   └─ 连续 %d 次空摘要，本轮放弃（保留消息，等下一次触发）", streak)
                     self._need_compress = False
+                _note_compaction(False, "empty_summary")
                 return False
 
             step_start = time.time()
@@ -567,6 +590,7 @@ class MemoryManager:
                     if streak >= 3:
                         logger.error("│   └─ 连续 %d 次空摘要，本轮放弃（保留消息，等下一次触发）", streak)
                         self._need_compress = False
+                    _note_compaction(False, "merge_empty")
                     return False
                 summary = merged
                 new_version = old_version + 1
@@ -623,6 +647,7 @@ class MemoryManager:
                 token_meter.note_compaction(sid)
             except Exception:  # noqa: BLE001 水位记录失败不影响压缩结果
                 pass
+            _note_compaction(True, "ok")
             return True
         except Exception as e:
             total_elapsed = (time.time() - total_start) * 1000
@@ -631,6 +656,7 @@ class MemoryManager:
             logger.error(f"│   └─ 失败前耗时: {total_elapsed:.2f}ms")
             logger.error("└─────────────────────────────────────────────")
             logger.error("堆栈跟踪:", exc_info=True)
+            _note_compaction(False, "error")
             return False
 
     # ════════════════════════════════════════════════════════════════════
@@ -1210,7 +1236,13 @@ class MemoryManager:
             messages = []
         # 不传参调用：`_execute_compression()` 自己按 `_pending_session` 解析（与上面 key 同一解析），
         # 且既有调用方/测试替身都按无参形态签名 —— 保持这个签名不动（口径 §6：接口同步三处）。
-        ok = self._execute_compression()
+        # 【2026-11-29】标记触发来源：事件环里区分"手动点的"与"后台自动的"（同一执行点记录）。
+        _prev_trigger = getattr(self, "_compress_trigger", "auto")
+        self._compress_trigger = "manual"
+        try:
+            ok = self._execute_compression()
+        finally:
+            self._compress_trigger = _prev_trigger
         version_after = version_before
         try:
             summary = self._storage.load_summary(key)

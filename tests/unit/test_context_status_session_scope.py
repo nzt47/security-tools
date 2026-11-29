@@ -117,3 +117,31 @@ def test_不存在的会话回落当前而不报错(ctx_client):
     body = resp.get_json()
     assert body.get("code") == 200, "切换中的竞态不该把整块读数打成错误：" + repr(body)[:200]
     assert body["data"]["session_id"] == "sess-A"
+
+class TestCompactionsRecent:
+    """最近压缩必须跟着**被查询的会话**走（同一份事件环，按会话分桶）。"""
+
+    def test_压缩事件按会话返回(self, ctx_client):
+        from agent.context import compaction_log as clog
+
+        clog.reset()
+        try:
+            clog.record("sess-A", ok=True, reason="ok", version_before=1, version_after=2, messages=7)
+            clog.record("sess-B", ok=False, reason="empty_summary", version_before=5, messages=3)
+
+            a = _data(ctx_client, "/api/context/status")
+            assert a["session_id"] == "sess-A"
+            assert [r["reason"] for r in a["compactions_recent"]] == ["ok"]
+
+            b = _data(ctx_client, "/api/context/status?session_id=sess-B")
+            assert b["session_id"] == "sess-B"
+            assert [r["reason"] for r in b["compactions_recent"]] == ["empty_summary"]
+        finally:
+            clog.reset()
+
+    def test_没有记录时是空表(self, ctx_client):
+        from agent.context import compaction_log as clog
+
+        clog.reset()
+        data = _data(ctx_client, "/api/context/status")
+        assert data["compactions_recent"] == []

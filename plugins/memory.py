@@ -370,10 +370,24 @@ def api_context_status():
     elif compress_warn:
         status_reasons.append("summary_warn")
 
+    # 【2026-11-29】最近几次压缩的**结果**（成功/失败原因/版本/条数/触发来源）：
+    #   事件环在 MemoryManager._execute_compression（唯一真实执行点）里写，手动与自动同一口径。
+    #   进程重启即清空 ⇒ 空表表示"还没有记录"，界面如实说"无记录"，不伪造历史。
+    compactions_recent = []
+    try:
+        from agent.context import compaction_log as _clog
+        compactions_recent = _clog.recent(session_id, _clog.DEFAULT_LIMIT)
+    except Exception as _cl_e:  # noqa: BLE001 读数不可用不影响整块状态
+        import logging as _logging_cl
+        _logging_cl.getLogger(__name__).debug("压缩事件读取失败: %s", _cl_e)
+        compactions_recent = []
+
     return _ok({
         # 【2026-11-29】回显**这份读数属于哪个会话**：界面据此确认没有张冠李戴
         # （显式 ?session_id= 时就是它；未指定时是后端 current）。
         "session_id": session_id,
+        # 最近压缩（新→旧）：[{ts, ok, reason, version_before, version_after, messages, scope, used_prefix, trigger}]
+        "compactions_recent": compactions_recent,
         # 分子 = 最近 N 条正文（与压缩触发同源）；会话累计另给 session_total_tokens。
         "current_tokens": counted,
         "session_total_tokens": total,
