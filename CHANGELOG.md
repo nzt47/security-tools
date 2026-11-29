@@ -4,6 +4,26 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 面板读数全部按选中会话 + 状态条照 DSH 简化 ✅
+
+**影响模块**: `agent/llm_monitor.py`、`agent/server_routes/routes_llm_monitor.py`、
+`plugins/chat.py`、`yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`
+
+### 1. 三张卡片按会话取数（两层根因）
+- 端点层：`/api/llm-monitor/stats` 加 `?session_id=`（`get_stats(session_id)` 过滤；零样本键集补齐）；
+- 数据层：记录里 session_id 恒为空 —— 流式路径给 LLMService 实例打 `_active_session_id`，
+  监控四个记录点写进记录（chat / summarize / 流式与失败的 tool_calling），tool_calling meta 也带 session_id；
+- 前端：该会话无记录时 Token 用量/TPS 显示「—」而不是 0（没有记录 ≠ 零次调用）。
+- 实测：`verify-assembly-1130 => total 1 / req 11196`、`probe-e33 => 0`、`global => 31`。
+
+### 2. 状态条照 DSH 简化
+- DSH 实证：`context.aria = 上下文已用 {percent}`，明细为系统提示词/工具定义/对话消息（悬浮说明）；
+- 折叠条只留「上下文 + 水位条 + 已用 X%」，title 放三段式明细 + 实测装配；
+- 撤掉条上的 Token/轮数/压缩：轮数并入「会话统计」卡，压缩次数已在「本轮装配」与「最近压缩」。
+
+### 实测
+- 后端 `test_llm_stats_session_scope` 4 条；前端 ContextManagerBar 20 条 / workbench 283 条；`ui:check` 全绿。
+
 ## [CHG] - 2026-11-29: 压缩结果可见 + 手动压缩按选中会话 + 轮次大纲 ✅
 
 **影响模块**: `agent/context/compaction_log.py`（新）、`memory/memory_manager.py`、
