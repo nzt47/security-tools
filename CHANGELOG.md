@@ -21,6 +21,8 @@
 - **前端持久化契约补三项**（`0ba7e7fc9`）：`transcriptView`/`collapseTiming`/`foldedReplies` 11-29 已进
   `partialize`，契约用例仍写 8 项 ⇒ `yunshui-ui-tests` 一直红在「运行 vitest」。改成 11 项后该 workflow
   run `46288821075` 四 job 全绿（本地全量：1 failed/1735 passed → 全绿）。
+- **每日回归定性脚本**（`scripts/audit/daily_regression_triage.py`）：直接读 junit 产物列出唯一失败用例，
+  绕开经常被中断的 GitHub log 流；4 条纯函数用例（产物挑选 / failure+error / 首行 message / 全绿措辞）。
 - **daily regression 的 Windows 唯一失败**（`401ee6a93`）：junit 产物显示 27,720 条里只有
   `test_tlm_markdown_sync.py::TestRealObserver::test_real_observer_reverse_sync` 红 ——
   `syncer._flush()` 后 `.md` 仍不可解析（`parse_markdown_file` → None）却直接取 `['front_matter']`。
