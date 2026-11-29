@@ -1394,7 +1394,18 @@ class LifecycleManager:
             else:
                 self._tool_calling_service = None
 
-            self._memory.clear_memory()
+            # 【2026-11-29】切模型 / 重建 LLM 只需要丢掉**进程内**缓存：
+            #   原实现调 clear_memory() 会清空 data/messages.jsonl（每次重启都删一次持久对话）。
+            #   新方法只清消息窗口 + 摘要缓存；落盘消息/摘要一律保留。
+            #   旧替身没有这个方法 ⇒ **跳过**（绝不回退到 clear_memory 删数据）。
+            _reset_cache = getattr(self._memory, "reset_runtime_cache", None)
+            if callable(_reset_cache):
+                _reset_cache()
+            else:
+                logger.warning(log_dict({
+                    'module_name': 'lifecycle_manager',
+                    'action': 'lifecycle_manager.configure_llm.reset_cache',
+                    'message': '记忆对象没有 reset_runtime_cache ⇒ 跳过缓存清理（不删落盘消息）'}))
             self._reflection_history.clear()
 
             logger.info(log_dict({'module_name': 'lifecycle_manager', 'action': 'lifecycle_manager.configure_llm.llm', 'message': 'LLM 已重新配置'}))

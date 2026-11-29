@@ -1361,6 +1361,21 @@ class MemoryManager:
         """已压缩次数（从摘要版本号获取；分家后是**当前会话**的版本）"""
         return self.compress_rounds_for(None)
 
+    def reset_runtime_cache(self) -> None:
+        """清空**进程内**缓存（消息窗口 + 摘要缓存），**不动落盘消息 / 摘要**。
+
+        【为什么需要它】configure_llm 收尾过去调 clear_memory() —— 那会清空
+        data/messages.jsonl：每次重启 / 改模型配置都删一次持久化对话
+        （2026-11-29 端到端实测：启动日志 [Storage.clear_messages] 清空文件: data\messages.jsonl）。
+        切模型只需要丢掉"按旧模型组装过的内存态"，落盘消息必须保留。
+        窗口清空后 _recent_messages 会在下次需要时从落盘回填（已有逻辑）。
+        """
+        try:
+            self._message_window.clear()
+        except Exception as exc:  # noqa: BLE001 缓存清理失败不影响切换模型
+            logger.debug("[MemoryManager] 消息窗口清理失败: %s", exc)
+        self._summary_cache = {}
+
     def clear_memory(self):
         """清空记忆（保留摘要和黑匣子日志）"""
         self._storage.clear_messages()

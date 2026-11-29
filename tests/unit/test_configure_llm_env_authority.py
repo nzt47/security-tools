@@ -46,8 +46,9 @@ class _FakeLLM:
 def mgr():
     """只装配 configure_llm 所需的最小依赖（不跑完整核心系统初始化）
 
-    configure_llm 收尾会 `_memory.clear_memory()` 与 `_reflection_history.clear()`，
+    configure_llm 收尾会 `_memory.reset_runtime_cache()` 与 `_reflection_history.clear()`，
     故这两个也要给替身（否则测到的是"依赖缺失"而不是被测的分层策略）。
+    另保留一个 clear_memory 替身：断言**切换模型不会调它**（那会删落盘消息）。
     """
     m = object.__new__(LifecycleManager)
     m._llm = None
@@ -57,11 +58,15 @@ def mgr():
     m._tool_calling_service = None
     m._tool_calling_service_factory = None
     m._config = {"tool_calling": {"enabled": False}, "subagent": {"enabled": False}}
-    m._memory = type("M", (), {
+    calls: list = []
+    mem = type("M", (), {
         "_llm_service": None,
         "_summarizer": type("S", (), {"_llm": None})(),
-        "clear_memory": lambda self=None: None,
     })()
+    mem.calls = calls
+    mem.reset_runtime_cache = lambda: calls.append("reset_runtime_cache")
+    mem.clear_memory = lambda: calls.append("clear_memory")
+    m._memory = mem
     m._reflection_history = type("R", (), {"clear": lambda self=None: None})()
     return m
 
@@ -101,6 +106,13 @@ class TestEnvAuthority:
         assert result.get("ok") is True
         assert _FakeLLM.last_kwargs["model"] == "deepseek-chat"
         assert _FakeLLM.last_kwargs["provider"] == "openai"   # 未被 .env 覆盖
+
+    def test_切换模型只清内存缓存_不删落盘消息(self, mgr, monkeypatch):
+        """2026-11-29 修：configure_llm 不得再调 clear_memory（那会清空 data/messages.jsonl）"""
+        monkeypatch.setenv("LLM_API_KEY", "sk-env-" + "b" * 30)
+        assert mgr.configure_llm(provider="openai", model="gpt-4").get("ok") is True
+        assert mgr._memory.calls == ["reset_runtime_cache"], \
+            "只应清内存缓存；clear_memory（删落盘消息）绝不能出现"
 
     def test_无_api_key_时明确报错(self, mgr):
         result = mgr.configure_llm(provider="openai", model="gpt-4")
