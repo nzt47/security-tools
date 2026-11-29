@@ -2236,6 +2236,13 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
         provider=provider, api_key=api_key, model=model,
         timeout=60, base_url=base_url,
     )
+    # 【2026-11-29】把会话挂到 LLM 实例上：LLM 监控的记录据此带 session_id，
+    #   面板「Token 用量 / 输出速度」才能按选中会话算（此前记录恒为全局）。
+    #   只用属性、不改 LLMService 签名（口径 §6：加参数要同步三处，这里不需要）。
+    try:
+        setattr(llm, "_active_session_id", str(session_id or ""))
+    except Exception:  # noqa: BLE001 打标记失败不影响对话
+        logger.debug("[workbench][SSE] 会话标记写入失败（统计会退回全局）")
 
     # ── 前置 thinking 事件 ──
     # 【2026-10-02：删掉四条**拟态**阶段】原实现依次外发"意图识别 / 知识检索 / 规划分解 /

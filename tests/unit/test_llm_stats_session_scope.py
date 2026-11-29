@@ -64,3 +64,12 @@ def test_没有该会话的记录时返回零值而不报错():
     assert other["total"] == 0
     assert other["total_tokens"] == 0
     assert other["cache_hit_ratio"] is None
+
+
+def test_记录保留会话字段():
+    """create_from_api_call 必须把 session_id 落进记录（统计按会话过滤就靠它）。"""
+    rec = LLMMonitor.create_from_api_call(model="m", provider="p", session_id="S-1")
+    assert rec.session_id == "S-1"
+    rec2 = LLMMonitor.create_from_api_call(model="m", provider="p")
+    assert rec2.session_id == ""
+

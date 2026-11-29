@@ -375,6 +375,9 @@ export function ContextManagerBar() {
   // 【2026-11-29】最近压缩：后端事件环（唯一执行点写的），失败必须说清原因 ——
   //   否则面板上"压缩 2 次"不动，用户不知道是没触发还是压失败了。
   const recentCompactions = status?.compactions_recent ?? []
+  // 【2026-11-29】LLM 读数按会话取之后，**没有该会话的调用记录**时 total=0：
+  //   这时显示 — 而不是 0（0 会被读成"一次没调用"，与"没有记录"是两回事）。
+  const llmHasData = (llm?.total ?? 0) > 0
   // 状态条的悬浮说明（照 DSH：百分比 + 系统提示词 / 工具定义 / 对话消息 三段 + 实测装配）
   const assemblyTooltip = [
     `上下文已用 ${pctKnown ? pct.toFixed(0) + "%" : "—"}${status?.token_limit ? `（${fmt(status?.current_tokens)} / ${fmt(status.token_limit)} tok）` : ""}`,
@@ -503,16 +506,16 @@ export function ContextManagerBar() {
                       ['模型用时', msText(ss.model_ms)],
                       ['工具调用用时', msText(ss.tool_ms)],
                       ['首 token 平均（TTFT）', ss.ttft_ms != null ? `${Math.round(ss.ttft_ms)} ms` : '—'],
-                      ['输出速度（TPS）', llm?.tok_per_s != null ? `${Number(llm.tok_per_s).toFixed(1)} tok/s` : '—'],
+                      ['输出速度（TPS）', llmHasData && llm?.tok_per_s != null ? `${Number(llm.tok_per_s).toFixed(1)} tok/s` : '—'],
                     ],
                   },
                   {
                     title: 'Token 用量',
                     rows: [
-                      ['缓存命中', llm?.cache_hit_ratio != null ? `${(llm.cache_hit_ratio * 100).toFixed(0)}%` : '未上报'],
-                      ['未缓存输入', fmt(llm?.cache_miss_tokens)],
-                      ['缓存读取', fmt(llm?.cache_hit_tokens)],
-                      ['输出', fmt(llm?.total_response_tokens)],
+                      ['缓存命中', llm?.cache_hit_ratio != null ? `${(llm.cache_hit_ratio * 100).toFixed(0)}%` : (llmHasData ? '未上报' : '—')],
+                      ['未缓存输入', llmHasData ? fmt(llm?.cache_miss_tokens) : '—'],
+                      ['缓存读取', llmHasData ? fmt(llm?.cache_hit_tokens) : '—'],
+                      ['输出', llmHasData ? fmt(llm?.total_response_tokens) : '—'],
                     ],
                   },
                   {

@@ -911,6 +911,10 @@ def install_hooks():
                         model=getattr(self, 'model', ''),
                         provider=getattr(self, 'provider', ''),
                         source="chat",
+                        # 【2026-11-29】带上会话：面板的 Token 用量/速度必须按选中会话算。
+                        #   值来自 LLMService 实例上的 _active_session_id（plugins/chat.py 每轮设置）；
+                        #   没有就是空串（全局），不编造。
+                        session_id=str(getattr(self, "_active_session_id", "") or ""),
                         duration_ms=duration,
                         error=error,
                     )
@@ -950,6 +954,7 @@ def install_hooks():
                         model=getattr(self, 'model', ''),
                         provider=getattr(self, 'provider', ''),
                         source="summarize",
+                        session_id=str(getattr(self, "_active_session_id", "") or ""),
                         duration_ms=duration,
                         error=error,
                     )
@@ -1129,6 +1134,7 @@ class _MonitoredStream:
                 model=self._ys_meta.get("model", ""),
                 provider=self._ys_meta.get("provider", ""),
                 source=self._ys_meta.get("source", "tool_calling"),
+                session_id=str(self._ys_meta.get("session_id", "") or ""),
                 duration_ms=(time.time() - self._ys_start) * 1000.0,
                 error=self._ys_error,
             )
@@ -1178,6 +1184,8 @@ def _wrap_get_client_for_tool_calling(monitor):
                         "model": kwargs.get("model", model),
                         "provider": provider,
                         "source": "tool_calling",
+                        # 会话归属：面板按会话统计时要靠它（没设置就是空串=全局）
+                        "session_id": str(getattr(self, "_active_session_id", "") or ""),
                     }
 
                 def _record_call(meta, response_obj, error, duration_ms):
@@ -1191,6 +1199,7 @@ def _wrap_get_client_for_tool_calling(monitor):
                             model=meta.get("model", ""),
                             provider=meta.get("provider", ""),
                             source=meta.get("source", "tool_calling"),
+                            session_id=str(meta.get("session_id", "") or ""),
                             duration_ms=duration_ms,
                             error=error,
                         )
