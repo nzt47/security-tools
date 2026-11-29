@@ -185,24 +185,36 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.queryByText('当前窗口压缩')).toBeNull()
   })
 
-  it('四项读数只在顶部状态条出现一次（窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩）', async () => {
+  it('状态条照 DSH 简化为「已用 X%」，明细放悬浮说明（不挤一堆数字）', async () => {
     render(<ContextManagerBar />)
     const strip = document.querySelector(
       'button[title="点击展开/折叠上下文监视器"]',
     ) as HTMLElement
     expect(strip).toBeTruthy()
-    await waitFor(() => expect(strip.textContent).toContain('9%'))
-    expect(strip.textContent).toContain('800/131,072')   // 窗口 Token：已用 / 上限
-    expect(strip.textContent).toContain('10 轮')         // 轮数 = 用户发言条数
-    expect(strip.textContent).toContain('压缩 2 次')      // 当前窗口压缩（不是累计 7）
-    // 展开后同一读数不重复出现
+    await waitFor(() => expect(strip.textContent).toContain('已用 9%'))
+
+    // 条上只有一个百分比：Token / 轮数 / 压缩次数不再挤在这里
+    expect(strip.textContent).not.toContain('轮')
+    expect(strip.textContent).not.toContain('压缩')
+    expect(strip.textContent).not.toContain('/')
+
+    // 明细在悬浮说明（DSH 的三段式：系统 / 工具 / 对话消息 + 实测装配）
+    const pctSpan = strip.querySelector('[aria-label="上下文已用 9%"]') as HTMLElement
+    expect(pctSpan).toBeTruthy()
+    const tip = pctSpan.getAttribute('title') ?? ''
+    expect(tip).toContain('上下文已用 9%')
+    expect(tip).toContain('系统提示词 1,234 tok')
+    expect(tip).toContain('工具定义 6,700 tok')
+    expect(tip).toContain('对话消息 12,000 tok')
+    expect(tip).toContain('实测装配 22,234 tok')
+
+    // 展开后：轮数并入「会话统计」卡，压缩次数仍在「本轮装配」与「最近压缩」里
     expand()
     await screen.findByText('会话统计')
-    expect(screen.queryByText('窗口已用')).toBeNull()
-    expect(screen.queryByText('窗口 Token')).toBeNull()
-    expect(screen.queryByText('当前窗口压缩')).toBeNull()
-    expect(screen.getAllByText('9%').length).toBe(1)
-    // 累计摘要版本只在机制说明里以「（累计摘要版本 7）」出现，不再作为「7 次」展示
+    expect(screen.getByText('轮数')).toBeTruthy()
+    expect(screen.getByText('10 轮')).toBeTruthy()
+    expect(screen.getByTestId('assembly-summary').textContent).toContain('压缩')
+    // 累计摘要版本不再作为「7 次」展示
     expect(screen.queryByText('7 次')).toBeNull()
   })
 
@@ -243,6 +255,17 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     await waitFor(() => expect(strip.textContent).toContain('—%'))
     expand()
     expect(await screen.findByText(/该会话在后端还不存在/)).toBeTruthy()
+  })
+
+  it('Token 用量 / 输出速度按选中会话取数（LLM 监控不再全局）', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    render(<ContextManagerBar />)
+    await waitFor(() => expect(hubGetMock).toHaveBeenCalled())
+
+    const urls = hubGetMock.mock.calls.map((c: unknown[]) => String(c[0]))
+    expect(
+      urls.some((u) => u.includes('/api/llm-monitor/stats') && u.includes('session_id=sess-A')),
+    ).toBe(true)
   })
 
   it('手动压缩带当前选中会话（否则会压到"最近触发压缩"的别的会话）', async () => {

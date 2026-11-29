@@ -230,7 +230,11 @@ export function ContextManagerBar() {
     }).catch((e) => { if (sessionRef.current === sid) setError(String(e)) })
     // 会话级 LLM 读数（tok/s、缓存命中、调用频数、总 tokens）：与上下文状态同轮询。
     // 该端点走裸 JSON（非信封）⇒ 用 hubGet 并兼容 data 包裹形态。
-    hubGet<LlmStats | { data?: LlmStats }>(LLM_MONITOR_STATS).then((r) => {
+    // 会话级：不传就是全局统计，切会话后数字不动（会被误读成本会话的）
+    const llmUrl = sid
+      ? `${LLM_MONITOR_STATS}?session_id=${encodeURIComponent(sid)}`
+      : LLM_MONITOR_STATS
+    hubGet<LlmStats | { data?: LlmStats }>(llmUrl).then((r) => {
       setLlm((r as { data?: LlmStats })?.data ?? (r as LlmStats) ?? null)
     }).catch(() => { /* 读数失败不打断上下文水位展示 */ })
 
@@ -371,6 +375,14 @@ export function ContextManagerBar() {
   // 【2026-11-29】最近压缩：后端事件环（唯一执行点写的），失败必须说清原因 ——
   //   否则面板上"压缩 2 次"不动，用户不知道是没触发还是压失败了。
   const recentCompactions = status?.compactions_recent ?? []
+  // 状态条的悬浮说明（照 DSH：百分比 + 系统提示词 / 工具定义 / 对话消息 三段 + 实测装配）
+  const assemblyTooltip = [
+    `上下文已用 ${pctKnown ? pct.toFixed(0) + "%" : "—"}${status?.token_limit ? `（${fmt(status?.current_tokens)} / ${fmt(status.token_limit)} tok）` : ""}`,
+    `系统提示词 ${bk.system_tokens != null ? fmt(bk.system_tokens) + " tok" : "—"} · 工具定义 ${bk.tools_tokens != null ? fmt(bk.tools_tokens) + " tok" : "—"} · 对话消息 ${bk.history_tokens != null ? fmt(bk.history_tokens) + " tok" : "—"}`,
+    status?.metered?.prompt_tokens != null
+      ? `实测装配 ${fmt(status.metered.prompt_tokens)} tok${status.metered.percentage != null ? `（${status.metered.percentage}%）` : ""}`
+      : "实测装配 —",
+  ].join("\n")
   const msText = (ms?: number | null) =>
     ms == null ? '—'
       : ms >= 60000 ? `${(ms / 60000).toFixed(1)} min`
@@ -387,34 +399,16 @@ export function ContextManagerBar() {
         <div className="h-1.5 min-w-[60px] max-w-[140px] flex-1 overflow-hidden rounded-full bg-slate-800">
           <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${Math.min(pct, 100)}%` }} />
         </div>
+        {/* 【2026-11-29 Owner】状态条**照 DSH 的样子简化**：只留一个「已用 X%」，明细进悬浮说明
+            （系统提示词 / 工具定义 / 对话消息 / 实测装配）。窗口 Token、轮数、压缩次数不再挤在条上：
+            轮数并入展开面板「会话统计」卡，压缩次数在「本轮装配」行与「最近压缩」块里已有。 */}
         <span
           className={`shrink-0 font-mono text-micro ${pct >= 80 ? 'text-red-400' : pct >= 60 ? 'text-amber-400' : 'text-slate-300'}`}
-          title="窗口已用（分子 = 最近 200 条正文，与压缩触发同一口径）"
+          aria-label={`上下文已用 ${pctKnown ? pct.toFixed(0) + "%" : "未知"}`}
+          title={assemblyTooltip}
         >
-          {pctKnown ? `${pct.toFixed(0)}%` : '—%'}
+          {pctKnown ? `已用 ${pct.toFixed(0)}%` : '已用 —%'}
         </span>
-        {/* 【2026-11-29 Owner】窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩**只在状态条出现一次**，
-            展开面板不再重复放四张卡片；tok/s 与缓存命中是**全局**读数（LLM 监控不是按会话的），
-            放在状态条会被误读成"本会话的"，故只留在展开面板的会话统计/Token 用量里。 */}
-        <span
-          className="hidden shrink-0 font-mono text-micro text-slate-500 sm:inline"
-          title="窗口 Token（当前窗口已用 / 上限）"
-        >
-          {fmt(status?.current_tokens)}/{fmt(status?.token_limit)}
-        </span>
-        {status?.turns != null && (
-          <span className="hidden shrink-0 font-mono text-micro text-slate-500 sm:inline" title="轮数（用户发言条数，一轮 = 一次用户发言）">
-            {fmt(status.turns)} 轮
-          </span>
-        )}
-        {status && (status.compress_rounds_window ?? status.compress_rounds) > 0 && (
-          <span
-            className="hidden shrink-0 text-micro text-slate-600 md:inline"
-            title={`当前窗口压缩 ${status.compress_rounds_window ?? status.compress_rounds} 次（累计摘要版本 ${status.compress_rounds}）`}
-          >
-            压缩 {status.compress_rounds_window ?? status.compress_rounds} 次
-          </span>
-        )}
         <ChevronDown size={11} className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
       </Button>
 
@@ -505,6 +499,7 @@ export function ContextManagerBar() {
                   {
                     title: '会话统计',
                     rows: [
+                      ['轮数', status.turns != null ? `${fmt(status.turns)} 轮` : '—'],
                       ['模型用时', msText(ss.model_ms)],
                       ['工具调用用时', msText(ss.tool_ms)],
                       ['首 token 平均（TTFT）', ss.ttft_ms != null ? `${Math.round(ss.ttft_ms)} ms` : '—'],
