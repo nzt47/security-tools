@@ -664,6 +664,12 @@ class TestRealObserver:
         assert watcher._started, "Observer 启动失败"
         try:
             fp = os.path.join(md_dir, 'pref', 'k1.md')
+            # 【不易·2026-11-30】Windows daily regression 唯一失败点：syncer._flush() 之后
+            #   文件仍可能"不可解析"（parsed=None → TypeError: 'NoneType' ...）。
+            #   forward 落盘 ≠ 文件系统立刻可见（杀软/索引器/写入延迟）；这里等到可解析再读，
+            #   而不是假设 flush 返回时文件已经就绪。
+            assert _wait_for(lambda: parse_markdown_file(fp) is not None, timeout=4.0), (
+                f"正向同步未把 .md 写成可解析状态: {fp}")
             parsed = parse_markdown_file(fp)
             fm = parsed['front_matter']
             new_content = 'observer e2e EDITED'
