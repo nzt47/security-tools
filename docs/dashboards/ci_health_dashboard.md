@@ -202,6 +202,7 @@
 | 2026-11-29 | `6cf68f5` | 100.0% (12/12) | 0 | 0 | 77.58 | — | 0 | ↑ | feat(tools): 永不裁名单（run_tests/run_lint/ask_user_question/present）+ 基线同步 |
 | 2026-11-29 | `05951bd` | 100.0% (12/12) | 0 | 0 | 60.17 | — | 0 | ↑ | fix(memory): 切模型/重启只清内存缓存，不再清空 data/messages.jsonl |
 | 2026-11-29 | `a282877` | 100.0% (11/11) | 0 | 0 | 41.28 | — | 0 | ↑ | fix(ci): 判读最新 run 时先取详情（run list 只回摘要，会假绿成「0 个 job」） |
+| 2026-11-29 | `0ba7e7f` | 100.0% (11/11) | 0 | 0 | 77.11 | — | 0 | ↑ | test(ui): 持久化契约补三件（transcriptView / collapseTiming / foldedReplies） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
