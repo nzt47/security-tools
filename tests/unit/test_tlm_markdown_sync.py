@@ -140,6 +140,18 @@ def _wait_for(predicate, timeout=2.0, interval=0.05):
     return predicate()
 
 
+def _parse_after_flush(syncer, fp):
+    """flush 之后等到 .md **可解析**再返回（Windows：flush 返回 ≠ 文件立刻可见）。
+
+    【为什么需要】2026-11-30 daily regression 的 Windows 唯一失败就是"flush 完直接
+    parse → None → TypeError: 'NoneType' object is not subscriptable"。等待只决定
+    "什么时候读"，不改任何断言口径；等不到时给明确断言，而不是把 None 当 dict 用。
+    """
+    if not _flush_until(syncer, lambda: parse_markdown_file(fp) is not None):
+        raise AssertionError(f"正向同步未把 .md 写成可解析状态: {fp}")
+    return parse_markdown_file(fp)
+
+
 # ──────────────────────────────────────────────────────────────
 # 验收 1: 正向同步 — 10 条记忆 → 10 个 .md 文件 + Front Matter 正确
 # ──────────────────────────────────────────────────────────────
@@ -244,9 +256,8 @@ class TestDebounce:
 class TestReverseSync:
     def test_edit_md_updates_sqlite(self, adapter, syncer, watcher, md_dir):
         _write_memories(adapter, count=1)
-        syncer._flush()
         fp = os.path.join(md_dir, "preference", "k000.md")
-        parsed = parse_markdown_file(fp)
+        parsed = _parse_after_flush(syncer, fp)
         fm = parsed["front_matter"]
 
         # 监听 save_with_embedding 调用（向量重索引入口）
@@ -281,9 +292,8 @@ class TestReverseSync:
     def test_vector_reindex_triggered(self, adapter, syncer, watcher, md_dir):
         """反向同步经 save_with_embedding 入口 → 向量重索引路径已挂接"""
         _write_memories(adapter, count=1)
-        syncer._flush()
         fp = os.path.join(md_dir, "preference", "k000.md")
-        parsed = parse_markdown_file(fp)
+        parsed = _parse_after_flush(syncer, fp)
         fm = parsed["front_matter"]
 
         # 注入 embedding 回调，标记是否被调用（向量重索引路径）
@@ -331,9 +341,8 @@ class TestIdempotency:
     def test_changed_then_stable_single_write(self, adapter, syncer, watcher, md_dir):
         """改一次文件，然后连续触发多次事件，应只 1 次 SQLite 写入"""
         _write_memories(adapter, count=1)
-        syncer._flush()
         fp = os.path.join(md_dir, "preference", "k000.md")
-        parsed = parse_markdown_file(fp)
+        parsed = _parse_after_flush(syncer, fp)
         fm = parsed["front_matter"]
 
         write_count = [0]
@@ -377,9 +386,8 @@ class TestIdempotency:
 class TestConflictDetection:
     def test_both_sides_changed_records_conflict(self, adapter, syncer, watcher, md_dir):
         _write_memories(adapter, count=1)
-        syncer._flush()
         fp = os.path.join(md_dir, "preference", "k000.md")
-        parsed = parse_markdown_file(fp)
+        parsed = _parse_after_flush(syncer, fp)
         fm = parsed["front_matter"]  # base hash
 
         # DB 侧变更（偏离 base）—— 直接改库绕过 syncer（见 _mutate_db_direct）
@@ -406,9 +414,8 @@ class TestConflictDetection:
     def test_conflict_does_not_overwrite(self, adapter, syncer, watcher, md_dir):
         """【不易】冲突不自动覆盖任何一方"""
         _write_memories(adapter, count=1)
-        syncer._flush()
         fp = os.path.join(md_dir, "preference", "k000.md")
-        parsed = parse_markdown_file(fp)
+        parsed = _parse_after_flush(syncer, fp)
         fm = parsed["front_matter"]
         db_before = "DB side changed"
         file_content = "FILE side changed"
@@ -435,9 +442,8 @@ class TestConflictDetection:
 class TestWindowsEventDedup:
     def test_burst_on_modified_single_process(self, adapter, syncer, watcher, md_dir):
         _write_memories(adapter, count=1)
-        syncer._flush()
         fp = os.path.join(md_dir, "preference", "k000.md")
-        parsed = parse_markdown_file(fp)
+        parsed = _parse_after_flush(syncer, fp)
         fm = parsed["front_matter"]
 
         process_count = [0]
@@ -506,11 +512,10 @@ class TestBaselineRefresh:
     def test_reverse_then_reedit_no_false_conflict(self, adapter, syncer, watcher, md_dir):
         """反向同步成功后 base 刷新，再次编辑不误判冲突"""
         _write_memories(adapter, count=1)
-        syncer._flush()
         fp = os.path.join(md_dir, "preference", "k000.md")
 
         # 第一次反向编辑
-        parsed = parse_markdown_file(fp)
+        parsed = _parse_after_flush(syncer, fp)
         fm = parsed["front_matter"]
         first_edit = "first reverse edit"
         body = (f"---\n{yaml.safe_dump(fm, allow_unicode=True, sort_keys=False)}---\n\n"
@@ -542,14 +547,13 @@ class TestBaselineRefresh:
     def test_refresh_single_skips_if_user_reedited(self, adapter, syncer, md_dir):
         """竞态守卫：文件已被再次编辑时 refresh_single 跳过（不覆盖用户数据）"""
         _write_memories(adapter, count=1)
-        syncer._flush()
         fp = os.path.join(md_dir, "preference", "k000.md")
         # DB 改为新值
         async def setdb():
             await adapter.save("k000", "db new value", {"category": "preference"})
         asyncio.run(setdb())
         # 文件被用户改成另一个值（!= db）
-        parsed = parse_markdown_file(fp)
+        parsed = _parse_after_flush(syncer, fp)
         fm = parsed["front_matter"]
         user_edit = "user reedited value"
         body = (f"---\n{yaml.safe_dump(fm, allow_unicode=True, sort_keys=False)}---\n\n"
@@ -666,11 +670,8 @@ class TestRealObserver:
             fp = os.path.join(md_dir, 'pref', 'k1.md')
             # 【不易·2026-11-30】Windows daily regression 唯一失败点：syncer._flush() 之后
             #   文件仍可能"不可解析"（parsed=None → TypeError: 'NoneType' ...）。
-            #   forward 落盘 ≠ 文件系统立刻可见（杀软/索引器/写入延迟）；这里等到可解析再读，
-            #   而不是假设 flush 返回时文件已经就绪。
-            assert _wait_for(lambda: parse_markdown_file(fp) is not None, timeout=4.0), (
-                f"正向同步未把 .md 写成可解析状态: {fp}")
-            parsed = parse_markdown_file(fp)
+            #   forward 落盘 ≠ 文件系统立刻可见（杀软/索引器/写入延迟）⇒ 用统一 helper 等。
+            parsed = _parse_after_flush(syncer, fp)
             fm = parsed['front_matter']
             new_content = 'observer e2e EDITED'
             body = (f"---\n{yaml.safe_dump(fm, allow_unicode=True, sort_keys=False)}---\n\n"
