@@ -4,6 +4,18 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 切模型/重启只清内存缓存，不再清空 data/messages.jsonl ✅
+
+**影响模块**: `memory/memory_manager.py`、`agent/orchestrator/lifecycle_manager.py`
+
+- 端到端发现：`configure_llm` 收尾调 `self._memory.clear_memory()` ⇒ **每次重启 / 改模型配置都会清空
+  持久化对话**（启动日志 `[Storage.clear_messages] 清空文件: data\messages.jsonl` 实证）；
+- 新增 `MemoryManager.reset_runtime_cache()`：只清**消息窗口 + 摘要缓存**，落盘消息与摘要一律不动；
+  窗口清空后 `_recent_messages` 会从落盘回填（已有逻辑）；
+- `configure_llm` 改调它；旧替身没有该方法时**跳过**（绝不回退 `clear_memory` 删数据）；
+- 测试：`configure_llm` 用例断言只调 `reset_runtime_cache`、不调 `clear_memory`；
+  新增 `test_memory_reset_runtime_cache` 2 条（落盘仍在 / 回填可用）；相关 25 条全绿。
+
 ## [CHG] - 2026-11-29: 永不裁名单（跑验证 / 交互原语）+ 预算 shadow 复测 ✅
 
 **影响模块**: `agent/capregistry/pruning.py`、`tests/unit/test_tool_pruning.py`
