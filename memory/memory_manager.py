@@ -1247,7 +1247,10 @@ class MemoryManager:
         _prev_trigger = getattr(self, "_compress_trigger", "auto")
         self._compress_trigger = "manual"
         try:
-            ok = self._execute_compression(session_id)
+            # 有显式会话才传参：保持"无参调用"这条旧形态（既有替身/单测按 `_execute_compression()`
+            # 零参签名写，无条件传位置参数会 TypeError —— CI Shard 4 实测踩过）。
+            ok = (self._execute_compression(session_id) if session_id is not None
+                  else self._execute_compression())
         finally:
             self._compress_trigger = _prev_trigger
         version_after = version_before

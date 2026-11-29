@@ -306,4 +306,4 @@ def test_compress_now_可指定会话(manager, monkeypatch):
     assert calls == ["sess-x"], "显式会话必须透传给 _execute_compression"
 
     manager.compress_now()
-    assert calls[-1] is None, "不传会话时保持旧行为（按 _pending_session 解析）"
+    assert calls[-1] is None, "不传会话时必须走零参形态（既有替身都按无参签名写）"
