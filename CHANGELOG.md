@@ -4,6 +4,25 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 摘要版本历史（每版快照 + 面板回看） ✅
+
+**影响模块**: `agent/context/summary_history.py`（新）、`memory/storage.py`、`memory/memory_manager.py`、
+`plugins/memory.py`、`yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`
+
+- Owner 问「摘要有没有版本历史」：此前只存最新摘要 + 版本号，旧版写完即覆盖 ⇒ 界面只能看到"压缩了几次"。
+- **存储**：`Storage.save_summary`（摘要**唯一**落盘点，压缩与手工编辑都走它）每版写
+  `memory_data/summary_versions/<token>/v<N>.txt` + `index.json`（摘要 data_dir 下，本机为 memory_data/）；
+  最多 20 版；索引损坏按版本文件重建
+  （正文是事实）；写历史失败只记日志、不影响摘要落盘；清空摘要时历史一并清（版本号会重计）。
+- **接口**：`GET /api/context/summary-versions`（列表只给 preview；`?version=N` 回正文；
+  会话解析与 `/api/context/status` 同一套：显式且存在优先，否则回落 current，不 400）。
+- **界面**：面板「最近压缩」右上「版本历史」→ 弹窗（左版本列表·右全文，带版本号/时间/字数与增量）；
+  没留存写"没有留存正文"，未分家如实标"全局摘要"。
+- **测试**：`test_summary_history` 14 条、`test_context_summary_versions_route` 8 条、
+  ContextManagerBar +5（26 条）；干净 worktree `scan_settings --check` 零缺口、`route_ui_coverage` 重派生。
+- **边界**：历史只从本功能上线后的写入开始（更早的版本没有快照，不补造）；进程内事件环（`compaction_log`）
+  仍只回答"这次压成没成"，两者互补、不互相冒充。
+
 ## [CHG] - 2026-11-29: 卡片头照 DSH 显示右侧摘要；上下文百分比统一走实测口径 ✅
 
 **影响模块**: `plugins/memory.py`、`yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`
