@@ -18,6 +18,13 @@
 - 浅色对话气泡补一条 **WCAG AA 对比度守卫**：用户气泡底色是带 alpha 的 8 位 hex，先合成到页面底色
   （`light-theme.css` 的 `210 25% 98%`）与纯白上再算，五套主题文字对比度 7.7–15.2:1（全部 ≥ 4.5:1）⇒
   **配色不用改**，但以后改错会红（已做变异验证：把 bot 文字改成 `#eeeeee` 该用例即红）。
+- **前端持久化契约补三项**（`0ba7e7fc9`）：`transcriptView`/`collapseTiming`/`foldedReplies` 11-29 已进
+  `partialize`，契约用例仍写 8 项 ⇒ `yunshui-ui-tests` 一直红在「运行 vitest」。改成 11 项后该 workflow
+  run `46288821075` 四 job 全绿（本地全量：1 failed/1735 passed → 全绿）。
+- **daily regression 的 Windows 唯一失败**（`401ee6a93`）：junit 产物显示 27,720 条里只有
+  `test_tlm_markdown_sync.py::TestRealObserver::test_real_observer_reverse_sync` 红 ——
+  `syncer._flush()` 后 `.md` 仍不可解析（`parse_markdown_file` → None）却直接取 `['front_matter']`。
+  改成先等"可解析"（≤4s）再读，断言不变；本地 3/3 + 整文件 37 条全绿。
 
 ## [CHG] - 2026-11-29: 切模型/重启只清内存缓存，不再清空 data/messages.jsonl ✅
 
