@@ -4,6 +4,19 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 卡片头照 DSH 显示右侧摘要；上下文百分比统一走实测口径 ✅
+
+**影响模块**: `plugins/memory.py`、`yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`
+
+- `GET /api/context/status` 新增 `steps_total`（assistant 消息 steps 之和，messages 已在手，不额外读盘）；
+- 三张卡片头右侧摘要：会话统计「10 轮 · 45 步」、Token 用量「34,800 tok」、
+  上下文已用「17% · ~22.2k / 131.1k」（千位缩写照 DSH `number.thousand`）；
+- **口径统一**：状态条与卡片头的百分比改用 metered（真实装配量，DSH 的 context.percent 就是真实用量），
+  没有样本才退回触发口径；悬浮说明同时披露两个口径，`percentage` 字段语义未改（口径 §7）。
+
+### 实测
+- ContextManagerBar 21 条（+1 卡片头摘要）；workbench 44 文件 / 284 用例；`ui:check` 全绿。
+
 ## [CHG] - 2026-11-29: 编排链路补上会话归属（LLM 记录不再漏到全局） ✅
 
 **影响模块**: `agent/llm_monitor.py`、`plugins/chat.py`、`tests/unit/test_llm_stats_session_scope.py`
