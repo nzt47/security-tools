@@ -2189,6 +2189,17 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "confirm_level >= L2）一律不裁，故实际占用可能略超预算",
        owner="agent/capregistry/pruning.py",
        validator=Validator("int")),
+    # 【A 级理由】影子模式**不改变任何裁剪结果**（工具集与不开时逐字相同），只是多记一份账；
+    #   属于"先观察再开"的迁移手段，不改变风险姿态 ⇒ A 级。
+    _a("CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW", CAT_SKILLS, False,
+       "工具 schema token 预算的**影子模式**：置 1/true/yes/on ⇒ 只计算「若按 "
+       "CP_TOOLSET_SCHEMA_TOKEN_BUDGET 会裁掉哪些工具」并写进日志与 "
+       "context_breakdown.tools_budget_shadow，**不真的裁**（工具集不变）",
+       owner="agent/capregistry/pruning.py",
+       impact="影响面：开启=工具集与裁剪结果不变，仅多一条计划日志与一个只读读数；"
+              "关闭=无变化",
+       rollback="回滚：置 CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW=0",
+       validator=BOOL_V),
     _c("MEMORY_IDENTITY_ROOT", CAT_SKILLS, None,
        "身份记忆根目录（只读）", owner="agent/memory/identity.py"),
     _c("MEMORY_SNAPSHOT_ROOT", CAT_SKILLS, None,

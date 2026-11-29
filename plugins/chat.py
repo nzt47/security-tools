@@ -2451,6 +2451,9 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     tool_defs = None
     _sel_note = "全量(回退)"
     _line_assembled = False
+    # 【2026-11-29 shadow】Schema 裁剪的账目（预算"只看不裁"时由 pruner 回填），
+    #   供下面的「本轮装配」把"若按预算会裁谁"记进 context_breakdown。
+    _prune_ctx: dict = {}
     try:
         from agent.tools import get_tool_defs as _get_defs
         _whitelist = None
@@ -2516,7 +2519,10 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
         tool_defs = _get_defs(whitelist=_whitelist)
         try:
             from agent.tool_schema_pruner import prune_tool_defs
-            tool_defs = prune_tool_defs(tool_defs) or tool_defs
+            # budget_order = 主线装配顺序（越靠后越先裁）：传入顺序是注册表顺序，
+            # 不是重要性顺序 —— 不传就会裁掉"注册得晚"的工具，而不是"这一轮用不到"的。
+            tool_defs = prune_tool_defs(
+                tool_defs, _prune_ctx, budget_order=_whitelist) or tool_defs
         except Exception:  # noqa: BLE001 裁剪失败用未裁剪版
             pass
         _chars = sum(len(str(d)) for d in (tool_defs or []))
@@ -3061,6 +3067,20 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
             _skill_layer_canary = len(_layered.canary_ids())
     except Exception as _sl_e:  # noqa: BLE001 读数失败绝不影响对话
         logger.debug("[workbench][SSE] 技能层读数失败: %s", _sl_e)
+    # 【2026-11-29 shadow】预算"只看不裁"的账目：有就记，没有就是 None（面板/排障可查）。
+    #   只在 pruner 真的回了 shadow plan 时才出现，避免把"没配预算"显示成"预算没裁"。
+    _shadow_plan = (_prune_ctx.get("prune_plan") or {}) if isinstance(_prune_ctx, dict) else {}
+    _tools_budget_shadow = None
+    if isinstance(_shadow_plan, dict) and _shadow_plan.get("shadow"):
+        _would_drop = list(_shadow_plan.get("dropped") or [])
+        _tools_budget_shadow = {
+            "budget": int(_shadow_plan.get("budget_tokens") or 0),
+            "would_drop": _would_drop,
+            "would_drop_count": len(_would_drop),
+            "protected_kept": len(_shadow_plan.get("protected_kept") or []),
+            "used_tokens": int(_shadow_plan.get("used_tokens") or 0),
+            "applied": False,
+        }
     try:
         from agent.context_stats import record_turn as _record_turn
         _record_turn(
@@ -3074,6 +3094,7 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
                 "dropped_messages": int(_dropped or 0),
                 "skill_layer_mode": _skill_layer_mode,
                 "skill_layer_canary": _skill_layer_canary,
+                "tools_budget_shadow": _tools_budget_shadow,
             })
     except Exception as _rs_e:  # noqa: BLE001 读数暂存失败绝不影响对话
         logger.debug("[workbench][SSE] 会话读数暂存失败: %s", _rs_e)

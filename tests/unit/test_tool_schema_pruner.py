@@ -241,3 +241,53 @@ class TestBatch:
         pruned_len = len(json.dumps(pruned, ensure_ascii=False))
         reduction = (orig_len - pruned_len) / orig_len * 100
         assert reduction >= 30, "verbose fixture 减幅应 ≥30%%,实际 %.2f%%" % reduction
+
+class TestBudgetShadow:
+    """token 预算 shadow：只算账、不裁工具（2026-11-29 上线前对拍用）"""
+
+    def test_shadow_keeps_all_tools_but_records_plan(self, monkeypatch):
+        from agent.capregistry import pruning as P
+
+        long_desc = "很长的描述" * 40
+        defs = [{
+            "type": "function",
+            "function": {
+                "name": "shadow_tool_%d" % i,
+                "description": long_desc,
+                "parameters": {"type": "object", "properties": {
+                    "x": {"type": "string", "description": long_desc}}},
+            },
+        } for i in range(3)]
+        names = [d["function"]["name"] for d in defs]
+        monkeypatch.setattr(P, "CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW", True)
+
+        ctx = {}
+        out = prune_tool_defs(defs, ctx, budget_tokens=10, prunable=names)
+
+        assert len(out) == 3, "shadow 必须原样保留（只看不裁）"
+        plan = ctx.get("prune_plan") or {}
+        assert plan.get("shadow") is True, "账目必须标 shadow=True，别和真裁混在一起"
+        assert plan.get("dropped"), "必须算出「若启用会裁谁」"
+
+class TestBudgetOrder:
+    """预算按「重要性顺序」裁，而不是按注册表顺序（2026-11-29）"""
+
+    def test_budget_order_决定裁谁_输出仍保持原顺序(self):
+        def _big(name):
+            desc = "很长的描述" * 40
+            return {"type": "function", "function": {
+                "name": name, "description": desc,
+                "parameters": {"type": "object", "properties": {
+                    "x": {"type": "string", "description": desc}}}}}
+
+        defs = [_big("a"), _big("b"), _big("c")]
+        ctx = {}
+        # 重要性：c > b > a ⇒ 预算小时应先裁 a，而不是"注册得晚"的 c
+        out = prune_tool_defs(defs, ctx, budget_tokens=1,
+                              prunable=["a", "b", "c"], budget_order=["c", "b", "a"])
+        names = [d["function"]["name"] for d in out]
+        assert "a" not in names, "最不重要的 a 应先被裁"
+        assert names == [n for n in ("a", "b", "c") if n in names], \
+            "输出必须保持传入顺序（工具段字节顺序影响前缀缓存）"
+
+

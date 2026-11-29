@@ -347,6 +347,22 @@ class Test装配层裁剪:
         # 36 → 37（2026-11-28 E3-1 开通：terminal 进 boost）
         assert len(res.tools) == res.max_tools == 37
 
+    def test_装配层_shadow只看不裁(self, meta, monkeypatch):
+        """CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW=1：账照记、工具集不动"""
+        from agent.capregistry import pruning as P
+
+        monkeypatch.setattr(P, "CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW", True)
+        names = sorted(meta.keys())
+        prof = get_line_registry().load("engineering")
+        base = assemble(prof, names)
+        total = sum(estimate_def_tokens(_def_for(n, meta)) for n in base.tools)
+        res = assemble(prof, names, token_budget=int(total * 0.7))
+        assert res.tools == base.tools, "shadow 不得改变工具集"
+        assert res.token_pruned == [], "shadow 不得真裁"
+        assert res.token_shadow is True
+        assert res.token_shadow_pruned, "必须算出「若启用会裁谁」"
+        assert res.token_shadow_used > 0
+
     def test_装配层超预算_高危零误伤_低危被裁(self, meta):
         """装配结果的 token 预算裁剪：受保护工具零误伤"""
         names = sorted(meta.keys())

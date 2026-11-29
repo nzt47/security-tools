@@ -107,6 +107,18 @@ CP_TOOLSET_PRUNE_PROTECT: bool = _env_bool("CP_TOOLSET_PRUNE_PROTECT", True)
 #: 并把保护规则前置；是否启用在运维侧显式声明（`CP_TOOLSET_SCHEMA_TOKEN_BUDGET=N`）。
 CP_TOOLSET_SCHEMA_TOKEN_BUDGET: int = _env_int("CP_TOOLSET_SCHEMA_TOKEN_BUDGET", 0)
 
+#: token 预算的 **shadow 模式**（默认关）：只计算「若按预算裁会裁谁」，**不真的裁**。
+#: 【为什么要它】预算一旦开启就会改变线上工具集；先 shadow 跑一周，证明被裁的永远是
+#: 「这一轮用不到的工具」，再真正开。shadow 时 plan 照常回填（token_pruned 仍为空），
+#: 调用方/日志据此对拍。回滚 = 置 0（或删键）。
+CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW: bool = _env_bool(
+    "CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW", False)
+
+
+def shadow_enabled() -> bool:
+    """token 预算是否处于 shadow（只看不裁）"""
+    return bool(CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW)
+
 
 def protect_enabled() -> bool:
     """裁剪保护是否生效（读模块级常量，便于 monkeypatch 注入）"""

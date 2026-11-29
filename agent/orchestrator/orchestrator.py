@@ -3530,6 +3530,7 @@ class Orchestrator:
                     _tool_defs = prune_tool_defs(
                         _tool_defs,
                         intent_context={"selected_tools": list(_whitelist or [])},
+                        budget_order=_whitelist,
                     ) or _tool_defs
                     _pruned_count = _orig_tool_count - len(_tool_defs)
                     logger.info(log_dict({'module_name': 'orchestrator', 'action': 'orchestrator._call_llm.schema_prune', 'message': '[SchemaPruner] 工具数 %d → %d (移除 %d 个工具级 deprecated)' % (_orig_tool_count, len(_tool_defs), _pruned_count)}))

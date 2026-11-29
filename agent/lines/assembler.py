@@ -32,10 +32,13 @@
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from .models import PLANES, LineProfile, ToolMeta, load_tool_meta
+
+logger = logging.getLogger(__name__)
 
 #: 打分常数（权重化，便于调参）
 _W_PLANE = 100.0     # 平面权重系数
@@ -100,6 +103,10 @@ class AssemblyResult:
     token_used: int = 0
     #: 受保护项太多、裁完可裁项仍超预算 ⇒ 如实暴露（不静默牺牲高危）
     token_over_budget: bool = False
+    #: 【2026-11-29】shadow：只记「若按预算会裁谁」，工具集仍保持全量
+    token_shadow: bool = False
+    token_shadow_pruned: List[str] = field(default_factory=list)
+    token_shadow_used: int = 0
     #: 无 plane/effect 声明 ⇒ **fail-closed 拒绝**（无法证明其安全边界）
     denied_unknown: List[str] = field(default_factory=list)
     #: 每个工具的入选理由
@@ -125,6 +132,9 @@ class AssemblyResult:
             "token_pruned": list(self.token_pruned),
             "token_used": int(self.token_used),
             "token_over_budget": bool(self.token_over_budget),
+            "token_shadow": bool(self.token_shadow),
+            "token_shadow_pruned": list(self.token_shadow_pruned),
+            "token_shadow_used": int(self.token_shadow_used),
             "reasons": dict(self.reasons),
             "needs_approval": list(self.needs_approval),
             "max_tools": self.max_tools,
@@ -380,16 +390,35 @@ def assemble(
         if _plan is None:
             res.protection_degraded = True
         else:
-            kept = list(_plan.kept)
-            res.token_budget = _budget
-            res.token_pruned = list(_plan.dropped)
-            res.token_used = int(_plan.used_tokens)
-            res.token_over_budget = bool(_plan.over_budget)
-            res.protected_kept = sorted(set(res.protected_kept)
-                                        | set(_plan.protected_kept),
-                                        key=out_key)
-            for n in res.token_pruned:
-                res.reasons.pop(n, None)
+            _shadow = False
+            try:
+                from agent.capregistry.pruning import shadow_enabled as _shadow_enabled
+                _shadow = bool(_shadow_enabled())
+            except Exception:  # noqa: BLE001 取不到按"真裁"（保持旧行为）
+                _shadow = False
+            if _shadow:
+                # 【2026-11-29 shadow】工具集**不动**，只把账目记下来（日志 + res 字段）：
+                #   先证明"被裁的永远是用不到的工具"，再开真裁。
+                res.token_budget = _budget
+                res.token_shadow = True
+                res.token_shadow_pruned = list(_plan.dropped)
+                res.token_shadow_used = int(_plan.used_tokens)
+                res.token_over_budget = bool(_plan.over_budget)
+                logger.info("[lines] token 预算 shadow（只看不裁）：预算 %d，"
+                            "若启用会裁 %d 个 %s；估算 %d tok",
+                            _budget, len(_plan.dropped), list(_plan.dropped)[:8],
+                            _plan.used_tokens)
+            else:
+                kept = list(_plan.kept)
+                res.token_budget = _budget
+                res.token_pruned = list(_plan.dropped)
+                res.token_used = int(_plan.used_tokens)
+                res.token_over_budget = bool(_plan.over_budget)
+                res.protected_kept = sorted(set(res.protected_kept)
+                                            | set(_plan.protected_kept),
+                                            key=out_key)
+                for n in res.token_pruned:
+                    res.reasons.pop(n, None)
 
     res.tools = kept
     res.by_plane = {

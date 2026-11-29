@@ -173,9 +173,18 @@ def prune_schema(tool_def: Any, intent_context: Optional[dict] = None) -> Option
         return tool_def
 
 
+def _def_name(td: Any) -> str:
+    """OpenAI tool_def 的工具名（取不到回空串，排序时排到最后）。"""
+    try:
+        return str((td or {}).get("function", {}).get("name") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def prune_tool_defs(tool_defs: List[dict], intent_context: Optional[dict] = None,
                     *, budget_tokens: Optional[int] = None,
-                    prunable: Optional[Iterable[str]] = None) -> List[dict]:
+                    prunable: Optional[Iterable[str]] = None,
+                    budget_order: Optional[Iterable[str]] = None) -> List[dict]:
     """批量裁剪工具定义列表。
 
     Args:
@@ -186,6 +195,9 @@ def prune_tool_defs(tool_defs: List[dict], intent_context: Optional[dict] = None
             保持既有行为）。≤0 ⇒ 不裁剪。
         prunable: **显式声明可裁**的工具名（逃逸口；只有这里列出的工具才可能
             在高危判定下仍被裁）
+        budget_order: 预算裁剪的**重要性顺序**（越靠后越先被裁）。缺省 = 按传入顺序 ——
+            但传入顺序通常是工具注册表顺序，**不是重要性**；调用方应当把它自己的装配/路由
+            顺序传进来，否则预算裁掉的是"注册得晚"的工具，而不是"这一轮用不到"的工具。
 
     Returns:
         裁剪后的列表;整工具 deprecated 的已移除。
@@ -215,14 +227,39 @@ def prune_tool_defs(tool_defs: List[dict], intent_context: Optional[dict] = None
         budget = 0
     if budget <= 0:
         return pruned
+    # 预算的「重要性顺序」：调用方给 budget_order 就按它排（越靠后越先裁）；
+    # 没给就按传入顺序（历史行为）。排序只用于**规划**，最终返回仍保持传入顺序 ——
+    # 工具段的字节顺序影响前缀缓存，不能因为裁剪而每轮抖动。
+    plan_defs = pruned
+    if budget_order:
+        _rank = {str(n): i for i, n in enumerate(budget_order)}
+        plan_defs = sorted(pruned, key=lambda td: _rank.get(_def_name(td), len(_rank)))
     kept, plan = _p.prune_tool_defs_for_budget(
-        pruned, budget_tokens=budget, prunable=prunable or (),
+        plan_defs, budget_tokens=budget, prunable=prunable or (),
         protect=_p.protect_enabled())
+    _shadow = False
+    try:
+        _shadow = bool(_p.shadow_enabled())
+    except Exception:  # noqa: BLE001 取不到按"真裁"（保持旧行为）
+        _shadow = False
     if isinstance(intent_context, dict):
-        # 账目回填给调用方（trace / 测试断言用）；**不吞掉**任何字段
-        intent_context["prune_plan"] = plan.to_dict()
+        # 账目回填给调用方（trace / 测试断言用）；**不吞掉**任何字段。
+        # shadow 时额外标 shadow=True：调用方据此区分"记了账"与"真裁了"。
+        plan_dict = plan.to_dict()
+        if _shadow:
+            plan_dict["shadow"] = True
+        intent_context["prune_plan"] = plan_dict
+    if _shadow:
+        # 【2026-11-29 shadow】只算账、不裁：工具集保持全量，等线上对拍一周再决定
+        logger.info("[SchemaPruner] token 预算 shadow（只看不裁）：%d 个工具，预算 %d，"
+                    "若启用会裁 %d 个 %s；估算 %d tok",
+                    len(pruned), budget, len(plan.dropped), list(plan.dropped)[:8],
+                    plan.used_tokens)
+        return pruned
+    _kept_names = {_def_name(td) for td in kept}
+    ordered_kept = [td for td in pruned if _def_name(td) in _kept_names]
     logger.info("[SchemaPruner] token 预算裁剪: %d → %d 个工具 "
                 "(预算 %d, 受保护保留 %d, 误伤 %d)",
-                len(pruned), len(kept), budget, len(plan.protected_kept),
+                len(pruned), len(ordered_kept), budget, len(plan.protected_kept),
                 len(plan.protected_dropped))
-    return kept
+    return ordered_kept
