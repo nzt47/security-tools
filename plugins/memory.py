@@ -237,10 +237,14 @@ def api_context_status():
     turns = 0          # 轮数 = 用户发言条数（一次发言 = 一轮）
     recent = []
 
+    steps_total = 0     # 本会话累计步骤数（assistant 消息里 steps 的条数；DSH 的「X 步」）
     for msg in messages:
         content = msg.get("content", "") or ""
         tokens = counter.count(content)
         role = msg.get("role", "")
+        _steps = msg.get("steps")
+        if isinstance(_steps, list):
+            steps_total += len(_steps)
         if role == "user":
             turns += 1
             send_tokens += tokens
@@ -386,6 +390,8 @@ def api_context_status():
         # 【2026-11-29】回显**这份读数属于哪个会话**：界面据此确认没有张冠李戴
         # （显式 ?session_id= 时就是它；未指定时是后端 current）。
         "session_id": session_id,
+        # 【2026-11-29】本会话累计步骤数（assistant 消息 steps 之和）：卡片头「X 轮 X 步」用
+        "steps_total": steps_total,
         # 最近压缩（新→旧）：[{ts, ok, reason, version_before, version_after, messages, scope, used_prefix, trigger}]
         "compactions_recent": compactions_recent,
         # 分子 = 最近 N 条正文（与压缩触发同源）；会话累计另给 session_total_tokens。

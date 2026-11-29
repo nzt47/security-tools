@@ -91,6 +91,8 @@ interface CtxStatus {
     skill_layer_mode?: string
     skill_layer_canary?: number
   }
+  /** 【2026-11-29】本会话累计步骤数（assistant 消息 steps 之和）：卡片头「X 轮 X 步」用 */
+  steps_total?: number
   /** 【2026-11-29】最近几次压缩的**结果**（进程内事件环，重启即清空；空表 = 无记录） */
   compactions_recent?: Array<{
     ts?: number
@@ -175,6 +177,13 @@ const COMPACT_REASON: Record<string, string> = {
   empty_summary: '摘要为空，已拒绝落盘',
   merge_empty: '与旧摘要合并为空，已保留旧摘要',
   error: '执行异常',
+}
+
+/** 千位缩写（DSH 的 number.thousand 风格）：131072 → 131.1k；<1000 原样 */
+function fmtK(n?: number | null): string {
+  if (n == null) return '—'
+  if (n < 1000) return String(n)
+  return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
 }
 
 /** 相对时间（秒级时间戳 → "刚刚 / N 分钟前 / N 小时前 / 日期"） */
@@ -378,9 +387,15 @@ export function ContextManagerBar() {
   // 【2026-11-29】LLM 读数按会话取之后，**没有该会话的调用记录**时 total=0：
   //   这时显示 — 而不是 0（0 会被读成"一次没调用"，与"没有记录"是两回事）。
   const llmHasData = (llm?.total ?? 0) > 0
+  // 【2026-11-29】状态条与卡片头统一走**实测装配口径**（DSH 的 context.percent 就是真实用量）：
+  //   有 metered 样本用 metered（分子=系统+工具+历史），没有才退回"最近 200 条正文"的触发口径。
+  //   两个口径都在悬浮说明里披露，字段语义（percentage）本身没改（口径 §7）。
+  const displayPct = status?.metered?.percentage ?? (pctKnown ? pct : null)
+  const displayTokens = status?.metered?.prompt_tokens ?? status?.current_tokens
   // 状态条的悬浮说明（照 DSH：百分比 + 系统提示词 / 工具定义 / 对话消息 三段 + 实测装配）
   const assemblyTooltip = [
-    `上下文已用 ${pctKnown ? pct.toFixed(0) + "%" : "—"}${status?.token_limit ? `（${fmt(status?.current_tokens)} / ${fmt(status.token_limit)} tok）` : ""}`,
+    `上下文已用 ${displayPct != null ? displayPct.toFixed(0) + "%" : "—"}${status?.token_limit ? `（${fmt(displayTokens)} / ${fmt(status.token_limit)} tok）` : ""}`,
+    `压缩触发口径 ${pctKnown ? pct.toFixed(0) + "%" : "—"}（分子 = 最近 200 条正文，与压缩触发同源）`,
     `系统提示词 ${bk.system_tokens != null ? fmt(bk.system_tokens) + " tok" : "—"} · 工具定义 ${bk.tools_tokens != null ? fmt(bk.tools_tokens) + " tok" : "—"} · 对话消息 ${bk.history_tokens != null ? fmt(bk.history_tokens) + " tok" : "—"}`,
     status?.metered?.prompt_tokens != null
       ? `实测装配 ${fmt(status.metered.prompt_tokens)} tok${status.metered.percentage != null ? `（${status.metered.percentage}%）` : ""}`
@@ -407,10 +422,10 @@ export function ContextManagerBar() {
             轮数并入展开面板「会话统计」卡，压缩次数在「本轮装配」行与「最近压缩」块里已有。 */}
         <span
           className={`shrink-0 font-mono text-micro ${pct >= 80 ? 'text-red-400' : pct >= 60 ? 'text-amber-400' : 'text-slate-300'}`}
-          aria-label={`上下文已用 ${pctKnown ? pct.toFixed(0) + "%" : "未知"}`}
+          aria-label={`上下文已用 ${displayPct != null ? displayPct.toFixed(0) + "%" : "未知"}`}
           title={assemblyTooltip}
         >
-          {pctKnown ? `已用 ${pct.toFixed(0)}%` : '已用 —%'}
+          {displayPct != null ? `已用 ${displayPct.toFixed(0)}%` : '已用 —%'}
         </span>
         <ChevronDown size={11} className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
       </Button>
@@ -501,6 +516,10 @@ export function ContextManagerBar() {
                 {([
                   {
                     title: '会话统计',
+                    // 照 DSH 的卡片头：右侧摘要（轮次 / 步骤）
+                    summary: status.turns != null || status.steps_total != null
+                      ? `${fmt(status.turns)} 轮 · ${fmt(status.steps_total)} 步`
+                      : undefined,
                     rows: [
                       ['轮数', status.turns != null ? `${fmt(status.turns)} 轮` : '—'],
                       ['模型用时', msText(ss.model_ms)],
@@ -511,6 +530,7 @@ export function ContextManagerBar() {
                   },
                   {
                     title: 'Token 用量',
+                    summary: llmHasData ? `${fmt(llm?.total_tokens)} tok` : '—',
                     rows: [
                       ['缓存命中', llm?.cache_hit_ratio != null ? `${(llm.cache_hit_ratio * 100).toFixed(0)}%` : (llmHasData ? '未上报' : '—')],
                       ['未缓存输入', llmHasData ? fmt(llm?.cache_miss_tokens) : '—'],
@@ -520,6 +540,8 @@ export function ContextManagerBar() {
                   },
                   {
                     title: '上下文已用',
+                    // 照 DSH：百分比 + 约量 / 上限（~22.2k / 131.1k）
+                    summary: `${displayPct != null ? `${displayPct.toFixed(0)}%` : '—'} · ~${fmtK(displayTokens)} / ${fmtK(status.token_limit)}`,
                     rows: [
                       ['系统提示词', bk.system_tokens != null ? `${fmt(bk.system_tokens)} tok` : '—'],
                       ['工具定义', bk.tools_tokens != null ? `${fmt(bk.tools_tokens)} tok` : '—'],
@@ -531,9 +553,12 @@ export function ContextManagerBar() {
                         : '—'],
                     ],
                   },
-                ] as { title: string; rows: [string, string][] }[]).map((g) => (
+                ] as { title: string; summary?: string; rows: [string, string][] }[]).map((g) => (
                   <div key={g.title} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
-                    <div className="mb-1 text-micro font-medium text-cyan-300">{g.title}</div>
+                    <div className="mb-1 flex items-baseline justify-between gap-2">
+                      <span className="text-micro font-medium text-cyan-300">{g.title}</span>
+                      {g.summary && <span className="shrink-0 text-micro text-slate-500" data-testid={`card-summary-${g.title}`}>{g.summary}</span>}
+                    </div>
                     <div className="space-y-0.5">
                       {g.rows.map(([label, value]) => (
                         <div key={label} className="flex items-center justify-between gap-2 text-caption">

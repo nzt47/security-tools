@@ -97,6 +97,7 @@ beforeEach(() => {
       percentage: 17.0,
       watermark_tokens: 0,
     },
+    steps_total: 45,
     status_level: 'ok',
     send_tokens: 5000,
     recv_tokens: 7000,
@@ -191,7 +192,8 @@ describe('ContextManagerBar · DSH 三组读数', () => {
       'button[title="点击展开/折叠上下文监视器"]',
     ) as HTMLElement
     expect(strip).toBeTruthy()
-    await waitFor(() => expect(strip.textContent).toContain('已用 9%'))
+    // 有实测样本时走实测口径（DSH 的 context.percent 就是真实用量）：17%
+    await waitFor(() => expect(strip.textContent).toContain('已用 17%'))
 
     // 条上只有一个百分比：Token / 轮数 / 压缩次数不再挤在这里
     expect(strip.textContent).not.toContain('轮')
@@ -199,10 +201,10 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(strip.textContent).not.toContain('/')
 
     // 明细在悬浮说明（DSH 的三段式：系统 / 工具 / 对话消息 + 实测装配）
-    const pctSpan = strip.querySelector('[aria-label="上下文已用 9%"]') as HTMLElement
+    const pctSpan = strip.querySelector('[aria-label="上下文已用 17%"]') as HTMLElement
     expect(pctSpan).toBeTruthy()
     const tip = pctSpan.getAttribute('title') ?? ''
-    expect(tip).toContain('上下文已用 9%')
+    expect(tip).toContain('上下文已用 17%')
     expect(tip).toContain('系统提示词 1,234 tok')
     expect(tip).toContain('工具定义 6,700 tok')
     expect(tip).toContain('对话消息 12,000 tok')
@@ -292,6 +294,17 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     await waitFor(() => expect(postMock).toHaveBeenCalled())
     const [, body] = postMock.mock.calls[0] as unknown as [string, unknown]
     expect(body).toBeUndefined()
+  })
+
+  it('三张卡片头照 DSH 显示右侧摘要：轮/步、tok、%·~量/上限', async () => {
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+
+    expect(screen.getByTestId('card-summary-会话统计').textContent).toBe('10 轮 · 45 步')
+    expect(screen.getByTestId('card-summary-Token 用量').textContent).toBe('34,800 tok')
+    // 22,234 → ~22.2k；131,072 → 131.1k（DSH 的千位缩写风格）
+    expect(screen.getByTestId('card-summary-上下文已用').textContent).toBe('17% · ~22.2k / 131.1k')
   })
 
   it('最近压缩：成功与失败原因都要看得见（不是只给一个次数）', async () => {
