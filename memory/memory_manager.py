@@ -603,19 +603,24 @@ class MemoryManager:
             step_start = time.time()
             logger.warning("├─ [步骤5] 保存摘要 (版本 %d，%s)", new_version,
                            ("会话 " + _ssid) if _ssid else "全局")
-            # 【2026-11-29】版本快照的元数据（存进 data/summary_versions 的索引）：
+            # 【2026-11-29】版本快照的元数据（存进摘要 data_dir 的 summary_versions 索引）：
             #   界面「摘要版本历史」要能说清"这一版是哪次压缩写的、并入了几条、走没走前缀"。
             #   正文快照由 Storage.save_summary 统一落（摘要唯一写入点），这里只补事实。
-            self._storage.save_summary(
-                summary, new_version, session_id=_ssid,
-                meta={
-                    "messages": len(recent_messages),
-                    "trigger": ("manual" if str(getattr(self, "_compress_trigger", "auto")) == "manual"
-                                else "auto"),
-                    "used_prefix": bool(getattr(self, "_last_compress_used_prefix", False)),
-                    "source": "compression",
-                },
-            )
+            _save_meta = {
+                "messages": len(recent_messages),
+                "trigger": ("manual" if str(getattr(self, "_compress_trigger", "auto")) == "manual"
+                            else "auto"),
+                "used_prefix": bool(getattr(self, "_last_compress_used_prefix", False)),
+                "source": "compression",
+            }
+            if getattr(self._storage, "supports_summary_meta", False):
+                self._storage.save_summary(
+                    summary, new_version, session_id=_ssid, meta=_save_meta)
+            else:
+                # 【2026-11-29】旧替身/旧存储只认 (text, version, session_id)：保留这条调用形态。
+                #   单测里的 _FakeStorage 就是这么写的；无条件传 meta 会 TypeError 被外层吞掉，
+                #   表现成"压缩失败"（CI Shard 2 两平台同红过一次）。
+                self._storage.save_summary(summary, new_version, session_id=_ssid)
             self._empty_compress_streak = 0
             # [2026-08-15 并发修复] 写入后同步刷新摘要缓存，避免请求线程
             # 读到一帧旧摘要（compress_rounds / get_context 使用）

@@ -41,6 +41,11 @@ class Storage:
         使用 threading.Lock() 保护文件写入操作，确保多线程安全。
     """
 
+    #: 【2026-11-29】本实现支持 save_summary(..., meta=...)：把版本快照的元数据
+    #: （并入条数 / 手动还是自动 / 前缀）写进 history 索引。单测替身与旧实现没有这个
+    #: 标记 ⇒ 调用方（MemoryManager._execute_compression）保留旧的三参调用形态。
+    supports_summary_meta = True
+
     def __init__(self, data_dir: str = "./memory_data"):
         logger.info("[Storage] __init__ 开始初始化")
         self.data_dir = Path(data_dir)
