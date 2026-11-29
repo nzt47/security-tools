@@ -4,6 +4,31 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: `handoff_export.py` —— 交接草稿从会话日志一键生成 ✅
+
+**影响模块**: `scripts/handoff_export.py`（新）、`tests/unit/test_handoff_export.py`
+
+### 为什么
+交接文档此前靠人手写散文：轮次/工具/改动面要手抄，HEAD/CI/服务读数要另开脚本查，
+四要素提示词也要手抄（本轮实测就是用 `_append*.py` / Node 追加拼的）。
+DSH 的口径是「日志是唯一事实，导出/投影都是纯函数」，本脚本按同一口径把已有读数拼成草稿：
+**机器出表，人补判断**。
+
+### 做了什么
+- **只读**：从 `data/sessions/<id>/messages.jsonl` 读轮次（复用 `agent/context/session_insight`
+  的 `rounds`/`stats`，不另造解析），不动任何运行期文件；
+- 填四类读数：git（HEAD / 分支 / tracked 脏文件 / 落后领先 / 最近提交）、最近 CI（`gh run list`）、
+  服务（`/api/version`，token 只从 .env 读且不打印）、交接卡时间（只读 `handoff_state.json`）；
+- 生成「下一轮独立提示词」骨架：HEAD / 未推送 / CI run / 下一步四要素能取到就填，
+  **取不到写 `TODO(人补)`，绝不编数字**；表中竖线自动转义；轮次表上限 40 行并提示截断；
+- 任一路径失败都降级（gh 不可用 → 「未取到」；后端未起 → 「未探到」），不阻断导出。
+
+### 实测
+- `--latest` 对真实会话 `verify-assembly-1130` 输出完整草稿（HEAD `2ab37ec5e` / CI run
+  `46203693859 success` / backend `689d40f45` / bundle `index-B3PI1-Ez.js`）；
+- 6 轮会话 `probe-e33` 的轮次表与工具统计（read_file × 2）正确；
+- 新增 11 条契约测试；`check_hardcoded_boundaries --target scripts/` 0 退出；proc-hidden 12 条通过。
+
 ## [CHG] - 2026-11-29: 上下文状态条改看**当前选中会话**；四项读数不再重复 ✅
 
 **影响模块**: `plugins/memory.py`（/api/context/status）、
