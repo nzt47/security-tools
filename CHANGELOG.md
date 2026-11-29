@@ -4,6 +4,21 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-30: CI 两种已知 flake 判读脚本化 + 浅色气泡对比度守卫 ✅
+
+**影响模块**: `scripts/ci_flake_rerun.py`（新）、`tests/unit/test_ci_flake_rerun.py`（新）、
+`yunshu-ui/src/stores/chatLightTheme.test.ts`、`docs/handoff/口径.md`
+
+- 分片挂起（单元测试分片卡在「运行单元测试」，实测约 45 分钟被人工取消）与基线 OOM（跑约 79% 被内核杀）
+  这两条规定动作以前只写在文档里、靠人记：新增 `scripts/ci_flake_rerun.py`，默认只**判读**，
+  `--execute` 才动手 —— 挂起 ⇒ 取消整条 run 后**全量**重跑；基线 OOM ⇒ 只**重跑失败 job**；
+- 判据边界写死并有用例钉住（9 条）：出现任何**非这两类**的红一律按真失败拒绝自动重跑（`--force` 才绕过）；
+  同一 run `attempt ≥ 3` 不再自动重跑（防"重跑到绿"常态化）；整条 run 被取消时，在飞 job 的
+  `cancelled` 算**中断**而不是失败（否则"挂起→取消→重跑"会被自己拦住，实测 46250028124 会误判 17 个 job）；
+- 浅色对话气泡补一条 **WCAG AA 对比度守卫**：用户气泡底色是带 alpha 的 8 位 hex，先合成到页面底色
+  （`light-theme.css` 的 `210 25% 98%`）与纯白上再算，五套主题文字对比度 7.7–15.2:1（全部 ≥ 4.5:1）⇒
+  **配色不用改**，但以后改错会红（已做变异验证：把 bot 文字改成 `#eeeeee` 该用例即红）。
+
 ## [CHG] - 2026-11-29: 切模型/重启只清内存缓存，不再清空 data/messages.jsonl ✅
 
 **影响模块**: `memory/memory_manager.py`、`agent/orchestrator/lifecycle_manager.py`
