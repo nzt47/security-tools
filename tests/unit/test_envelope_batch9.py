@@ -128,7 +128,10 @@ class Test上下文写端点载荷:
         assert data == {"ok": True, "summary_version": 9, "version_before": 8,
                         "messages_compressed": 12,
                         # 【2026-11-09】新增两个可核实字段（面板显示「这次走哪条路」）
-                        "used_prefix": True, "prefix_messages": 7}, repr(data)[:200]
+                        "used_prefix": True, "prefix_messages": 7,
+                        # 【2026-11-29】新增：回显压到了哪个会话（空串 = 未指定、按缺省行为）。
+                        #   面板"手动压缩"必须压选中会话，回显让界面能自证没压错。
+                        "session_id": ""}, repr(data)[:200]
 
 
 def _own_returns(fn: ast.FunctionDef):

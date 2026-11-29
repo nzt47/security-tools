@@ -314,11 +314,10 @@ export function ContextManagerBar() {
     try {
       // 【2026-10-14】后端不再回报 freed_tokens（压缩不删消息，释放量不可核实）；
       // 改报「摘要版本 + 并入消息数」—— 面板只展示能被核实的东西。
-      // 【2026-11-29】带当前选中会话：面板看着会话 A 就必须压 A（不带则后端压"最近触发压缩的会话"）
-      const d = await postEnvelope<CompressResp>(
-        CONTEXT_COMPRESS,
-        activeSessionId ? { session_id: activeSessionId } : undefined,
-      )
+      // 【2026-11-29】带当前选中会话：面板看着会话 A 就必须压 A（不带则后端压"最近触发压缩的会话"）。
+      // 保持 postEnvelope(CONTEXT_COMPRESS, …) 同一行：信封迁移守卫按「调用形态」正则断言。
+      const compressBody = activeSessionId ? { session_id: activeSessionId } : undefined
+      const d = await postEnvelope<CompressResp>(CONTEXT_COMPRESS, compressBody)
       if (d.ok) {
         // 路径可核实：开了复用就直接说，别让人去翻日志（前缀 = 命中价；独立 = 全价）
         const path = d.used_prefix

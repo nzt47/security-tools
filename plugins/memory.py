@@ -523,7 +523,9 @@ def api_context_compress():
         #   MemoryManager.compress(old_messages) 缺参直接 TypeError，面板恒 500。
         #   现走 compress_now()（真正的压缩入口），并**如实**回报结果 ——
         #   "释放多少 token"在当前实现下不可核实（压缩不删消息），故不编数字。
-        result = _Yunshu._memory.compress_now(_target or None)
+        # 有目标会话才传参：保持"无参调用"这条旧形态可用（既有替身/旧调用方按无参签名写）
+        result = (_Yunshu._memory.compress_now(_target) if _target
+                  else _Yunshu._memory.compress_now())
         return _ok({
             "ok": bool(result.get("ok")),
             "summary_version": result.get("summary_version"),
