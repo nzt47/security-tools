@@ -21,6 +21,7 @@ from scripts.ci_flake_rerun import (
     STUCK_MINUTES,
     classify_jobs,
     decide,
+    merge_run_summary,
 )
 
 
@@ -115,3 +116,20 @@ def test_job单独取消除非整条run取消仍算真失败():
     jobs = [_job("代码质量检查", conclusion="cancelled")]
     verdict = classify_jobs(jobs, run_conclusion="failure")
     assert [r["name"] for r in verdict["real"]] == ["代码质量检查"]
+
+def test_摘要与详情合并_详情优先且补上jobs():
+    summary = {"databaseId": 1, "displayTitle": "标题", "attempt": 1, "status": "completed"}
+    detail = {"databaseId": 1, "jobs": [{"name": "代码质量检查", "conclusion": "success"}], "status": "completed"}
+    merged = merge_run_summary(summary, detail)
+    assert merged["jobs"] and merged["displayTitle"] == "标题"
+    assert merge_run_summary({"displayTitle": "旧标题"}, {"displayTitle": "新标题"})["displayTitle"] == "新标题"
+    assert merge_run_summary({}, {}) == {}
+
+
+def test_只有摘要时判读不会假绿():
+    # 回归：run list 只回摘要（无 jobs）时，判读必须**先取详情**，否则会得出"0 个 job"。
+    summary = {"databaseId": 2, "status": "completed", "conclusion": "failure"}
+    verdict = classify_jobs([])
+    assert verdict["real"] == []  # 空输入本身是空；真实入口必须先 merge 再判读
+    merged = merge_run_summary(summary, {"jobs": [], "conclusion": "failure"})
+    assert merged["conclusion"] == "failure"

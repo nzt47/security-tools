@@ -226,6 +226,19 @@ def view_run(run_id: int) -> Dict[str, Any]:
     return _gh_json("run", "view", str(run_id), "--json", _RUN_FIELDS)
 
 
+def merge_run_summary(summary: Dict[str, Any], detail: Dict[str, Any]) -> Dict[str, Any]:
+    """run list 的摘要（**没有 jobs/steps**）+ run view 的详情 → 一份完整的 run。
+
+    为什么要有这一步：`gh run list` 只回摘要，直接拿它做判读会得到"0 个 job、无需处置"
+    的假绿（2026-11-30 实测踩到）。详情优先，摘要只补详情缺的字段。
+    """
+    merged = dict(detail or {})
+    for key, value in (summary or {}).items():
+        if merged.get(key) in (None, "", [], {}):
+            merged[key] = value
+    return merged
+
+
 def _wait_completed(run_id: int, *, timeout_seconds: int = CANCEL_WAIT_SECONDS) -> str:
     """轮询到 run 不再 in_progress/queued；返回最终 status（超时回 'timeout'）。"""
     import time
@@ -269,9 +282,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        run = view_run(args.run) if args.run else latest_run()
-        if args.run and not run.get("databaseId"):
-            run["databaseId"] = args.run
+        if args.run:
+            run = view_run(args.run)
+            run.setdefault("databaseId", args.run)
+        else:
+            run = latest_run()
+            # run list 只回摘要（没有 jobs/steps）⇒ 再取一次详情，否则判读永远是"0 个 job"
+            if not run.get("jobs") and run.get("databaseId"):
+                run = merge_run_summary(run, view_run(int(run["databaseId"])))
     except RuntimeError as exc:
         print("gh 不可用：%s" % exc, file=sys.stderr)
         return 2
