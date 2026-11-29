@@ -4,6 +4,16 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-29: 编排链路补上会话归属（LLM 记录不再漏到全局） ✅
+
+**影响模块**: `agent/llm_monitor.py`、`plugins/chat.py`、`tests/unit/test_llm_stats_session_scope.py`
+
+- ContextVar 承载请求级会话（`set_session_context` / `clear_session_context`）；
+  `create_from_api_call` 的 session_id 优先级：显式参数 > 实例属性 > 请求上下文 > 空串；
+- `/api/chat` 与 `/api/chat/stream` 解析出会话后 set，`@bp.teardown_request` 清空（防线程池残留串会话）；
+- 实测：`/api/chat` 一轮 → `llm stats?session_id=orch-verify-1130 => total 1 / req 14974 / tok·s⁻¹ 134.2`。
+- 坑：问候类消息走规则快路径不调 LLM，验证要发实质问题（否则"没有记录"被误判成归属失效）。
+
 ## [CHG] - 2026-11-29: 面板读数全部按选中会话 + 状态条照 DSH 简化 ✅
 
 **影响模块**: `agent/llm_monitor.py`、`agent/server_routes/routes_llm_monitor.py`、
