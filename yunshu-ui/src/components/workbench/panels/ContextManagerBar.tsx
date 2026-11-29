@@ -228,6 +228,13 @@ function fmtK(n?: number | null): string {
   return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
 }
 
+/** token 数量缩写：≥1M 用 M（Owner 的「X M tok」写法），否则复用 fmtK（131072 → 131.1k） */
+function fmtTok(n?: number | null): string {
+  if (n == null) return '—'
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+  return fmtK(n)
+}
+
 /** 相对时间（秒级时间戳 → "刚刚 / N 分钟前 / N 小时前 / 日期"） */
 function relTime(ts?: number): string {
   if (!ts) return '—'
@@ -487,6 +494,21 @@ export function ContextManagerBar() {
   //   两个口径都在悬浮说明里披露，字段语义（percentage）本身没改（口径 §7）。
   const displayPct = status?.metered?.percentage ?? (pctKnown ? pct : null)
   const displayTokens = status?.metered?.prompt_tokens ?? status?.current_tokens
+  // 【2026-11-29 Owner】状态条改成**三组读数**（不再是单一百分比）：
+  //   会话 X 轮 X 步 · X tok/s ｜ Token X M tok · 缓存命中 X% ｜ 上下文 X k/X k · X%
+  //   取数全部沿用现有读数：会话/步数来自 /api/context/status，TPS/Token/缓存来自
+  //   /api/llm-monitor/stats（按选中会话），上下文走实测装配口径。取不到一律 —，不折算成 0。
+  const tpsText = llmHasData && llm?.tok_per_s != null ? `${Number(llm.tok_per_s).toFixed(1)} tok/s` : '— tok/s'
+  const tokenText = llmHasData ? fmtTok(llm?.total_tokens) : '—'
+  const cacheText = !llmHasData
+    ? '—'
+    : llm?.cache_hit_ratio != null ? `${(llm.cache_hit_ratio * 100).toFixed(0)}%` : '未上报'
+  const turnsText = status?.turns != null ? fmt(status.turns) : '—'
+  const stepsText = status?.steps_total != null ? fmt(status.steps_total) : '—'
+  const pctText = displayPct != null ? `${displayPct.toFixed(0)}%` : '—%'
+  const ctxTone = displayPct != null && displayPct >= 80
+    ? 'text-red-400'
+    : displayPct != null && displayPct >= 60 ? 'text-amber-400' : 'text-slate-300'
   // 状态条的悬浮说明（照 DSH：百分比 + 系统提示词 / 工具定义 / 对话消息 三段 + 实测装配）
   const assemblyTooltip = [
     `上下文已用 ${displayPct != null ? displayPct.toFixed(0) + "%" : "—"}${status?.token_limit ? `（${fmt(displayTokens)} / ${fmt(status.token_limit)} tok）` : ""}`,
@@ -504,23 +526,43 @@ export function ContextManagerBar() {
 
   return (
     <div className="border-t border-slate-800 bg-slate-900/40">
-      {/* 折叠条（纯状态展示，无滑块） */}
-      <Button onClick={() => persistExpanded(!expanded)} className="w-full justify-start" title="点击展开/折叠上下文监视器" variant="default" size="xs">
+      {/* 折叠条（2026-11-29 Owner 定稿的三组读数，无滑块）：
+          会话 X 轮 X 步 · X tok/s ｜ Token X M tok · 缓存命中 X% ｜ 上下文 X k/X k · X%
+          明细（系统提示词 / 工具定义 / 对话消息）仍在「上下文」的悬浮说明里。 */}
+      <Button
+        onClick={() => persistExpanded(!expanded)}
+        className="w-full justify-start gap-2"
+        title="点击展开/折叠上下文监视器"
+        variant="default"
+        size="xs"
+      >
         <Gauge size={12} className="shrink-0 text-cyan-400" />
-        <span className="shrink-0 font-medium">上下文</span>
-        {/* 水位进度条 */}
-        <div className="h-1.5 min-w-[60px] max-w-[140px] flex-1 overflow-hidden rounded-full bg-slate-800">
-          <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${Math.min(pct, 100)}%` }} />
-        </div>
-        {/* 【2026-11-29 Owner】状态条**照 DSH 的样子简化**：只留一个「已用 X%」，明细进悬浮说明
-            （系统提示词 / 工具定义 / 对话消息 / 实测装配）。窗口 Token、轮数、压缩次数不再挤在条上：
-            轮数并入展开面板「会话统计」卡，压缩次数在「本轮装配」行与「最近压缩」块里已有。 */}
-        <span
-          className={`shrink-0 font-mono text-micro ${pct >= 80 ? 'text-red-400' : pct >= 60 ? 'text-amber-400' : 'text-slate-300'}`}
-          aria-label={`上下文已用 ${displayPct != null ? displayPct.toFixed(0) + "%" : "未知"}`}
-          title={assemblyTooltip}
-        >
-          {displayPct != null ? `已用 ${displayPct.toFixed(0)}%` : '已用 —%'}
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 text-micro">
+          <span className="flex items-center gap-1" data-testid="strip-session">
+            <span className="shrink-0 text-slate-500">会话</span>
+            <span className="font-mono text-slate-300">{turnsText} 轮 {stepsText} 步</span>
+            <span className="text-slate-700">·</span>
+            <span className="font-mono text-slate-300">{tpsText}</span>
+          </span>
+          <span className="text-slate-700" aria-hidden="true">|</span>
+          <span className="flex items-center gap-1" data-testid="strip-tokens">
+            <span className="shrink-0 text-slate-500">Token</span>
+            <span className="font-mono text-slate-300">{tokenText} tok</span>
+            <span className="text-slate-700">·</span>
+            <span className="text-slate-500">缓存命中 <span className="font-mono text-slate-300">{cacheText}</span></span>
+          </span>
+          <span className="text-slate-700" aria-hidden="true">|</span>
+          <span
+            className="flex items-center gap-1"
+            data-testid="strip-context"
+            aria-label={`上下文已用 ${displayPct != null ? displayPct.toFixed(0) + "%" : "未知"}`}
+            title={assemblyTooltip}
+          >
+            <span className="shrink-0 text-slate-500">上下文</span>
+            <span className="font-mono text-slate-300">{fmtK(displayTokens)}/{fmtK(status?.token_limit)}</span>
+            <span className="text-slate-700">·</span>
+            <span className={`font-mono ${ctxTone}`}>{pctText}</span>
+          </span>
         </span>
         <ChevronDown size={11} className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
       </Button>

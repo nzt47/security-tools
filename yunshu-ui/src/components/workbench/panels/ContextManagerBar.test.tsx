@@ -143,7 +143,8 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expand()
 
     await screen.findByText('会话统计')
-    await waitFor(() => expect(screen.getByText('缓存命中')).toBeTruthy())
+    // 条上也有一处「缓存命中 75%」⇒ 这里是卡片标签，用 getAllByText（两处都算合法）
+    await waitFor(() => expect(screen.getAllByText('缓存命中').length).toBeGreaterThan(0))
 
     expect(screen.getByText('Token 用量')).toBeTruthy()
     expect(screen.getByText('上下文已用')).toBeTruthy()
@@ -156,10 +157,12 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.getByText('首 token 平均（TTFT）')).toBeTruthy()
     expect(screen.getByText('820 ms')).toBeTruthy()
     expect(screen.getByText('输出速度（TPS）')).toBeTruthy()
-    expect(screen.getByText('42.5 tok/s')).toBeTruthy()
+    // 条上也有「42.5 tok/s」⇒ 卡片这里同样用 getAllByText
+    expect(screen.getAllByText('42.5 tok/s').length).toBeGreaterThan(0)
 
     // Token 用量：命中 75% / 未缓存 1000 / 缓存读取 3000 / 输出 9000
-    expect(screen.getByText('75%')).toBeTruthy()
+    // 条上「缓存命中 75%」与卡片里的 75% 各一处
+    expect(screen.getAllByText('75%').length).toBeGreaterThan(0)
     expect(screen.getByText('未缓存输入')).toBeTruthy()
     expect(screen.getByText('1,000')).toBeTruthy()
     expect(screen.getByText('缓存读取')).toBeTruthy()
@@ -186,21 +189,23 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.queryByText('当前窗口压缩')).toBeNull()
   })
 
-  it('状态条照 DSH 简化为「已用 X%」，明细放悬浮说明（不挤一堆数字）', async () => {
+  it('状态条显示三组读数：会话 / Token / 上下文（明细仍在悬浮说明）', async () => {
     render(<ContextManagerBar />)
     const strip = document.querySelector(
       'button[title="点击展开/折叠上下文监视器"]',
     ) as HTMLElement
     expect(strip).toBeTruthy()
-    // 有实测样本时走实测口径（DSH 的 context.percent 就是真实用量）：17%
-    await waitFor(() => expect(strip.textContent).toContain('已用 17%'))
+    // ① 会话：10 轮 45 步 · 42.5 tok/s（TPS 来自按会话取数的 llm-monitor）
+    await waitFor(() => expect(strip.textContent).toContain('10 轮 45 步'))
+    expect(strip.textContent).toContain('42.5 tok/s')
+    // ② Token：34.8k tok · 缓存命中 75%
+    expect(strip.textContent).toContain('34.8k tok')
+    expect(strip.textContent).toContain('缓存命中 75%')
+    // ③ 上下文：22.2k/131.1k · 17%（实测装配口径）
+    expect(strip.textContent).toContain('22.2k/131.1k')
+    expect(strip.textContent).toContain('17%')
 
-    // 条上只有一个百分比：Token / 轮数 / 压缩次数不再挤在这里
-    expect(strip.textContent).not.toContain('轮')
-    expect(strip.textContent).not.toContain('压缩')
-    expect(strip.textContent).not.toContain('/')
-
-    // 明细在悬浮说明（DSH 的三段式：系统 / 工具 / 对话消息 + 实测装配）
+    // 明细仍在悬浮说明（DSH 的三段式：系统 / 工具 / 对话消息 + 实测装配）
     const pctSpan = strip.querySelector('[aria-label="上下文已用 17%"]') as HTMLElement
     expect(pctSpan).toBeTruthy()
     const tip = pctSpan.getAttribute('title') ?? ''
@@ -210,14 +215,25 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(tip).toContain('对话消息 12,000 tok')
     expect(tip).toContain('实测装配 22,234 tok')
 
-    // 展开后：轮数并入「会话统计」卡，压缩次数仍在「本轮装配」与「最近压缩」里
+    // 展开后轮数仍在「会话统计」卡（条上只是摘要）
     expand()
     await screen.findByText('会话统计')
     expect(screen.getByText('轮数')).toBeTruthy()
     expect(screen.getByText('10 轮')).toBeTruthy()
     expect(screen.getByTestId('assembly-summary').textContent).toContain('压缩')
-    // 累计摘要版本不再作为「7 次」展示
     expect(screen.queryByText('7 次')).toBeNull()
+  })
+
+  it('状态条没有 LLM 读数时如实显示 — 与「未上报」，不折算成 0', async () => {
+    hubGetMock.mockResolvedValue({ total: 0 })
+    render(<ContextManagerBar />)
+    const strip = document.querySelector(
+      'button[title="点击展开/折叠上下文监视器"]',
+    ) as HTMLElement
+    await waitFor(() => expect(strip.textContent).toContain('10 轮 45 步'))
+    expect(strip.textContent).toContain('— tok/s')
+    expect(strip.textContent).toContain('— tok')
+    expect(strip.textContent).toContain('缓存命中 —')
   })
 
   it('按当前选中会话取数：?session_id= 跟着 activeSessionId 走', async () => {
