@@ -19,6 +19,7 @@ import { MessageInput } from '../chat/MessageInput';
 import { AttachmentPicker, buildAttachmentManifest, type AttachmentMeta } from '../chat/AttachmentPicker';
 import { VoiceInputButton } from '../chat/VoiceInputButton';
 import { ChatStyleMenu } from '../chat/ChatStyleMenu';
+import { TurnOutlineMenu } from '../chat/TurnOutlineMenu';
 import { ChatModeMenu } from '../chat/ChatModeMenu';
 import { PermissionModeMenu } from '../chat/PermissionModeMenu';
 import { ApprovalPrompt } from '../chat/ApprovalPrompt';
@@ -369,6 +370,9 @@ export function ChatPanel() {
             <Badge tone="neutral" size="sm" data-testid="display-count">{stepCounts.tools}</Badge>
           )}
         </Button>
+
+        {/* 轮次大纲（2026-11-29）：长会话里按"第几轮"跳回去，复用引用块的回跳与闪烁 */}
+        <TurnOutlineMenu />
 
         {/* 对话模式（后端跑哪条链路：轻量 / 检索 / 完整）
             【2026-11-21】原先它左边是「输出格式」快捷切换器；该切换器已并入
