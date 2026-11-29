@@ -11,7 +11,7 @@
 
 - Owner 问「摘要有没有版本历史」：此前只存最新摘要 + 版本号，旧版写完即覆盖 ⇒ 界面只能看到"压缩了几次"。
 - **存储**：`Storage.save_summary`（摘要**唯一**落盘点，压缩与手工编辑都走它）每版写
-  `memory_data/summary_versions/<token>/v<N>.txt` + `index.json`（摘要 data_dir 下，本机为 memory_data/）；
+  `data/summary_versions/<token>/v<N>.txt` + `index.json`（摘要 data_dir 下，本机现场 data/）；
   最多 20 版；索引损坏按版本文件重建
   （正文是事实）；写历史失败只记日志、不影响摘要落盘；清空摘要时历史一并清（版本号会重计）。
 - **接口**：`GET /api/context/summary-versions`（列表只给 preview；`?version=N` 回正文；
@@ -19,8 +19,12 @@
 - **界面**：面板「最近压缩」右上「版本历史」→ 弹窗（左版本列表·右全文，带版本号/时间/字数与增量）；
   没留存写"没有留存正文"，未分家如实标"全局摘要"。
 - **测试**：`test_summary_history` 14 条、`test_context_summary_versions_route` 8 条、
-  ContextManagerBar +5（26 条）；干净 worktree `scan_settings --check` 零缺口、`route_ui_coverage` 重派生。
-- **边界**：历史只从本功能上线后的写入开始（更早的版本没有快照，不补造）；进程内事件环（`compaction_log`）
+  `test_compaction_event_messages` 2 条、ContextManagerBar +5（26 条）；干净 worktree `scan_settings --check` 零缺口、
+  `route_ui_coverage` 重派生；两个修复各自跑完 30 job CI（后一个 Shard 4 超时单腿红，rerun 后绿）。
+- **顺带修（端到端发现）**：`compactions_recent[].messages` 恒 0 —— `_note_compaction` 嵌套函数里的
+  `locals()` 读不到外层 `recent_messages`；修后面板「最近压缩」能如实显示"并入 N 条"。
+- **边界**：历史只从本功能上线后的写入开始（更早的版本没有快照，不补造）；**版本号可能 > 留存数**
+  （新会话首次压缩承接全局摘要基底，首个会话版本可能是 v105 而非 v1）；进程内事件环（`compaction_log`）
   仍只回答"这次压成没成"，两者互补、不互相冒充。
 
 ## [CHG] - 2026-11-29: 卡片头照 DSH 显示右侧摘要；上下文百分比统一走实测口径 ✅
