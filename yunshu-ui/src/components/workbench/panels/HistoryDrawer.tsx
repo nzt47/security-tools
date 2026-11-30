@@ -307,7 +307,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
       className="absolute inset-0 z-40"
       role="dialog"
       aria-modal="true"
-      aria-label="历史问话"
+      aria-label="轮次与历史"
     >
       {/* 遮罩：点击关闭 */}
       <motion.div
@@ -334,7 +334,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
               <History size={13} />
             </div>
             <div className="min-w-0">
-              <div className="text-body-lg font-semibold text-slate-100">历史问话</div>
+              <div className="text-body-lg font-semibold text-slate-100">轮次与历史</div>
               <div className="font-mono text-micro uppercase tracking-[0.16em] text-slate-500">
                 {loading ? '加载中…' : `${items.length} 条 · 当前会话`}
               </div>

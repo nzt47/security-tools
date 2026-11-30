@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Sparkles, Square } from 'lucide-react';
+import { ListTree, Sparkles, Square } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import { isHistoryMessageId, subscribeStreamLog, useLayoutStore } from '../../../stores/useLayoutStore';
 import { chatStyleVars, useChatPrefsStore } from '../../../stores/useChatPrefsStore';
@@ -19,7 +19,7 @@ import { MessageInput } from '../chat/MessageInput';
 import { AttachmentPicker, buildAttachmentManifest, type AttachmentMeta } from '../chat/AttachmentPicker';
 import { VoiceInputButton } from '../chat/VoiceInputButton';
 import { ChatStyleMenu } from '../chat/ChatStyleMenu';
-import { TurnOutlineMenu } from '../chat/TurnOutlineMenu';
+import { WorkDetailMenu } from '../chat/WorkDetailMenu';
 import { ChatModeMenu } from '../chat/ChatModeMenu';
 import { PermissionModeMenu } from '../chat/PermissionModeMenu';
 import { ApprovalPrompt } from '../chat/ApprovalPrompt';
@@ -371,8 +371,23 @@ export function ChatPanel() {
           )}
         </Button>
 
-        {/* 轮次大纲（2026-11-29）：长会话里按"第几轮"跳回去，复用引用块的回跳与闪烁 */}
-        <TurnOutlineMenu />
+        {/* 轮次 / 历史问话（2026-11-30 合并）：原先页头的「历史问话」抽屉与这里的
+            「轮次」大纲是同一件事（都在列"第几轮问了什么"）⇒ 只留这一个入口，
+            打开的就是带搜索/复制/删除/大纲/统计/导出的那个面板。 */}
+        <Button
+          data-testid="turn-history-toggle"
+          onClick={() => useLayoutStore.getState().setTurnHistoryOpen(true)}
+          aria-haspopup="dialog"
+          title="轮次与历史问话（当前会话）：按轮跳转 / 搜索 / 复制 / 删除；也能看大纲、统计与导出"
+          size="xs"
+          variant="default"
+        >
+          <ListTree size={11} />
+          轮次
+        </Button>
+
+        {/* 工作细节（四档）+ 折叠时机 + 折叠保留（2026-11-30 从「通用设置·通用」搬来） */}
+        <WorkDetailMenu />
 
         {/* 对话模式（后端跑哪条链路：轻量 / 检索 / 完整）
             【2026-11-21】原先它左边是「输出格式」快捷切换器；该切换器已并入

@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence } from 'framer-motion'
-import { FileText, FolderOpen, History, Lightbulb, MessageSquare, RotateCcw, Share2, X } from 'lucide-react'
+import { Lightbulb, MessageSquare, RotateCcw, Share2, X } from 'lucide-react'
 import { Badge, Button } from '@/components/ui'
 import { ChatPanel } from '../components/workbench/panels/ChatPanel'
 import { ContextManagerBar } from '../components/workbench/panels/ContextManagerBar'
@@ -28,6 +28,7 @@ import { SubagentMenu } from '../components/workbench/chat/SubagentMenu'
 import { SessionAgentMenu } from '../components/workbench/chat/SessionAgentMenu'
 import { BackgroundTasksMenu } from '../components/workbench/chat/BackgroundTasksMenu'
 import { LlmHealthMenu } from '../components/workbench/chat/LlmHealthMenu'
+import { SessionMoreMenu } from '../components/workbench/chat/SessionMoreMenu'
 import { SessionRail } from '../components/workbench/sessions/SessionRail'
 import { ShareSessionDialog } from '../components/workbench/panels/ShareSessionDialog'
 import { WorkspaceDrawer } from '../components/workbench/sessions/WorkspaceDrawer'
@@ -87,7 +88,9 @@ export default function WorkbenchChatPage() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null)
   const [listBusy, setListBusy] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
-  const [historyOpen, setHistoryOpen] = useState(false)
+  // 轮次 / 历史问话：入口在对话工具条（ChatPanel），面板在本页渲染 ⇒ 走 layout store
+  const turnHistoryOpen = useLayoutStore((s) => s.turnHistoryOpen)
+  const setTurnHistoryOpen = useLayoutStore((s) => s.setTurnHistoryOpen)
   /** 交接文档面板（就地展开，不新开抽屉：它只产出一份 Markdown，不需要遮蔽对话） */
   const [handoffOpen, setHandoffOpen] = useState(false)
   // E4-5 第六批：会话分享（只读链接；默认关，关时对话框如实提示未启用）
@@ -157,7 +160,7 @@ export default function WorkbenchChatPage() {
       setSessionId(id)
       setActiveSession(id)
       setLastUsedSession(id)
-      setHistoryOpen(false)
+      setTurnHistoryOpen(false)
       if (changed || opts?.reload) {
         clearConversation()
         void loadSessionHistory(id)
@@ -567,27 +570,14 @@ export default function WorkbenchChatPage() {
             <BackgroundTasksMenu />
             {/* LLM 自检：key/模型名/地址一次性判明（无需命令行执行 curl） */}
             <LlmHealthMenu />
-            {sessionId && (
-              <Button type="button" onClick={() => handleOpenWorkspace(sessionId)} aria-label="打开任务工作空间" title="任务工作空间：查看/打开当前会话的工作目录" variant="default" size="xs">
-                <FolderOpen size={11} />
-                工作空间
-              </Button>
-            )}
-            <Button type="button" onClick={() => {
-                setGenIntent('')
-                setSkillGenOpen(true)
-              }} title="把对话中出现的可用能力要求直接生成技能草稿（自动评审-评估；预填最近一条用户消息）" variant="accent" size="xs">
-              <Lightbulb size={11} />
-              技能要求
-            </Button>
-            <Button type="button" onClick={() => setHistoryOpen(true)} title="打开历史问话面板（当前会话）" aria-expanded={historyOpen} variant="accent" size="xs">
-              <History size={11} />
-              历史问话
-            </Button>
-            <Button type="button" onClick={() => setHandoffOpen((v) => !v)} title="把当前会话压缩成交接文档（Markdown，含脱敏，落盘到临时目录）" aria-expanded={handoffOpen} variant="accent" size="xs">
-              <FileText size={11} />
-              交接文档
-            </Button>
+            {/* 低频入口收进「更多」（2026-11-30）：工作空间 / 技能要求 / 交接文档 */}
+            <SessionMoreMenu
+              sessionId={sessionId}
+              onOpenWorkspace={() => { if (sessionId) handleOpenWorkspace(sessionId) }}
+              onOpenSkillGen={() => { setGenIntent(''); setSkillGenOpen(true) }}
+              onToggleHandoff={() => setHandoffOpen((v) => !v)}
+              handoffOpen={handoffOpen}
+            />
             <Button
               type="button"
               onClick={() => setShareOpen(true)}
@@ -639,8 +629,8 @@ export default function WorkbenchChatPage() {
 
       {/* 历史问话侧滑面板 */}
       <AnimatePresence>
-        {historyOpen && (
-          <HistoryDrawer sessionId={sessionId} onClose={() => setHistoryOpen(false)} />
+        {turnHistoryOpen && (
+          <HistoryDrawer sessionId={sessionId} onClose={() => setTurnHistoryOpen(false)} />
         )}
       </AnimatePresence>
 

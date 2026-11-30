@@ -160,7 +160,8 @@ export default function WorkbenchApp() {
   // ─── 通用设置（2026-11-28）：顶栏入口 + Ctrl/⌘+, 全局快捷键 ───
   // 偏好全部镜像既有 store（useChatPrefsStore），本组件只负责"入口 + 分区"。
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general');
+  // 2026-11-30：取消「通用」分区（功能已在对话工具条）⇒ 默认落在「快捷键」
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('shortcuts');
   const openSettings = useCallback((section: SettingsSectionId) => {
     setSettingsSection(section);
     setSettingsOpen(true);
@@ -386,7 +387,7 @@ export default function WorkbenchApp() {
             size="icon"
             aria-label="通用设置"
             title="通用设置（Ctrl+,）"
-            onClick={() => openSettings('general')}
+            onClick={() => openSettings('shortcuts')}
           >
             <Settings size={14} />
           </Button>

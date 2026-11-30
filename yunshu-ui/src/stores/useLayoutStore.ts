@@ -85,6 +85,13 @@ interface LayoutStore {
   /** 历史问话跳转定位：需要滚动/高亮的消息 ID（由 ChatPanel 消费并在动画后清空） */
   highlightMsgId: string | null;
   /**
+   * 轮次 / 历史问话面板是否打开（2026-11-30 合并入口）。
+   * 入口在对话工具条（ChatPanel）的「轮次」，面板在会话页渲染 ⇒ 用 store 传，
+   * 不再由页面本地 state + 页头按钮两处维护。
+   */
+  turnHistoryOpen: boolean;
+  setTurnHistoryOpen: (open: boolean) => void;
+  /**
    * 当前激活的会话 ID（会话任务页多会话视图的单一数据源）。
    * sendMessage 据此把流式请求归属到该会话（后端落盘持久化）；
    * 非会话页（独立窗口/单会话遗留场景）保持 null → 走后端全局当前会话。
@@ -239,6 +246,7 @@ export const useLayoutStore = create<LayoutStore>()(
       streaming: false,
       activeStreamId: null,
       highlightMsgId: null,
+  turnHistoryOpen: false,
       activeSessionId: null,
       pendingApproval: null,
       plan: null,
@@ -586,6 +594,7 @@ export const useLayoutStore = create<LayoutStore>()(
       },
 
       setHighlightMsg: (id) => set({ highlightMsgId: id }),
+  setTurnHistoryOpen: (open) => set({ turnHistoryOpen: !!open }),
       setPendingApproval: (v) => set({ pendingApproval: v }),
       setPlan: (v) => set({ plan: v }),
       setGoal: (v) => set({ goal: v }),

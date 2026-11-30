@@ -484,7 +484,9 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
     });
 
     // 头部「工作空间」按钮 → 当前会话抽屉
-    fireEvent.click(await screen.findByRole('button', { name: '打开任务工作空间' }));
+    // 2026-11-30：工作空间收进页头「更多」菜单
+    fireEvent.click(await screen.findByTestId('session-more-toggle'));
+    fireEvent.click(await screen.findByTestId('session-more-workspace'));
 
     expect(
       await screen.findByRole('dialog', { name: '任务工作空间' }),
@@ -494,14 +496,15 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
     expect(screen.getByText(/在文件夹中打开/)).toBeInTheDocument();
   });
 
-  it('历史问话侧滑面板入口可用（按当前会话拉取历史）', async () => {
+  it('轮次与历史面板入口可用（对话工具条，按当前会话拉取历史）', async () => {
     render(<WorkbenchChatPage />);
 
-    const trigger = await screen.findByRole('button', { name: /历史问话/ });
+    // 2026-11-30：页头的「历史问话」按钮并入对话工具条的「轮次」（同一个面板）
+    const trigger = await screen.findByTestId('turn-history-toggle');
     fireEvent.click(trigger);
 
     expect(
-      await screen.findByRole('dialog', { name: '历史问话' }),
+      await screen.findByRole('dialog', { name: '轮次与历史' }),
     ).toBeInTheDocument();
     expect(await screen.findByText('第一条历史问话')).toBeInTheDocument();
     expect(state.fetchMock).toHaveBeenCalledWith(
@@ -628,7 +631,9 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
     });
 
     // 打开工作空间抽屉：默认工作空间 + 默认文件树
-    fireEvent.click(await screen.findByRole('button', { name: '打开任务工作空间' }));
+    // 2026-11-30：工作空间收进页头「更多」菜单
+    fireEvent.click(await screen.findByTestId('session-more-toggle'));
+    fireEvent.click(await screen.findByTestId('session-more-workspace'));
     await screen.findByRole('dialog', { name: '任务工作空间' });
     expect(await screen.findByText('任务说明.md')).toBeInTheDocument();
     expect(screen.getByText('默认工作空间')).toBeInTheDocument();
@@ -663,7 +668,9 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
     });
 
     // 打开工作空间抽屉 + 添加工作区表单
-    fireEvent.click(await screen.findByRole('button', { name: '打开任务工作空间' }));
+    // 2026-11-30：工作空间收进页头「更多」菜单
+    fireEvent.click(await screen.findByTestId('session-more-toggle'));
+    fireEvent.click(await screen.findByTestId('session-more-workspace'));
     await screen.findByRole('dialog', { name: '任务工作空间' });
     await screen.findByText('任务说明.md');
     fireEvent.click(screen.getByRole('button', { name: '添加工作区' }));
@@ -787,8 +794,9 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
 describe("交接文档面板（2026-11-01 回归）", () => {
   it("点开能关：面板在右栏内部渲染，并自带关闭按钮", async () => {
     render(<WorkbenchChatPage />);
-    // 只有页头一个「交接文档」按钮（精确名，避免命中「生成交接文档」）
-    fireEvent.click(screen.getByRole("button", { name: "交接文档" }));
+    // 2026-11-30：交接文档收进页头「更多」菜单
+    fireEvent.click(screen.getByTestId('session-more-toggle'));
+    fireEvent.click(screen.getByTestId('session-more-handoff'));
     expect(await screen.findByText(/交接文档（Markdown，含脱敏/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "关闭交接文档" }));
     await waitFor(() => expect(screen.queryByText(/交接文档（Markdown，含脱敏/)).toBeNull());
