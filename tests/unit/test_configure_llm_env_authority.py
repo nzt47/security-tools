@@ -118,3 +118,38 @@ class TestEnvAuthority:
         result = mgr.configure_llm(provider="openai", model="gpt-4")
         assert result.get("ok") is False
         assert "API Key" in result.get("error", "")
+
+
+class TestInstancePriority:
+    """`prefer_env=False`：默认 LLM 实例是产品级配置，.env 只补缺（2026-12-01 Owner 口径）
+
+    apply_to_app 选中实例时以这个模式调用；`prefer_env=True`（默认）的既有口径由
+    上面的 TestEnvAuthority 继续锁住 —— 两种模式都必须在，不能互相顶掉。
+    """
+
+    def test_实例模式调用方赢过env(self, mgr, monkeypatch):
+        monkeypatch.setenv("LLM_PROVIDER", "openai")
+        monkeypatch.setenv("LLM_MODEL", "gpt-4")
+        monkeypatch.setenv("LLM_BASE_URL", "https://api.openai.com/v1")
+        monkeypatch.setenv("LLM_API_KEY", "sk-env-" + "c" * 30)
+
+        result = mgr.configure_llm(provider="deepseek", api_key="sk-inst-" + "d" * 30,
+                                   model="deepseek-flash",
+                                   base_url="https://api.deepseek.com/v1",
+                                   prefer_env=False)
+        assert result.get("ok") is True
+        assert _FakeLLM.last_kwargs["model"] == "deepseek-flash"
+        assert _FakeLLM.last_kwargs["provider"] == "deepseek"
+        assert _FakeLLM.last_kwargs["base_url"] == "https://api.deepseek.com/v1"
+        assert _FakeLLM.last_kwargs["api_key"].startswith("sk-inst-")
+
+    def test_实例模式env只补缺(self, mgr, monkeypatch):
+        monkeypatch.setenv("LLM_MODEL", "deepseek-chat")
+        monkeypatch.setenv("LLM_API_KEY", "sk-env-" + "e" * 30)
+
+        result = mgr.configure_llm(provider="", api_key="", model="",
+                                   base_url="https://gw.example/v1", prefer_env=False)
+        assert result.get("ok") is True
+        assert _FakeLLM.last_kwargs["model"] == "deepseek-chat"     # env 补缺
+        assert _FakeLLM.last_kwargs["base_url"] == "https://gw.example/v1"  # 调用方赢
+        assert _FakeLLM.last_kwargs["api_key"].startswith("sk-env-")

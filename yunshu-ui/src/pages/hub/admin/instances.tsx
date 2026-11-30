@@ -293,6 +293,13 @@ export default function InstancesPanel() {
         />
       </div>
 
+      {tab === 'llm' && (
+        <div className="mb-2 text-micro text-slate-500">
+          「设为默认」= 工作台对话 / 编排器 / 记忆摘要使用的模型（provider、模型、端点、该实例自己的 API Key 都按它）；
+          一个启用实例都没有时才退回 .env 的 LLM_*。
+        </div>
+      )}
+
       <div className="mb-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
         <div className="mb-2 flex items-center gap-2 text-caption text-slate-400">
           {tab === 'llm' ? <Cpu size={11} className="text-cyan-400" /> : <Search size={11} className="text-cyan-400" />}

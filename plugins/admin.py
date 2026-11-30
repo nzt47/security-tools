@@ -449,6 +449,14 @@ def api_llm_instance_set_default(instance_id):
     try:
         success = _network_config_mgr.set_default_llm_instance(instance_id)
         if success:
+            # 【即时生效】工作台对话每次请求现读配置（agent.llm_default）；但编排器/记忆摘要
+            # 走 LifecycleManager.configure_llm，只在启动或保存网络配置时应用。
+            # 这里补一次 apply_to_app（实例优先口径），否则"设为默认"要等重启才真的换模型。
+            try:
+                from app_server import _Yunshu
+                _network_config_mgr.apply_to_app(_Yunshu)
+            except Exception as exc:  # noqa: BLE001 热应用失败不回滚已落盘的默认实例
+                logger.warning("[llm-instance] 默认实例已落盘，但热应用失败: %s", type(exc).__name__)
             return jsonify({"ok": True, "message": "已设置为默认实例"})
         return jsonify({"ok": False, "error": "操作失败"}), 500
     except Exception as e:

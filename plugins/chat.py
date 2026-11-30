@@ -2062,7 +2062,9 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
       data: {"type":"thinking","id":"...","title":"...","detail":"...","status":"running"}
       data: {"type":"chunk","text":"...","seq":N}
       data: {"type":"done"}
-    配置来源：.env（LLM_PROVIDER / LLM_API_KEY / LLM_MODEL / LLM_BASE_URL）。
+    配置来源：**实例管理里设为默认的 LLM 实例**；没有启用实例时退回
+    .env（LLM_PROVIDER / LLM_API_KEY / LLM_MODEL / LLM_BASE_URL）。判据在
+    `agent.llm_default.resolve_default_llm`（唯一一份）。
 
     Args:
         mode: 对话模式（见 :data:`CHAT_STREAM_MODES`）。
@@ -2086,11 +2088,23 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
                     "status": "done"})
         mode = _auto_mode
 
-    # ── 从配置构建 LLMService ──
-    provider = os.environ.get("LLM_PROVIDER", "deepseek").strip().lower()
-    api_key = os.environ.get("LLM_API_KEY", "") or os.environ.get("DEEPSEEK_API_KEY", "")
-    model = os.environ.get("LLM_MODEL", "deepseek-v4-flash")
-    base_url = os.environ.get("LLM_BASE_URL", "") or os.environ.get("DEEPSEEK_BASE_URL", "")
+    # ── 从配置构建 LLMService（**实例优先，.env 兜底**；2026-12-01 Owner 口径）──
+    # 【要解决什么】此前这里直接读 .env 的 LLM_*，于是「实例管理 → 设为默认」只改了一个
+    #   network_config 字段，**没有任何消费者** —— 界面承诺的默认模型与实际跑的不是一个。
+    # 【口径只有一份】判据在 agent.llm_default.resolve_default_llm：
+    #   默认 LLM 实例（enabled）→ 第一个启用实例 → .env(LLM_*) → 无（如实报错，不猜模型）。
+    from agent.llm_default import resolve_default_llm
+    try:
+        from app_server import _network_config_mgr as _ncm
+        _llm_cfg = resolve_default_llm(_ncm.get_raw_config())
+    except Exception:  # noqa: BLE001 配置不可得 ⇒ 当"没有实例"，resolver 会回落 .env
+        _llm_cfg = resolve_default_llm({})
+    provider = (_llm_cfg.provider or "deepseek").strip().lower()
+    api_key = _llm_cfg.api_key
+    model = _llm_cfg.model or "deepseek-v4-flash"
+    base_url = _llm_cfg.base_url
+    logger.info("[workbench][SSE] 默认 LLM: %s（provider=%s model=%s）",
+                _llm_cfg.describe(), provider, model)
 
     from memory.llm_service import LLMService
 

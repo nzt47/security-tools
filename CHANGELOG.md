@@ -4,6 +4,25 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-12-01: 默认 LLM 改为「实例优先」—— 实例管理里设为默认的实例真正生效 ✅
+
+**影响模块**: `agent/llm_default.py`（新增）、`plugins/chat.py`、`agent/orchestrator/lifecycle_manager.py`、
+`agent/network_config.py`、`plugins/admin.py`、`yunshu-ui/src/pages/hub/admin/instances.tsx`
+
+- **问题**：默认 LLM 一直读 `.env` 的 `LLM_PROVIDER / LLM_MODEL / LLM_BASE_URL / LLM_API_KEY`；
+  「实例管理 → 设为默认」只改了 `network_config.json` 里的一个字段，**没有消费者** —— 界面承诺与实际跑的不是一个模型。
+- **修法（口径只有一份）**：新增 `agent.llm_default.resolve_default_llm`，优先级 =
+  **默认实例（enabled）→ 第一个启用实例 → `.env(LLM_*)` → 无**；实例的 Key 取 `LLM_<实例ID>_API_KEY`
+  （缺了再回落 `LLM_API_KEY` / `DEEPSEEK_API_KEY`），实例缺哪个字段就用 `.env` 同名字段补。
+  · 工作台对话（`plugins/chat.py`）改用它，**每次请求现读配置** ⇒ 切默认实例即时生效；
+  · `LifecycleManager.configure_llm` 新增 `prefer_env=False`（实例优先、`.env` 只补缺），默认 `True` 保持既有调用方口径；
+  · `apply_to_app` 选中实例时用 `prefer_env=False`；`POST /api/llm/instances/<id>/default` 成功后补一次
+    `apply_to_app`（编排器 / 记忆摘要也即时换）；没有启用实例时行为与旧版一致（`.env` 优先，不复活 gpt-4 事故）。
+  · 实例页补一句口径说明（「设为默认」影响哪三条链路）。
+- **用例**：`test_llm_default.py` 10 条（实例赢过 env / Key 回落 / 默认缺失或停用换第一个启用 / 半配补缺 /
+  公开投影不含密钥 / apply_to_app 传 `prefer_env=False`）+ `test_configure_llm_env_authority` 新增 2 条
+  （实例模式调用方赢、`.env` 只补缺）；相关套件 148 / 59 / 57 条通过；前端 instances 9 条 + `ui:check` 通过。
+
 ## [CHG] - 2026-12-01: 编排「开始蒸馏」结果出现即滚到可见（§11.40 同类风险收口）✅
 
 **影响模块**: `yunshu-ui/src/pages/hub/engine/orchestration.tsx`、`orchestration.test.tsx`

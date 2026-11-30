@@ -1262,7 +1262,8 @@ class LifecycleManager:
     # ════════════════════════════════════════════════════════════════════
 
     def configure_llm(self, provider: str = "", api_key: str = "",
-                      model: str = "", base_url: str = "", model_router=None):
+                      model: str = "", base_url: str = "", model_router=None,
+                      prefer_env: bool = True):
         """动态配置 LLM 连接
 
         同时从路由器加载"深度模型"（如 pro）用于复杂任务。
@@ -1272,9 +1273,10 @@ class LifecycleManager:
         2. 环境变量（.env 文件: LLM_PROVIDER/LLM_API_KEY/LLM_MODEL/LLM_BASE_URL）
         3. 默认值
 
-        同步策略:
-        - .env 有值时，环境变量优先（部署级配置权威）
-        - .env 为空时，使用传入参数（UI 修改生效）
+        同步策略（`prefer_env` 决定谁优先）:
+        - `prefer_env=True`（默认，兼容既有调用方）：.env 有值即优先（部署级权威）；
+        - `prefer_env=False`：**调用方优先、.env 只补缺** —— 专给"默认 LLM 实例"用：
+          实例管理里设为默认的实例是产品级配置，`.env` 只该兜底（2026-12-01 Owner 口径）；
         - 都为空时，报错
 
         Args:
@@ -1294,8 +1296,9 @@ class LifecycleManager:
                         or os.getenv("OPENAI_API_KEY", "")).strip()
         _env_model = os.getenv("LLM_MODEL", "").strip()
         _env_base_url = os.getenv("LLM_BASE_URL", "").strip()
-        _override_fields = []
-        _fill_fields = []
+        _override_fields = []   # .env 覆盖调用方（prefer_env=True 时的真冲突）
+        _fill_fields = []       # 调用方为空、由 .env 补缺
+        _instance_wins = []     # 实例覆盖 .env（prefer_env=False 时的真冲突）
         for _name, _caller, _env in (("provider", provider, _env_provider),
                                      ("model", model, _env_model),
                                      ("base_url", base_url, _env_base_url)):
@@ -1303,15 +1306,24 @@ class LifecycleManager:
             _env_s = str(_env or "").strip()
             if not _env_s or _env_s == _caller_s:
                 continue
-            # 双方都有值且不同 = 真冲突（warning 点名）；调用方为空 = .env 补缺（debug 即可）
-            if _caller_s:
+            # 双方都有值且不同 = 真冲突（按优先级点名）；调用方为空 = .env 补缺（debug 即可）
+            if not _caller_s:
+                _fill_fields.append(f"{_name}:(空)→{_env_s}")
+            elif prefer_env:
                 _override_fields.append(f"{_name}:{_caller_s}→{_env_s}")
             else:
-                _fill_fields.append(f"{_name}:(空)→{_env_s}")
-        provider = _env_provider or provider
-        api_key = _env_api_key or api_key
-        model = _env_model or model
-        base_url = _env_base_url or base_url
+                _instance_wins.append(f"{_name}:{_env_s}→{_caller_s}")
+        if prefer_env:
+            provider = _env_provider or provider
+            api_key = _env_api_key or api_key
+            model = _env_model or model
+            base_url = _env_base_url or base_url
+        else:
+            # 【实例优先】调用方给的是默认实例的值 ⇒ 实例赢，.env 只补缺（2026-12-01）
+            provider = provider or _env_provider
+            api_key = api_key or _env_api_key
+            model = model or _env_model
+            base_url = base_url or _env_base_url
         # provider 归一化（与 LLMService.__init__ 同一规则）：日志/返回值/schema 三处口径一致
         provider = (provider or "").strip().lower()
         if _fill_fields:
@@ -1322,6 +1334,9 @@ class LifecycleManager:
                 'action': 'lifecycle_manager.configure_llm.env_override',
                 'message': '[配置] .env(LLM_*) 覆盖调用方传入的 LLM 配置（部署级权威）: %s'
                            % "; ".join(_override_fields)}))
+        if _instance_wins:
+            logger.info("[配置] 默认 LLM 实例覆盖 .env(LLM_*)（实例优先口径）: %s",
+                        "; ".join(_instance_wins))
 
         if not api_key:
             return {"ok": False, "error": "缺少 API Key（请在 .env 文件中配置 LLM_API_KEY，或通过 UI 提交）"}

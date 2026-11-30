@@ -1553,53 +1553,41 @@ class NetworkConfigManager:
         if app_instance and hasattr(app_instance, 'configure_llm'):
             llm = config["llm"]
 
-            # ── 确定最终 LLM 参数：优先使用 llm_instances 中配置的实例 ──
-            provider = llm.get('provider', '')
-            api_key = llm.get('api_key', '')
-            model = llm.get('model', '')
-            base_url = llm.get('api_endpoint', '')
+            # ── 默认 LLM 的口径只有一份：agent.llm_default.resolve_default_llm ──
+            #   默认实例（enabled）→ 第一个启用实例 → .env(LLM_*) → 无。
+            #   【2026-12-01 Owner】实例是产品级配置：选中实例时以 prefer_env=False 传入
+            #   （实例赢、.env 只补缺）；一个启用实例都没有时保持旧行为（.env 优先），
+            #   不复活 2026-09-19 的"模板遗留 gpt-4 盖掉 .env"事故。
+            from agent.llm_default import SOURCE_INSTANCE, resolve_default_llm
+            resolved = resolve_default_llm(config=config)
+            provider = resolved.provider
+            api_key = resolved.api_key
+            model = resolved.model
+            base_url = resolved.base_url
+            instance_source = resolved.describe()
+            logger.info(log_dict({'module_name': 'network_config', 'action': 'network_config.apply_to_app.llm', 'message': '[网络配置] 使用 LLM 来源 [%s]: provider=%s, model=%s' % (instance_source, provider or '-', model or '-')}))
 
-            llm_instances = config.get('llm_instances', [])
-            instance_source = 'legacy'
-            if llm_instances:
-                # 先找默认实例
-                default_id = config.get('default_llm_instance', '')
-                selected = None
-                if default_id:
-                    selected = next(
-                        (i for i in llm_instances
-                         if i.get('id') == default_id and i.get('enabled', False)),
-                        None
-                    )
-                    if selected:
-                        instance_source = f"default({selected.get('name')})"
-                # 没有默认实例，用第一个启用的
-                if not selected:
-                    selected = next(
-                        (i for i in llm_instances if i.get('enabled', False)),
-                        None
-                    )
-                    if selected:
-                        instance_source = f"first_enabled({selected.get('name')})"
-
-                if selected:
-                    provider = selected.get('provider') or provider
-                    api_key = (selected.get('api_key') or api_key).strip()
-                    model = selected.get('model') or model
-                    base_url = selected.get('api_endpoint') or base_url
-                    logger.info(log_dict({'module_name': 'network_config', 'action': 'network_config.apply_to_app.llm', 'message': '[网络配置] 使用 LLM 实例 [%s]: name=%s, provider=%s, model=%s' % (instance_source, selected.get('name'), provider, model)}))
-
-            logger.info(log_dict({'module_name': 'network_config', 'action': 'network_config.apply_to_app.llm', 'message': '[网络配置] LLM 配置状态: enabled=%s, provider=%s, api_key_set=%s, model=%s' % (llm["enabled"], provider, '***' if api_key and (not api_key.startswith('***')) else 'no', model)}))
+            logger.info(log_dict({'module_name': 'network_config', 'action': 'network_config.apply_to_app.llm', 'message': '[网络配置] LLM 配置状态: enabled=%s, provider=%s, api_key_set=%s, model=%s' % (llm["enabled"], provider, bool(api_key), model)}))
 
             if llm["enabled"] and provider and api_key:
                 logger.info(log_dict({'module_name': 'network_config', 'action': 'network_config.apply_to_app.configure_llm', 'message': '[网络配置] 正在调用 configure_llm (来源: %s)...' % (instance_source,)}))
                 try:
-                    result = app_instance.configure_llm(
-                        provider=provider,
-                        api_key=api_key,
-                        model=model,
-                        base_url=base_url,
-                    )
+                    if resolved.source == SOURCE_INSTANCE:
+                        # 实例优先：.env 只补缺（不传 prefer_env 就等于 env 覆盖实例）
+                        result = app_instance.configure_llm(
+                            provider=provider,
+                            api_key=api_key,
+                            model=model,
+                            base_url=base_url,
+                            prefer_env=False,
+                        )
+                    else:
+                        result = app_instance.configure_llm(
+                            provider=provider,
+                            api_key=api_key,
+                            model=model,
+                            base_url=base_url,
+                        )
                     if result.get('ok'):
                         logger.info(log_dict({'module_name': 'network_config', 'action': 'network_config.apply_to_app.llm', 'message': '[网络配置] [即时生效] LLM 配置已应用: %s/%s' % (provider, model)}))
                     else:
