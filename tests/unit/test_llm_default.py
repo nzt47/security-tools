@@ -3,7 +3,8 @@
 
 钉住四件事：
   1. 默认实例（enabled）赢过 .env：provider / model / base_url 取实例字段；
-  2. 实例的 Key 取 `LLM_<实例ID>_API_KEY`，缺了才回落 `LLM_API_KEY` / `DEEPSEEK_API_KEY`；
+  2. 实例的 Key 来自 `get_raw_config()` 合并进来的 `api_key`（`.env` 的 `LLM_<实例ID>_API_KEY`），
+     脱敏值不认、缺了才回落通用 `LLM_API_KEY` / `DEEPSEEK_API_KEY`；
   3. 默认实例缺失/停用 ⇒ 第一个启用实例（note 写明为什么换了），一个都没有才回 .env；
   4. 公开投影与 describe() **不含密钥**（只给 api_key_set）。
 """
@@ -23,14 +24,18 @@ from agent.network_config import NetworkConfigManager  # noqa: E402
 IID = "ab286746-ba48-42cb-9c37-ef743c71ced3"
 
 
+def _inst(**over):
+    base = {"id": IID, "name": "deepseek-flash", "provider": "DeepSeek",
+            "model": "deepseek-flash", "api_endpoint": "https://api.deepseek.com/v1",
+            "enabled": True, "api_key": "sk-instance-111111"}
+    base.update(over)
+    return base
+
+
 def _cfg(default=IID, instances=None):
     return {
         "default_llm_instance": default,
-        "llm_instances": instances if instances is not None else [
-            {"id": IID, "name": "deepseek-flash", "provider": "DeepSeek",
-             "model": "deepseek-flash", "api_endpoint": "https://api.deepseek.com/v1",
-             "enabled": True},
-        ],
+        "llm_instances": instances if instances is not None else [_inst()],
     }
 
 
@@ -39,7 +44,6 @@ ENV = {
     "LLM_MODEL": "gpt-4",
     "LLM_BASE_URL": "https://api.openai.com/v1",
     "LLM_API_KEY": "sk-env-generic-000000",
-    "LLM_%s_API_KEY" % IID.upper(): "sk-instance-111111",
 }
 
 
@@ -50,27 +54,26 @@ class TestResolve:
         assert (r.provider, r.model, r.base_url) == ("deepseek", "deepseek-flash", "https://api.deepseek.com/v1")
         assert r.api_key == "sk-instance-111111"
         assert r.instance_id == IID and r.instance_name == "deepseek-flash"
-        assert D.instance_key_env(IID) == "LLM_%s_API_KEY" % IID.upper()
 
     def test_实例Key缺了回落通用键(self):
-        env = {k: v for k, v in ENV.items() if not k.endswith("_API_KEY") or k == "LLM_API_KEY"}
-        env["LLM_API_KEY"] = "sk-generic-222222"
-        r = D.resolve_default_llm(_cfg(), env)
-        assert r.api_key == "sk-generic-222222"
+        r = D.resolve_default_llm(_cfg(instances=[_inst(api_key="")]), ENV)
+        assert r.api_key == "sk-env-generic-000000"
+
+    def test_脱敏的实例Key不认(self):
+        r = D.resolve_default_llm(_cfg(instances=[_inst(api_key="***1111")]), ENV)
+        assert r.api_key == "sk-env-generic-000000"
 
     def test_默认实例缺失时用第一个启用实例并写明原因(self):
-        cfg = _cfg(default="not-exist")
-        r = D.resolve_default_llm(cfg, ENV)
+        r = D.resolve_default_llm(_cfg(default="not-exist"), ENV)
         assert r.source == D.SOURCE_INSTANCE and r.instance_id == IID
         assert "first_enabled" in r.note
 
     def test_默认实例被停用则换下一个启用实例(self):
         cfg = _cfg(instances=[
-            {"id": IID, "name": "off", "provider": "x", "model": "m", "enabled": False},
-            {"id": "good", "name": "good", "provider": "DeepSeek", "model": "deepseek-pro",
-             "api_endpoint": "https://api.deepseek.com/v1", "enabled": True},
+            _inst(name="off", enabled=False),
+            _inst(id="good", name="good", model="deepseek-pro", api_key="sk-good-333333"),
         ])
-        r = D.resolve_default_llm(cfg, {**ENV, "LLM_GOOD_API_KEY": "sk-good-333333"})
+        r = D.resolve_default_llm(cfg, ENV)
         assert r.instance_id == "good" and r.model == "deepseek-pro"
         assert r.api_key == "sk-good-333333"
 
@@ -81,10 +84,10 @@ class TestResolve:
         assert r.api_key == "sk-env-generic-000000"
 
     def test_实例半配时由env补缺(self):
-        cfg = {"llm_instances": [{"id": "i1", "name": "半配", "provider": "DeepSeek", "enabled": True}]}
-        env = {"LLM_MODEL": "deepseek-chat", "LLM_BASE_URL": "https://gw/v1",
-               "LLM_I1_API_KEY": "sk-i1-444444"}
-        r = D.resolve_default_llm(cfg, env)
+        cfg = {"llm_instances": [{"id": "i1", "name": "半配", "provider": "DeepSeek",
+                                  "enabled": True, "api_key": "sk-i1-444444"}]}
+        r = D.resolve_default_llm(cfg, {"LLM_MODEL": "deepseek-chat",
+                                        "LLM_BASE_URL": "https://gw/v1"})
         assert r.provider == "deepseek" and r.model == "deepseek-chat" and r.base_url == "https://gw/v1"
         assert r.api_key == "sk-i1-444444"
 
@@ -98,6 +101,21 @@ class TestResolve:
         assert "sk-instance" not in json.dumps(r.to_public_dict(), ensure_ascii=False)
         assert "sk-instance" not in r.describe()
         assert r.to_public_dict()["api_key_set"] is True
+
+    def test_实例Key环境变量名口径(self):
+        assert D.instance_key_env(IID) == "LLM_%s_API_KEY" % IID.upper()
+        assert D.instance_key_env("") == "LLM_API_KEY"
+
+
+class TestEnvSnapshot:
+    def test_四个字段都是字面量键(self):
+        env = D.env_values({"LLM_PROVIDER": "DeepSeek", "LLM_MODEL": "m",
+                            "LLM_BASE_URL": "u", "LLM_API_KEY": "k"})
+        assert env == {"provider": "DeepSeek", "model": "m", "base_url": "u", "api_key": "k"}
+
+    def test_DEEPSEEK兜底(self):
+        env = D.env_values({"DEEPSEEK_BASE_URL": "u2", "DEEPSEEK_API_KEY": "k2"})
+        assert env["base_url"] == "u2" and env["api_key"] == "k2"
 
 
 class TestLoadConfig:
@@ -130,13 +148,14 @@ class TestApplyToApp:
     def test_有实例时以实例优先调用configure_llm(self, tmp_path, monkeypatch):
         monkeypatch.setenv("LLM_MODEL", "gpt-4")
         monkeypatch.setenv("LLM_%s_API_KEY" % IID.upper(), "sk-instance-555555")
-        mgr = self._manager(tmp_path, _cfg())
+        mgr = self._manager(tmp_path, _cfg(instances=[_inst(api_key="")]))
         app = self._App()
         mgr.apply_to_app(app)
         assert app.calls, "应当调用 configure_llm"
         call = app.calls[0]
         assert call["model"] == "deepseek-flash"
         assert call["prefer_env"] is False
+        assert call["api_key"] == "sk-instance-555555"   # 由 get_raw_config 从 .env 合并
 
     def test_没有实例时不传prefer_env_保持env优先(self, tmp_path, monkeypatch):
         monkeypatch.setenv("LLM_MODEL", "deepseek-chat")

@@ -19,9 +19,14 @@
   · `apply_to_app` 选中实例时用 `prefer_env=False`；`POST /api/llm/instances/<id>/default` 成功后补一次
     `apply_to_app`（编排器 / 记忆摘要也即时换）；没有启用实例时行为与旧版一致（`.env` 优先，不复活 gpt-4 事故）。
   · 实例页补一句口径说明（「设为默认」影响哪三条链路）。
-- **用例**：`test_llm_default.py` 10 条（实例赢过 env / Key 回落 / 默认缺失或停用换第一个启用 / 半配补缺 /
-  公开投影不含密钥 / apply_to_app 传 `prefer_env=False`）+ `test_configure_llm_env_authority` 新增 2 条
-  （实例模式调用方赢、`.env` 只补缺）；相关套件 148 / 59 / 57 条通过；前端 instances 9 条 + `ui:check` 通过。
+- **用例**：`test_llm_default.py` 16 条（实例赢过 env / Key 回落 / 默认缺失或停用换第一个启用 / 半配补缺 /
+  公开投影不含密钥 / `.env` 快照四键 / `load_config` 坏文件不抛 / `apply_to_app` 传 `prefer_env=False`）+
+  `test_configure_llm_env_authority` 新增 2 条（实例模式调用方赢、`.env` 只补缺）；
+  相关套件 148 / 59 / 57 / 98 条通过；前端 instances 9 条 + `ui:check` 通过；`arch_rules` 0 违规。
+- **踩坑（CI 实红 → 已修）**：解析器最初用 `environ.get(name)` 循环读 `.env`，被 `scan_settings` 判成
+  `<unresolved>` 动态家族 ⇒ `test_settings_registry` 真红（shard4 两个平台同时红，不是 flake）。
+  改成**字面量键**读取（`env_values()`：`LLM_PROVIDER / LLM_MODEL / LLM_BASE_URL / DEEPSEEK_BASE_URL /
+  LLM_API_KEY / DEEPSEEK_API_KEY`），实例 Key 只从 `get_raw_config()` 合并进来的 `api_key` 取。
 
 ## [CHG] - 2026-12-01: 编排「开始蒸馏」结果出现即滚到可见（§11.40 同类风险收口）✅
 

@@ -54,16 +54,25 @@ SOURCE_INSTANCE = "instance"
 SOURCE_ENV = "env"
 SOURCE_NONE = "none"
 
-#: 通用凭证兜底键（与 `.env.example` 同口径）
-_GENERIC_KEY_ENVS = ("LLM_API_KEY", "DEEPSEEK_API_KEY")
+
+def _s(value: Any) -> str:
+    return str(value or "").strip()
 
 
-def _env(environ: Mapping[str, str], *names: str) -> str:
-    for name in names:
-        value = str((environ or {}).get(name, "") or "").strip()
-        if value:
-            return value
-    return ""
+def env_values(environ: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+    """`.env` 侧的四个字段（**每个键都是字面量**）
+
+    【为什么不用 `environ.get(name)` 循环读】`scripts/audit/scan_settings.py` 的零缺口守卫
+    会把"用变量名读环境"记成 `<unresolved>` 动态家族 ⇒ `test_settings_registry` 判红
+    （2026-12-01 CI 实测）。这里把键名写成字面量，与注册表逐条对得上。
+    """
+    env = environ if environ is not None else os.environ
+    return {
+        "provider": _s(env.get("LLM_PROVIDER")),
+        "model": _s(env.get("LLM_MODEL")),
+        "base_url": _s(env.get("LLM_BASE_URL") or env.get("DEEPSEEK_BASE_URL")),
+        "api_key": _s(env.get("LLM_API_KEY") or env.get("DEEPSEEK_API_KEY")),
+    }
 
 
 def instance_key_env(instance_id: str) -> str:
@@ -159,33 +168,31 @@ def resolve_default_llm(config: Optional[Mapping[str, Any]] = None,
     """解析"默认 LLM"（实例优先，env 兜底；**不抛**）
 
     Args:
-        config: 配置快照（缺省读 `agent/data/network_config.json`）；测试可直接喂。
+        config: 配置快照（`get_raw_config()` 的返回值；缺省 = 视作没有实例，不要在这里读文件）。
         environ: 环境快照（缺省 `os.environ`）；测试可直接喂。
     """
-    env = os.environ if environ is None else environ
-    cfg = load_config() if config is None else dict(config or {})
-
-    env_provider = _env(env, "LLM_PROVIDER")
-    env_model = _env(env, "LLM_MODEL")
-    env_base_url = _env(env, "LLM_BASE_URL", "DEEPSEEK_BASE_URL")
-    env_key = _env(env, *_GENERIC_KEY_ENVS)
+    env = env_values(environ)
+    cfg = dict(config or {})
 
     instance, note = _pick_instance(cfg)
     if instance is not None:
         iid = str(instance.get("id") or "").strip()
         name = str(instance.get("name") or "").strip()
-        provider = str(instance.get("provider") or "").strip().lower() or env_provider
-        model = str(instance.get("model") or "").strip() or env_model
-        base_url = str(instance.get("api_endpoint") or "").strip() or env_base_url
-        # 实例记录里若已带回 Key（get_raw_config 会从 .env 合并进来）就用它；脱敏值不认。
+        provider = str(instance.get("provider") or "").strip().lower() or env["provider"]
+        model = str(instance.get("model") or "").strip() or env["model"]
+        base_url = str(instance.get("api_endpoint") or "").strip() or env["base_url"]
+        # 实例的 Key 由 get_raw_config() 从 `.env` 的 `LLM_<实例ID>_API_KEY` 合并进来
+        # （`_save_secure` 的唯一写入口径）；脱敏值不认，缺了才用通用键。
         raw_key = str(instance.get("api_key") or "").strip()
         if raw_key.startswith("***"):
             raw_key = ""
-        api_key = raw_key or _env(env, instance_key_env(iid)) or env_key
+        api_key = raw_key or env["api_key"]
         return DefaultLLM(provider=provider, model=model, base_url=base_url,
                           api_key=api_key, source=SOURCE_INSTANCE,
                           instance_id=iid, instance_name=name, note=note)
 
-    source = SOURCE_ENV if any((env_provider, env_model, env_base_url, env_key)) else SOURCE_NONE
-    return DefaultLLM(provider=env_provider, model=env_model, base_url=env_base_url,
-                      api_key=env_key, source=source, note=note)
+    present = any(env.values())
+    source = SOURCE_ENV if present else SOURCE_NONE
+    return DefaultLLM(provider=env["provider"], model=env["model"],
+                      base_url=env["base_url"], api_key=env["api_key"],
+                      source=source, note=note)
