@@ -95,7 +95,11 @@ def _interactive_desktop() -> bool:
             domain = str(os.environ.get("USERDOMAIN") or "").strip().upper()
             if domain == "NT AUTHORITY" or profile.endswith("systemprofile"):
                 return False
-        return str(getpass.getuser() or "").strip().upper() != "SYSTEM"
+            return str(getpass.getuser() or "").strip().upper() != "SYSTEM"
+        if sys.platform.startswith("linux"):
+            # 无头服务器（CI / 容器）没有 DISPLAY，xdg-open 同样弹不出窗口
+            return bool(str(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or "").strip())
+        return True
     except Exception:  # noqa: BLE001 探测失败不阻断
         return True
 

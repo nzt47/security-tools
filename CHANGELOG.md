@@ -33,7 +33,9 @@
   · 交接卡 P5 行：日桶文件**损坏**与"还没开始计时"原先都被读成 0 天 ⇒ `shadow_daily` 新增
     `corrupt/error`，卡片改印「读数不可用」；另加"覆盖的自然日跨度"，区分"有数据的天数"与"真的有 30 天证据"；
   · `_interactive_desktop` 只看用户名会漏判 LocalSystem（USERNAME 常是"机器名$"）⇒ 同时看
-    `USERDOMAIN == NT AUTHORITY` 与 SYSTEM 专用 `USERPROFILE`；
+    `USERDOMAIN == NT AUTHORITY` 与 SYSTEM 专用 `USERPROFILE`；非 Windows 按平台分流
+    （Linux 无 `DISPLAY`/`WAYLAND_DISPLAY` 同样弹不出窗口），用例按平台分组（CI 首跑就抓到
+    Linux 腿红：`assert True is False`）；
   · **CI 实红修掉**：`subprocess.Popen` 少了 `**_proc.hidden_kwargs()`，被
     `test_proc_hidden_window.py` 的"Windows 黑窗"守卫抓到（run 46420798201 的 shard 3 两平台同红）。
 

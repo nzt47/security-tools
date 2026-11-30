@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import sys
+
 import pytest
 from flask import Flask
 
@@ -27,6 +29,8 @@ def routes(monkeypatch, tmp_path):
     monkeypatch.setitem(RS.CONFIG_FILE_PATHS, ".env", env_file)
     opened: list[str] = []
     monkeypatch.setattr(RS, "_open_with_system_editor", lambda path: opened.append(str(path)))
+    # 「有没有桌面」是平台相关的判定，路由用例里固定成"有"，另由 TestDesktopPredicate 专测判定本身
+    monkeypatch.setattr(RS, "_interactive_desktop", lambda: True)
     return app.test_client(), RS, env_file, opened
 
 
@@ -101,9 +105,11 @@ class TestOpenConfigFile:
 class TestDesktopPredicate:
     """「有没有交互桌面」这个判定本身要被测到（不只是被 monkeypatch 掉）。
 
-    LocalSystem 的 USERNAME 常是"机器名$"，所以判定必须同时看域与 profile 路径。
+    平台相关：Windows 看域/profile/用户名（LocalSystem 的 USERNAME 常是"机器名$"），
+    Linux 看 DISPLAY（无头服务器 xdg-open 同样弹不出窗口）。
     """
 
+    @pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows 专属信号")
     def test_普通用户被视为有桌面(self, monkeypatch):
         from agent.server_routes import routes_settings as RS
 
@@ -112,6 +118,7 @@ class TestDesktopPredicate:
         monkeypatch.setattr(RS.getpass, "getuser", lambda: "Administrator")
         assert RS._interactive_desktop() is True
 
+    @pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows 专属信号")
     def test_NT_AUTHORITY_视为没有桌面(self, monkeypatch):
         from agent.server_routes import routes_settings as RS
 
@@ -119,6 +126,7 @@ class TestDesktopPredicate:
         monkeypatch.setattr(RS.getpass, "getuser", lambda: "DESKTOP-ABC$")
         assert RS._interactive_desktop() is False
 
+    @pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows 专属信号")
     def test_SYSTEM_profile_视为没有桌面(self, monkeypatch):
         from agent.server_routes import routes_settings as RS
 
@@ -126,3 +134,18 @@ class TestDesktopPredicate:
         monkeypatch.setenv("USERPROFILE", r"C:\Windows\system32\config\systemprofile")
         monkeypatch.setattr(RS.getpass, "getuser", lambda: "DESKTOP-ABC$")
         assert RS._interactive_desktop() is False
+
+    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux 专属信号")
+    def test_无DISPLAY视为没有桌面(self, monkeypatch):
+        from agent.server_routes import routes_settings as RS
+
+        monkeypatch.delenv("DISPLAY", raising=False)
+        monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+        assert RS._interactive_desktop() is False
+
+    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux 专属信号")
+    def test_有DISPLAY视为有桌面(self, monkeypatch):
+        from agent.server_routes import routes_settings as RS
+
+        monkeypatch.setenv("DISPLAY", ":0")
+        assert RS._interactive_desktop() is True
