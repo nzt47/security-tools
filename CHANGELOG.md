@@ -4,6 +4,21 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-30: 轮次合并历史问话 / 低频入口收「更多」/ 通用设置并回对话工具条 ✅
+
+**影响模块**: `yunshu-ui/src/workbench/WorkbenchChatPage.tsx`、`components/workbench/panels/ChatPanel.tsx`、
+`components/workbench/chat/{WorkDetailMenu,SessionMoreMenu}.tsx`、`components/settings/GeneralSettingsDialog.tsx`、
+`stores/useLayoutStore.ts`
+
+- **轮次 = 历史问话**（Owner 问"是否重复了"）：两者都在列"第几轮问了什么" ⇒ 合并成一个入口。
+  页头「历史问话」按钮删除，对话工具条的「轮次」打开同一个面板（标题改「轮次与历史」），
+  搜索 / 复制 / 删除 / 大纲 / 统计 / 导出全部保留；`TurnOutlineMenu`（客户端投影）删除，不再两处维护。
+- **低频入口收「更多」**：页头的工作空间 / 技能要求 / 交接文档 → 一个「更多」菜单（随时可取），
+  不再和「分享」抢同一行；无会话时「工作空间」禁用（与原先判据一致）。
+- **通用设置的「通用」并回对话工具条**：新增「细节」菜单承载 工作细节（四档）/ 折叠时机 / 折叠保留；
+  「通用」分区删除，设置只留「快捷键 / 关于」——对话模式、权限档位、💭 思考、🔧 工具本来就在工具条上。
+- 用例：`WorkDetailMenu` 3 条新增；设置 / 页面 / 抽屉用例同步；全量 **230 文件 / 1731 条通过**；`ui:check` 通过。
+
 ## [CHG] - 2026-11-30: CI 两种已知 flake 判读脚本化 + 浅色气泡对比度守卫 ✅
 
 **影响模块**: `scripts/ci_flake_rerun.py`（新）、`tests/unit/test_ci_flake_rerun.py`（新）、
