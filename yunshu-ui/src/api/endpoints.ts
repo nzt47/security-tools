@@ -339,6 +339,8 @@ export const CP = '/api/cp';
 export const CP_TOOL_EXEMPTIONS = '/api/cp/tool-exemptions';
 /** 开关中心：一次拿全量登记表（items 里带 value/editable/locked_reason/needs_restart） */
 export const CP_SETTINGS = '/api/cp/settings';
+// 打开配置文件（本机桌面动作）：后端只打开系统编辑器、**不回读内容**，故没有响应体可解析。
+export const CP_OPEN_CONFIG_FILE = '/api/cp/config-file/open';
 /** 改单个开关（A 级直接生效；B 级返回 202 待第二位人工确认） */
 export const cpSetting = (key: string) => `/api/cp/settings/${encodeURIComponent(key)}`;
 // ===============================================================

@@ -26,7 +26,12 @@
 
 from __future__ import annotations
 
+import getpass
 import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from flask import jsonify, make_response, request
@@ -56,6 +61,44 @@ PREFIX = "/api/cp"
 
 #: 面板标识（与 `agent/ui_panels/schema.py` 的 panel_map 约定一致）
 PANEL_NAME = "settings_center"
+
+# ════════════════════════════════════════════════════════════
+#  「打开配置文件」（2026-11-30，Owner「有条件就做吧」）
+# ════════════════════════════════════════════════════════════
+#
+# 【四个条件，缺一不做】
+#   ① 只开**白名单里的固定文件**——常量键 → 常量路径的字典（CodeQL 的路径类只认
+#      "常量键→常量路径"这种断链；用变量拼路径会被判成路径注入）；
+#   ② 只接受**本机回环**调用——远程触发只会在服务器上弹一个没人看得见的窗口，
+#      却把"打开含密钥的文件"变成可远程动作；
+#   ③ **只打开，绝不回读**：响应里只有 ok + 文件名，一个字节的内容都不回传
+#      （.env 里有令牌与上游 key，回传就进了浏览器缓存/开发者工具/抓包）；
+#   ④ 失败回固定文案 + 日志，异常原文不进响应体（口径 §4.1）。
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_FILE_PATHS: Dict[str, Path] = {".env": _REPO_ROOT / ".env"}
+LOOPBACK_ADDRS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def _interactive_desktop() -> bool:
+    """后端进程是否跑在**当前登录用户**的桌面会话里（能真的弹窗口）
+
+    【为什么需要】后端由计划任务 `YunshuWorkbench` 以 **SYSTEM** 托管时没有交互桌面：
+    ShellExecute 要么失败要么在 session 0 打开一个没人看得见的窗口。与其让用户点了没反应，
+    不如如实回一个可操作的错误。探测失败一律当"可用"，不因探测本身挡住功能。
+    """
+    try:
+        return str(getpass.getuser() or "").strip().upper() != "SYSTEM"
+    except Exception:  # noqa: BLE001 探测失败不阻断
+        return True
+
+
+def _open_with_system_editor(path: Path) -> None:
+    """用系统默认程序打开文件（只打开窗口，不读内容、不写文件）"""
+    if sys.platform.startswith("win"):
+        os.startfile(str(path))  # type: ignore[attr-defined]  # Windows only
+        return
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    subprocess.Popen([opener, str(path)], close_fds=True)
 
 #: 只读声明（响应里明确告知前端：C 级永不返回明文）
 READ_ONLY_NOTICE = ("C 级（密钥/凭据/端点/绝对路径）只读脱敏，永不返回明文；"
@@ -396,6 +439,37 @@ def register_routes(app: Any, state: Any = None) -> None:  # noqa: ARG001
                           int(result.get("status", 403) or 403))
         response = make_response(jsonify({"ok": True, "key": TE.EXEMPT_SETTING_KEY,
                                           **result, **TE.view()}))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    # ── 打开配置文件（本机桌面动作，2026-11-30）────────────────────────────
+    #
+    # 【为什么不复用 /settings/<key>】那条是"改一个开关值"，语义完全不同；
+    # 静态段放在 /settings/<key> 之后也会被子规则遮住，故单独开一个命名空间。
+    @app.route(f"{PREFIX}/config-file/open", methods=["POST"])
+    @require_token
+    def cp_config_file_open():
+        """用系统默认程序打开配置文件（**只打开，绝不回读内容**）"""
+        if str(request.remote_addr or "") not in LOOPBACK_ADDRS:
+            return _error("not_local", "只允许在本机打开配置文件", 403)
+        if not _interactive_desktop():
+            return _error("no_desktop",
+                          "后端当前以 SYSTEM 身份托管，桌面上看不到窗口；请先按口径 §1 以当前用户重启后端",
+                          409)
+        body = request.get_json(silent=True) or {}
+        name = str(body.get("file") or ".env").strip()
+        path = CONFIG_FILE_PATHS.get(name)
+        if path is None:
+            return _error("unsupported_file", "只支持打开 .env", 400)
+        if not path.is_file():
+            return _error("config_file_missing", "配置文件不存在", 404)
+        try:
+            _open_with_system_editor(path)
+        except Exception:  # noqa: BLE001 异常原文不回响应体（口径 §4.1）
+            logger.warning("[settings] 打开配置文件失败：%s", name)
+            return _error("open_failed", "打开失败（详见服务日志）", 500)
+        logger.info("[settings] 已用系统默认程序打开配置文件：%s", name)
+        response = make_response(jsonify({"ok": True, "file": name}))
         response.headers["Cache-Control"] = "no-store"
         return response
 

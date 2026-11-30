@@ -9,8 +9,10 @@
  * dirty_files 里混着运行期状态，无法在前端可靠区分，故整条不展示。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { FileCog, RefreshCw } from 'lucide-react'
 import { Button, Notice } from '@/components/ui'
+import { request } from '@/lib/apiClient'
+import { CP_OPEN_CONFIG_FILE } from '@/api/endpoints'
 import {
   fetchServiceVersion,
   formatIso,
@@ -34,6 +36,9 @@ export default function AboutSection() {
   const [version, setVersion] = useState<ServiceVersion | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  // 「打开配置文件」：只打开系统编辑器，后端不回读内容（响应只有 ok + 文件名）。
+  const [opening, setOpening] = useState(false)
+  const [openHint, setOpenHint] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null)
   const page = useMemo(() => pageBundle(), [])
 
   const load = useCallback(async () => {
@@ -52,6 +57,19 @@ export default function AboutSection() {
   useEffect(() => {
     void load()
   }, [load])
+
+  const openConfigFile = useCallback(async () => {
+    setOpening(true)
+    setOpenHint(null)
+    try {
+      await request(CP_OPEN_CONFIG_FILE, { method: 'POST', body: { file: '.env' } })
+      setOpenHint({ tone: 'success', text: '已用系统默认程序打开 .env（后端只打开，不回读内容）。' })
+    } catch (reason: unknown) {
+      setOpenHint({ tone: 'warning', text: reason instanceof Error ? reason.message : String(reason) })
+    } finally {
+      setOpening(false)
+    }
+  }, [])
 
   const serverBundle = version?.frontend?.bundle ?? null
   const stale = isPageStale(page, serverBundle)
@@ -111,6 +129,21 @@ export default function AboutSection() {
           检查更新
         </Button>
       </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-caption text-muted-foreground">
+          用系统默认程序打开 .env（只打开、不回读内容；审计只记路径与时间，且只允许本机调用）。
+        </span>
+        <Button type="button" variant="ghost" size="sm" onClick={() => { void openConfigFile() }} loading={opening}>
+          <FileCog size={13} />
+          打开配置文件
+        </Button>
+      </div>
+      {openHint ? (
+        <Notice tone={openHint.tone} size="sm" icon={null}>
+          {openHint.text}
+        </Notice>
+      ) : null}
     </div>
   )
 }

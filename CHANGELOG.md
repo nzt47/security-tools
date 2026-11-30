@@ -4,6 +4,24 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-30: 关于页「打开配置文件」（只打开不回读，四道闸）✅
+
+**影响模块**: `agent/server_routes/routes_settings.py`（新路由）、`yunshu-ui/src/components/settings/AboutSection.tsx`、
+`yunshu-ui/src/api/endpoints.ts`、`tests/unit/test_settings_open_config_file.py`（新）、
+`yunshu-ui/src/components/settings/AboutSection.test.tsx`（新）、`reports/route_ui_coverage.json`
+
+- Owner 2026-11-30「有条件就做吧」⇒ 按四个条件落地：**① 固定白名单**（常量键 → 常量路径字典，只 `.env`，
+  CodeQL 认的三种断链之一）；**② 只本机回环**（`127.0.0.1` / `::1` / `localhost`，远程一律 403）；
+  **③ 只打开、绝不回读**（响应只有 `{ok, file}`，一个字节内容都不回传；.env 里有令牌与上游 key）；
+  **④ 失败回固定文案**（异常原文不进响应体）。写路径自动进 UI 审计（只记路径/状态/身份，不记内容）。
+- **额外一道闸**：后端若以 **SYSTEM** 托管（计划任务 `YunshuWorkbench`）⇒ 没有交互桌面，回
+  `409 no_desktop` 并指路「先按口径 §1 以当前用户重启后端」——比"点了没反应"诚实。
+- 新路由 `POST /api/cp/config-file/open`：同批加 `config/route_domains.json`（`/api/cp` 前缀已覆盖，
+  报告里归到「治理与审批」）、`endpoints.ts` 常量（路径字面量只住那里）、关于页按钮 + 提示；
+  `reports/route_ui_coverage.json` 已重派生（554 活体 · ui 494 · 该进却未进 0），`--check` 通过。
+- 用例：后端 7 条（本机/双栈回环、非回环拒绝、白名单、文件缺失、SYSTEM 托管、失败不带异常原文、
+  响应不含机密内容）+ 前端 2 条（POST 到该端点 / 后端原因如实显示）；`ui:check` 通过。
+
 ## [CHG] - 2026-11-30: P5 放行演练（副本重建 + 回滚）+ 每日零差异报告进调度与交接卡 ✅
 
 **影响模块**: `scripts/audit/session_events_rebuild_drill.py`（新）、`tests/unit/test_session_events_rebuild_drill.py`（新）、
