@@ -4,6 +4,24 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-12-01: P5 D1 灰度名单判据落地（Owner 拍板「同秒对写明可解释」）✅
+
+**影响模块**: `scripts/audit/session_events_d1_list.py`（新增）、`tests/unit/test_session_events_d1_list.py`（新增 13 条）、
+`docs/handoff/口径.md` §15、`docs/handoff/evidence/p5_order_same_ts_20261201.md`（新增）、`data/handoff_next.json`（P5 条目）
+
+- **背景**：P5 放行演练（2026-11-30）74 个可比会话里 68 个逐行相等，6 个共 20 行是 `order_same_ts`
+  （同一秒内 user/assistant 两行的先后顺序不同）。事件 append-only、**不许重写** ⇒ 只能「排除」或「写明可解释」。
+- **取证（只读）**：把原副本与事件派生结果**按 timestamp 分组**，逐组比 `(role, content)` 多重集 ——
+  **6/6 会话、164 行全部相等、0 组不等**。结论：差异只在同秒组内部的行序，没有内容/条数/时间戳丢失。
+- **Owner 决定（2026-12-01）**：选 B「写明可解释」，D1 名单取全部 74 个。
+- **落地**：新增 `scripts/audit/session_events_d1_list.py`（只读、无写入）——
+  名单 = 演练 `eligible_sessions`（`reason=clean`）+ 复核通过的 `order_same_ts`（`reason=order_same_ts_explained`），
+  两类分标注；**有未解释 / 没有可比会话 / 名单为空 / 超过 `MAX_READ_WHITELIST` ⇒ 拒绝出名单**（不给半份、不给空名单），
+  只有可出时才打印 `CP_SESSION_EVENTS_READ_SESSIONS` 的 env 行。
+- **为什么是生成器而不是一份名单**：eligible 是「某一次演练」的事实，时间锁满 30 天时重跑一次即可（手抄的名单一定过期）。
+  **本轮不写 .env、不切 READ**：仍等 30 天时间锁，再单会话灰度 → 7 天稳定 → Phase D。
+- 本机实测：最近一次演练产出 **74 个名单（68 clean + 6 explained）、退出码 0**。
+
 ## [CHG] - 2026-12-01: 修「点详情什么都不显示」（反馈中心 / 任务队列，含同类排查）✅
 
 **影响模块**: `yunshu-ui/src/pages/hub/governance/feedback.tsx`、`yunshu-ui/src/pages/hub/engine/tasks.tsx`、
