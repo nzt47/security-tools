@@ -20,6 +20,7 @@ import { AttachmentPicker, buildAttachmentManifest, type AttachmentMeta } from '
 import { VoiceInputButton } from '../chat/VoiceInputButton';
 import { ChatStyleMenu } from '../chat/ChatStyleMenu';
 import { WorkDetailMenu } from '../chat/WorkDetailMenu';
+import { countTurns } from '../chat/turnCount';
 import { ChatModeMenu } from '../chat/ChatModeMenu';
 import { PermissionModeMenu } from '../chat/PermissionModeMenu';
 import { ApprovalPrompt } from '../chat/ApprovalPrompt';
@@ -135,6 +136,8 @@ export function ChatPanel() {
   // 轮次信息（每条消息属于哪一轮、这一轮是否已"翻篇"、是否轮内最后一条回复）：
   // 折叠时机「下次输入时折叠」与「仅最终回复」都依赖它，见 chat/transcriptFold.ts
   const turnMeta = useMemo(() => computeTurnMeta(messages), [messages]);
+  // 轮次徽标：一条 user 消息 = 一轮（与历史面板"N 条 · 当前会话"同判据）
+  const turnCount = useMemo(() => countTurns(messages), [messages]);
 
   // 本对话可显隐的步骤数（思考链 / 工具调用）——用于在开关上给出可感知的状态：
   // 计数为 0 时说明"当前没有可显隐的内容"，避免用户以为开关坏了。
@@ -371,24 +374,6 @@ export function ChatPanel() {
           )}
         </Button>
 
-        {/* 轮次 / 历史问话（2026-11-30 合并）：原先页头的「历史问话」抽屉与这里的
-            「轮次」大纲是同一件事（都在列"第几轮问了什么"）⇒ 只留这一个入口，
-            打开的就是带搜索/复制/删除/大纲/统计/导出的那个面板。 */}
-        <Button
-          data-testid="turn-history-toggle"
-          onClick={() => useLayoutStore.getState().setTurnHistoryOpen(true)}
-          aria-haspopup="dialog"
-          title="轮次与历史问话（当前会话）：按轮跳转 / 搜索 / 复制 / 删除；也能看大纲、统计与导出"
-          size="xs"
-          variant="default"
-        >
-          <ListTree size={11} />
-          轮次
-        </Button>
-
-        {/* 工作细节（四档）+ 折叠时机 + 折叠保留（2026-11-30 从「通用设置·通用」搬来） */}
-        <WorkDetailMenu />
-
         {/* 对话模式（后端跑哪条链路：轻量 / 检索 / 完整）
             【2026-11-21】原先它左边是「输出格式」快捷切换器；该切换器已并入
             「外观」弹层（ChatStyleMenu）—— 输出格式与主题/气泡/字号同属"外观"，
@@ -422,8 +407,28 @@ export function ChatPanel() {
         {/* 内联审批弹窗：SSE approval 事件 ⇒ 点头即批并自动续跑（不必去审批面板/手打继续） */}
         <ApprovalPrompt />
 
+        {/* 右侧（ml-auto）：轮次 / 细节 / 外观 —— 低频「外观」仍在最右 */}
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden text-micro text-slate-600 sm:inline">风格设置可调主题 / 气泡 / 字号</span>
+          {/* 轮次 / 历史问话（2026-11-30 合并，2026-11-30 二次调整：挪到右侧并带轮次数）：
+              一条 user 消息 = 一轮；数字只数**已加载**的消息（全量看面板里的服务端大纲）。 */}
+          <Button
+            data-testid="turn-history-toggle"
+            onClick={() => useLayoutStore.getState().setTurnHistoryOpen(true)}
+            aria-haspopup="dialog"
+            title="轮次与历史问话（当前会话）：按轮跳转 / 搜索 / 复制 / 删除；也能看大纲、统计与导出"
+            size="xs"
+            variant="default"
+          >
+            <ListTree size={11} />
+            轮次
+            {turnCount > 0 && (
+              <Badge tone="neutral" size="sm" data-testid="turn-history-count">{turnCount}</Badge>
+            )}
+          </Button>
+
+          {/* 工作细节（四档）+ 折叠时机 + 折叠保留（2026-11-30 从「通用设置·通用」搬来） */}
+          <WorkDetailMenu />
+
           <ChatStyleMenu />
         </div>
       </div>

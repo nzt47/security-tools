@@ -171,6 +171,18 @@ describe('ChatPanel 显示开关（思考 / 工具）', () => {
       container.querySelectorAll<HTMLButtonElement>('[data-testid="display-toggle"]')[0].getAttribute('aria-pressed'),
     ).toBe('false');
   });
+
+  it('轮次徽标：一条 user 消息一轮（2026-11-30 挪到右侧后仍显示）', () => {
+    useLayoutStore.setState({
+      messages: [
+        { id: 'u1', role: 'user', content: '问一', createdAt: 1, status: 'done' },
+        { id: 'a1', role: 'assistant', content: '答一', createdAt: 2, status: 'done' },
+        { id: 'u2', role: 'user', content: '问二', createdAt: 3, status: 'done' },
+      ],
+    });
+    render(<ChatPanel />);
+    expect(screen.getByTestId('turn-history-count').textContent).toBe('2');
+  });
 });
 
 describe('ChatPanel 历史载入（刷新 / 切会话）', () => {
