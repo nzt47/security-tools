@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, fireEvent, act } from '@testing-library/react'
 import {
   ApprovalZone,
+  PanelShell,
   MetricValue,
   ReasonChain,
   StatusBadge,
@@ -326,5 +327,49 @@ describe('P7.2-24 可解释性：ReasonChain', () => {
     expect(screen.getByText(/s2-03_utc/)).toBeInTheDocument()
     expect(screen.getAllByText(/证据：/).length).toBe(2)
     expect(screen.getAllByText(/shadow_gray/).length).toBeGreaterThan(0)
+  })
+})
+
+describe('PanelShell · 刷新不卸载内容（2026-11-30「点开关页面跳回顶部」）', () => {
+  it('首次加载用大占位；刷新时内容常驻并显示"刷新中"', () => {
+    const reload = vi.fn()
+    const { rerender } = render(
+      <PanelShell loading error="" reload={reload}>
+        <div data-testid="panel-content">内容</div>
+      </PanelShell>,
+    )
+    // 首次加载：还没有内容可保，用大占位
+    expect(screen.queryByTestId('panel-content')).toBeNull()
+    expect(screen.getByText('加载中…')).toBeTruthy()
+
+    rerender(
+      <PanelShell loading={false} error="" reload={reload}>
+        <div data-testid="panel-content">内容</div>
+      </PanelShell>,
+    )
+    const node = screen.getByTestId('panel-content')
+
+    rerender(
+      <PanelShell loading error="" reload={reload}>
+        <div data-testid="panel-content">内容</div>
+      </PanelShell>,
+    )
+    // 刷新时：**同一个 DOM 节点**仍在 ⇒ 内容没有被卸载（卸载会让滚动容器把 scrollTop 夹到 0）
+    expect(screen.getByTestId('panel-content')).toBe(node)
+    expect(screen.getByTestId('refresh-hint')).toBeTruthy()
+    expect(screen.queryByText('加载中…')).toBeNull()
+  })
+
+  it('出错时仍按原口径：只显示错误条，不渲染内容', () => {
+    const reload = vi.fn()
+    const { rerender } = render(
+      <PanelShell loading={false} error="" reload={reload}><div data-testid="panel-content">内容</div></PanelShell>,
+    )
+    expect(screen.getByTestId('panel-content')).toBeTruthy()
+    rerender(
+      <PanelShell loading={false} error="读失败" reload={reload}><div data-testid="panel-content">内容</div></PanelShell>,
+    )
+    expect(screen.getByText('读失败')).toBeTruthy()
+    expect(screen.queryByTestId('panel-content')).toBeNull()
   })
 })

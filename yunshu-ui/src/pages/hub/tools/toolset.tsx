@@ -29,7 +29,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { hubHref } from '../../../workbench/hubNav'
 import { ShieldAlert, Trash2 } from 'lucide-react'
-import { Badge, Button, CallabilityBadge, Card, DataTable, ErrorBox, hubGet, hubPost, Loading, Notice, SectionTitle, Switch } from '../components/ui'
+import { Badge, Button, CallabilityBadge, Card, DataTable, ErrorBox, hubGet, hubPost, Loading, Notice, RefreshHint, SectionTitle, Switch } from '../components/ui'
 import { callabilityCounts, callabilityLegend, hasCallabilityMark, type CallabilityInfo } from '@/lib/callability'
 import DescriptionCell from '@/components/DescriptionCell'
 // 行内按钮形状与技能中心/工作流同一口径（2026-11-08：三张表按钮大小不一，统一到 lib/tableActions）
@@ -524,7 +524,10 @@ export default function ToolsToolset() {
       )}
 
       {focusBanner}
-      {loading ? <Loading /> : (
+      {/* 【2026-11-30】刷新时让列表常驻：整块换 Loading 会把内容卸载 ⇒ 页面高度塌陷 ⇒ 浏览器把 scrollTop 夹到 0，
+          表现就是"点完开关自己跳回顶部"。首次加载（还没有任何工具）才用大占位。 */}
+      {loading && tools.length > 0 ? <div className="mb-2"><RefreshHint /></div> : null}
+      {loading && tools.length === 0 ? <Loading /> : (
         <div className="space-y-5">
           {shown.map((g) => {
             const def = planes.find((p) => p.key === g.plane)

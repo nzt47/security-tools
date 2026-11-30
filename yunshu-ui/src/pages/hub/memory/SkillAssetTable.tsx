@@ -899,6 +899,8 @@ export default function SkillAssessManager() {
       {msg && <p className="mb-2 rounded-md border border-cyan-900/60 bg-cyan-950/30 px-2 py-1 text-caption text-cyan-300">{msg}</p>}
       {needAuth && <ApiTokenPrompt onSaved={() => { setNeedAuth(false); void load() }} />}
 
+      {/* 【2026-11-30 核查】本页刷新**不会**把 loading 置 true（load 只在 finally 置 false）⇒ 内容不卸载，
+          没有"点开关跳回顶部"这个问题，故这里保持原样（不再挂刷新徽条，免得成为死代码）。 */}
       {loading ? (
         <div className="flex items-center gap-2 py-6 text-xs text-slate-500">
           <Loader2 size={14} className="animate-spin" /> 加载技能资产…

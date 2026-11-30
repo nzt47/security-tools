@@ -4,6 +4,28 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-30: 修「点开关后页面自己跳回顶部」（工具集 / 工作流 / 开关中心等共用外壳）✅
+
+**影响模块**: `yunshu-ui/src/pages/hub/components/ui.tsx`（新增 `RefreshHint`）、
+`yunshu-ui/src/pages/hub/governance/components.tsx`（`PanelShell`）、`yunshu-ui/src/pages/hub/tools/toolset.tsx`、
+`yunshu-ui/src/pages/hub/memory/workflow.tsx`、对应 5 个测试文件
+
+- **现象**：工具集 / 工作流点开关，页面自动滚到表格顶部，不回停在刚点的那个开关。
+- **根因（同一个形态，两处门）**：开关 → 写接口 → `load()` → `setLoading(true)` → 渲染门
+  `loading ? <Loading/> : 列表` 或共用外壳 `PanelShell` 的 `{!loading && !error && children}`
+  **把整块内容卸载**；它正是滚动容器（`min-h-0 flex-1 overflow-y-auto`）里的内容，可滚动高度瞬间
+  塌成 0 ⇒ 浏览器把 `scrollTop` 夹到 0。数据回填后列表重新挂载在顶部，于是"跳回开头"。
+- **修法**：**刷新时不卸载内容**，只有"一次都没加载完"才用整块占位。
+  · `PanelShell`：新增 `firstLoad` 判定，刷新时 children 常驻 + 顶部挂 `RefreshHint` 小徽条；
+  · 工具集 / 工作流：门改成 `loading && 数据为空` 才显示 `Loading`，否则保留列表 + `RefreshHint`。
+- **新增原语** `RefreshHint`（hub 层，3 处使用：PanelShell / 工具集 / 工作流）：不占位的
+  `role=status` 小徽条，与整块 `Loading` 分工明确（首次加载 vs 刷新）。
+- **核查结论（哪些开关不中招）**：网络设置（开关只改本地 state，保存才回读）、消息通道 / 权限页
+  （用 per-row `busy`，不禁渲染）、技能资产表（`load()` 不在刷新时置 `loading=true`）、LLM 门禁 /
+  压缩前缀开关（开关不重载整块列表）—— 这些页面的开关**没有**这个问题，未改。
+- 用例：`toolset` 2 条（刷新中同一 DOM 节点仍在 + 首次加载仍用大占位）、`workflow` 1 条、
+  `PanelShell` 2 条（刷新不卸载 / 错误态口径不变）、`RefreshHint` 2 条；前端全量跑过后提交。
+
 ## [CHG] - 2026-11-30: 摘要历史「完整版」——版本对比（diff）/ 恢复到某一版（回滚）/ 字数趋势（曲线）✅
 
 **影响模块**: `agent/context/summary_history.py`、`memory/memory_manager.py`、`plugins/memory.py`、

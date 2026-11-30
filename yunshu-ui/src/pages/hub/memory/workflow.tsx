@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Eye, Play, Trash2 } from 'lucide-react'
-import { Badge, Button, Card, DataTable, ErrorBox, hubDelete, hubPost, Loading, Switch } from '../components/ui'
+import { Badge, Button, Card, DataTable, ErrorBox, hubDelete, hubPost, Loading, RefreshHint, Switch } from '../components/ui'
 import DescriptionCell from '@/components/DescriptionCell'
 // 行内按钮形状与技能中心/工具集同一口径（2026-11-08 统一；颜色表达语义）
 import { TABLE_BTN, TABLE_BTN_PRIMARY, TABLE_BTN_INFO, TABLE_BTN_DANGER } from '@/lib/tableActions'
@@ -164,7 +164,9 @@ export function MemoryWorkflowTable() {
     <div>
       {error && <div className="mb-4"><ErrorBox message={error} /></div>}
       {execMsg && <div className="mb-4 rounded-lg border border-slate-800 bg-slate-900 px-4 py-2 text-sm text-cyan-400">{execMsg}</div>}
-      {loading ? <Loading /> : (
+      {/* 【2026-11-30】刷新不卸载表格：否则内容塌陷 ⇒ scrollTop 被夹到 0（点开关跳回顶部）。首次加载才用大占位。 */}
+      {loading && items.length > 0 ? <div className="mb-3"><RefreshHint /></div> : null}
+      {loading && items.length === 0 ? <Loading /> : (
         <Card>
           <DataTable
             data={items}

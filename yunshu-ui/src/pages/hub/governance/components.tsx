@@ -34,6 +34,7 @@ import {
   RefreshCw, ShieldAlert, Siren,
 } from 'lucide-react'
 import { Button, Notice } from '@/components/ui'
+import { RefreshHint } from '../components/ui'
 import { useSecurityState, formatNumber, formatPercent } from './usePanel'
 import type { Metric } from '@/lib/cpPanelsTypes'
 
@@ -86,8 +87,20 @@ export function PanelShell({
    *  否则它会在页标题**上面**多出一行（真机实测标题比别的叶子低 32px） */
   hideRefresh?: boolean
 }) {
+  // 【2026-11-30 修「点开关跳回顶部」】刷新时**不卸载 children**：
+  //   本组件自己就是滚动容器（overflow-y-auto），内容一旦被卸载，可滚动高度塌成 0 ⇒
+  //   scrollTop 被浏览器夹到 0，表现就是"点完开关页面回到顶部"。
+  //   现在只有**首次加载**用大占位；刷新时内容常驻，只挂一个小徽条。
+  const firstLoadRef = useRef(true)
+  if (!loading) firstLoadRef.current = false
+  const firstLoad = loading && firstLoadRef.current
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto p-4" data-testid="panel-shell">
+      {loading && !firstLoad ? (
+        <div className="mb-2">
+          <RefreshHint />
+        </div>
+      ) : null}
       {hideRefresh ? null : (
         <div className="mb-2 flex items-center justify-end gap-2">
           <Button type="button" onClick={onRefresh || reload} variant="accent" size="xs">
@@ -95,7 +108,7 @@ export function PanelShell({
           </Button>
         </div>
       )}
-      {loading && (
+      {firstLoad && (
         <div className="flex items-center gap-2 py-8 text-sm text-slate-400">
           <Loader2 size={16} className="animate-spin" /> 加载中…
         </div>
@@ -105,7 +118,7 @@ export function PanelShell({
           <span className="break-all">{error}</span>
         </Notice>
       )}
-      {!loading && !error && children}
+      {firstLoad || error ? null : children}
     </div>
   )
 }

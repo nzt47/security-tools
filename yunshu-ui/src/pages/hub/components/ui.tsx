@@ -128,6 +128,28 @@ export function Loading({ text = '加载中…' }: { text?: string }) {
 }
 
 /**
+ * 「刷新中」小提示（2026-11-30）
+ * ------------------------------------------------------------------
+ * 【为什么需要第二个加载态】`Loading` 是**整块占位**：它一出现，原内容就被卸载，
+ * 页面/滚动容器的可滚动高度瞬间塌成 0 ⇒ 浏览器把 scrollTop 夹到 0。
+ * 用户看到的就是"点了一下开关，页面自己跳回顶部"（工具集 / 工作流 / 技能资产表 /
+ * 开关中心都踩过）。刷新时**必须让内容常驻**，只挂一个不占位的小徽条。
+ * 首次加载仍用 `Loading`（那时本来就没有内容可保）。
+ */
+export function RefreshHint({ text = '刷新中…' }: { text?: string }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-caption text-slate-500"
+      role="status"
+      aria-live="polite"
+      data-testid="refresh-hint"
+    >
+      <Loader2 size={11} className="animate-spin" /> {text}
+    </span>
+  )
+}
+
+/**
  * 错误态 —— **委托全局 ui/Notice**（2026-11-18 封装审计）
  * 【为什么改成委托】此前这里是 hub 自己的一套红框（border-red-900/60 + bg-red-950/40 +
  * text-red-400），与全局的语义 token 是两套颜色；而它被 48 个文件、104 处调用。

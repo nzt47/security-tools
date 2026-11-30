@@ -1,9 +1,14 @@
 /** 工作流技能列表 —— 说明/步骤/类型/执行统计 + 「查看」详情弹窗 */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const env = vi.hoisted(() => ({ getEnvelope: vi.fn() }))
 vi.mock('@/api/envelope', () => ({ getEnvelope: env.getEnvelope }))
+const uiPost = vi.hoisted(() => vi.fn())
+vi.mock('../components/ui', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  hubPost: uiPost,
+}))
 
 import { MemoryWorkflowTable, workflowChain, workflowSummary } from './workflow'
 // 三张表共用的按钮常量：用例断言页面真的用了这一份（不各写一套）
@@ -133,5 +138,29 @@ describe('工作流表 · 列宽可拖 + 按钮与技能中心同口径（2026-1
     // 【2026-11-16 Owner 口径】启停不再是文字按钮：状态由 role=switch 表示（开关本身就是状态列）
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
     expect(screen.queryByRole('button', { name: /^(启用|停用)$/ })).toBeNull()
+  })
+})
+
+describe('工作流 · 刷新不卸载表格（2026-11-30 点开关跳回顶部）', () => {
+  afterEach(() => { cleanup(); env.getEnvelope.mockReset(); uiPost.mockReset() })
+
+  it('点开关后刷新中：表格节点不重建，只挂小徽条', async () => {
+    let release: (v: unknown) => void = () => {}
+    const pending = new Promise((resolve) => { release = resolve })
+    env.getEnvelope.mockResolvedValueOnce({ ok: true, total: 1, items: [WF] })
+      .mockImplementationOnce(async () => { await pending; return { ok: true, total: 1, items: [WF] } })
+    uiPost.mockResolvedValue({ ok: true })
+
+    render(<MemoryWorkflowTable />)
+    const row = await screen.findByText('周报生成')
+    fireEvent.click(screen.getByRole('switch', { name: /停用工作流 周报生成/ }))
+
+    await waitFor(() => expect(screen.getByTestId('refresh-hint')).toBeInTheDocument())
+    expect(screen.getByText('周报生成')).toBe(row)          // 同一节点 ⇒ 没被卸载
+    expect(screen.queryByText('加载中…')).toBeNull()
+
+    release({ ok: true, total: 1, items: [WF] })
+    await waitFor(() => expect(screen.queryByTestId('refresh-hint')).toBeNull())
+    expect(screen.getByText('周报生成')).toBe(row)
   })
 })

@@ -239,3 +239,45 @@ describe('工具集 · 列宽可拖 + 按钮与技能中心同口径（2026-11-0
     expect(within(disabledRow).getByRole('button', { name: '移除' }).className).toContain('text-danger')
   })
 })
+
+describe('工具集 · 刷新不卸载列表（2026-11-30 点开关跳回顶部）', () => {
+  beforeEach(() => {
+    mocks.getEnvelope.mockReset()
+    mocks.hubGet.mockReset()
+    mocks.hubPost.mockReset()
+    routeHubGet({})
+  })
+  afterEach(cleanup)
+
+  it('点开关后刷新中：列表节点不重建，只挂小徽条', async () => {
+    let release: (v: unknown) => void = () => {}
+    const pending = new Promise((resolve) => { release = resolve })
+    // 第一次取数成功；点开关后那次取数挂起，模拟"刷新中"
+    mocks.getEnvelope.mockResolvedValueOnce(TOOLS)
+      .mockImplementationOnce(async () => { await pending; return TOOLS })
+    mocks.hubPost.mockResolvedValue({ ok: true })
+
+    render(<ToolsToolset />)
+    const row = await screen.findByText('read_file')
+    fireEvent.click(screen.getByRole('switch', { name: /停用工具 read_file/ }))
+
+    await waitFor(() => expect(screen.getByTestId('refresh-hint')).toBeInTheDocument())
+    // 同一个 DOM 节点 ⇒ 内容没被卸载（卸载会让滚动容器把 scrollTop 夹到 0，就是"跳回顶部"）
+    expect(screen.getByText('read_file')).toBe(row)
+    expect(screen.queryByText('加载中…')).toBeNull()
+
+    release(TOOLS)
+    await waitFor(() => expect(screen.queryByTestId('refresh-hint')).toBeNull())
+    expect(screen.getByText('read_file')).toBe(row)
+  })
+
+  it('首次加载（还没有任何工具）才用大占位', async () => {
+    let release: (v: unknown) => void = () => {}
+    const pending = new Promise((resolve) => { release = resolve })
+    mocks.getEnvelope.mockImplementationOnce(async () => { await pending; return TOOLS })
+    render(<ToolsToolset />)
+    expect(await screen.findByText('加载中…')).toBeInTheDocument()
+    release(TOOLS)
+    await waitFor(() => expect(screen.getByText('read_file')).toBeInTheDocument())
+  })
+})
