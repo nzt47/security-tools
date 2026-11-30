@@ -1,22 +1,22 @@
 {
-  "generated_at": "2026-11-30T21:18:49",
+  "generated_at": "2026-11-30T22:57:37",
   "totals": {
-    "routes": 554,
-    "live": 554,
+    "routes": 555,
+    "live": 555,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 494,
+    "ui": 495,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 494,
+      "ui": 495,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
     },
     "by_intent": {
-      "should_be_in_ui": 450,
+      "should_be_in_ui": 451,
       "should_not_be_in_ui": 80,
       "unclassified": 24
     },
@@ -26,7 +26,7 @@
       "观测与诊断": 84,
       "系统与配置": 51,
       "治理与审批": 48,
-      "对话与会话": 56,
+      "对话与会话": 57,
       "资产与文件": 21,
       "管理与后台": 18,
       "调度与任务": 26,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 498,
+  "frontend_endpoints": 499,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -1874,7 +1874,7 @@
         "scripts/compress_memory_now.py"
       ],
       "where": [
-        "plugins/memory.py:590"
+        "plugins/memory.py:656"
       ],
       "description": "手动触发上下文压缩（**已迁移到统一信封**）。",
       "description_source": "handler",
@@ -1899,7 +1899,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:529"
+        "plugins/memory.py:595"
       ],
       "description": "更新上下文控制参数（**已迁移到统一信封**）。",
       "description_source": "handler",
@@ -1953,9 +1953,34 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:446"
+        "plugins/memory.py:467"
       ],
       "description": "摘要版本历史（**已迁移到统一信封**）：列出留存的摘要快照；指定 ?version=N 时回正文。",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话侧/工作区",
+      "intent_note": "上下文管理。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/context/summary-versions/restore",
+      "norm": "/api/context/summary-versions/restore",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "plugins/memory.py:559"
+      ],
+      "description": "把某个留存版本**恢复成当前摘要**（完整版·回滚；Owner 2026-11-30 拍板）",
       "description_source": "handler",
       "intent": "should_be_in_ui",
       "intent_area": "会话侧/工作区",
@@ -2153,7 +2178,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_settings.py:459"
+        "agent/server_routes/routes_settings.py:464"
       ],
       "description": "用系统默认程序打开配置文件（**只打开，绝不回读内容**）",
       "description_source": "handler",
@@ -2429,7 +2454,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_settings.py:327"
+        "agent/server_routes/routes_settings.py:332"
       ],
       "description": "开关中心 HTTP 面（TASK-S7-01 步骤 3）",
       "description_source": "module",
@@ -2456,7 +2481,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_settings.py:337"
+        "agent/server_routes/routes_settings.py:342"
       ],
       "description": "开关中心 HTTP 面（TASK-S7-01 步骤 3）",
       "description_source": "module",
@@ -2481,7 +2506,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_settings.py:367"
+        "agent/server_routes/routes_settings.py:372"
       ],
       "description": "开关中心 HTTP 面（TASK-S7-01 步骤 3）",
       "description_source": "module",
@@ -2506,7 +2531,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_settings.py:392"
+        "agent/server_routes/routes_settings.py:397"
       ],
       "description": "开关中心 HTTP 面（TASK-S7-01 步骤 3）",
       "description_source": "module",
@@ -2533,8 +2558,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_settings.py:417",
-        "agent/server_routes/routes_settings.py:428"
+        "agent/server_routes/routes_settings.py:422",
+        "agent/server_routes/routes_settings.py:433"
       ],
       "description": "开关中心 HTTP 面（TASK-S7-01 步骤 3）",
       "description_source": "module",
@@ -4767,7 +4792,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1165"
+        "plugins/memory.py:1231"
       ],
       "description": "添加知识文档（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -5451,7 +5476,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:747"
+        "plugins/memory.py:813"
       ],
       "description": "【2026-10-25 修正】按序号删除**未实现**，此前恒返回 ok:true 却没删任何东西。",
       "description_source": "handler",
@@ -5476,7 +5501,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:847"
+        "plugins/memory.py:913"
       ],
       "description": "清空长期摘要",
       "description_source": "handler",
@@ -5503,7 +5528,7 @@
         "agent/modules_registry.py"
       ],
       "where": [
-        "plugins/memory.py:709"
+        "plugins/memory.py:775"
       ],
       "description": "触发记忆压缩（记忆运维面板的「触发压缩」按钮）。",
       "description_source": "handler",
@@ -5606,7 +5631,7 @@
         "agent/modules_registry.py"
       ],
       "where": [
-        "plugins/memory.py:668"
+        "plugins/memory.py:734"
       ],
       "description": "手动添加记忆",
       "description_source": "handler",
@@ -5631,7 +5656,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:768"
+        "plugins/memory.py:834"
       ],
       "description": "按 id 删除一条长期记忆：**默认 dry-run**，真删必须 confirm=true。",
       "description_source": "handler",
@@ -5658,7 +5683,7 @@
         "agent/modules_api.py"
       ],
       "where": [
-        "plugins/memory.py:636"
+        "plugins/memory.py:702"
       ],
       "description": "获取记忆概览",
       "description_source": "handler",
@@ -5684,7 +5709,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:879"
+        "plugins/memory.py:945"
       ],
       "description": "记忆库审查接口（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -5709,7 +5734,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:859"
+        "plugins/memory.py:925"
       ],
       "description": "更新长期摘要内容",
       "description_source": "handler",
@@ -5734,7 +5759,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1279"
+        "plugins/memory.py:1345"
       ],
       "description": "清空窗口事件记录",
       "description_source": "handler",
@@ -5760,7 +5785,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1262"
+        "plugins/memory.py:1328"
       ],
       "description": "获取或更新窗口监控配置",
       "description_source": "handler",
@@ -5785,7 +5810,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1252"
+        "plugins/memory.py:1318"
       ],
       "description": "获取当前活跃窗口",
       "description_source": "handler",
@@ -5810,7 +5835,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1194"
+        "plugins/memory.py:1260"
       ],
       "description": "获取窗口切换事件",
       "description_source": "handler",
@@ -5835,7 +5860,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1210"
+        "plugins/memory.py:1276"
       ],
       "description": "获取窗口使用统计",
       "description_source": "handler",
@@ -12653,7 +12678,7 @@
         "agent/memory_import/targets.py"
       ],
       "where": [
-        "plugins/memory.py:980"
+        "plugins/memory.py:1046"
       ],
       "description": "添加单条向量记忆（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12678,7 +12703,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1003"
+        "plugins/memory.py:1069"
       ],
       "description": "批量添加向量记忆（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12703,7 +12728,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1140"
+        "plugins/memory.py:1206"
       ],
       "description": "清空向量记忆（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12729,8 +12754,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1025",
-        "plugins/memory.py:1040"
+        "plugins/memory.py:1091",
+        "plugins/memory.py:1106"
       ],
       "description": "按 ID 获取记忆项（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12755,7 +12780,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:1092"
+        "plugins/memory.py:1158"
       ],
       "description": "获取最近的向量记忆（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -12780,7 +12805,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:934"
+        "plugins/memory.py:1000"
       ],
       "description": "语义搜索向量记忆",
       "description_source": "handler",
@@ -12805,7 +12830,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/memory.py:966"
+        "plugins/memory.py:1032"
       ],
       "description": "获取向量记忆统计（legacy：原 agent/server_routes/routes_memory.py）",
       "description_source": "handler",
@@ -14208,5 +14233,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "d761334f827e8688"
+  "content_hash": "455747b949f7f317"
 }

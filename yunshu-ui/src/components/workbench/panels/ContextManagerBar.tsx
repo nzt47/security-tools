@@ -22,13 +22,14 @@ import {
   CONTEXT_CONFIG,
   CONTEXT_STATUS,
   CONTEXT_SUMMARY_VERSIONS,
+  CONTEXT_SUMMARY_VERSIONS_RESTORE,
   LLM_MONITOR_STATS,
 } from '@/api/endpoints';
 
 import { hubHref } from '../../../workbench/hubNav';
 import { useLayoutStore } from '../../../stores/useLayoutStore';
 import { CompressPrefixSwitch } from './CompressPrefixSwitch';
-import { Button, ModalBase, Notice, Slider } from '@/components/ui';
+import { Button, ModalBase, Notice, Select, Slider } from '@/components/ui';
 
 interface CtxStatus {
   /** 【2026-11-29】后端回显"这份读数属于哪个会话"（未传 ?session_id= 时是后端 current） */
@@ -192,6 +193,25 @@ interface SummaryVersionDetail {
   truncated?: boolean
 }
 
+/** 两个留存版本的行级差异（2026-11-30 完整版·diff；后端纯本地计算，不调 LLM） */
+interface SummaryDiffLine {
+  kind: 'ctx' | 'add' | 'del' | 'gap'
+  text: string
+  a?: number | null
+  b?: number | null
+}
+
+interface SummaryDiff {
+  available: boolean
+  added?: number
+  removed?: number
+  truncated?: boolean
+  lines?: SummaryDiffLine[]
+  from?: { version?: number; chars?: number; ts?: number } | null
+  to?: { version?: number; chars?: number; ts?: number } | null
+  missing?: Array<{ side: string; version: number }>
+}
+
 interface SummaryVersions {
   session_id?: string
   /** session = 按会话分家；global = 全仓一份摘要 */
@@ -202,7 +222,23 @@ interface SummaryVersions {
   max_versions?: number
   versions?: SummaryVersionRow[]
   version_detail?: SummaryVersionDetail | null
+  diff?: SummaryDiff | null
   note?: string
+}
+
+/** 摘要字数趋势（旧→新）的归一化坐标；只有一个版本时给水平中点 */
+function sparkPoints(rows: SummaryVersionRow[]): Array<{ x: number; y: number; version: number }> {
+  const asc = [...rows].sort((a, b) => a.version - b.version)
+  if (asc.length === 0) return []
+  const values = asc.map((r) => Math.max(1, r.chars ?? 0))
+  const max = Math.max(...values)
+  const min = Math.min(...values)
+  const span = Math.max(1, max - min)
+  return asc.map((r, i) => ({
+    x: asc.length === 1 ? 50 : (i / (asc.length - 1)) * 100,
+    y: 26 - ((Math.max(1, r.chars ?? 0) - min) / span) * 22,
+    version: r.version,
+  }))
 }
 
 /** /api/agent-lines 的消费子集（各分身的默认窗口） */
@@ -277,6 +313,14 @@ export function ContextManagerBar() {
   const [versionDetail, setVersionDetail] = useState<SummaryVersionDetail | null>(null)
   const [versionAsked, setVersionAsked] = useState<number | null>(null)
   const [versionLoading, setVersionLoading] = useState(false)
+  // 【2026-11-30 完整版】版本对比（diff）与恢复到某一版（回滚）
+  const [diffAsked, setDiffAsked] = useState<{ from: number; to: number } | null>(null)
+  const [diffPayload, setDiffPayload] = useState<SummaryDiff | null>(null)
+  const [diffLoading, setDiffLoading] = useState(false)
+  const [diffFrom, setDiffFrom] = useState('')
+  const [diffTo, setDiffTo] = useState('')
+  const [restoreArmed, setRestoreArmed] = useState<number | null>(null)
+  const [restoreBusy, setRestoreBusy] = useState(false)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const msgTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -432,6 +476,44 @@ export function ContextManagerBar() {
     })
   }
 
+  /** 对比两个留存版本（只读；后端纯本地计算，不调 LLM） */
+  const loadDiff = (fromV: number, toV: number) => {
+    const sid = activeSessionId
+    setDiffAsked({ from: fromV, to: toV })
+    setDiffPayload(null)
+    setDiffLoading(true)
+    getEnvelope<SummaryVersions>(summaryVersionsUrl(sid, `diff_from=${fromV}&diff_to=${toV}`))
+      .then((d) => {
+        if (sessionRef.current !== sid) return
+        setDiffPayload(d.diff ?? null)
+      })
+      .catch(() => {
+        if (sessionRef.current === sid) setDiffPayload(null)
+      })
+      .finally(() => {
+        if (sessionRef.current === sid) setDiffLoading(false)
+      })
+  }
+
+  /** 把某一版恢复成当前摘要（**写**：两步确认，成功后刷新列表 —— 会多出一版 source=restore） */
+  const restoreVersion = async (version: number) => {
+    const sid = activeSessionId
+    setRestoreBusy(true)
+    try {
+      await postEnvelope(CONTEXT_SUMMARY_VERSIONS_RESTORE, {
+        version,
+        session_id: sid ?? undefined,
+      })
+      setRestoreArmed(null)
+      flashMsg(`已恢复 v${version} 为当前摘要（记为最新一版）`, 3500)
+      openVersions()
+    } catch (e) {
+      flashMsg(`恢复失败：${e instanceof Error ? e.message : String(e)}`, 4000)
+    } finally {
+      setRestoreBusy(false)
+    }
+  }
+
   /** 打开「摘要版本历史」：每次打开都重取（手动压缩后 version 会变，缓存列表会过期） */
   const openVersions = () => {
     const sid = activeSessionId
@@ -440,6 +522,10 @@ export function ContextManagerBar() {
     setVersionsErr('')
     setVersionDetail(null)
     setVersionAsked(null)
+    setDiffAsked(null)
+    setDiffPayload(null)
+    setDiffFrom('')
+    setDiffTo('')
     getEnvelope<SummaryVersions>(summaryVersionsUrl(sid)).then((d) => {
       if (sessionRef.current !== sid) return
       setVersions(d)
@@ -1065,6 +1151,53 @@ export function ContextManagerBar() {
                         <span>当前摘要 <span className="font-mono text-slate-300">v{versions.current_version ?? 0}</span></span>
                         <span>留存 <span className="font-mono text-slate-300">{versions.stored ?? 0}</span> / {versions.max_versions ?? 20} 个版本</span>
                         <span>{versions.summary_scope === 'global' ? '全局摘要（未按会话分家）' : `会话 ${versions.session_id ?? ''}`}</span>
+                        {(versions.versions ?? []).length >= 2 && (
+                          <span className="flex items-center gap-1" data-testid="summary-chars-trend">
+                            <svg viewBox="0 0 100 28" className="h-4 w-24" role="img" aria-label="各版本摘要字数趋势">
+                              <polyline
+                                fill="none"
+                                strokeWidth="1.5"
+                                className="stroke-cyan-400"
+                                points={sparkPoints(versions.versions ?? []).map((pt) => pt.x + ',' + pt.y).join(' ')}
+                              />
+                              {sparkPoints(versions.versions ?? []).map((pt) => (
+                                <circle key={pt.version} cx={pt.x} cy={pt.y} r="1.6" className="fill-cyan-300" />
+                              ))}
+                            </svg>
+                            <span>字数趋势（旧→新）</span>
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1" data-testid="summary-diff-controls">
+                          对比
+                          <Select
+                            size="xs"
+                            className="w-16"
+                            aria-label="对比基准版本"
+                            placeholder="从"
+                            value={diffFrom}
+                            onChange={setDiffFrom}
+                            options={(versions.versions ?? []).map((v) => ({ value: String(v.version), label: 'v' + v.version }))}
+                          />
+                          <span>→</span>
+                          <Select
+                            size="xs"
+                            className="w-16"
+                            aria-label="对比目标版本"
+                            placeholder="到"
+                            value={diffTo}
+                            onChange={setDiffTo}
+                            options={(versions.versions ?? []).map((v) => ({ value: String(v.version), label: 'v' + v.version }))}
+                          />
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            disabled={!diffFrom || !diffTo || diffFrom === diffTo}
+                            onClick={() => loadDiff(Number(diffFrom), Number(diffTo))}
+                            data-testid="summary-diff-run"
+                          >
+                            对比
+                          </Button>
+                        </span>
                       </div>
                       {(versions.versions ?? []).length === 0 ? (
                         <div className="text-caption text-slate-500" data-testid="summary-versions-empty">
@@ -1113,6 +1246,34 @@ export function ContextManagerBar() {
                                       : versionDetail.trigger === 'manual' ? '手动压缩' : '自动压缩'}
                                   </span>
                                   {versionDetail.truncated && <span className="text-amber-400">已截断显示</span>}
+                                  {versionDetail.version !== (versions.current_version ?? 0) && (
+                                    restoreArmed === versionDetail.version ? (
+                                      <span className="flex items-center gap-1">
+                                        <Button
+                                          size="xs"
+                                          variant="ghost"
+                                          className="text-amber-400"
+                                          loading={restoreBusy}
+                                          onClick={() => { void restoreVersion(versionDetail.version) }}
+                                          data-testid="summary-restore-confirm"
+                                        >
+                                          确认恢复 v{versionDetail.version}
+                                        </Button>
+                                        <Button size="xs" variant="ghost" onClick={() => setRestoreArmed(null)}>
+                                          取消
+                                        </Button>
+                                      </span>
+                                    ) : (
+                                      <Button
+                                        size="xs"
+                                        variant="ghost"
+                                        onClick={() => setRestoreArmed(versionDetail.version)}
+                                        data-testid="summary-restore-arm"
+                                      >
+                                        恢复为当前摘要
+                                      </Button>
+                                    )
+                                  )}
                                 </div>
                                 <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap leading-relaxed text-slate-300">
                                   {versionDetail.text || '（该版本正文为空）'}
@@ -1128,6 +1289,55 @@ export function ContextManagerBar() {
                               <div className="text-slate-500">选左边一个版本看当次摘要全文。</div>
                             )}
                           </div>
+                        </div>
+                      )}
+                      {diffAsked && (
+                        <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption" data-testid="summary-diff">
+                          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-micro text-slate-500">
+                            <span>
+                              对比 v{diffAsked.from} → v{diffAsked.to}
+                              {diffPayload?.available
+                                ? ' · +' + (diffPayload.added ?? 0) + ' / −' + (diffPayload.removed ?? 0)
+                                : ''}
+                              {diffPayload?.truncated ? ' · 差异过多，已截断' : ''}
+                            </span>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              onClick={() => { setDiffAsked(null); setDiffPayload(null) }}
+                            >
+                              关闭对比
+                            </Button>
+                          </div>
+                          {diffLoading ? (
+                            <div className="text-slate-500">对比中…</div>
+                          ) : !diffPayload || !diffPayload.available ? (
+                            <div className="text-slate-500" data-testid="summary-diff-missing">
+                              {diffPayload?.missing?.length
+                                ? 'v' + diffPayload.missing[0].version + ' 没有留存正文，无法对比（历史只从快照功能上线后开始）。'
+                                : '对比读不到版本正文。'}
+                            </div>
+                          ) : (diffPayload.lines ?? []).length === 0 ? (
+                            <div className="text-slate-500" data-testid="summary-diff-same">两版相同。</div>
+                          ) : (
+                            <div className="max-h-[40vh] overflow-y-auto font-mono text-micro leading-relaxed">
+                              {(diffPayload.lines ?? []).map((line, idx) => (
+                                <div
+                                  key={idx + '-' + line.kind}
+                                  className={
+                                    line.kind === 'add' ? 'text-emerald-300'
+                                      : line.kind === 'del' ? 'text-red-300'
+                                        : line.kind === 'gap' ? 'italic text-slate-600'
+                                          : 'text-slate-500'
+                                  }
+                                >
+                                  {line.kind === 'gap'
+                                    ? line.text
+                                    : (line.kind === 'add' ? '+ ' : line.kind === 'del' ? '- ' : '  ') + line.text}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                       <div className="text-micro leading-relaxed text-slate-600">

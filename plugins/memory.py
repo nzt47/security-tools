@@ -443,6 +443,27 @@ def api_context_status():
     })
 
 
+def _history_session_id(arg: str = "") -> str:
+    """摘要版本历史与「恢复到某一版」共用的会话解析。
+
+    口径与 /api/context/status 完全一致：显式且存在 ⇒ 用它；缺失/非法/已删 ⇒ 回落当前会话
+    （切换中的竞态不该把历史打成错误；但**写**路径不能猜错会话，故由调用方把 session_id 回显出去）。
+    """
+    from app_server import _get_current_session_id, _session_mgr
+
+    requested = str(arg or "").strip()
+    if requested:
+        try:
+            if _session_mgr.get_session(requested):
+                return requested
+        except Exception:  # noqa: BLE001 校验失败按"未指定"处理
+            pass
+    try:
+        return _get_current_session_id()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 @bp.route("/api/context/summary-versions")
 @_view(log=False)
 def api_context_summary_versions():
@@ -459,19 +480,10 @@ def api_context_summary_versions():
       · 只读、不写任何文件；没有历史就回空表（界面如实写"还没有留存版本"，不伪造）；
       · 正文按需读（?version=N），列表只给 preview，避免一次回几十 KB。
     """
-    from app_server import _get_current_session_id, _session_mgr, _Yunshu
+    from app_server import _Yunshu
     from agent.context import summary_history as _history
 
-    _requested = str(request.args.get("session_id") or "").strip()
-    session_id = ""
-    if _requested:
-        try:
-            if _session_mgr.get_session(_requested):
-                session_id = _requested
-        except Exception:  # noqa: BLE001 校验失败按"未指定"处理
-            session_id = ""
-    if not session_id:
-        session_id = _get_current_session_id()
+    session_id = _history_session_id(str(request.args.get("session_id") or ""))
 
     try:
         limit = int(request.args.get("limit") or 10)
@@ -506,6 +518,22 @@ def api_context_summary_versions():
             except Exception:  # noqa: BLE001 读不到正文 = 未留存，不是错误
                 detail = None
 
+    # 【2026-11-30 完整版·diff】两个留存版本的行级差异（纯本地计算，不调 LLM）；
+    #   用查询参数而不是新路由：同一份历史、同一套会话解析，多开一条只会多一份口径。
+    diff_payload = None
+    raw_from = request.args.get("diff_from")
+    raw_to = request.args.get("diff_to")
+    if raw_from not in (None, "") and raw_to not in (None, ""):
+        try:
+            from_v, to_v = int(raw_from), int(raw_to)
+        except (TypeError, ValueError):
+            from_v = to_v = 0
+        if from_v > 0 and to_v > 0:
+            try:
+                diff_payload = _Yunshu._memory.summary_version_diff(session_id, from_v, to_v)
+            except Exception:  # noqa: BLE001 对比失败只影响这一块，不把整个历史打成错误
+                diff_payload = None
+
     return _ok({
         # 回显"这份历史属于哪个会话"（与 status 同一套解析）
         "session_id": session_id,
@@ -520,10 +548,48 @@ def api_context_summary_versions():
         "versions": rows,
         # 请求了 ?version=N 时的正文；未留存 ⇒ null（界面说"该版本没有保留正文"）
         "version_detail": detail,
+        # 请求了 ?diff_from=A&diff_to=B 时的行级差异；未请求/读不到 ⇒ null
+        "diff": diff_payload,
         "note": ("每个版本一份快照（最多保留 %d 个）；列表只回前 %d 字预览，正文按 ?version=N 单独读。"
                  "历史只从本功能上线后的写入开始；摘要被清空时历史一并清空。"
                  % (_history.MAX_VERSIONS, _history.PREVIEW_CHARS)),
     })
+
+
+@bp.route("/api/context/summary-versions/restore", methods=["POST"])
+@_view(auth=True, log=True)
+def api_context_summary_version_restore():
+    """把某个留存版本**恢复成当前摘要**（完整版·回滚；Owner 2026-11-30 拍板）
+
+    【是写，不是读】恢复会改"下一次压缩的底稿"，所以走 POST + 审计；
+    【新增一版，不原地改】落盘仍走 Storage.save_summary（摘要唯一写点）⇒
+    历史里多一条 source=restore（带 restored_from），可追溯"谁把哪一版拿回来了"；
+    【不动消息】只换摘要，不删/不改 messages（压缩语义：只写摘要、不删消息）。
+    """
+    from app_server import _Yunshu
+
+    body = request.get_json(silent=True) or {}
+    try:
+        version = int(body.get("version") or 0)
+    except (TypeError, ValueError):
+        version = 0
+    if version <= 0:
+        return _problem(400, title="缺少要恢复的版本号", detail="请求体需含 version（正整数）")
+    session_id = _history_session_id(str(body.get("session_id") or ""))
+    try:
+        result = _Yunshu._memory.restore_summary_version(session_id, version)
+    except Exception:  # noqa: BLE001 异常原文不进响应体（口径 §4.1）
+        return _problem(500, title="恢复摘要版本失败", detail="详见服务日志")
+    if not result.get("ok"):
+        code = str(result.get("code") or "restore_failed")
+        if code == "version_not_found":
+            return _problem(404, title="该版本没有留存正文",
+                            detail="历史只从快照功能上线后的写入开始，更早的版本没有正文可恢复")
+        if code == "bad_version":
+            return _problem(400, title="版本号不合法", detail="version 必须是正整数")
+        return _problem(500, title="恢复摘要版本失败", detail="详见服务日志")
+    return _ok({"session_id": session_id, **result},
+               message="已恢复 v%d（记为当前 v%d）" % (version, int(result.get("version") or 0)))
 
 
 @bp.route("/api/context/config", methods=["POST"])

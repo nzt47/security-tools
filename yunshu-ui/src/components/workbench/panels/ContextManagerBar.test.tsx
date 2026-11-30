@@ -27,6 +27,7 @@ vi.mock('../../../pages/hub/components/ui', async (importOriginal) => {
 })
 
 import { ContextManagerBar } from './ContextManagerBar'
+import { CONTEXT_SUMMARY_VERSIONS_RESTORE } from '@/api/endpoints'
 import { useLayoutStore } from '../../../stores/useLayoutStore'
 
 beforeEach(() => {
@@ -692,5 +693,150 @@ describe('ContextManagerBar · 摘要版本历史', () => {
     const dlg = await screen.findByRole('dialog', { name: '摘要版本历史' })
     expect(dlg.textContent).toContain('全局摘要（未按会话分家）')
     expect(dlg.textContent).toContain('CP_SESSION_SUMMARY_SCOPED')
+  })
+})
+
+/* ── 2026-11-30 摘要历史「完整版」：diff / 回滚 / 曲线 ────────────────────────
+   Owner 拍板做完整版。这里钉三件事：趋势与对比都消费同一份列表数据、对比走
+   ?diff_from&diff_to（不新增文案路由）、恢复必须**两步确认**且真的 POST 到恢复端点。 */
+describe('ContextManagerBar · 摘要历史完整版（对比 / 恢复 / 趋势）', () => {
+  const now = Math.floor(Date.now() / 1000)
+  const status = () => ({
+    session_id: 'sess-A',
+    current_tokens: 800,
+    session_total_tokens: 12000,
+    token_limit: 131072,
+    percentage: 9.2,
+    per_message_send_limit: 131072,
+    per_message_recv_limit: 393216,
+    compress_threshold: 0.8,
+    compress_rounds: 12,
+    compress_rounds_window: 1,
+    status_level: 'ok',
+    send_tokens: 0,
+    recv_tokens: 0,
+    messages_count: 3,
+    turns: 2,
+    compactions_recent: [],
+  })
+  const versions = () => ({
+    session_id: 'sess-A',
+    summary_scope: 'session',
+    summary_token: 'abcabcabcabcabca',
+    current_version: 12,
+    stored: 3,
+    max_versions: 20,
+    note: '每个版本一份快照',
+    versions: [
+      { version: 12, ts: now - 60, chars: 2400, delta_chars: 400, messages: 7, trigger: 'manual', source: 'compression', preview: 'v12' },
+      { version: 11, ts: now - 3600, chars: 2000, delta_chars: 100, messages: 5, trigger: 'auto', source: 'compression', preview: 'v11' },
+      { version: 10, ts: now - 7200, chars: 1900, delta_chars: null, messages: 3, trigger: 'auto', source: 'compression', preview: 'v10' },
+    ],
+    version_detail: null,
+  })
+  const route = (impl: (url: string) => unknown) => {
+    envMock.mockImplementation((url: string) => {
+      const u = String(url)
+      if (u.includes('/api/context/summary-versions')) return Promise.resolve(impl(u))
+      return Promise.resolve(status())
+    })
+  }
+
+  beforeEach(() => {
+    postMock.mockReset()
+    postMock.mockResolvedValue({ ok: true })
+  })
+
+  const openVersions = async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-A' } as never)
+    route(() => versions())
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByText('会话统计')
+    fireEvent.click(screen.getByTestId('summary-versions-open'))
+    await screen.findByRole('dialog', { name: '摘要版本历史' })
+  }
+
+  it('字数趋势按版本字数画出来（≥2 版才显示）', async () => {
+    await openVersions()
+    const trend = await screen.findByTestId('summary-chars-trend')
+    const polyline = trend.querySelector('polyline')
+    expect(polyline).toBeTruthy()
+    expect((polyline?.getAttribute('points') ?? '').split(' ').length).toBe(3)
+  })
+
+  it('选两版点对比：请求带 diff_from/diff_to 并渲染增删行', async () => {
+    await openVersions()
+    route((u) => {
+      if (u.includes('diff_from=11&diff_to=12')) {
+        return { ...versions(), diff: {
+          available: true, added: 1, removed: 1, truncated: false,
+          lines: [
+            { kind: 'ctx', text: '共同段落', a: 1, b: 1 },
+            { kind: 'del', text: '删掉内容', a: 2, b: null },
+            { kind: 'add', text: '新增内容', a: null, b: 2 },
+          ] } }
+      }
+      return versions()
+    })
+    fireEvent.change(screen.getByLabelText('对比基准版本'), { target: { value: '11' } })
+    fireEvent.change(screen.getByLabelText('对比目标版本'), { target: { value: '12' } })
+    fireEvent.click(screen.getByTestId('summary-diff-run'))
+
+    const diff = await screen.findByTestId('summary-diff')
+    expect(diff.textContent).toContain('对比 v11 → v12')
+    expect(diff.textContent).toContain('+1')
+    expect(await screen.findByText(/新增内容/)).toBeTruthy()
+    expect(await screen.findByText(/删掉内容/)).toBeTruthy()
+    const urls = envMock.mock.calls.map((c: unknown[]) => String(c[0]))
+    expect(urls.some((u) => u.includes('diff_from=11') && u.includes('diff_to=12'))).toBe(true)
+  })
+
+  it('对比缺正文时如实说不可比', async () => {
+    await openVersions()
+    route((u) => {
+      if (u.includes('diff_from=10&diff_to=12')) {
+        return { ...versions(), diff: { available: false, missing: [{ side: 'to', version: 12 }], lines: [] } }
+      }
+      return versions()
+    })
+    fireEvent.change(screen.getByLabelText('对比基准版本'), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText('对比目标版本'), { target: { value: '12' } })
+    fireEvent.click(screen.getByTestId('summary-diff-run'))
+    const missing = await screen.findByTestId('summary-diff-missing')
+    expect(missing.textContent).toContain('v12')
+  })
+
+  it('恢复要两步确认：第一步不 POST，第二步才打到恢复端点', async () => {
+    await openVersions()
+    route((u) => (u.includes('version=11')
+      ? { ...versions(), version_detail: { version: 11, text: '第十一版全文', chars: 6, trigger: 'auto', source: 'compression' } }
+      : versions()))
+    fireEvent.click(await screen.findByTestId('summary-version-11'))
+    await screen.findByText('第十一版全文')
+
+    fireEvent.click(screen.getByTestId('summary-restore-arm'))
+    expect(postMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('summary-restore-confirm').textContent).toContain('v11')
+
+    fireEvent.click(screen.getByTestId('summary-restore-confirm'))
+    await waitFor(() => expect(postMock).toHaveBeenCalled())
+    const call = postMock.mock.calls[0] as unknown[]
+    expect(String(call[0])).toBe(CONTEXT_SUMMARY_VERSIONS_RESTORE)
+    expect((call[1] as Record<string, unknown>).version).toBe(11)
+    expect((call[1] as Record<string, unknown>).session_id).toBe('sess-A')
+  })
+
+  it('恢复失败把后端原因显示出来', async () => {
+    await openVersions()
+    route((u) => (u.includes('version=10')
+      ? { ...versions(), version_detail: { version: 10, text: '第十版全文', chars: 6, trigger: 'auto', source: 'compression' } }
+      : versions()))
+    postMock.mockRejectedValue(new Error('该版本没有留存正文'))
+    fireEvent.click(await screen.findByTestId('summary-version-10'))
+    await screen.findByText('第十版全文')
+    fireEvent.click(screen.getByTestId('summary-restore-arm'))
+    fireEvent.click(screen.getByTestId('summary-restore-confirm'))
+    expect(await screen.findByText(/恢复失败：该版本没有留存正文/)).toBeTruthy()
   })
 })

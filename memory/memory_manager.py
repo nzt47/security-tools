@@ -7,7 +7,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 
 from .token_counter import TokenCounter
 from . import token_meter
@@ -1224,6 +1224,57 @@ class MemoryManager:
                                  self.summary_history_key(session_id), version)
         except Exception:  # noqa: BLE001
             return None
+
+    def summary_version_diff(self, session_id: Optional[str], from_version: Any,
+                             to_version: Any) -> dict:
+        """两个留存版本的行级差异（只读；纯本地计算，不调 LLM、不写盘）
+
+        读不到历史/版本不存在 ⇒ available=false（界面如实写"该版本未留存"）。
+        """
+        try:
+            from agent.context import summary_history as _history
+            return _history.diff_versions(self._storage.data_dir,
+                                          self.summary_history_key(session_id),
+                                          from_version, to_version)
+        except Exception:  # noqa: BLE001 对比是只读展示，失败不该把面板打成错误页
+            return {"available": False, "missing": [], "lines": [],
+                    "added": 0, "removed": 0, "truncated": False}
+
+    def restore_summary_version(self, session_id: Optional[str], version: Any) -> dict:
+        """把某个留存版本恢复成**当前摘要**（Owner 2026-11-30 的「完整版」之一）
+
+        【为什么是显式动作】恢复会改"下一次压缩的底稿"，不是读，必须由人点。
+        【为什么新增一版而不是原地改】摘要的唯一落盘点仍是 Storage.save_summary：
+        恢复本身也是一次落盘 ⇒ 历史里多一条 source=restore（带 restored_from），
+        这样"谁在什么时候把哪一版拿回来了"有据可查，也不破坏 append-only 的历史语义。
+        【为什么不删消息】恢复只换摘要，不动 messages（压缩语义：只写摘要、不删消息）。
+        """
+        try:
+            want = int(version)
+        except (TypeError, ValueError):
+            return {"ok": False, "code": "bad_version"}
+        if want <= 0:
+            return {"ok": False, "code": "bad_version"}
+        rec = self.summary_version_text(session_id, want)
+        text = (rec or {}).get("text")
+        if not isinstance(text, str) or not text.strip():
+            return {"ok": False, "code": "version_not_found", "version": want}
+        sid = self._summary_sid(session_id)
+        current = self._load_summary_cached(session_id)
+        next_version = int((current or (None, 0))[1] or 0) + 1
+        try:
+            self._storage.save_summary(text, next_version, session_id=sid,
+                                       meta={"source": "restore",
+                                             "restored_from": want,
+                                             "trigger": "manual_restore"})
+        except Exception as exc:  # noqa: BLE001 存储失败如实回错误码，不抛给界面
+            logger.warning("[summary] 恢复版本失败（详见服务日志）：%s", type(exc).__name__)
+            return {"ok": False, "code": "save_failed", "version": want}
+        if isinstance(self._summary_cache, dict):
+            self._summary_cache.pop(sid, None)
+        return {"ok": True, "version": next_version, "restored_from": want,
+                "chars": len(text),
+                "summary_scope": ("session" if sid else "global")}
 
     def _load_summary_cached(self, session_id: Optional[str] = None) -> tuple[str, int] | None:
         """读取摘要（内存缓存优先，避免每个请求同步文件 IO）。

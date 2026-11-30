@@ -4,6 +4,28 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-30: 摘要历史「完整版」——版本对比（diff）/ 恢复到某一版（回滚）/ 字数趋势（曲线）✅
+
+**影响模块**: `agent/context/summary_history.py`、`memory/memory_manager.py`、`plugins/memory.py`、
+`yunshu-ui/src/components/workbench/panels/ContextManagerBar.tsx`、`yunshu-ui/src/api/endpoints.ts`、
+`tests/unit/test_summary_history_diff.py`（新）、`tests/unit/test_context_summary_versions_route.py`、
+`yunshu-ui/src/components/workbench/panels/ContextManagerBar.test.tsx`、`reports/route_ui_coverage.json`
+
+- Owner 拍板把「完整版」做掉（此前只做轻量版：快照 + 回看）。**先说清楚：这三项都不花 token**
+  —— diff 是 `difflib` 的行级比较、曲线是前端按字数画折线、恢复只是把某个留存版本写回摘要文件。
+- **diff**：`GET /api/context/summary-versions?diff_from=A&diff_to=B`（**不新增路由**：同一份历史、
+  同一套会话解析）。行级 `ctx/add/del/gap` 四类 + 行号；变化点前后各留 3 行上下文，
+  一次最多回 400 行（超出标 `truncated`）；两版相同就回空表（界面写"两版相同"）。
+- **回滚**：`POST /api/context/summary-versions/restore {version, session_id?}`。落盘仍走**摘要唯一写点**
+  `Storage.save_summary` ⇒ 历史里多一条 `source=restore`（带 `restored_from`），可追"谁把哪一版拿回来了"；
+  **不原地改旧版**（append-only）、**不动消息**（压缩语义：只写摘要、不删消息）；界面**两步确认**才发请求。
+- **曲线**：弹窗头部用 SVG 折线画各版本字数（旧→新），≥2 版才显示；不引第三方图表库。
+- 边界：没留存的版本一律如实说"未留存"（diff 回 `available:false` + `missing`；恢复回 404），
+  不拿当前摘要冒充历史；`_history_session_id` 把"会话解析"从 GET 里抽出来给恢复复用（同一口径）。
+- 用例：后端 11 条（diff 四类差异/截断/空文本/元信息/缺版本；恢复新版本+追溯/不动消息/错误码）+
+  路由 6 条（diff 透传与缺参、恢复成功/404/400）；前端 5 条（趋势折线、对比渲染增删、缺正文、两步确认、失败提示）。
+  `ui:check` 通过；`route_ui_coverage` 已重派生（前端端点 499、该进却未进 0）。
+
 ## [CHG] - 2026-11-30: 关于页「打开配置文件」（只打开不回读，四道闸）✅
 
 **影响模块**: `agent/server_routes/routes_settings.py`（新路由）、`yunshu-ui/src/components/settings/AboutSection.tsx`、

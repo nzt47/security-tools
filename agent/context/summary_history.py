@@ -171,6 +171,15 @@ def record(data_dir: Any, token: Any, version: Any, text: Any,
         "used_prefix": extra.get("used_prefix"),
         "preview": body[:PREVIEW_CHARS],
     }
+    # 【2026-11-30 回滚】恢复出来的那一版要能回答"从哪一版恢复的"：
+    #   只在有值时才写，老条目结构不变（索引是给人核对的，不是 schema 校验对象）。
+    #   注意：索引坏了按版本文件重建时这个提示会丢（正文仍在），属可接受的降级。
+    restored_from = extra.get("restored_from")
+    if restored_from is not None:
+        try:
+            entry["restored_from"] = int(restored_from)
+        except (TypeError, ValueError):
+            pass
     try:
         with _lock:
             _atomic_write(_version_path(base, ver), body)
@@ -296,5 +305,117 @@ def clear(data_dir: Any, token: Any) -> bool:
         return False
 
 
+#: 一次对比最多回多少行（20k 字正文也不把响应塞爆；超出标 truncated）
+MAX_DIFF_LINES = 400
+#: 变化点前后各留几行上下文
+DIFF_CONTEXT_LINES = 3
+
+
+def diff_texts(left: Any, right: Any, max_lines: int = MAX_DIFF_LINES,
+               context: int = DIFF_CONTEXT_LINES) -> Dict[str, Any]:
+    """两段文本的**行级**差异（纯本地计算：不调 LLM、不读文件、不写盘）
+
+    Returns:
+        {"lines": [{"kind", "text", "a", "b"}], "added": n, "removed": n, "truncated": bool}
+        kind: ctx = 相同（只保留变化点附近那几行）、add = 新增、del = 删除、gap = 省略了若干相同行；
+        a / b 是各自文本里的 **1-based** 行号（gap 行没有行号）。
+    """
+    import difflib
+
+    a_lines = str(left or "").splitlines()
+    b_lines = str(right or "").splitlines()
+    matcher = difflib.SequenceMatcher(None, a_lines, b_lines, autojunk=False)
+    try:
+        keep = max(1, int(max_lines))
+    except (TypeError, ValueError):
+        keep = MAX_DIFF_LINES
+    try:
+        ctx = max(0, int(context))
+    except (TypeError, ValueError):
+        ctx = DIFF_CONTEXT_LINES
+
+    if a_lines == b_lines:
+        # 两版一模一样：不给满屏 ctx，也不造假差异（界面据此显示「两版相同」）
+        return {"lines": [], "added": 0, "removed": 0, "truncated": False}
+
+    changed_a: set = set()
+    changed_b: set = set()
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag in ("replace", "delete"):
+            changed_a.update(range(i1, i2))
+        if tag in ("replace", "insert"):
+            changed_b.update(range(j1, j2))
+    keep_a: set = set()
+    for idx in changed_a:
+        keep_a.update(range(max(0, idx - ctx), min(len(a_lines), idx + ctx + 1)))
+    keep_b: set = set()
+    for idx in changed_b:
+        keep_b.update(range(max(0, idx - ctx), min(len(b_lines), idx + ctx + 1)))
+
+    candidates: List[Dict[str, Any]] = []
+
+    def _gap(skipped: int) -> None:
+        candidates.append({"kind": "gap",
+                           "text": "…… 省略 %d 行相同内容 ……" % skipped,
+                           "a": None, "b": None})
+
+    added = 0
+    removed = 0
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            idx = i1
+            while idx < i2:
+                if idx in keep_a:
+                    candidates.append({"kind": "ctx", "text": a_lines[idx],
+                                       "a": idx + 1, "b": None})
+                    idx += 1
+                    continue
+                start = idx
+                while idx < i2 and idx not in keep_a:
+                    idx += 1
+                _gap(idx - start)
+            continue
+        if tag in ("replace", "delete"):
+            for k in range(i1, i2):
+                candidates.append({"kind": "del", "text": a_lines[k], "a": k + 1, "b": None})
+                removed += 1
+        if tag in ("replace", "insert"):
+            for k in range(j1, j2):
+                candidates.append({"kind": "add", "text": b_lines[k], "a": None, "b": k + 1})
+                added += 1
+
+    truncated = len(candidates) > keep
+    return {"lines": candidates[:keep], "added": added, "removed": removed,
+            "truncated": truncated}
+
+
+def diff_versions(data_dir: Any, token: Any, from_version: Any, to_version: Any,
+                  max_lines: int = MAX_DIFF_LINES,
+                  context: int = DIFF_CONTEXT_LINES) -> Dict[str, Any]:
+    """两个留存版本之间的行级差异（只读；任一侧没留存就如实说 available=false）"""
+    left = read(data_dir, token, from_version)
+    right = read(data_dir, token, to_version)
+    out: Dict[str, Any] = {"available": bool(left and right),
+                           "from": _meta_of(left), "to": _meta_of(right),
+                           "missing": []}
+    if not left:
+        out["missing"].append({"side": "from", "version": from_version})
+    if not right:
+        out["missing"].append({"side": "to", "version": to_version})
+    if not out["available"]:
+        return out
+    out.update(diff_texts(left["text"], right["text"], max_lines=max_lines, context=context))
+    return out
+
+
+def _meta_of(rec: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not rec:
+        return None
+    return {"version": rec.get("version"), "ts": rec.get("ts"), "chars": rec.get("chars"),
+            "source": rec.get("source") or "", "trigger": rec.get("trigger") or "",
+            "truncated": bool(rec.get("truncated"))}
+
+
 __all__ = ["MAX_VERSIONS", "PREVIEW_CHARS", "MAX_TEXT_CHARS", "DIR_NAME",
+           "MAX_DIFF_LINES", "DIFF_CONTEXT_LINES", "diff_texts", "diff_versions",
            "record", "versions", "read", "count", "clear"]

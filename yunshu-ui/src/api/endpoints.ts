@@ -289,6 +289,8 @@ export const CONTEXT_CONFIG = '/api/context/config';
 export const CONTEXT_COMPRESS = '/api/context/compress';
 /** 【2026-11-29】摘要版本历史：列表（?session_id=）与某一版正文（&version=N）同一端点 */
 export const CONTEXT_SUMMARY_VERSIONS = '/api/context/summary-versions';
+// 把某个留存版本恢复成当前摘要（**写**：会新增一版 source=restore 的历史）
+export const CONTEXT_SUMMARY_VERSIONS_RESTORE = '/api/context/summary-versions/restore';
 
 // ═══════════════════════════════════════════════════════════════
 //  经验库（/api/experience）

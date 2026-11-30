@@ -45,7 +45,12 @@ class _Memory:
     _DETAIL = {
         ("sess-A", 3): {"version": 3, "text": "A 的第三版全文", "chars": 8, "truncated": False},
     }
-    calls = {"rows": [], "detail": [], "rounds": []}
+    _DIFF = {
+        ("sess-A", 2, 3): {"available": True, "added": 1, "removed": 1, "truncated": False,
+                           "from": {"version": 2}, "to": {"version": 3}, "missing": [],
+                           "lines": [{"kind": "add", "text": "新", "a": None, "b": 1}]},
+    }
+    calls = {"rows": [], "detail": [], "rounds": [], "diff": [], "restore": []}
 
     @classmethod
     def _token(cls, sid):
@@ -69,6 +74,21 @@ class _Memory:
     def summary_version_text(cls, sid, version):
         cls.calls["detail"].append((sid, version))
         return cls._DETAIL.get((str(sid or ""), int(version)))
+
+    @classmethod
+    def summary_version_diff(cls, sid, from_version, to_version):
+        cls.calls["diff"].append((sid, int(from_version), int(to_version)))
+        found = cls._DIFF.get((str(sid or ""), int(from_version), int(to_version)))
+        return dict(found or {"available": False, "missing": [], "lines": [],
+                              "added": 0, "removed": 0, "truncated": False})
+
+    @classmethod
+    def restore_summary_version(cls, sid, version):
+        cls.calls["restore"].append((sid, int(version)))
+        if int(version) == 3:
+            return {"ok": True, "version": 4, "restored_from": 3, "chars": 8,
+                    "summary_scope": "session"}
+        return {"ok": False, "code": "version_not_found", "version": int(version)}
 
     @classmethod
     def compress_rounds_for(cls, sid=None):
@@ -112,7 +132,7 @@ def ctx_client(monkeypatch):
 
     mem = importlib.import_module("plugins.memory")
     _reset_view_cache(mem)
-    _Memory.calls = {"rows": [], "detail": [], "rounds": []}
+    _Memory.calls = {"rows": [], "detail": [], "rounds": [], "diff": [], "restore": []}
     app = Flask(__name__)
     app.register_blueprint(mem.bp)
     install_error_handlers(app, enabled=True)
@@ -187,3 +207,44 @@ def test_limit_透传为整数(ctx_client):
 def test_是_v2_信封(ctx_client):
     resp = ctx_client.get("/api/context/summary-versions")
     assert resp.headers.get("X-Envelope") == "v2"
+
+def test_对比两个留存版本(ctx_client):
+    data = _data(ctx_client, "/api/context/summary-versions?session_id=sess-A&diff_from=2&diff_to=3")["data"]
+    assert data["diff"]["available"] is True
+    assert data["diff"]["added"] == 1 and data["diff"]["removed"] == 1
+    assert ("sess-A", 2, 3) in _Memory.calls["diff"]
+
+
+def test_对比缺一半参数就不算差异(ctx_client):
+    data = _data(ctx_client, "/api/context/summary-versions?session_id=sess-A&diff_from=2")["data"]
+    assert data["diff"] is None, "只给一半参数时不该拿当前摘要硬凑"
+    assert _Memory.calls["diff"] == []
+
+
+def test_对比未留存版本如实说不可比(ctx_client):
+    data = _data(ctx_client, "/api/context/summary-versions?session_id=sess-A&diff_from=3&diff_to=99")["data"]
+    assert data["diff"]["available"] is False
+    assert data["diff"]["lines"] == []
+
+
+def test_恢复到某一版成功(ctx_client):
+    resp = ctx_client.post("/api/context/summary-versions/restore",
+                           json={"version": 3, "session_id": "sess-A"})
+    body = resp.get_json()
+    assert body["code"] == 200
+    assert body["data"]["version"] == 4 and body["data"]["restored_from"] == 3
+    assert body["data"]["session_id"] == "sess-A", "写路径必须回显会话，别让人猜恢复到了哪"
+    assert _Memory.calls["restore"] == [("sess-A", 3)]
+
+
+def test_恢复未留存版本回404(ctx_client):
+    resp = ctx_client.post("/api/context/summary-versions/restore", json={"version": 9})
+    assert resp.status_code == 404
+    assert resp.get_json().get("title")
+
+
+def test_恢复缺版本号回400(ctx_client):
+    resp = ctx_client.post("/api/context/summary-versions/restore", json={})
+    assert resp.status_code == 400
+    assert resp.get_json().get("title")
+    assert _Memory.calls["restore"] == []
