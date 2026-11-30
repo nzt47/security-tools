@@ -46,6 +46,7 @@ if ROOT not in sys.path:  # 允许从任意目录直接运行
 KIND_COUNT = "count"            # 行数不一致（事件少写/多写）
 KIND_ORDER = "order_same_ts"    # 内容同批、顺序不同（历史投影按 (ts,id) 排序所致）
 KIND_CONTENT = "content"        # role/content/timestamp 有实质差异
+KIND_FIELDS = "fields"          # 三要素一致、其余字段不同（工具步骤等被丢）
 
 SEMANTIC_KEYS: Tuple[str, ...] = ("role", "content", "timestamp")
 MAX_SAMPLE = 3
@@ -107,6 +108,11 @@ def _brief(rec: Dict[str, Any]) -> Dict[str, str]:
     return out
 
 
+def _full(rec: Dict[str, Any]) -> str:
+    """整对象的规范序列化（用来判"三要素相同但其余字段被丢"）"""
+    return json.dumps(rec, ensure_ascii=False, sort_keys=True)
+
+
 def compare_rows(original: List[Dict[str, Any]], derived: List[Dict[str, Any]]) -> Dict[str, Any]:
     """逐行比「备份副本」与「重建副本」，返回分类 + 前几处样本
 
@@ -125,8 +131,20 @@ def compare_rows(original: List[Dict[str, Any]], derived: List[Dict[str, Any]]) 
         }
     diff_indexes = [i for i, (a, b) in enumerate(zip(original, derived)) if _sem(a) != _sem(b)]
     if not diff_indexes:
-        return {"kind": None, "mismatched": 0, "rows_original": len(original),
-                "rows_derived": len(derived), "first": None, "samples": []}
+        # 三要素一致还不够：工具步骤/推理等其余字段被丢也是"副本不等于原文件"，
+        # 但只报字段名，不把正文抄进报告。
+        field_indexes = [i for i, (a, b) in enumerate(zip(original, derived)) if _full(a) != _full(b)]
+        if not field_indexes:
+            return {"kind": None, "mismatched": 0, "rows_original": len(original),
+                    "rows_derived": len(derived), "first": None, "samples": []}
+        keys = sorted({key for i in field_indexes
+                       for key in set(original[i]) | set(derived[i])
+                       if original[i].get(key) != derived[i].get(key)})
+        return {"kind": KIND_FIELDS, "mismatched": len(field_indexes),
+                "rows_original": len(original), "rows_derived": len(derived),
+                "first": {"index": field_indexes[0], "reason": "、".join(keys)},
+                "samples": [{"index": field_indexes[0], "expected": {"字段": "、".join(keys)},
+                             "actual": {"字段": "、".join(keys)}}]}
     same_multiset = sorted(_sem(r) for r in original) == sorted(_sem(r) for r in derived)
     same_ts = all(str(original[i].get("timestamp") or "") == str(derived[i].get("timestamp") or "")
                   for i in diff_indexes)
@@ -161,12 +179,11 @@ def drill_session(session_id: str, events_dir: Path, sessions_dir: Path,
                   out_dir: Path, writes: List[str]) -> Dict[str, Any]:
     """单个会话的重建演练：备份 → 派生 → 重建 → 逐行比（生产副本只读）"""
     source = sessions_dir / session_id / "messages.jsonl"
-    rows = derive_rows(session_id, events_dir)
     rebuilt_path = out_dir / session_id / "messages.jsonl"
     row: Dict[str, Any] = {
         "sid": session_id,
         "status": "clean",
-        "events_rows": len(rows),
+        "events_rows": 0,
         "messages_rows": 0,
         "mismatched": 0,
         "first": None,
@@ -175,9 +192,17 @@ def drill_session(session_id: str, events_dir: Path, sessions_dir: Path,
         "backup": None,
         "rebuilt": str(rebuilt_path),
     }
-    row["rebuilt_bytes"] = write_rebuilt(rebuilt_path, rows, writes)
+    # 【顺序很重要】先读源、再备份、最后才写重建：否则 --out 指到会话目录时会
+    # 用派生结果覆盖生产副本，再把它当"原文件"读回来 ⇒ 恒 clean（自证）。
+    if _same_path(rebuilt_path, source):
+        row["status"] = "sandbox_overlap"
+        row["first"] = {"index": 0, "reason": "重建路径与会话副本重合（拒绝演练）"}
+        return row
+    rows = derive_rows(session_id, events_dir)
+    row["events_rows"] = len(rows)
     if not source.exists():
         # 事件在、副本不在：不是差异，是「这条会话现在只能从事件读」
+        row["rebuilt_bytes"] = write_rebuilt(rebuilt_path, rows, writes)
         row["status"] = "events_only"
         return row
     original = read_jsonl(source)
@@ -187,6 +212,7 @@ def drill_session(session_id: str, events_dir: Path, sessions_dir: Path,
     backup_path.write_bytes(source.read_bytes())
     writes.append(str(backup_path))
     row["backup"] = str(backup_path)
+    row["rebuilt_bytes"] = write_rebuilt(rebuilt_path, rows, writes)
     result = compare_rows(original, rows)
     row.update(result)
     row["status"] = result["kind"] or "clean"
@@ -275,6 +301,13 @@ def collect_sessions(events_dir: Path, sessions_dir: Path,
     return event_ids, message_ids
 
 
+def _same_path(left: Path, right: Path) -> bool:
+    try:
+        return left.resolve() == right.resolve()
+    except (OSError, ValueError):
+        return False
+
+
 def _in_sandbox(path: str, out_dir: Path) -> bool:
     try:
         return Path(path).resolve().is_relative_to(out_dir.resolve())
@@ -301,7 +334,9 @@ def build_report(events_dir: Path, sessions_dir: Path, out_dir: Path,
                      "note": "无事件：events 档会回落 messages（events_read_fallback_count +1）"})
 
     clean = [row["sid"] for row in rows if row["status"] == "clean"]
-    diff_rows = [row for row in rows if row["status"] in (KIND_COUNT, KIND_ORDER, KIND_CONTENT)]
+    diff_rows = [row for row in rows
+                 if row["status"] in (KIND_COUNT, KIND_ORDER, KIND_CONTENT, KIND_FIELDS,
+                                      "sandbox_overlap")]
     events_only = [row["sid"] for row in rows if row["status"] == "events_only"]
     messages_only = [row["sid"] for row in rows if row["status"] == "messages_only"]
 
@@ -312,6 +347,9 @@ def build_report(events_dir: Path, sessions_dir: Path, out_dir: Path,
                  "ok": not outside}
 
     reasons: List[str] = []
+    comparable = len(rows) - len(events_only) - len(messages_only)
+    if comparable <= 0:
+        reasons.append("没有可比会话（演练证明不了任何东西）")
     if diff_rows:
         reasons.append("可比会话里有 %d 个不是逐行相等（共 %d 行）"
                        % (len(diff_rows), sum(row["mismatched"] for row in diff_rows)))
@@ -330,7 +368,9 @@ def build_report(events_dir: Path, sessions_dir: Path, out_dir: Path,
             "event_sessions": len(event_ids),
             "message_sessions": len(message_ids),
             "drilled": len(event_ids) + len(messages_only),
-            "comparable": len(event_ids) + len(messages_only) - len(events_only),
+            # 分母 = 真正"两边都有、能逐行比"的会话数（= clean + diff）；
+            # 把「仅副本」算进来会让 68/80 看起来比实际更干净。
+            "comparable": len(rows) - len(events_only) - len(messages_only),
             "clean": len(clean),
             "diff_sessions": len(diff_rows),
             "diff_rows": sum(row["mismatched"] for row in diff_rows),
@@ -347,7 +387,8 @@ def build_report(events_dir: Path, sessions_dir: Path, out_dir: Path,
         "isolation": isolation,
         "eligible_sessions": clean,
         "ineligible_sessions": [row["sid"] for row in diff_rows],
-        "verdict": {"passed": not reasons, "reasons": reasons},
+        "verdict": {"passed": not reasons, "reasons": reasons,
+                    "blocked": list(rollback.get("pending") or [])},
     }
 
 
@@ -376,7 +417,10 @@ def print_human(report: Dict[str, Any]) -> None:
     print("沙盒隔离        : %s（写入 %d 处）"
           % ("ok" if report["isolation"]["ok"] else "FAIL", report["isolation"]["writes"]))
     verdict = report["verdict"]
-    print("结论            : %s" % ("演练通过" if verdict["passed"] else "未通过 —— " + "；".join(verdict["reasons"])))
+    blocked = verdict.get("blocked") or []
+    tail = ("（%d 条待 D2 未演练：%s）" % (len(blocked), "、".join(blocked))) if blocked else ""
+    print("结论            : %s" % ("演练通过" + tail if verdict["passed"]
+                                    else "未通过 —— " + "；".join(verdict["reasons"])))
     if report["eligible_sessions"]:
         print("可进灰度的会话  : %d 个（逐行相等）" % len(report["eligible_sessions"]))
 
@@ -398,8 +442,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not events_dir.is_dir():
         print("事件目录不存在：%s" % events_dir, file=sys.stderr)
         return EXIT_ENV
+    if not sessions_dir.is_dir():
+        print("会话目录不存在：%s" % sessions_dir, file=sys.stderr)
+        return EXIT_ENV
     out_dir = Path(args.out) if args.out else events_dir / DRILL_DIRNAME / time.strftime("%Y%m%d_%H%M%S")
+    # 【沙盒不许与会话目录重叠】--out 指到 data/sessions 会用重建结果覆盖生产副本，
+    # 之后读回来的"原文件"就是自己刚写的 ⇒ 演练自证通过。
+    try:
+        inside_sessions = (out_dir.resolve() == sessions_dir.resolve()
+                           or sessions_dir.resolve() in out_dir.resolve().parents)
+    except (OSError, ValueError):
+        inside_sessions = False
+    if inside_sessions:
+        print("沙盒目录不能落在会话目录里（%s）" % out_dir, file=sys.stderr)
+        return EXIT_ENV
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.sid:
+        hits, _ = collect_sessions(events_dir, sessions_dir, args.sid)
+        if not hits:
+            print("--sid 指定的会话在事件目录里一个都没命中：%s" % "、".join(args.sid),
+                  file=sys.stderr)
+            return EXIT_ENV
 
     report = build_report(events_dir, sessions_dir, out_dir, args.sid)
     report_path = out_dir / REPORT_NAME

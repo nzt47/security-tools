@@ -143,20 +143,25 @@ class TestDrill:
         assert code == 1
         assert report["diff"][0]["status"] == D.KIND_CONTENT
 
-    def test_只有事件的会话不算差异(self, tmp_path, capsys):
+    def test_只有事件的会话不算差异但要点名(self, tmp_path, capsys):
+        # 配一个正常会话，否则"可比 0"本身就该判不过（见 TestGuards）
+        _write_messages(tmp_path / "sessions", "ok1", [_msg("user", "hi")])
+        _write_events(tmp_path / "session_events", "ok1", [_event("ok1", 1, "user", "hi")])
         _write_events(tmp_path / "session_events", "s4", [_event("s4", 1, "user", "hi")])
         code, report = _run(tmp_path, capsys)
         assert code == 0
         assert report["totals"]["events_only"] == 1
-        assert report["sessions"][0]["status"] == "events_only"
+        assert [r["status"] for r in report["sessions"] if r["sid"] == "s4"] == ["events_only"]
 
     def test_只有副本的会话不算差异但点名(self, tmp_path, capsys):
         (tmp_path / "session_events").mkdir()  # 事件目录必须存在（指错根目录要报环境错误，不静默通过）
+        _write_messages(tmp_path / "sessions", "ok2", [_msg("user", "hi")])
+        _write_events(tmp_path / "session_events", "ok2", [_event("ok2", 1, "user", "hi")])
         _write_messages(tmp_path / "sessions", "s5", [_msg("user", "hi")])
         code, report = _run(tmp_path, capsys)
         assert code == 0
         assert report["totals"]["messages_only"] == 1
-        assert report["sessions"][0]["status"] == "messages_only"
+        assert [r["status"] for r in report["sessions"] if r["sid"] == "s5"] == ["messages_only"]
 
     def test_soft_永远退出0(self, tmp_path, capsys):
         _write_messages(tmp_path / "sessions", "s6", [_msg("user", "原文")])
@@ -191,3 +196,58 @@ class TestRollback:
         # 跑完 env 还原：默认档仍是 off / 双写关
         assert se.read_mode() == "off"
         assert se.write_enabled() is False
+
+class TestGuards:
+    """演练自身的"别自证通过"闸：沙盒重叠、--sid 打错、没有可比会话。"""
+
+    def test_沙盒不能落在会话目录里(self, tmp_path, capsys):
+        _write_messages(tmp_path / "sessions", "s1", [_msg("user", "x")])
+        _write_events(tmp_path / "session_events", "s1", [_event("s1", 1, "user", "x")])
+        out = tmp_path / "sessions" / "drill"
+        code = D.main(["--events-dir", str(tmp_path / "session_events"),
+                       "--sessions-dir", str(tmp_path / "sessions"),
+                       "--out", str(out), "--json"])
+        assert code == D.EXIT_ENV
+        # 拒绝之后，生产副本必须一个字节都没动
+        assert (tmp_path / "sessions" / "s1" / "messages.jsonl").read_text(encoding="utf-8")
+
+    def test_sid_一个没命中不判过(self, tmp_path, capsys):
+        _write_messages(tmp_path / "sessions", "s1", [_msg("user", "x")])
+        _write_events(tmp_path / "session_events", "s1", [_event("s1", 1, "user", "x")])
+        code = D.main(["--events-dir", str(tmp_path / "session_events"),
+                       "--sessions-dir", str(tmp_path / "sessions"),
+                       "--out", str(tmp_path / "out"), "--sid", "typo", "--json"])
+        assert code == D.EXIT_ENV
+
+    def test_没有可比会话不判过(self, tmp_path, capsys):
+        # 只有事件、没有副本 ⇒ 可比 0，演练证明不了任何东西
+        (tmp_path / "sessions").mkdir()
+        _write_events(tmp_path / "session_events", "s1", [_event("s1", 1, "user", "x")])
+        code, report = _run(tmp_path, capsys)
+        assert code == 1
+        assert report["totals"]["comparable"] == 0
+        assert report["verdict"]["passed"] is False
+
+    def test_可比数只数两边都有的会话(self, tmp_path, capsys):
+        _write_messages(tmp_path / "sessions", "clean", [_msg("user", "x")])
+        _write_events(tmp_path / "session_events", "clean", [_event("clean", 1, "user", "x")])
+        _write_messages(tmp_path / "sessions", "diff", [_msg("user", "原文")])
+        _write_events(tmp_path / "session_events", "diff", [_event("diff", 1, "user", "被改")])
+        _write_events(tmp_path / "session_events", "events_only", [_event("events_only", 1, "user", "y")])
+        _write_messages(tmp_path / "sessions", "messages_only", [_msg("user", "z")])
+        code, report = _run(tmp_path, capsys)
+        assert code == 1
+        totals = report["totals"]
+        assert totals["comparable"] == 2, totals
+        assert totals["clean"] == 1 and totals["diff_sessions"] == 1
+        assert totals["events_only"] == 1 and totals["messages_only"] == 1
+
+    def test_字段被丢也算差异(self, tmp_path, capsys):
+        source_rows = [{"role": "assistant", "content": "x", "timestamp": TS,
+                        "steps": [{"tool": "shell_execute"}]}]
+        _write_messages(tmp_path / "sessions", "f1", source_rows)
+        _write_events(tmp_path / "session_events", "f1", [_event("f1", 1, "assistant", "x")])
+        code, report = _run(tmp_path, capsys)
+        assert code == 1
+        assert report["diff"][0]["status"] == D.KIND_FIELDS
+        assert "steps" in (report["diff"][0]["first"] or {}).get("reason", "")

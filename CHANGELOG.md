@@ -19,8 +19,24 @@
 - 新路由 `POST /api/cp/config-file/open`：同批加 `config/route_domains.json`（`/api/cp` 前缀已覆盖，
   报告里归到「治理与审批」）、`endpoints.ts` 常量（路径字面量只住那里）、关于页按钮 + 提示；
   `reports/route_ui_coverage.json` 已重派生（554 活体 · ui 494 · 该进却未进 0），`--check` 通过。
-- 用例：后端 7 条（本机/双栈回环、非回环拒绝、白名单、文件缺失、SYSTEM 托管、失败不带异常原文、
-  响应不含机密内容）+ 前端 2 条（POST 到该端点 / 后端原因如实显示）；`ui:check` 通过。
+- 用例：后端 10 条（本机/双栈回环、非回环拒绝、白名单、文件缺失、SYSTEM 托管、失败不带异常原文、
+  响应不含机密内容、判定函数本身 3 条）+ 前端 2 条（POST 到该端点 / 后端原因如实显示）；`ui:check` 通过。
+
+- **自查 + 独立审查后修正（2026-11-30 21:1x）**，都是"闸门假绿"级别的问题：
+  · 演练脚本原先把重建副本写在读源之前，且不校验 `--out` ⇒ 指到 `data/sessions` 时会覆盖生产副本、
+    再把它当"原文件"读回来（自证通过）。现在**先读源 → 再备份 → 最后写重建**，并在 `main` 里拒绝
+    沙盒落在会话目录内、`drill_session` 里再断言一次路径不重合；
+  · `comparable` 分母算错（把"仅副本"也数了进去，报告印 68/80）：改成 `clean + diff`（现 68/74）；
+  · `--sid` 打错一个字母 / 一个可比会话都没有 ⇒ 原先判"演练通过"。现在 `--sid` 零命中与
+    `comparable == 0` 都不判过（前者退出码 2）；
+  · `order/内容` 之外补上 **`fields`**：三要素相同但工具步骤等字段被丢也算差异（只报字段名，不抄正文）；
+  · 交接卡 P5 行：日桶文件**损坏**与"还没开始计时"原先都被读成 0 天 ⇒ `shadow_daily` 新增
+    `corrupt/error`，卡片改印「读数不可用」；另加"覆盖的自然日跨度"，区分"有数据的天数"与"真的有 30 天证据"；
+  · `_interactive_desktop` 只看用户名会漏判 LocalSystem（USERNAME 常是"机器名$"）⇒ 同时看
+    `USERDOMAIN == NT AUTHORITY` 与 SYSTEM 专用 `USERPROFILE`；
+  · **CI 实红修掉**：`subprocess.Popen` 少了 `**_proc.hidden_kwargs()`，被
+    `test_proc_hidden_window.py` 的"Windows 黑窗"守卫抓到（run 46420798201 的 shard 3 两平台同红）。
+
 
 ## [CHG] - 2026-11-30: P5 放行演练（副本重建 + 回滚）+ 每日零差异报告进调度与交接卡 ✅
 

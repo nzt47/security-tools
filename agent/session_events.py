@@ -222,13 +222,17 @@ def shadow_daily(days: int = 30, root: Optional[Path] = None) -> Dict[str, Any]:
     except (TypeError, ValueError):
         window = 30
     payload: Dict[str, Any] = {}
+    corrupt = False
     path = _daily_path(root)
     if path.exists():
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
             payload = loaded if isinstance(loaded, dict) else {}
         except (OSError, ValueError):
+            # 【为什么要区分"文件不存在"与"文件坏了"】两者都读成 0 天会被读成
+            # "还没开始计时"（L5 口径：没测到 ≠ 0）；状态文件坏了必须能上屏。
             payload = {}
+            corrupt = True
     raw_days = payload.get("days") if isinstance(payload.get("days"), dict) else {}
     rows: List[Dict[str, Any]] = []
     sessions: Dict[str, Dict[str, int]] = {}
@@ -256,6 +260,8 @@ def shadow_daily(days: int = 30, root: Optional[Path] = None) -> Dict[str, Any]:
         "consecutive_clean_days": consecutive,
         "sessions": sessions,
         "window": window,
+        "corrupt": corrupt,
+        "error": ("_shadow_daily.json 解析失败（文件在但不是合法 JSON）" if corrupt else None),
     }
 
 

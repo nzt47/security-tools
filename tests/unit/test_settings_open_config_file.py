@@ -97,3 +97,32 @@ class TestOpenConfigFile:
         text = resp.get_data(as_text=True)
         assert "BOOM-INTERNAL-PATH-DETAIL" not in text
         assert SECRET not in text
+
+class TestDesktopPredicate:
+    """「有没有交互桌面」这个判定本身要被测到（不只是被 monkeypatch 掉）。
+
+    LocalSystem 的 USERNAME 常是"机器名$"，所以判定必须同时看域与 profile 路径。
+    """
+
+    def test_普通用户被视为有桌面(self, monkeypatch):
+        from agent.server_routes import routes_settings as RS
+
+        monkeypatch.setenv("USERDOMAIN", "DESKTOP-ABC")
+        monkeypatch.setenv("USERPROFILE", r"C:\Users\Administrator")
+        monkeypatch.setattr(RS.getpass, "getuser", lambda: "Administrator")
+        assert RS._interactive_desktop() is True
+
+    def test_NT_AUTHORITY_视为没有桌面(self, monkeypatch):
+        from agent.server_routes import routes_settings as RS
+
+        monkeypatch.setenv("USERDOMAIN", "NT AUTHORITY")
+        monkeypatch.setattr(RS.getpass, "getuser", lambda: "DESKTOP-ABC$")
+        assert RS._interactive_desktop() is False
+
+    def test_SYSTEM_profile_视为没有桌面(self, monkeypatch):
+        from agent.server_routes import routes_settings as RS
+
+        monkeypatch.setenv("USERDOMAIN", "DESKTOP-ABC")
+        monkeypatch.setenv("USERPROFILE", r"C:\Windows\system32\config\systemprofile")
+        monkeypatch.setattr(RS.getpass, "getuser", lambda: "DESKTOP-ABC$")
+        assert RS._interactive_desktop() is False

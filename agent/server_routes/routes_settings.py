@@ -54,6 +54,7 @@ from agent.settings.service import (
     get_settings_service,
 )
 from agent.ui_panels.schema import panel_map
+from agent.utils import proc as _proc
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,13 @@ def _interactive_desktop() -> bool:
     不如如实回一个可操作的错误。探测失败一律当"可用"，不因探测本身挡住功能。
     """
     try:
+        if sys.platform.startswith("win"):
+            # 【为什么不止看用户名】LocalSystem 的 USERNAME 常见是"机器名$"，
+            # 只比 "SYSTEM" 会漏判 ⇒ 同时看域（NT AUTHORITY）与 SYSTEM 专用 profile 路径。
+            profile = str(os.environ.get("USERPROFILE") or "").lower()
+            domain = str(os.environ.get("USERDOMAIN") or "").strip().upper()
+            if domain == "NT AUTHORITY" or profile.endswith("systemprofile"):
+                return False
         return str(getpass.getuser() or "").strip().upper() != "SYSTEM"
     except Exception:  # noqa: BLE001 探测失败不阻断
         return True
@@ -98,7 +106,9 @@ def _open_with_system_editor(path: Path) -> None:
         os.startfile(str(path))  # type: ignore[attr-defined]  # Windows only
         return
     opener = "open" if sys.platform == "darwin" else "xdg-open"
-    subprocess.Popen([opener, str(path)], close_fds=True)
+    # **_proc.hidden_kwargs()：Windows 上裸 Popen 会弹黑窗（守卫
+    # tests/unit/test_proc_hidden_window.py 会红，2026-11-30 实踩）。
+    subprocess.Popen([opener, str(path)], **_proc.hidden_kwargs())
 
 #: 只读声明（响应里明确告知前端：C 级永不返回明文）
 READ_ONLY_NOTICE = ("C 级（密钥/凭据/端点/绝对路径）只读脱敏，永不返回明文；"

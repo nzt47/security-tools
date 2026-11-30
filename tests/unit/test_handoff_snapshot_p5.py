@@ -64,3 +64,24 @@ def test_卡片里有P5行(monkeypatch):
     card = H.render_card({"repo": {}, "service": {}, "skills": {}, "scheduler": {},
                           "units": {}, "tools": {}, "p5": H._p5_window()})
     assert "- P5 窗口：3/30 天" in card
+
+def test_覆盖跨度与有数据天数分开给(monkeypatch):
+    """日桶只在有对话的日子出现：缺的日子没有证据，跨度要单独显示。"""
+    rows = [{"date": "2026-11-28", "compared": 10, "diff": 0, "clean": True},
+            {"date": "2026-11-30", "compared": 10, "diff": 0, "clean": True}]
+    monkeypatch.setattr(se, "shadow_daily", lambda days=30, root=None: {
+        "days": rows, "total_days": 2, "diff_days": 0, "consecutive_clean_days": 2,
+        "sessions": {}, "window": 30})
+    p5 = H._p5_window()
+    assert p5["total_days"] == 2 and p5["span_days"] == 3
+    text = H._render_p5(p5)
+    assert "2026-11-28..2026-11-30" in text and "3 天" in text
+
+
+def test_日桶文件坏掉要上屏不折算成0(monkeypatch, tmp_path):
+    monkeypatch.setattr(se, "EVENTS_DIR", tmp_path)
+    (tmp_path / se.SHADOW_DAILY_FILE).write_text("{oops", encoding="utf-8")
+    p5 = H._p5_window()
+    assert p5.get("error") and "解析失败" in p5["error"]
+    text = H._render_p5(p5)
+    assert "读数不可用" in text and "0/30" not in text

@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -234,11 +234,25 @@ def _p5_window() -> Dict[str, Any]:
         summary = se.shadow_daily(days=P5_WINDOW_DAYS)
     except Exception as e:  # noqa: BLE001 读数失败不影响整张卡
         return {"error": "%s: %s" % (type(e).__name__, e)}
+    if summary.get("corrupt"):
+        # 文件在但坏了 ≠ 还没开始计时：必须上屏，不能印成 0/30。
+        return {"error": summary.get("error") or "P5 日桶文件损坏"}
     rows = summary.get("days") or []
+    span_days = len(rows)
+    if rows:
+        try:
+            first = date.fromisoformat(str(rows[0].get("date") or ""))
+            last = date.fromisoformat(str(rows[-1].get("date") or ""))
+            span_days = (last - first).days + 1
+        except ValueError:
+            span_days = len(rows)
     return {
         "window": summary.get("window") or P5_WINDOW_DAYS,
+        "span_days": span_days,
+        "first_date": (rows[0] or {}).get("date") if rows else None,
         "total_days": summary.get("total_days") or 0,
         "compared": sum(int(row.get("compared") or 0) for row in rows),
+        "diff_days_note": "日桶只在有对话的日子出现，缺的日子没有证据",
         "diff": sum(int(row.get("diff") or 0) for row in rows),
         "diff_days": summary.get("diff_days") or 0,
         "consecutive": summary.get("consecutive_clean_days") or 0,
@@ -353,7 +367,11 @@ def _render_p5(p5: Dict[str, Any]) -> str:
     text = "%s/%s 天 · 对拍 %s / 差异 %s · 连续干净 %s 天" % (
         p5.get("total_days"), P5_WINDOW_DAYS, p5.get("compared"), p5.get("diff"),
         p5.get("consecutive"))
-    if p5.get("last_date"):
+    if p5.get("first_date") and p5.get("last_date"):
+        # 日桶只在有对话的日子出现 ⇒ 同时给"有数据的天数"和"覆盖的自然日跨度"
+        text += " · 覆盖 %s..%s（%s 天）" % (p5["first_date"], p5["last_date"],
+                                          p5.get("span_days"))
+    elif p5.get("last_date"):
         text += " · 最近 %s" % p5["last_date"]
     return text if p5.get("ready") else text + " · 未达放行"
 
