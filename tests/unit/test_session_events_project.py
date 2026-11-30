@@ -59,6 +59,18 @@ class TestProjection:
         assert [e["payload"]["content"] for e in evts] == ["前", "后"]
         assert [e["seq"] for e in evts] == [1, 2]
 
+    def test_同一时间戳保留原文件顺序(self, tmp_path):
+        # 回归：曾按 (ts, id=sha256) 排序 ⇒ 同秒的 user/assistant 对被摘要顺序打乱，
+        # 副本重建演练（scripts/audit/session_events_rebuild_drill.py）因此报 order_same_ts。
+        _write_session(tmp_path, "s_ts", [
+            _msg("user", "在吗", "2026-11-27T01:00:00+00:00"),
+            _msg("assistant", "在", "2026-11-27T01:00:00+00:00"),
+        ])
+        P.project_all(tmp_path)
+        evts = _events(tmp_path, "s_ts")
+        assert [e["payload"]["role"] for e in evts] == ["user", "assistant"]
+        assert [e["seq"] for e in evts] == [1, 2]
+
     def test_未知角色归为other(self, tmp_path):
         _write_session(tmp_path, "s3", [_msg("weird", "x", "2026-11-27T01:00:00+00:00")])
         P.project_all(tmp_path)

@@ -86,8 +86,10 @@ def project_session(sid: str, source: Path, out_dir: Path, dry_run: bool = False
         }
         rows.append(evt)
 
-    # 同一会话内按 (ts, id) 稳定排序后再编号；已有事件保持原 seq
-    rows.sort(key=lambda e: (str(e["ts"]), str(e["id"])))
+    # 同一会话内按 ts 稳定排序后再编号；已有事件保持原 seq。
+    # 【为什么不再用 (ts, id) 当键】id 是 sha256 摘要，同秒的 user/assistant 对会被摘要顺序
+    # 打乱（副本重建演练报 order_same_ts，2026-11-30）；稳定排序只按 ts ⇒ 同秒保留原文件顺序。
+    rows.sort(key=lambda e: str(e["ts"]))
     out_path = out_dir / (sid + ".jsonl")
     existing, seen = _load_existing(out_path)
     max_seq = max(seen.values(), default=0)

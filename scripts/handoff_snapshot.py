@@ -25,6 +25,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parents[1]
+# 仓库根必须在 sys.path 首位：本机 site-packages 里也有一个 agent 包，
+# 不插就会 import 到它（P5 窗口读数实际踩到：ImportError: cannot import name 'session_events'）。
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 STATE_PATH = ROOT / "data" / "handoff_state.json"
 TOKEN_ENV = "FLASK_API_TOKEN"
 BASE_URL = os.environ.get("YUNSHU_BASE_URL", "http://127.0.0.1:5678")
@@ -215,6 +219,35 @@ def _self_checks() -> Dict[str, Any]:
 NEXT_PATH = ROOT / "data" / "handoff_next.json"
 
 
+P5_WINDOW_DAYS = 30
+
+
+def _p5_window() -> Dict[str, Any]:
+    """P5 / E5-1 的 30 天零差异窗口（读 agent.session_events.shadow_daily，只读）
+
+    【为什么不只看天数】天数够了但中间有差异日 ⇒ 同样不能放行，所以卡片同时给
+    「天数 / 对拍 / 差异 / 连续干净天数」；读数失败要显式上屏，**不写成 0**（L5 口径）。
+    """
+    try:
+        from agent import session_events as se
+
+        summary = se.shadow_daily(days=P5_WINDOW_DAYS)
+    except Exception as e:  # noqa: BLE001 读数失败不影响整张卡
+        return {"error": "%s: %s" % (type(e).__name__, e)}
+    rows = summary.get("days") or []
+    return {
+        "window": summary.get("window") or P5_WINDOW_DAYS,
+        "total_days": summary.get("total_days") or 0,
+        "compared": sum(int(row.get("compared") or 0) for row in rows),
+        "diff": sum(int(row.get("diff") or 0) for row in rows),
+        "diff_days": summary.get("diff_days") or 0,
+        "consecutive": summary.get("consecutive_clean_days") or 0,
+        "last_date": (rows[-1] or {}).get("date") if rows else None,
+        "ready": bool((summary.get("total_days") or 0) >= P5_WINDOW_DAYS
+                      and not summary.get("diff_days")),
+    }
+
+
 def _next_actions() -> Dict[str, Any]:
     """读下一步清单。
 
@@ -250,6 +283,7 @@ def collect() -> Dict[str, Any]:
         "tools": _tools(),
         "audit_rows": _audit_rows(),
         "coverage_gaps": _coverage_gaps(),
+        "p5": _p5_window(),
         "selfcheck": _self_checks(),
         "next": _next_actions(),
     }
@@ -313,6 +347,17 @@ def _render_next(nxt: Dict[str, Any]) -> str:
                                  "；".join(head), "；…" if more > 0 else "")
 
 
+def _render_p5(p5: Dict[str, Any]) -> str:
+    if p5.get("error"):
+        return "⚠ 读数不可用：%s" % p5["error"]
+    text = "%s/%s 天 · 对拍 %s / 差异 %s · 连续干净 %s 天" % (
+        p5.get("total_days"), P5_WINDOW_DAYS, p5.get("compared"), p5.get("diff"),
+        p5.get("consecutive"))
+    if p5.get("last_date"):
+        text += " · 最近 %s" % p5["last_date"]
+    return text if p5.get("ready") else text + " · 未达放行"
+
+
 def render_card(state: Dict[str, Any]) -> str:
     svc = state.get("service") or {}
     skills = state.get("skills") or {}
@@ -340,6 +385,7 @@ def render_card(state: Dict[str, Any]) -> str:
             _score_text(units)),
         "- 审计：%s 条" % (state.get("audit_rows") if state.get("audit_rows") is not None else "-"),
         "- 覆盖：%s" % _render_gaps(state.get("coverage_gaps") or {}),
+        "- P5 窗口：%s" % _render_p5(state.get("p5") or {}),
         "- 自检：%s" % _render_selfcheck(state.get("selfcheck") or {}),
         "- 下一步：%s" % _render_next(state.get("next") or {}),
         "",

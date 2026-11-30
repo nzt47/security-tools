@@ -107,6 +107,17 @@ JOBS: List[Dict[str, Any]] = [
         "note": "产物与工作树是否一致；只读，不重写报告",
     },
     {
+        "key": "session_events_shadow",
+        "name": "维护·P5 零差异报告",
+        "hour": 8,
+        "minute": 5,
+        "kind": "shell",
+        "argv": [sys.executable, "scripts/audit/session_events_shadow_report.py",
+                 "--days", "30", "--soft", "--json"],
+        "note": ("P5 放行判据：30 天窗口零差异。日桶按 UTC ⇒ 北京时间 08:00 后才翻页；"
+                 "--soft 让未达窗口的日子只报数、不把任务记成失败"),
+    },
+    {
         "key": "capability_manifest_check",
         "name": "维护·能力清单自检",
         "hour": 8,

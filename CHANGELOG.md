@@ -4,6 +4,31 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-11-30: P5 放行演练（副本重建 + 回滚）+ 每日零差异报告进调度与交接卡 ✅
+
+**影响模块**: `scripts/audit/session_events_rebuild_drill.py`（新）、`tests/unit/test_session_events_rebuild_drill.py`（新）、
+`scripts/session_events_project.py`、`agent/maintenance/zero_token_jobs.py`、`scripts/handoff_snapshot.py`、
+`tests/unit/test_handoff_snapshot_p5.py`（新）
+
+- **放行判据 3、4 先做成可复跑演练**（不依赖 30 天时间锁）：`session_events_rebuild_drill.py` 备份每个会话副本 →
+  从事件派生（与读者同序：seq 升序）→ 写重建副本 → **逐行比**，再逐条断言 `READ`/`WRITE`/`COMPAT` 的回退路径。
+  全程沙盒（`data/session_events/_drills/<时间戳>/`），生产副本只读；每个写路径都登记并核对「全在沙盒内」。
+  差异分三类（`count` / `order_same_ts` / `content`），不混成一句"有差异"。13 条用例。
+- **首次演练结果（2026-11-30 20:26，本机）**：79 个事件会话 / 80 个有副本 / 可比 80 / 仅事件 5 / 仅副本 6；
+  **逐行相等 68 个**，**6 个会话 20 行不相等，全部是 `order_same_ts`**（同秒 user/assistant 对被换了顺序）。
+  根因：`session_events_project.py` 历史投影按 `(ts, id)` 排序，`id` 是 sha256 ⇒ 同秒对按摘要顺序排。
+  回滚检查 12 条全过（`COMPAT` 是 D2 开关，如实标「待 D2」而不是算过）。
+  ⇒ **D1 灰度不能一刀切全量**：这 6 个会话要么排除，要么在判据里写明「同秒对顺序」可解释。
+- **修投影器（只管未来）**：排序键改成**只按 ts 稳定排序**（同秒保留原文件顺序），事件 append-only 规则不变，
+  历史事件一个字没改；补 1 条回归用例（同秒对必须保持 user→assistant）。
+- **每日零差异报告进调度**：零 token 作业 `维护·P5 零差异报告`（**08:05**，shell，`--days 30 --soft --json`）——
+  日桶按 UTC ⇒ 北京时间 08:00 后才翻页，08:05 跑的是刚翻页的那天；`--soft` 让未满 30 天的日子只报数、不把任务记成失败。
+- **交接卡新增 P5 窗口行**：`- P5 窗口：3/30 天 · 对拍 8242 / 差异 0 · 连续干净 3 天 · 最近 2026-11-30 · 未达放行`，
+  读数直接来自 `session_events.shadow_daily(30)`（只读）；读数失败显式上屏，**不折算成 0**。
+- **顺手修一个真 bug**：本机 site-packages 里也有一个 `agent` 包 ⇒ `handoff_snapshot.py` 没插仓库根时
+  `from agent import session_events` 会 import 到它（实测 `ImportError: cannot import name 'session_events'`）。
+  已在脚本头部把仓库根插到 `sys.path[0]`。
+
 ## [CHG] - 2026-11-30: 轮次合并历史问话 / 低频入口收「更多」/ 通用设置并回对话工具条 ✅
 
 **影响模块**: `yunshu-ui/src/workbench/WorkbenchChatPage.tsx`、`components/workbench/panels/ChatPanel.tsx`、

@@ -28,6 +28,14 @@ class TestCatalog:
         slots = [(j["hour"], j["minute"]) for j in z.JOBS]
         assert len(slots) == len(set(slots)), slots
 
+    def test_P5零差异报告作业在08点05分且软失败(self):
+        """日桶按 UTC ⇒ 北京时间 08:00 之后跑才翻页；未达 30 天不能把每日任务记成失败。"""
+        job = z._BY_KEY["session_events_shadow"]
+        assert (job["hour"], job["minute"]) == (8, 5)
+        assert job["kind"] == "shell"
+        assert "--soft" in job["argv"], "未达放行条件时脚本返回 1，必须带 --soft 才不会天天红"
+        assert job["argv"][1].replace("\\", "/").endswith("scripts/audit/session_events_shadow_report.py")
+
     def test_作业类型受支持(self):
         for job in z.JOBS:
             assert job["kind"] in {"shell", "http"}, job
