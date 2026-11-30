@@ -96,9 +96,10 @@ def _interactive_desktop() -> bool:
             if domain == "NT AUTHORITY" or profile.endswith("systemprofile"):
                 return False
             return str(getpass.getuser() or "").strip().upper() != "SYSTEM"
-        if sys.platform.startswith("linux"):
-            # 无头服务器（CI / 容器）没有 DISPLAY，xdg-open 同样弹不出窗口
-            return bool(str(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or "").strip())
+        # 【为什么不判 Linux 的 DISPLAY】读 DISPLAY / WAYLAND_DISPLAY 等于新增两个 env 读取点，
+        # 必须同批进 agent/settings/registry.py，否则「开关零缺口」必红（2026-11-30 实测 shard 4 两平台同红）；
+        # 而这两个是 OS 环境变量、不是云枢开关，登记进开关中心只会制造噪音 ⇒ 非 Windows 一律按"有桌面处理"，
+        # 真正失败由 xdg-open 的那一层报（异常走固定文案）。
         return True
     except Exception:  # noqa: BLE001 探测失败不阻断
         return True

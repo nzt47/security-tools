@@ -105,8 +105,9 @@ class TestOpenConfigFile:
 class TestDesktopPredicate:
     """「有没有交互桌面」这个判定本身要被测到（不只是被 monkeypatch 掉）。
 
-    平台相关：Windows 看域/profile/用户名（LocalSystem 的 USERNAME 常是"机器名$"），
-    Linux 看 DISPLAY（无头服务器 xdg-open 同样弹不出窗口）。
+    平台相关：只有 Windows 有可靠的"无桌面"信号（LocalSystem 的 USERNAME 常是"机器名$"，
+    域是 NT AUTHORITY、profile 落在 systemprofile）；非 Windows 一律按"有桌面处理"
+    —— 判 Linux 的 DISPLAY 等于新增两个未登记的 env 读取点，「开关零缺口」会红。
     """
 
     @pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows 专属信号")
@@ -135,17 +136,3 @@ class TestDesktopPredicate:
         monkeypatch.setattr(RS.getpass, "getuser", lambda: "DESKTOP-ABC$")
         assert RS._interactive_desktop() is False
 
-    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux 专属信号")
-    def test_无DISPLAY视为没有桌面(self, monkeypatch):
-        from agent.server_routes import routes_settings as RS
-
-        monkeypatch.delenv("DISPLAY", raising=False)
-        monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-        assert RS._interactive_desktop() is False
-
-    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux 专属信号")
-    def test_有DISPLAY视为有桌面(self, monkeypatch):
-        from agent.server_routes import routes_settings as RS
-
-        monkeypatch.setenv("DISPLAY", ":0")
-        assert RS._interactive_desktop() is True
