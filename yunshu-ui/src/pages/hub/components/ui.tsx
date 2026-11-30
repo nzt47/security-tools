@@ -7,7 +7,7 @@
  */
 export { Button, Checkbox, CodeBlock, Input, ModalBase, Notice, Radio, RowButton, SectionTitle, Select, Switch, Slider, Tabs, Textarea } from '@/components/ui'
 
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 // 全局 Badge 只在本文件内部使用（对外仍暴露 hub 那层带 color 枚举的 Badge）
 import {
   Badge as ToneBadge,
@@ -123,6 +123,27 @@ export function DataTable<T extends object>({
 }
 
 /** 加载态 —— 委托全局 ui/Loading（行内形态与密度由 className 保留） */
+/**
+ * 「点出来的详情」出现时自动滚进视口（2026-12-01）
+ * ------------------------------------------------------------------
+ * 【为什么需要】详情/查询结果若是**追加在列表下方**，用户点完只会看到"什么都没变"——
+ * 那块内容其实渲染了，只是在视口外（在线实测：反馈中心点「详情」后详情块 top≈1259，
+ * 视口 908）。彻底的修法是把详情放进 Modal；对"就该原位追加"的（文件信息、追踪详情），
+ * 至少在它出现时滚到可见，给出"点到了"的反馈。
+ * 【jsdom 兼容】scrollIntoView 在 jsdom 里不存在，调用前判类型，测试环境不会抛。
+ */
+export function useRevealOnChange<T extends HTMLElement = HTMLDivElement>(active: boolean) {
+  const ref = useRef<T | null>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!active || !el) return
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+  }, [active])
+  return ref
+}
+
 export function Loading({ text = '加载中…' }: { text?: string }) {
   return <UiLoading text={text} className="flex-row py-12" />
 }

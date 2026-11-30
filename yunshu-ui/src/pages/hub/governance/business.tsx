@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   Activity, BarChart3, ExternalLink, Gauge, Loader2, RefreshCw, Search, Server,
 } from 'lucide-react'
-import { Button, CodeBlock, ErrorBox, hubGet, Input, PageTabsHeader, Select, Tabs } from '../components/ui'
+import { Button, CodeBlock, ErrorBox, hubGet, Input, PageTabsHeader, Select, Tabs, useRevealOnChange } from '../components/ui'
 import {
   BUSINESS_DASHBOARD,
   BUSINESS_DEFINITIONS,
@@ -71,6 +71,9 @@ export default function BusinessBoard() {
   const [traces, setTraces] = useState<TraceRow[]>([])
   const [traceId, setTraceId] = useState('')
   const [traceDetail, setTraceDetail] = useState<Record<string, unknown> | null>(null)
+  // 详情/查询结果出现时滚到可见（点出来的东西不能落在视口外）
+  const metricRef = useRevealOnChange<HTMLDivElement>(Boolean(metricDetail))
+  const traceRef = useRevealOnChange<HTMLDivElement>(Boolean(traceDetail))
 
   const fail = (label: string, e: unknown) => setErr(label + '：' + (e instanceof Error ? e.message : String(e)))
 
@@ -241,7 +244,10 @@ export default function BusinessBoard() {
                 {busy === 'metric' ? <Loader2 size={11} className="animate-spin" /> : null} 查询
               </Button>
             </div>
+            {/* 【2026-12-01】查询结果是"点了才出现"的：出现时滚到可见，避免落在视口外像没反应。 */}
+          <div ref={metricRef}>
             {metricDetail && <CodeBlock maxH={224}>{JSON.stringify(metricDetail, null, 2)}</CodeBlock>}
+          </div>
           </div>
 
           {bizHealth && (
@@ -311,7 +317,9 @@ export default function BusinessBoard() {
                 ))}
               </div>
             )}
-            {traceDetail && <CodeBlock maxH={224} className="mt-1">{JSON.stringify(traceDetail, null, 2)}</CodeBlock>}
+            <div ref={traceRef}>
+          {traceDetail && <CodeBlock maxH={224} className="mt-1">{JSON.stringify(traceDetail, null, 2)}</CodeBlock>}
+        </div>
           </div>
         </div>
       )}

@@ -76,6 +76,20 @@ describe('FeedbackCenter', () => {
     }))
   })
 
+
+  it('详情用**弹窗**显示（原先追加在列表下方、落在视口外，等于没反应）', async () => {
+    fbGets()
+    render(<FeedbackCenter />)
+    await screen.findByText('答得不对')
+
+    fireEvent.click(screen.getByRole('button', { name: '查看反馈 f1' }))
+    const dialog = await screen.findByRole('dialog', { name: '反馈详情' })
+    expect(dialog.textContent).toContain('feedback_id')
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
   it('提交反馈：没有 trace_id 时禁用', async () => {
     fbGets()
     api.hubPost.mockResolvedValue({ ok: true })

@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   FileText, FolderOpen, GitBranch, HardDrive, Loader2, Play, RefreshCw, Search, Trash2, XOctagon,
 } from 'lucide-react'
-import { Button, Checkbox, CodeBlock, ErrorBox, hubGet, hubPost, Input, ModalBase, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
+import { Button, Checkbox, CodeBlock, ErrorBox, hubGet, hubPost, Input, ModalBase, Notice, PageTabsHeader, Select, Tabs, Textarea, useRevealOnChange } from '../components/ui'
 import {
   FILESYSTEM_INFO,
   FILESYSTEM_LIST,
@@ -78,6 +78,8 @@ export default function LocalResources() {
   const [absPath, setAbsPath] = useState('')
   const [items, setItems] = useState<FsItem[]>([])
   const [fileInfo, setFileInfo] = useState<Record<string, unknown> | null>(null)
+  // 文件信息出现时滚到可见（目录一长就落在视口外，像没反应）
+  const fileInfoRef = useRevealOnChange<HTMLDivElement>(Boolean(fileInfo))
   const [searchPattern, setSearchPattern] = useState('')
   const [searchResults, setSearchResults] = useState<Record<string, unknown> | null>(null)
   const [readPath, setReadPath] = useState('')
@@ -358,7 +360,10 @@ export default function LocalResources() {
               ))}
               {items.length === 0 && <div className="text-caption text-slate-500">空目录或路径不存在。</div>}
             </div>
+            {/* 【2026-12-01】文件信息是"点了才出现"的：出现时滚到可见（目录一长就落在视口外）。 */}
+          <div ref={fileInfoRef}>
             {fileInfo && <CodeBlock maxH={256} className="mt-2">{JSON.stringify(fileInfo, null, 2)}</CodeBlock>}
+          </div>
           </div>
 
           <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">

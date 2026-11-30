@@ -127,3 +127,29 @@ describe('TaskQueue', () => {
     await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/tasks/at1'))
   })
 })
+
+describe('任务队列 · 详情改用弹窗（2026-12-01）', () => {
+  it('点「详情」立即弹出详情（不再追加到表格下方）', async () => {
+    api.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/background/tasks/bg1') {
+        return { ok: true, task_id: 'bg1', name: '导出', status: 'running', detail: 'x' }
+      }
+      if (url.startsWith('/api/background/tasks?')) {
+        return { ok: true, total: 1, running: 1, active: 1,
+          tasks: [{ task_id: 'bg1', name: '导出', status: 'running', created_at: '2026-10-18 05:00' }],
+          orchestration: { total: 0, runs: [] } }
+      }
+      return { ok: true, total: 0, tasks: [], running: 0, active: 0, orchestration: { total: 0, runs: [] } }
+    })
+    render(<TaskQueue />)
+    await screen.findByText('导出')
+
+    fireEvent.click(screen.getByRole('button', { name: /任务详情 bg1/ }))
+    const dialog = await screen.findByRole('dialog', { name: '任务详情' })
+    expect(dialog.textContent).toContain('bg:bg1')
+    expect(dialog.textContent).toContain('task_id')
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+})

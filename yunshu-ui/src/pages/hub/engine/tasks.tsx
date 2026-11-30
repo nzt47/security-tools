@@ -19,7 +19,7 @@ import {
   Ban, CheckCircle2, Clock, FileText, Loader2, ListChecks, RefreshCw, X,
 } from 'lucide-react'
 import {
-  Button, CodeBlock, ErrorBox, hubGet, hubPost, Input, Notice, SectionTitle, Select,
+  Button, CodeBlock, ErrorBox, hubGet, hubPost, Input, ModalBase, Notice, SectionTitle, Select,
 } from '../components/ui'
 import {
   ASYNC_TASKS,
@@ -360,20 +360,24 @@ export default function TaskQueue() {
             </div>
           )}
         </div>
+        {/* 【2026-12-01】run 详情改成弹窗：原先追加在表格下方，表格一长就落在视口外（点「详情」像没反应）。 */}
         {orcDetailId && (
-          <div className="mt-2 rounded-sm border border-slate-800 bg-slate-950/60 p-2">
-            <div className="mb-1.5 flex flex-wrap items-center gap-2 text-caption text-slate-400">
-              <FileText size={11} className="text-cyan-400" /> run 详情
-              <span className="font-mono text-micro text-cyan-300">{orcDetailId}</span>
-              <span className="text-micro text-slate-500">只读投影：不含脚本源码与 stdout 原文</span>
-              <Button
-                type="button" variant="default" size="xs" className="ml-auto"
-                onClick={() => { setOrcDetailId(''); setOrcDetail(null) }}
-                aria-label="关闭 run 详情"
-              >
-                关闭
-              </Button>
-            </div>
+          <ModalBase
+            open
+            onClose={() => { setOrcDetailId(''); setOrcDetail(null) }}
+            title="run 详情"
+            header={(
+              <span className="flex flex-wrap items-center gap-2">
+                <FileText size={11} className="text-cyan-400" /> run 详情
+                <span className="font-mono text-micro text-cyan-300">{orcDetailId}</span>
+                <span className="text-micro text-slate-500">只读投影：不含脚本源码与 stdout 原文</span>
+              </span>
+            )}
+            closeButton
+            width="max-w-3xl"
+            scrollable
+            bodyClassName="space-y-2"
+          >
             {!orcDetail ? (
               <div className="text-caption text-slate-500">没有可读的 checkpoint（可能已被回收）。</div>
             ) : (
@@ -414,18 +418,28 @@ export default function TaskQueue() {
                 ) : null}
               </div>
             )}
-          </div>
+          </ModalBase>
         )}
       </div>
 
+      {/* 【2026-12-01】任务详情 / 结果也改成弹窗：原先落在表格下方，表格一长就在视口外。 */}
       {detail && (
-        <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-          <div className="mb-1 flex items-center gap-2 text-caption text-slate-400">
-            <FileText size={11} className="text-cyan-400" /> {detailLabel}
-            <Button type="button" onClick={() => setDetail(null)} variant="default" size="xs" className="ml-auto">关闭</Button>
-          </div>
-          <CodeBlock maxH={288}>{JSON.stringify(detail, null, 2)}</CodeBlock>
-        </div>
+        <ModalBase
+          open
+          onClose={() => setDetail(null)}
+          title="任务详情"
+          header={(
+            <span className="flex items-center gap-2">
+              <FileText size={11} className="text-cyan-400" /> {detailLabel}
+            </span>
+          )}
+          closeButton
+          width="max-w-3xl"
+          scrollable
+          bodyClassName="space-y-2"
+        >
+          <CodeBlock maxH={400}>{JSON.stringify(detail, null, 2)}</CodeBlock>
+        </ModalBase>
       )}
     </div>
   )

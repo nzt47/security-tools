@@ -20,7 +20,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   BookOpen, CheckCircle2, FileText, Loader2, MessageSquare, RefreshCw, Send, Star,
 } from 'lucide-react'
-import { Button, CodeBlock, ErrorBox, hubGet, hubPost, Input, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
+import { Button, CodeBlock, ErrorBox, hubGet, hubPost, Input, ModalBase, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
 import DevNotesPanel from './dev-notes'
 import {
   FEEDBACK_LIST,
@@ -274,14 +274,20 @@ export default function FeedbackCenter() {
             {rows.length === 0 && <div className="text-caption text-slate-500">没有符合条件的反馈。</div>}
           </div>
 
+          {/* 【2026-12-01】详情改成**弹窗**：原先追加在列表下方，50 条时详情块 top≈1259（视口 908）⇒
+              点「详情」看起来什么都没发生。弹窗不受列表长度与滚动位置影响。 */}
           {detail && (
-            <div className="mt-2">
-              <div className="mb-1 flex items-center gap-2 text-caption text-slate-400">
-                <FileText size={11} className="text-cyan-400" /> 详情
-                <Button type="button" variant="default" size="xs" onClick={() => setDetail(null)}>关闭</Button>
-              </div>
-              <CodeBlock maxH={224}>{JSON.stringify(detail, null, 2)}</CodeBlock>
-            </div>
+            <ModalBase
+              open
+              onClose={() => setDetail(null)}
+              title="反馈详情"
+              closeButton
+              width="max-w-3xl"
+              scrollable
+              bodyClassName="space-y-2"
+            >
+              <CodeBlock maxH={400}>{JSON.stringify(detail, null, 2)}</CodeBlock>
+            </ModalBase>
           )}
         </div>
       )}

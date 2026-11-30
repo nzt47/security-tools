@@ -4,6 +4,30 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-12-01: 修「点详情什么都不显示」（反馈中心 / 任务队列，含同类排查）✅
+
+**影响模块**: `yunshu-ui/src/pages/hub/governance/feedback.tsx`、`yunshu-ui/src/pages/hub/engine/tasks.tsx`、
+`yunshu-ui/src/pages/hub/governance/business.tsx`、`yunshu-ui/src/pages/hub/local/index.tsx`、
+`yunshu-ui/src/pages/hub/components/ui.tsx`（新增 `useRevealOnChange`）、对应 4 个测试文件
+
+- **现象**：反馈中心·反馈列表点「详情」、调试与开关·任务队列点「详情」，界面毫无反应。
+- **根因（不是没请求，是渲染在视口外）**：详情块是**追加在列表/表格下方**的行内 `<CodeBlock>`。
+  用无头浏览器实测：点「详情」后详情块**确实渲染了**，但它的 `top≈1259`，而视口只有 908 ——
+  用户看不到任何变化，读起来就是"点了什么都不显示"。列表越长越必然（最多 50 条）。
+- **修法**：
+  · **反馈详情 / 任务详情 / 任务结果 / 编排 run 详情** ⇒ 改**弹窗**（`ModalBase` + `CodeBlock`），
+    与列表长度、滚动位置无关，点完立刻可见；
+  · **业务看板「指标详情 / 追踪详情」、本地资源「文件信息」** ⇒ 保留原位追加（它们就该贴着表单/文件列表），
+    但新增 `useRevealOnChange`（`components/ui` 的 hub 层小钩子）：内容出现时 `scrollIntoView({block:'center'})`
+    滚进视口；jsdom 没有该方法时静默跳过。
+- **同类排查（Owner 问的第二问）**：全量扫了 `CodeBlock` 的 19 个页面/组件 ——
+  其中**点击才出现**且可能落在视口外的共 6 处（上面列的全部）；其余是**常驻展示**（语义层配置 / 过程蒸馏可用性 /
+  关联统计 / 事件预览 / 模块指标 / 迁移与传输结果等），不属于"点了没反应"，不改。
+  `skill-detail-drawer`（抽屉）、`ModuleDetail`（详情页）本身就在可见区域，未改。
+- 用例：反馈「详情用弹窗 + 关闭」（原有用例同步适配）、任务队列「详情用弹窗」、
+  `useRevealOnChange` 2 条（出现即滚到可见 / jsdom 无该方法不抛）；前端全量 **234 文件 / 1753 条通过**；
+  `ui:check` 通过（量具读数不变）。
+
 ## [CHG] - 2026-11-30: 修「点开关后页面自己跳回顶部」（工具集 / 工作流 / 开关中心等共用外壳）✅
 
 **影响模块**: `yunshu-ui/src/pages/hub/components/ui.tsx`（新增 `RefreshHint`）、
