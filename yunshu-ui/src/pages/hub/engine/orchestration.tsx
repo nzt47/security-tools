@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { FileStack, Loader2, Play, RefreshCw, Settings2, Wand2 } from 'lucide-react'
-import { Button, Checkbox, CodeBlock, ErrorBox, hubGet, hubPost, Input, Notice, SectionTitle, Textarea } from '../components/ui'
+import { Button, Checkbox, CodeBlock, ErrorBox, hubGet, hubPost, Input, Notice, SectionTitle, Textarea, useRevealOnChange } from '../components/ui'
 import {
   ORCHESTRATOR_SEMANTIC_CONFIG,
   PLANNING_TOGGLE,
@@ -39,6 +39,9 @@ export default function EngineOrchestration() {
   const [paths, setPaths] = useState('')
   const [distill, setDistill] = useState<Record<string, unknown> | null>(null)
   const [confirmPlan, setConfirmPlan] = useState(false)
+  // 【2026-12-01】蒸馏结果是"点了才出现"的：卡片在页面底部时，288px 的结果会落在视口外
+  // （同 §11.40 反馈/任务详情那次实测）。它就该贴着按钮原位展示，所以用出现即滚到可见。
+  const distillRef = useRevealOnChange<HTMLDivElement>(Boolean(distill))
 
   const fail = (label: string, e: unknown) => setErr(label + '：' + (e instanceof Error ? e.message : String(e)))
 
@@ -199,7 +202,9 @@ export default function EngineOrchestration() {
           </Button>
           <span className="text-micro text-slate-500">产物会固化为 workflow / skill；这里是唯一入口（此前只有 API）。</span>
         </div>
-        {distill && <CodeBlock maxH={288} className="mt-2">{JSON.stringify(distill, null, 2)}</CodeBlock>}
+        <div ref={distillRef} data-testid="distill-reveal">
+          {distill && <CodeBlock maxH={288} className="mt-2">{JSON.stringify(distill, null, 2)}</CodeBlock>}
+        </div>
       </div>
     </div>
   )

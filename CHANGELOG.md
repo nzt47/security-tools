@@ -4,6 +4,17 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-12-01: 编排「开始蒸馏」结果出现即滚到可见（§11.40 同类风险收口）✅
+
+**影响模块**: `yunshu-ui/src/pages/hub/engine/orchestration.tsx`、`orchestration.test.tsx`
+
+- **背景**：§11.40 修完 6 处「点了没反应」后，还留了一处同类风险被记录未改：编排页「开始蒸馏」的结果块
+  原位追加在按钮下方（`maxH=288`），卡片在页面底部时整块落在视口外 —— 用户点完只看到"什么都没变"。
+- **修法**：**不**改成弹窗（结果就该贴着 query/paths 读），改用 §11.40 的第二套做法 ——
+  `useRevealOnChange` 包住结果块，出现时 `scrollIntoView({ block: 'center' })`；jsdom 无该方法时静默跳过。
+- **用例**：编排页新增 1 条（点「执行蒸馏」后 `scrollIntoView` 被调用且 `block=center`、结果容器在）；
+  前端全量 **234 文件 / 1754 条通过**；`ui:check` 通过（量具读数不变：raw_* 0 / 任意值字号 0）。
+
 ## [CHG] - 2026-12-01: P5 D1 灰度名单判据落地（Owner 拍板「同秒对写明可解释」）✅
 
 **影响模块**: `scripts/audit/session_events_d1_list.py`（新增）、`tests/unit/test_session_events_d1_list.py`（新增 13 条）、

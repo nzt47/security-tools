@@ -19,6 +19,7 @@ afterEach(() => {
   cleanup()
   api.hubGet.mockReset()
   api.hubPost.mockReset()
+  delete (Element.prototype as unknown as Record<string, unknown>).scrollIntoView
 })
 
 function gets() {
@@ -70,6 +71,20 @@ describe('EngineOrchestration', () => {
     fireEvent.click(screen.getByRole('button', { name: '执行蒸馏' }))
     expect(await screen.findByText(/至少提供一个/)).toBeTruthy()
     expect(api.hubPost).not.toHaveBeenCalled()
+  })
+
+  it('蒸馏结果出现时滚到可见（否则卡片在底部会像"点了没反应"）', async () => {
+    gets()
+    api.hubPost.mockResolvedValue({ ok: true, artifacts: [] })
+    const spy = vi.fn()
+    ;(Element.prototype as unknown as Record<string, unknown>).scrollIntoView = spy
+    render(<EngineOrchestration />)
+    await screen.findByLabelText('蒸馏 query')
+    fireEvent.change(screen.getByLabelText('蒸馏 query'), { target: { value: '把排障流程固化成工作流' } })
+    fireEvent.click(screen.getByRole('button', { name: '执行蒸馏' }))
+    await waitFor(() => expect(spy).toHaveBeenCalled())
+    expect(spy.mock.calls[0][0]).toMatchObject({ block: 'center' })
+    expect(screen.getByTestId('distill-reveal')).toBeTruthy()
   })
 
   it('蒸馏带 query 时 POST {query, paths, top_k}', async () => {
