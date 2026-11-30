@@ -42,7 +42,7 @@ import sys
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if ROOT not in sys.path:  # 允许从任意目录直接运行
@@ -132,6 +132,15 @@ def build_list(report: Dict[str, Any], events_dir: Path, sessions_dir: Path,
         explained.append(entry)
         sessions.append(entry)
 
+    # 【报告自洽性】ineligible 里点名却没进 diff 的会话 = 报告本身不完整（或新版报告换了字段），
+    #   不校验就会静默漏掉一个会话 —— 名单看起来"可出"，实际少了一个，审计查不出来。
+    named = {str(s) for s in (report.get("ineligible_sessions") or [])}
+    covered = {str(row.get("sid") or "") for row in report.get("diff") or []}
+    missing = sorted(named - covered)
+    if missing:
+        reasons.append("报告不自洽：%d 个 ineligible 会话不在 diff 明细里（%s）"
+                       % (len(missing), "、".join(missing[:3])))
+
     if rejected:
         reasons.append("有 %d 个会话未解释，不能进名单" % len(rejected))
     if not sessions:
@@ -188,8 +197,8 @@ def print_human(plan: Dict[str, Any]) -> None:
     for row in plan["rejected"]:
         print("  未解释        : %-34s %-14s %s" % (row["sid"], row["status"], row["why"]))
     verdict = plan["verdict"]
-    print("结论            : %s" % ("名单可出" if verdict["ready"]
-                                    else "拒绝出名单 —— " + "；".join(verdict["reasons"])))
+    conclusion = "名单可出" if verdict["ready"] else "拒绝出名单 —— " + "；".join(verdict["reasons"])
+    print("结论            : %s" % conclusion)
     if verdict["ready"]:
         print("env（.env 里配，不要贴到命令/日志）:")
         print("  CP_SESSION_EVENTS_READ_SESSIONS=%s" % plan["env"]["CP_SESSION_EVENTS_READ_SESSIONS"])

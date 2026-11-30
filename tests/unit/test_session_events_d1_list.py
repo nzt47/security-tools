@@ -111,8 +111,8 @@ class TestSameTsVerify:
 
     def test_同一秒多一行判不可解释(self, tmp_path):
         events, sessions = _prepare(tmp_path, {
-            "s2": ([_msg("user", "在吗")], [_event("s2", 1, "user", "在吗"),
-                                            _event("s2", 2, "assistant", "在")]),
+            "s2": ([_msg("user", "在吗")],
+                   [_event("s2", 1, "user", "在吗"), _event("s2", 2, "assistant", "在")]),
         })
         proof = L.verify_same_ts("s2", events, sessions)
         assert proof["ok"] is False and proof["bad_count"] == 1
@@ -188,6 +188,16 @@ class TestBuildList:
         code, plan = _run(tmp_path, pairs, _report(["a", "b", "c"], []), capsys)
         assert code == 1 and plan["verdict"]["ready"] is False
         assert any("上限" in r for r in plan["verdict"]["reasons"])
+
+    def test_报告不自洽时拒绝出名单(self, tmp_path, capsys):
+        # ineligible 点名了 b，但 diff 明细里没有它 ⇒ 报告不完整，不能出名单（避免静默漏会话）
+        pairs = {"a": ([_msg("user", "hi")], [_event("a", 1, "user", "hi")])}
+        report = _report(["a"], [])
+        report["ineligible_sessions"] = ["b"]
+        code, plan = _run(tmp_path, pairs, report, capsys)
+        assert code == 1 and plan["verdict"]["ready"] is False
+        assert plan["env"] == {}
+        assert any("不自洽" in r for r in plan["verdict"]["reasons"])
 
     def test_同一会话不重复(self, tmp_path, capsys):
         pairs = {"a": ([_msg("user", "hi")], [_event("a", 1, "user", "hi")])}
