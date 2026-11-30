@@ -430,7 +430,7 @@
       "name": "utils",
       "layer": "utils",
       "file_path": "",
-      "in_degree": 33,
+      "in_degree": 34,
       "out_degree": 0
     },
     {
@@ -4687,7 +4687,7 @@
       "layer": "server_routes",
       "file_path": "agent/server_routes/routes_settings.py",
       "in_degree": 0,
-      "out_degree": 12
+      "out_degree": 13
     },
     {
       "path": "agent.settings",
@@ -26762,11 +26762,24 @@
     },
     {
       "source": "agent.server_routes.routes_settings",
+      "target": "agent.utils",
+      "source_layer": "server_routes",
+      "target_layer": "utils",
+      "import_type": "from_import",
+      "line": 57,
+      "source_file": "agent/server_routes/routes_settings.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_settings",
       "target": "agent.security.approval_session",
       "source_layer": "server_routes",
       "target_layer": "security",
       "import_type": "import",
-      "line": 171,
+      "line": 181,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -26779,7 +26792,7 @@
       "source_layer": "server_routes",
       "target_layer": "settings",
       "import_type": "from_import",
-      "line": 478,
+      "line": 488,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -26792,7 +26805,7 @@
       "source_layer": "server_routes",
       "target_layer": "unknown",
       "import_type": "from_import",
-      "line": 413,
+      "line": 423,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -26805,7 +26818,7 @@
       "source_layer": "server_routes",
       "target_layer": "unknown",
       "import_type": "from_import",
-      "line": 429,
+      "line": 439,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -37788,8 +37801,8 @@
   "stats": {
     "total_files": 847,
     "total_nodes": 730,
-    "total_edges": 2457,
-    "cross_layer_edges": 1557,
+    "total_edges": 2458,
+    "cross_layer_edges": 1558,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
