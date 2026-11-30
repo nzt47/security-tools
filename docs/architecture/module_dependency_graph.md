@@ -112,6 +112,7 @@ flowchart LR
         agent_learning_budget["agent.learning_budget"]
         agent_learning_metrics["agent.learning_metrics"]:::crosslayer
         agent_learning_metrics_api["agent.learning_metrics_api"]
+        agent_llm_default["agent.llm_default"]
         agent_llm_idle_gate["agent.llm_idle_gate"]
         agent_llm_key["agent.llm_key"]:::crosslayer
         agent_llm_monitor["agent.llm_monitor"]:::crosslayer
@@ -1803,6 +1804,7 @@ flowchart LR
     agent_network_observability -.-> agent_monitoring_business_metrics
     agent_network_config --> agent_logging_utils
     agent_network_config --> agent_env_config_manager
+    agent_network_config --> agent_llm_default
     agent_network_config -.-> agent_tools
     agent_network_config -.-> agent_guardrails_ssrf_guard
     agent_observability_acr --> agent_observability
@@ -3326,9 +3328,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 847
-- 模块节点数: 730
-- 依赖边数: 2458
+- 扫描文件数: 848
+- 模块节点数: 731
+- 依赖边数: 2459
 - 跨层调用数: 1558
 - 违规调用数: 0
 - 动态 import 数: 1
