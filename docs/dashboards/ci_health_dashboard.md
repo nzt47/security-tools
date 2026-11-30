@@ -217,6 +217,7 @@
 | 2026-11-30 | `a7e17b3` | 100.0% (10/10) | 0 | 0 | 77.50 | — | 0 | ↑ | feat(p5): D1 灰度名单判据落地（Owner 拍板「同秒对写明可解释」）+ 只读生成器 |
 | 2026-11-30 | `dda49b9` | 100.0% (10/10) | 0 | 0 | 48.78 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-11-30 | `2399923` | 100.0% (10/10) | 0 | 0 | 53.31 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-11-30 | `b754718` | 100.0% (10/10) | 0 | 0 | 78.03 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
