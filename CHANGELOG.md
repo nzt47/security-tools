@@ -33,11 +33,16 @@
   · 交接卡 P5 行：日桶文件**损坏**与"还没开始计时"原先都被读成 0 天 ⇒ `shadow_daily` 新增
     `corrupt/error`，卡片改印「读数不可用」；另加"覆盖的自然日跨度"，区分"有数据的天数"与"真的有 30 天证据"；
   · `_interactive_desktop` 只看用户名会漏判 LocalSystem（USERNAME 常是"机器名$"）⇒ 同时看
-    `USERDOMAIN == NT AUTHORITY` 与 SYSTEM 专用 `USERPROFILE`；非 Windows 按平台分流
-    （Linux 无 `DISPLAY`/`WAYLAND_DISPLAY` 同样弹不出窗口），用例按平台分组（CI 首跑就抓到
-    Linux 腿红：`assert True is False`）；
-  · **CI 实红修掉**：`subprocess.Popen` 少了 `**_proc.hidden_kwargs()`，被
-    `test_proc_hidden_window.py` 的"Windows 黑窗"守卫抓到（run 46420798201 的 shard 3 两平台同红）。
+    `USERDOMAIN == NT AUTHORITY` 与 SYSTEM 专用 `USERPROFILE`；**非 Windows 一律按"有桌面"处理**
+    —— 判 Linux 的 `DISPLAY` 等于新增两个未登记的 env 读取点，「开关零缺口」必红（见下）。
+- **判绿与部署（2026-11-30 22:4x）**：`ci.yml` run **`46436654937`**（`919270126`）**success（30/30，attempt=1）**；
+  部署 `919270126`（先停旧后端，构建后 direct 拉起 pid 55048，就绪 63.4s），bundle **`index-JJY5Ve5x.js`**，
+  三处一致、冒烟 3×200；调度 **28 个 / 启用 28**（新增 `维护·P5 零差异报告`，每天 08:05、零 token）。
+- **本轮三次 CI 真红（都已修，见交接文档 §11.37.8）**：① 裸 `subprocess.Popen` 被
+  `test_proc_hidden_window` 判「Windows 弹黑窗」（run `46420798201` shard 3 两平台）；
+  ② 用例跨平台假设错（`_interactive_desktop` 只在 Windows 分支看域，ubuntu shard 3 红，run `46427127112`）；
+  ③ 判 Linux 的 `DISPLAY`/`WAYLAND_DISPLAY` 是**未登记的 env 读取点** ⇒
+  `test_settings_registry::test_zero_gap_between_scan_and_registry` 红（run `46430597573` shard 4 两平台）。
 
 
 ## [CHG] - 2026-11-30: P5 放行演练（副本重建 + 回滚）+ 每日零差异报告进调度与交接卡 ✅
