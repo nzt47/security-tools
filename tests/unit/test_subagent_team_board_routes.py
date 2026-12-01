@@ -62,6 +62,12 @@ class TestBoardRead:
         body = client.get("/api/subagent/board?status=done&limit=5").get_json()
         assert [r["task_id"] for r in body["records"]] == ["t-2"]
 
+    def test_待介入口径(self, make_client):
+        client = make_client()
+        body = client.get("/api/subagent/board?scope=attention").get_json()
+        assert [r["task_id"] for r in body["records"]] == ["t-1"], "done 是终态，不进待介入"
+        assert body["attention"] == 1 and body["total"] == 2
+
 
 class TestClaimRelease:
     def test_认领成功_重复他人认领_409_force_抢占(self, make_client):
@@ -110,6 +116,23 @@ class TestHandoff:
         assert r.get_json()["code"] == "invalid_handoff"
 
 
+class TestAck:
+    def test_标记已处理不改状态并移出待介入(self, make_client):
+        client = make_client()
+        r = client.post("/api/subagent/board/ack", json={"task_id": "t-1", "owner": "alice"})
+        assert r.status_code == 200, r.get_data(as_text=True)
+        task = r.get_json()["task"]
+        assert task["status"] == "pending", "标记已处理不改执行结果"
+        assert task["handled_by"] == "alice"
+        body = client.get("/api/subagent/board?scope=attention").get_json()
+        assert body["records"] == [] and body["attention"] == 0
+
+    def test_不存在_404(self, make_client):
+        client = make_client()
+        assert client.post("/api/subagent/board/ack",
+                           json={"task_id": "t-nope"}).status_code == 404
+
+
 class TestDisabled:
     def test_关闭开关四条路由都_404(self, make_client, monkeypatch):
         client = make_client()
@@ -119,6 +142,7 @@ class TestDisabled:
             ("/api/subagent/board/claim", {"task_id": "t-1", "owner": "a"}),
             ("/api/subagent/board/release", {"task_id": "t-1"}),
             ("/api/subagent/board/handoff", {"task_id": "t-1", "to": "b"}),
+            ("/api/subagent/board/ack", {"task_id": "t-1"}),
         ):
             assert client.post(path, json=body).status_code == 404
 
@@ -139,5 +163,6 @@ def real_url_paths() -> set:
 
 def test_四条看板路由已在真实入口注册(real_url_paths):
     for p in ("/api/subagent/board", "/api/subagent/board/claim",
-              "/api/subagent/board/release", "/api/subagent/board/handoff"):
+              "/api/subagent/board/release", "/api/subagent/board/handoff",
+              "/api/subagent/board/ack"):
         assert p in real_url_paths

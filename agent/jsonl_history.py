@@ -33,6 +33,9 @@ DEFAULT_TAIL_BYTES = 256 * 1024
 #: 也不返回一个看着精确、实则截断的数字（静默失真比缺失更难查）。
 DEFAULT_COUNT_BYTES = 64 * 1024 * 1024
 
+#: 退回尾窗时要读多少条（等价于"尾窗内的全部行"）；只用于全量读的降级分支。
+DEFAULT_FOLD_LIMIT = 100_000
+
 
 def append_jsonl(path: str, record: dict) -> bool:
     """追加一条记录（一行 JSON）；失败仅告警并返回 False
@@ -96,6 +99,42 @@ def read_jsonl_tail(path: str, limit: int, *,
         # 从字节偏移处切开，首行大概率是半行 —— 丢弃，不能让它变成一条假记录
         lines = lines[1:]
     return _parse_lines(lines[-limit:])
+
+
+def read_jsonl_all(path: str, *,
+                   max_bytes: int = DEFAULT_COUNT_BYTES) -> tuple[list[dict], bool]:
+    """读取整份文件（文件原序：旧 → 新），返回 (records, truncated)
+
+    与 read_jsonl_tail 的分工：尾窗读回答"最近发生了什么"，本函数回答
+    "整份文件里一共有哪些实体"（例如任务板要按 task_id 折叠出**全部**
+    任务，只看 256 KiB 尾窗会静默丢掉更早的任务）。
+
+    【truncated 必须如实披露】文件超过 max_bytes 时**退回尾窗**并返回
+    truncated=True；调用方要把这个标记报给用户，不能拿"窗口内的统计"
+    冒充全量 —— 静默失真比缺失更难查。
+
+    Args:
+        path: JSONL 文件路径。
+        max_bytes: 全量读上限（字节）。超过即降级为尾窗读。
+
+    Returns:
+        (records, truncated)：坏行跳过；文件缺失 / 不可读 ⇒ ([], False)。
+    """
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return [], False
+    if size <= 0:
+        return [], False
+    if size > max(0, int(max_bytes)):
+        return read_jsonl_tail(path, DEFAULT_FOLD_LIMIT), True
+    try:
+        with open(path, "rb") as f:
+            blob = f.read()
+    except OSError as e:
+        logger.warning("JSONL 全量读取失败: path=%s err=%s", path, e)
+        return [], False
+    return _parse_lines(blob.decode("utf-8", errors="replace").splitlines()), False
 
 
 def _parse_lines(lines: list[str]) -> list[dict]:

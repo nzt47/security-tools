@@ -1544,7 +1544,8 @@ def register_routes(app, state):
                             "error": "Team 任务板已关闭（CP_TEAM_BOARD_ENABLED=0）"}), 404
         try:
             data = board.board(status=request.args.get("status", ""),
-                               limit=request.args.get("limit", 50))
+                               limit=request.args.get("limit", 50),
+                               scope=request.args.get("scope", ""))
             data["ok"] = True
             return jsonify(data)
         except Exception as e:  # noqa: BLE001 读面失败要显式报错，不伪装成空看板
@@ -1617,6 +1618,29 @@ def register_routes(app, state):
             if mapped is not None:
                 return mapped
             return _fail(e, log="看板释放失败")
+
+    @app.route("/api/subagent/board/ack", methods=["POST"])
+    @trace_route("Subagent")
+    @require_token
+    @log_request(show_response=False)
+    def api_subagent_board_ack():
+        """标记任务「已处理」（不改 status；用于把历史 failed 清出待介入视图）"""
+        from agent.subagent.task_board import task_board as board
+
+        denied = _board_guard()
+        if denied is not None:
+            return denied
+        data = request.get_json(silent=True) or {}
+        try:
+            rec = board.ack(str(data.get("task_id") or ""),
+                            owner=str(data.get("owner") or ""),
+                            note=str(data.get("note") or ""))
+            return jsonify({"ok": True, "task": rec})
+        except Exception as e:  # noqa: BLE001
+            mapped = _board_action_error(e)
+            if mapped is not None:
+                return mapped
+            return _fail(e, log="看板标记已处理失败")
 
     @app.route("/api/subagent/board/handoff", methods=["POST"])
     @trace_route("Subagent")

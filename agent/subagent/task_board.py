@@ -35,7 +35,9 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from agent.jsonl_history import append_jsonl, count_jsonl_lines, read_jsonl_tail
+from agent.jsonl_history import (
+    append_jsonl, count_jsonl_lines, read_jsonl_all, read_jsonl_tail,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,12 +56,23 @@ GOAL_MAX_CHARS = 160
 #: 实际上就是"窗口内的全部事件"；坏行由 read_jsonl_tail 跳过。
 _FOLD_SCAN_LIMIT = 100_000
 
+#: 全量折叠读的字节上限：超过则退回尾窗，并把 truncated=True 如实报出
+#: （1 MiB 的看板读一次约 5~10ms；上限只是防"文件涨到几百 MB 时轮询把内存打满"）
+BOARD_FOLD_MAX_BYTES = 64 * 1024 * 1024
+
+#: 看板一页最多返回多少条（超过一律截到本值，避免单次响应过大）
+BOARD_MAX_PAGE = 200
+
 #: 合法 'board_op' / 'status' 取值（供调用方与用例对拍，防止口径漂移）
 BOARD_OPS = ("create", "update")
 STATUSES = ("pending", "running", "done", "failed", "superseded")
 
-#: Team 任务板的三种人工动作（**不改 status**，只改 owner/租约/version）
-BOARD_ACTIONS = ("claim", "release", "handoff")
+#: 「待介入」口径：这些状态需要人看一眼（done / superseded 是终态，不用管）
+ATTENTION_STATUSES = ("pending", "running", "failed")
+
+#: Team 任务板的人工动作（**都不改 status**，只改 owner/租约/version/已处理标记）
+#: ack = 标记已处理（failed 一次性清出「待介入」视图；成绩仍归执行结果）
+BOARD_ACTIONS = ("claim", "release", "handoff", "ack")
 
 #: 认领租约（秒）：过期后允许他人接手（防"认领后失踪"卡死任务）
 DEFAULT_LEASE_SECONDS = 1800
@@ -138,10 +151,17 @@ class TaskRecord:
     lease_until: str = ""
     #: 该任务被认领/交接的次数（乐观锁版本；每次动作 +1）
     version: int = 0
-    #: 最近一次动作（claim / release / handoff；普通事件为空）
+    #: 最近一次动作（claim / release / handoff / ack；普通事件为空）
     board_action: str = ""
     #: 交接备注 / 动作原因
     note: str = ""
+    # ── 人工「标记已处理」（只作用于「待介入」视图，**不改 status**）──
+    #: 标记时间（ISO8601；空 = 未标记）。下一次真实执行会写新行把它清掉
+    handled_at: str = ""
+    #: 标记人
+    handled_by: str = ""
+    #: 标记备注
+    handled_note: str = ""
 
     def to_dict(self) -> dict:
         """字段声明序的普通 dict（JSON 可序列化）"""
@@ -223,6 +243,17 @@ def status_from_outcome(outcome: Any) -> str:
     if outcome is None:
         return "pending"
     return "done" if bool(getattr(outcome, "ok", False)) else "failed"
+
+
+def needs_attention(row: Mapping[str, Any]) -> bool:
+    """该任务是否需要人介入：pending / running / failed 且**未被标记已处理**
+
+    done / superseded 是终态，不进「待介入」；已 ack 的 failed 也不进
+    （标记只影响视图，不改 status —— 成绩永远是执行结果说了算）。
+    """
+    if _text(row.get("handled_at")):
+        return False
+    return _text(row.get("status")) in ATTENTION_STATUSES
 
 
 # ════════════════════════════════════════════════════════════
@@ -448,6 +479,15 @@ class TaskBoard:
         """释放认领（owner 为空 = 不校验持有者；非空且不匹配 ⇒ BoardConflict）"""
         return self._act("release", task_id, owner=owner, note=note)
 
+    def ack(self, task_id: str, *, owner: str = "", note: str = "") -> dict:
+        """标记「已处理」（**不改 status**，只补 handled_*；append-only）
+
+        用途：把成百上千条历史 failed（本机实测 179 条）一次性清出「待介入」
+        视图，而**不**伪造执行结果。下一次真实执行会写一行新事件，handled_*
+        自然被清空（新行来自 build_record，不带这两个字段）。
+        """
+        return self._act("ack", task_id, owner=owner, note=note)
+
     def handoff(self, task_id: str, to: str, *, owner: str = "", note: str = "",
                 lease_seconds: int = DEFAULT_LEASE_SECONDS) -> dict:
         """把任务交接给另一个人（to 必填；非持有者交接 ⇒ BoardConflict）"""
@@ -489,7 +529,12 @@ class TaskBoard:
             rec["note"] = _text(note)
             rec["board_op"] = "update"
             rec["version"] = int(_int_or_none(latest.get("version")) or 0) + 1
-            if action == "release":
+            if action == "ack":
+                # 只补"人已看过"的标记；status / owner / 租约一律不动
+                rec["handled_at"] = now
+                rec["handled_by"] = who
+                rec["handled_note"] = _text(note)
+            elif action == "release":
                 rec["owner"] = ""
                 rec["claimed_at"] = ""
                 rec["lease_until"] = ""
@@ -501,25 +546,71 @@ class TaskBoard:
                 raise BoardError("看板写入失败（审计/磁盘）", code="board_write_failed")
             return rec
 
-    def board(self, *, status: str = "", limit: int = 50) -> dict:
-        """看板当前态（折叠后）+ 按状态分组计数（供 /api/subagent/board）"""
+    def _fold_all(self) -> tuple[list[dict], int, bool]:
+        """**全量**折叠：返回 (任务最新在前, 事件行数, truncated)
+
+        【为什么不再用 tail 窗口】旧实现走 query() 的 256 KiB 尾窗，1363 个任务
+        只折叠出最近 50 个、更早的静默消失（2026-12-01 真机实测 50/1363）。
+        读整份文件在 1 MiB 量级只要几毫秒；只有超过 BOARD_FOLD_MAX_BYTES 才
+        退回尾窗，并由调用方把 truncated 如实报给用户。
+        """
+        rows, truncated = read_jsonl_all(self._path, max_bytes=BOARD_FOLD_MAX_BYTES)
+        latest: dict[str, tuple[int, dict]] = {}
+        for position, row in enumerate(rows):
+            if not isinstance(row, Mapping):
+                continue
+            tid = _text(row.get("task_id"))
+            if not tid:
+                continue  # 没有 task_id 的行无法归属到任何任务（坏行）
+            latest[tid] = (position, dict(row))
+        ordered = [row for _, row in sorted(latest.values(),
+                                            key=lambda item: item[0], reverse=True)]
+        return ordered, len(rows), truncated
+
+    def board(self, *, status: str = "", limit: int = 50, scope: str = "") -> dict:
+        """看板当前态（**全量**折叠后）+ 分组计数（供 /api/subagent/board）
+
+        口径（2026-12-02 修）：
+        - records：本页任务（最新更新在前），受 status / scope / limit 三重过滤；
+        - counts：**全盘**口径（折叠后全部任务按 status 计数），不随过滤而变
+          —— 否则"筛了失败以后其它状态都变 0"，用户没法判断该不该切回去；
+        - total：折叠后的**任务数**（旧版给的是事件行数，UI「共 50 条」据此
+          把窗口当成了全量）；events：事件行数，两个数分别披露；
+        - matched：过滤后命中的任务数（> count 表示还有下一页）；
+        - attention：需要人介入的任务数（pending/running/failed 且未 ack）；
+        - truncated：折叠是否退回了尾窗（true 时 counts/total 只是窗口内读数）。
+        """
         want = _text(status).strip()
+        scope_key = _text(scope).strip().lower()
         try:
-            limit = max(1, min(int(limit), 200))
+            limit = max(1, min(int(limit), BOARD_MAX_PAGE))
         except (TypeError, ValueError):
             limit = 50
-        records = self.query(limit=limit)
-        if want:
-            records = [r for r in records if _text(r.get("status")) == want]
+        tasks, events, truncated = self._fold_all()
         counts = {s: 0 for s in STATUSES}
-        for r in records:
-            key = _text(r.get("status")) or "pending"
+        attention = 0
+        for row in tasks:
+            key = _text(row.get("status")) or "pending"
             counts[key] = counts.get(key, 0) + 1
+            if needs_attention(row):
+                attention += 1
+        matched = tasks
+        if want:
+            matched = [r for r in matched if _text(r.get("status")) == want]
+        if scope_key == "attention":
+            matched = [r for r in matched if needs_attention(r)]
+        records = matched[:limit]
         return {
             "records": records,
             "count": len(records),
             "counts": counts,
-            "total": self.total(),
+            "total": len(tasks),
+            "events": events,
+            "matched": len(matched),
+            "attention": attention,
+            "limit": limit,
+            "scope": scope_key,
+            "truncated": truncated,
             "write_failed": self.write_failed,
         }
 

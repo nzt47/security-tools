@@ -33,6 +33,7 @@ import {
   SUBAGENT_BOARD,
   SUBAGENT_LIST,
   SUBAGENT_RUNS,
+  subagentBoardAck,
   subagentBoardClaim,
   subagentBoardHandoff,
   subagentBoardRelease,
@@ -387,6 +388,12 @@ interface BoardTask {
   round?: number
   lease_until?: string
   updated_at?: string
+  created_at?: string
+  subagent?: string
+  source?: string
+  /** 人工「标记已处理」时间（只影响待介入视图，不改 status） */
+  handled_at?: string
+  handled_by?: string
   [k: string]: unknown
 }
 
@@ -395,43 +402,83 @@ interface BoardPayload {
   records?: BoardTask[]
   counts?: Record<string, number>
   count?: number
+  /** 折叠后的**任务数**（不是事件行数；2026-12-02 修） */
   total?: number
+  /** append-only 事件行数（与 total 分别披露，不再拿它冒充任务数） */
+  events?: number
+  /** 过滤后命中的任务数（> count 说明还有更多） */
+  matched?: number
+  /** 需要人介入的任务数（pending/running/failed 且未标记已处理） */
+  attention?: number
+  limit?: number
+  /** true = 全量折叠退回 256 KiB 尾窗，此时计数只是窗口内读数 */
+  truncated?: boolean
 }
 
 const BOARD_STATUS_LABELS: Record<string, string> = {
   pending: '待办', running: '进行中', done: '完成', failed: '失败', superseded: '被取代',
 }
 
+/** 状态展示顺序（与后端 STATUSES 同序） */
+const BOARD_STATUS_ORDER = ['pending', 'running', 'done', 'failed', 'superseded']
+
 const BOARD_OWNER_KEY = 'yunshu.team.owner'
 
+/** 看板视图：服务端过滤（不是在 100 条里筛）—— 待介入 / 失败 / 全部 */
+type BoardScope = 'attention' | 'failed' | 'all'
+
+const BOARD_SCOPE_ITEMS: ReadonlyArray<{ value: BoardScope; label: string }> = [
+  { value: 'attention', label: '待介入' },
+  { value: 'failed', label: '失败' },
+  { value: 'all', label: '全部' },
+]
+
+/** 每页条数（后端上限 200；「本页失败全部标记」也按本页） */
+const BOARD_PAGE_SIZE = 100
+
 /**
- * 「任务板」块（E2-2）—— 委派任务的认领 / 释放 / 交接。
+ * 「任务板」块（E2-2）—— 委派任务的全量折叠视图 + 认领 / 释放 / 交接 / 标记已处理。
  *
- * 【乐观锁语义】他人持有未过期租约时认领 ⇒ 后端 409；界面如实把错误显示出来
- * （不吞成"成功"）。释放/交接只对持有者开放（按钮 disabled，服务端仍是最终裁判）。
- * 【为什么不新增叶子页】同「运行中」：页面文件集参与 ui_reachability 派生。
+ * 【2026-12-02 修】旧实现只折叠 256 KiB 尾窗 ⇒ 真机 1363 个任务只显示 50 个，
+ * 更早的静默消失；「共 N 条」的分母又是事件行数。现在读数由后端**全量折叠**给出，
+ * 本组件只负责如实展示：任务数 / 事件行数 / 命中数 / 本页条数 / 是否退回窗口。
+ * 【为什么默认「待介入」】1363 条里 done 1184 条是终态，全展开只会把待办的埋掉；
+ * failed 可「标记已处理」移出视图（只加标记，**不改执行结果**）。
+ * 【为什么批量标记只按本页】179 条历史 failed 逐个点不现实，但也不能一键清空全部
+ * ——只清"眼前这一屏"，剩下的重新筛选后再点，动作范围始终可见。
  */
 function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
   const [tasks, setTasks] = useState<BoardTask[]>([])
-  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [meta, setMeta] = useState<BoardPayload>({})
+  const [scope, setScope] = useState<BoardScope>('attention')
   const [handoffs, setHandoffs] = useState<Record<string, string>>({})
   const [disabled, setDisabled] = useState(false)
   const [me, setMe] = useState<string>(() => {
     try { return localStorage.getItem(BOARD_OWNER_KEY) || '我' } catch { return '我' }
   })
 
+  const counts = meta.counts || {}
+  const total = Number(meta.total || 0)
+  const events = Number(meta.events || 0)
+  const matched = Number(meta.matched ?? meta.total ?? 0)
+  const shown = Number(meta.count ?? tasks.length)
+  const truncated = !!meta.truncated
+
   const load = useCallback(async () => {
     try {
-      const d = await hubGet<BoardPayload>(SUBAGENT_BOARD)
+      const qs = new URLSearchParams({ limit: String(BOARD_PAGE_SIZE) })
+      if (scope === 'attention') qs.set('scope', 'attention')
+      if (scope === 'failed') { qs.set('scope', 'attention'); qs.set('status', 'failed') }
+      const d = await hubGet<BoardPayload>(SUBAGENT_BOARD + '?' + qs.toString())
       setTasks(Array.isArray(d?.records) ? d.records : [])
-      setCounts(d?.counts || {})
+      setMeta(d || {})
       setDisabled(false)
     } catch (e) {
       const msg = String(e)
-      if (msg.includes('404')) { setDisabled(true); setTasks([]); return }
+      if (msg.includes('404')) { setDisabled(true); setTasks([]); setMeta({}); return }
       onError(msg)
     }
-  }, [onError])
+  }, [onError, scope])
 
   useEffect(() => { void load() }, [load])
 
@@ -452,15 +499,32 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
 
   if (disabled) return null
 
-  const total = Object.values(counts).reduce((a, b) => a + (Number(b) || 0), 0)
+  // 空板折叠成一行：1363 条里没有待介入的时候，不该占掉半屏
+  if (total === 0) {
+    return (
+      <div className="mb-4 text-caption text-slate-500" data-testid="team-board">
+        <span data-testid="board-empty">任务板：暂无任务（子代理委派完成后自动上板）</span>
+      </div>
+    )
+  }
+
+  const failedIds = tasks
+    .filter((r) => String(r.status || '') === 'failed' && !r.handled_at)
+    .map((r) => r.task_id)
 
   return (
     <div className="mb-5" data-testid="team-board">
       <SectionTitle
         title="任务板"
-        description="委派任务的认领 / 交接；他人持有未过期租约时认领会冲突（409）"
+        description="全量折叠的委派任务；认领/交接只是协作标记，不改变执行结果"
       />
       <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-slate-500">
+        <Tabs
+          aria-label="任务板视图"
+          value={scope}
+          onChange={(v) => setScope(v as BoardScope)}
+          items={BOARD_SCOPE_ITEMS.map((i) => ({ value: i.value, label: i.label }))}
+        />
         <span>认领身份</span>
         <Input
           size="xs"
@@ -471,102 +535,155 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
           onChange={(e) => saveMe(e.target.value)}
         />
         <span data-testid="board-counts">
-          共 {total} 条：
-          {Object.entries(BOARD_STATUS_LABELS).map(([key, label]) => `${label} ${counts[key] || 0}`).join(' · ')}
+          共 {total} 个任务（事件 {events} 行）：
+          {BOARD_STATUS_ORDER.map((key) => (BOARD_STATUS_LABELS[key] || key) + ' ' + (counts[key] || 0)).join(' · ')}
+          {' · '}待介入 {Number(meta.attention || 0)}
         </span>
+        <span data-testid="board-window">当前显示 {shown} / {matched} 条</span>
+        {truncated && (
+          <span className="text-amber-400" data-testid="board-truncated">
+            看板文件过大：以上计数只覆盖最近窗口，不是全量
+          </span>
+        )}
       </div>
       <Card>
         {tasks.length === 0 ? (
           <div className="p-3 text-caption text-slate-500" data-testid="board-empty">
-            看板暂无任务（子代理委派完成后会上板）
+            {scope === 'attention'
+              ? '没有需要介入的任务（完成 / 已标记已处理的失败已折叠）'
+              : '该筛选下没有任务'}
           </div>
         ) : (
-          <DataTable
-            data={tasks}
-            keyField="task_id"
-            columns={[
-              {
-                key: 'goal', title: '任务',
-                render: (r) => (
-                  <span className="flex flex-col" data-testid={`board-row-${r.task_id}`}>
-                    <span className="line-clamp-1 max-w-md text-xs text-slate-200" title={String(r.goal || '')}>
-                      {String(r.goal || '（无目标）')}
+          <>
+            <DataTable
+              data={tasks}
+              keyField="task_id"
+              columns={[
+                {
+                  key: 'goal', title: '任务',
+                  render: (r) => (
+                    <span className="flex flex-col" data-testid={'board-row-' + r.task_id}>
+                      <span className="line-clamp-1 max-w-md text-xs text-slate-200" title={String(r.goal || '')}>
+                        {String(r.goal || '（无目标）')}
+                      </span>
+                      <span className="font-mono text-micro text-slate-500">
+                        {r.task_id} · 第 {Number(r.round || 1)} 轮 · v{Number(r.version || 0)}
+                      </span>
                     </span>
-                    <span className="font-mono text-micro text-slate-500">
-                      {r.task_id} · 第 {Number(r.round || 1)} 轮 · v{Number(r.version || 0)}
+                  ),
+                },
+                {
+                  key: 'status', title: '状态',
+                  render: (r) => {
+                    const s = String(r.status || 'pending')
+                    return (
+                      <span className="flex items-center gap-1">
+                        <Badge color={RUN_STATUS_COLOR[s] ?? 'slate'}>{BOARD_STATUS_LABELS[s] || s}</Badge>
+                        {r.handled_at && (
+                          <span className="text-micro text-slate-500" title={'标记人 ' + String(r.handled_by || '')}>
+                            已处理
+                          </span>
+                        )}
+                      </span>
+                    )
+                  },
+                },
+                {
+                  key: 'owner', title: '认领者',
+                  render: (r) => {
+                    const owner = String(r.owner || '')
+                    return (
+                      <span className="text-xs" data-testid={'board-owner-' + r.task_id}>
+                        {owner || <span className="text-slate-500">未认领</span>}
+                      </span>
+                    )
+                  },
+                },
+                {
+                  key: 'updated_at', title: '最近更新 / 来源',
+                  render: (r) => (
+                    <span className="flex flex-col font-mono text-micro text-slate-500">
+                      <span>{String(r.updated_at || '—')}</span>
+                      <span>{String(r.subagent || '—')}{r.source ? ' · ' + String(r.source) : ''}</span>
                     </span>
-                  </span>
-                ),
-              },
-              {
-                key: 'status', title: '状态',
-                render: (r) => {
-                  const s = String(r.status || 'pending')
-                  return <Badge color={RUN_STATUS_COLOR[s] ?? 'slate'}>{BOARD_STATUS_LABELS[s] || s}</Badge>
+                  ),
                 },
-              },
-              {
-                key: 'owner', title: '认领者',
-                render: (r) => {
-                  const owner = String(r.owner || '')
-                  return (
-                    <span className="text-xs" data-testid={`board-owner-${r.task_id}`}>
-                      {owner || <span className="text-slate-500">未认领</span>}
-                    </span>
-                  )
+                {
+                  key: 'actions', title: '操作',
+                  render: (r) => {
+                    const owner = String(r.owner || '')
+                    const mine = owner === me && !!me
+                    const canAck = String(r.status || '') === 'failed' && !r.handled_at
+                    return (
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="xs"
+                          variant="default"
+                          disabled={!!owner && !mine}
+                          data-testid={'board-claim-' + r.task_id}
+                          onClick={() => act(subagentBoardClaim, { task_id: r.task_id, owner: me }, r.task_id)}
+                        >
+                          认领
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="default"
+                          disabled={!mine}
+                          data-testid={'board-release-' + r.task_id}
+                          onClick={() => act(subagentBoardRelease, { task_id: r.task_id, owner: me }, r.task_id)}
+                        >
+                          释放
+                        </Button>
+                        <Input
+                          size="xs"
+                          className="w-24"
+                          placeholder="交接给"
+                          value={handoffs[r.task_id] || ''}
+                          disabled={!mine}
+                          data-testid={'board-handoff-input-' + r.task_id}
+                          onChange={(e) => setHandoffs((d) => ({ ...d, [r.task_id]: e.target.value }))}
+                        />
+                        <Button
+                          size="xs"
+                          variant="default"
+                          disabled={!mine || !String(handoffs[r.task_id] || '').trim()}
+                          data-testid={'board-handoff-' + r.task_id}
+                          onClick={() => act(subagentBoardHandoff, {
+                            task_id: r.task_id, to: handoffs[r.task_id], owner: me,
+                          }, r.task_id)}
+                        >
+                          交接
+                        </Button>
+                        {canAck && (
+                          <Button
+                            size="xs"
+                            variant="danger-outline"
+                            data-testid={'board-ack-' + r.task_id}
+                            onClick={() => act(subagentBoardAck, { task_id: r.task_id, owner: me }, r.task_id)}
+                          >
+                            标记已处理
+                          </Button>
+                        )}
+                      </div>
+                    )
+                  },
                 },
-              },
-              {
-                key: 'actions', title: '操作',
-                render: (r) => {
-                  const owner = String(r.owner || '')
-                  const mine = owner === me && !!me
-                  return (
-                    <div className="flex items-center justify-end gap-1">
-                      <Button
-                        size="xs"
-                        variant="default"
-                        disabled={!!owner && !mine}
-                        data-testid={`board-claim-${r.task_id}`}
-                        onClick={() => act(subagentBoardClaim, { task_id: r.task_id, owner: me }, r.task_id)}
-                      >
-                        认领
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="default"
-                        disabled={!mine}
-                        data-testid={`board-release-${r.task_id}`}
-                        onClick={() => act(subagentBoardRelease, { task_id: r.task_id, owner: me }, r.task_id)}
-                      >
-                        释放
-                      </Button>
-                      <Input
-                        size="xs"
-                        className="w-24"
-                        placeholder="交接给"
-                        value={handoffs[r.task_id] || ''}
-                        disabled={!mine}
-                        data-testid={`board-handoff-input-${r.task_id}`}
-                        onChange={(e) => setHandoffs((d) => ({ ...d, [r.task_id]: e.target.value }))}
-                      />
-                      <Button
-                        size="xs"
-                        variant="default"
-                        disabled={!mine || !String(handoffs[r.task_id] || '').trim()}
-                        data-testid={`board-handoff-${r.task_id}`}
-                        onClick={() => act(subagentBoardHandoff, {
-                          task_id: r.task_id, to: handoffs[r.task_id], owner: me,
-                        }, r.task_id)}
-                      >
-                        交接
-                      </Button>
-                    </div>
-                  )
-                },
-              },
-            ]}
-          />
+              ]}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 text-caption text-slate-500">
+              <span>按最近更新排序；标记已处理只把失败移出「待介入」，不改执行结果</span>
+              {failedIds.length > 0 && (
+                <Button
+                  size="xs"
+                  variant="default"
+                  data-testid="board-ack-bulk"
+                  onClick={() => act(subagentBoardAck, { task_ids: failedIds, owner: me }, '')}
+                >
+                  本页失败全部标记已处理（{failedIds.length}）
+                </Button>
+              )}
+            </div>
+          </>
         )}
       </Card>
     </div>
@@ -604,19 +721,6 @@ function SubagentView({ onShowAssembly }: { onShowAssembly?: () => void }) {
 
   return (
     <>
-      <RunningRuns onError={setError} />
-      <TaskBoardPanel onError={setError} />
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <span className="text-xs text-slate-500">
-          装配一个分身请到「组装台」（六步 + 主权清单 + 装配预览，唯一创建入口）。
-          本页只列**存活分身**与生效来源：<span className="text-slate-400">模型已接线</span>
-          （空 = 跟随母体{deploymentModel ? `：${deploymentModel}` : '（母体模型未知）'}，指定则派生独立实例），
-          <span className="text-slate-400">角色已接线</span>
-          （受控模板；自由文本须显式选 template+text / full-system 档）。
-          记忆提供商业已接线（scoped 档按 provider 选真实后端）；工具源（tool_sources）仍是**声明字段**（尚未接线）。
-        </span>
-        <Button variant="primary" size="sm" onClick={onShowAssembly} data-testid="go-assembly"><Hammer size={12} /> 前往组装台</Button>
-      </div>
       {error && <div className="mb-4"><ErrorBox message={error} /></div>}
       {loading ? <Loading /> : (
         <Card>
@@ -710,6 +814,25 @@ function SubagentView({ onShowAssembly }: { onShowAssembly?: () => void }) {
           />
         </Card>
       )}
+      <RunningRuns onError={setError} />
+      <TaskBoardPanel onError={setError} />
+      <div className="mt-5" data-testid="subagent-deploy-roles">
+        <SectionTitle
+          title="部署 / 角色卡"
+          description="模型与角色的生效来源（逐行见上表「模型 / 角色 / 操作」）；装配与角色卡请到「组装台」"
+        />
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-slate-500">
+            装配一个分身请到「组装台」（六步 + 主权清单 + 装配预览，唯一创建入口）。
+            本页只列**存活分身**与生效来源：<span className="text-slate-400">模型已接线</span>
+            （空 = 跟随母体{deploymentModel ? `：${deploymentModel}` : '（母体模型未知）'}，指定则派生独立实例），
+            <span className="text-slate-400">角色已接线</span>
+            （受控模板；自由文本须显式选 template+text / full-system 档）。
+            记忆提供商业已接线（scoped 档按 provider 选真实后端）；工具源（tool_sources）仍是**声明字段**（尚未接线）。
+          </span>
+          <Button variant="primary" size="sm" onClick={onShowAssembly} data-testid="go-assembly"><Hammer size={12} /> 前往组装台</Button>
+        </div>
+      </div>
     </>
   )
 }

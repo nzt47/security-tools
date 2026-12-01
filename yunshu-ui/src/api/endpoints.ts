@@ -693,6 +693,8 @@ export const SUBAGENT_BOARD = '/api/subagent/board';
 export const subagentBoardClaim = '/api/subagent/board/claim';
 export const subagentBoardRelease = '/api/subagent/board/release';
 export const subagentBoardHandoff = '/api/subagent/board/handoff';
+// 标记「已处理」（不改 status；把历史 failed 清出「待介入」视图）
+export const subagentBoardAck = '/api/subagent/board/ack';
 
 // ===============================================================
 //  插件 / 心跳 / 可观测 / 杂项

@@ -13,6 +13,7 @@ import json
 
 import pytest
 
+from agent.subagent import task_board as tb_module
 from agent.subagent.task_board import (
     BoardConflict,
     BoardError,
@@ -111,10 +112,69 @@ def test_board_groups_and_filters(board):
     data = board.board()
     assert data["count"] == 2
     assert data["counts"]["pending"] == 1 and data["counts"]["done"] == 1
+    assert data["total"] == 2, "total 是折叠后的任务数（不是事件行数）"
+    assert data["events"] == 3, "events 才是事件行数；两个数分别披露"
     assert data["records"][0]["task_id"] == "t-1", "最近更新的任务在前"
     only_done = board.board(status="done")
     assert [r["task_id"] for r in only_done["records"]] == ["t-2"]
-    assert only_done["counts"]["done"] == 1 and only_done["counts"]["pending"] == 0
+    assert only_done["matched"] == 1 and only_done["count"] == 1
+    assert only_done["counts"]["pending"] == 1, \
+        "counts 恒为全盘口径：筛 done 不能把 pending 抹成 0（否则用户看不出还有待办）"
+
+
+# ── 2026-12-02：全量折叠 / 待介入视图 / 标记已处理 ──
+
+
+def test_board_折叠全部任务而不是尾窗(tmp_path):
+    """真机 bug 的回归：旧实现只看 256 KiB 尾窗，1363 个任务只折叠出 50 个"""
+    b = TaskBoard(path=str(tmp_path / "big.jsonl"))
+    pad = "x" * 1200  # 每行 ~1.2 KB ⇒ 300 行约 360 KB，远超 256 KiB 尾窗
+    for i in range(300):
+        b.record({"task_id": "t-%03d" % i, "status": "done",
+                  "goal": "任务 %d" % i, "note": pad})
+    data = b.board(limit=10)
+    assert data["total"] == 300, "total 必须是折叠后的全部任务数"
+    assert data["events"] == 300
+    assert data["counts"]["done"] == 300, "counts 必须是全盘口径（不是本页 10 条）"
+    assert data["count"] == 10 and data["matched"] == 300
+    assert data["truncated"] is False
+    # 对照：尾窗读看不到最早的任务 —— 这正是旧实现静默丢任务的原因
+    assert "t-000" not in {r["task_id"] for r in b.query(limit=400)}
+
+
+def test_board_超上限退回尾窗并如实标记(tmp_path, monkeypatch):
+    """超过折叠上限时必须说"只覆盖窗口"，不能拿窗口读数冒充全量"""
+    b = TaskBoard(path=str(tmp_path / "big.jsonl"))
+    # 文件必须比尾窗（256 KiB）还大，否则"退回尾窗"其实仍读得到全量，测不出截断
+    for i in range(400):
+        b.record({"task_id": "t-%03d" % i, "status": "done", "note": "x" * 800})
+    monkeypatch.setattr(tb_module, "BOARD_FOLD_MAX_BYTES", 1024)
+    data = b.board(limit=5)
+    assert data["truncated"] is True, "超过上限必须如实标记（不能拿窗口读数冒充全量）"
+    assert data["events"] < 400, "退回尾窗后事件数必然少于全量"
+    assert data["total"] <= data["events"]
+
+
+def test_ack_标记已处理不改_execution_status_并移出待介入(board):
+    board.record({"task_id": "t-3", "status": "failed", "goal": "炸了"})
+    before = board.board()
+    assert before["attention"] == 2, "pending + failed 都要人看一眼"
+    assert before["matched"] == 3
+    before_lines = len(_lines(board))
+
+    rec = board.ack("t-3", owner="alice", note="已知失败，先放过")
+    assert rec["status"] == "failed", "标记已处理不得改执行结果（成绩是执行结果说了算）"
+    assert rec["handled_at"] and rec["handled_by"] == "alice"
+    assert rec["handled_note"] == "已知失败，先放过"
+
+    after = board.board()
+    assert after["attention"] == 1
+    assert "t-3" not in {r["task_id"] for r in board.board(scope="attention")["records"]}
+    assert [r["task_id"] for r in board.board(status="failed")["records"]] == ["t-3"], \
+        "失败筛选仍能看到（只是默认视图折叠了）"
+    assert len(_lines(board)) == before_lines + 1, "append-only：只增行不改旧行"
+    with pytest.raises(BoardNotFound):
+        board.ack("t-nope", owner="alice")
 
 
 def test_latest_on_missing_file(tmp_path):
