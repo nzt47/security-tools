@@ -347,6 +347,10 @@ export const CP_SETTINGS = '/api/cp/settings';
 export const CP_OPEN_CONFIG_FILE = '/api/cp/config-file/open';
 /** 改单个开关（A 级直接生效；B 级返回 202 待第二位人工确认） */
 export const cpSetting = (key: string) => `/api/cp/settings/${encodeURIComponent(key)}`;
+/** 解锁 A/B 级灰项（2026-12-02）：写覆盖层 + 注释 .env 行（服务端复核值不变） */
+export const cpSettingUnlock = (key: string) => `/api/cp/settings/${encodeURIComponent(key)}/unlock`;
+/** 重新锁定：恢复 .env 行 + 删覆盖层 */
+export const cpSettingLockBack = (key: string) => `/api/cp/settings/${encodeURIComponent(key)}/lock-back`;
 // ===============================================================
 //  技能评审 / 评估（/api/skills-mgmt/assess|classes|queue|review）
 // ===============================================================

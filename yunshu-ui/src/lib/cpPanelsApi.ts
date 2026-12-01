@@ -36,7 +36,7 @@ import type {
   SettingsView,
 } from './cpPanelsTypes'
 
-import { CP } from '@/api/endpoints';
+import { CP, cpSettingLockBack, cpSettingUnlock } from '@/api/endpoints';
 
 const PREFIX = CP
 
@@ -285,12 +285,12 @@ export function confirmSetting(
 }
 
 export function unlockSetting(key: string, body: Record<string, unknown> = {}): Promise<{ ok: boolean; code?: string; error?: string; key?: string; env_name?: string; value_unchanged?: boolean; editable?: boolean; locked_kind?: string }> {
-  return request(PREFIX + '/settings/' + encodeURIComponent(key) + '/unlock', { method: 'POST', body: { ...body, confirm: true } })
+  return request(cpSettingUnlock(key), { method: 'POST', body: { ...body, confirm: true } })
 }
 
 /** 重新锁定：恢复 .env 行 + 删覆盖层（解锁的反向操作） */
 export function lockBackSetting(key: string): Promise<{ ok: boolean; key?: string }> {
-  return request(PREFIX + '/settings/' + encodeURIComponent(key) + '/lock-back', { method: 'POST' })
+  return request(cpSettingLockBack(key), { method: 'POST' })
 }
 
 /** 回滚到默认（`source` 回到 `default`；也用于撤销 `ui_override`） */
