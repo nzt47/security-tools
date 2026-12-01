@@ -31,6 +31,7 @@ import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, ModalBase, Pa
 import SubagentRowActions from './SubagentRowActions'
 import {
   SUBAGENT_BOARD,
+  SUBAGENT_DELEGATE,
   SUBAGENT_LIST,
   SUBAGENT_RUNS,
   subagentBoardAck,
@@ -616,6 +617,18 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                     const owner = String(r.owner || '')
                     const mine = owner === me && !!me
                     const canAck = String(r.status || '') === 'failed' && !r.handled_at
+                    // 重试 = 用看板上记录的目标 + 上一轮 delegation_id 走既有「二次派发」
+                    // （服务端 validate_previous 会再校验一次；已到第二轮的直接禁用）
+                    const failed = String(r.status || '') === 'failed'
+                    const roundNo = Number(r.round || 1)
+                    const canRetry = failed
+                      && !!String(r.delegation_id || '')
+                      && roundNo < 2
+                    const retryTitle = !failed
+                      ? '只有失败的任务需要重试'
+                      : roundNo >= 2
+                        ? '已是第二轮：二次派发最多两轮（再做请新建任务）'
+                        : '用看板上记录的目标重新派发一轮（目标按 160 字截断；会记成第 2 轮）'
                     return (
                       <div className="flex items-center justify-end gap-1">
                         <Button
@@ -646,6 +659,27 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                         >
                           交接
                         </Button>
+                        {canRetry && (
+                          <Button
+                            size="xs"
+                            variant="default"
+                            title={retryTitle}
+                            data-testid={'board-retry-' + r.task_id}
+                            onClick={() => {
+                              const ok = window.confirm(
+                                '重试：按看板记录的目标「' + String(r.goal || '').slice(0, 60) +
+                                '」重新派发一轮（记成第 2 轮，会消耗 token）。继续？',
+                              )
+                              if (!ok) return
+                              void act(SUBAGENT_DELEGATE, {
+                                task: String(r.goal || ''),
+                                previous_delegation_id: String(r.delegation_id || ''),
+                              }, r.task_id)
+                            }}
+                          >
+                            重试
+                          </Button>
+                        )}
                         {canAck && (
                           <Button
                             size="xs"

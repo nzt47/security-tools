@@ -464,6 +464,27 @@ describe('分身 · Team 任务板', () => {
     )
   })
 
+  it('失败任务可「重试」：带上上一轮 delegation_id 走既有二次派发', async () => {
+    boardRows = [{ ...TASK, status: 'failed', delegation_id: 'dlg-prev-1', round: 1 }]
+    const spy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-retry-dlg-task-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('board-retry-dlg-task-1'))
+    await waitFor(() => expect(postCalls.some((c) => c.url.includes('/api/subagent/delegate'))).toBe(true))
+    expect(postCalls.find((c) => c.url.includes('/subagent/delegate'))!.body).toEqual({
+      task: '把设计稿拆成步骤',
+      previous_delegation_id: 'dlg-prev-1',
+    })
+    spy.mockRestore()
+  })
+
+  it('已是第二轮时重试按钮不出现（二次派发最多两轮）', async () => {
+    boardRows = [{ ...TASK, status: 'failed', delegation_id: 'dlg-prev-2', round: 2 }]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-row-dlg-task-1')).toBeInTheDocument())
+    expect(screen.queryByTestId('board-retry-dlg-task-1')).toBeNull()
+  })
+
   it('默认只拉「待介入」视图（服务端过滤），读数按任务数披露', async () => {
     boardRows = [{ ...TASK }]
     render(<WorkshopAgents />)
