@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-01T21:05:00+08:00",
+ "updated_at": "2026-12-02T03:00:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1541,6 +1541,30 @@
    "title": "分身任务板真 bug：尾窗折叠只显示 50/1363 个任务 + total 是事件行数 + failed 179 无处置 + 布局",
    "criteria": "2026-12-01 真机：data/subagent_task_board.jsonl 1.1 MiB / 1676 事件 / 1363 任务（done 1184、failed 179、claim 从未使用）。根因 board() 走 query() 的 256 KiB 尾窗折叠 ⇒ 只看到最近 50 个任务，更早的静默消失；total 又是事件行数 ⇒ UI「共 50 条」把窗口当全量。修法：① agent/jsonl_history.py 新增 read_jsonl_all()（整份顺序读，≤64 MiB 超限退回尾窗并返回 truncated=True，调用方必须如实披露）；② board() 全量折叠，读数分三个数互不冒名 total=折叠后任务数 / events=事件行数 / matched=过滤命中，counts 恒为全盘口径，新增 attention + scope=attention + limit + truncated；③ 新增 POST /api/subagent/board/ack「标记已处理」（append-only 追加 handled_at/by/note，status/owner/租约一律不动；下一次真实执行写新行自然清掉；支持 task_ids 本页批量）；④ 前端默认「待介入」三视图（待介入/失败/全部）+ 显示 {shown}/{matched} + 退窗时红字提醒 + 「最近更新/来源」列 + 已处理徽标 + 单条与批量标记；⑤ 分身页布局改「分身列表 → 运行中 → 任务板 → 部署/角色卡」+ 空板折叠成一行。验证：pytest 3 文件 36 passed（含全量折叠回归、与尾窗读对照、超上限退窗标记、ack 不改 status）；前端 agents.test 30 passed；ui:check 全绿；route_ui_coverage 干净 worktree 重派生（活体 556 / ui 496 / 该进却未进 0 / content_hash 44ea529df0fa5785）。真机读数：total 1363 · events 1676 · attention 179 · truncated False。",
    "next": "已完成（f095368e9 代码 + b44605d25 派生，合并 7261d9714）。**没做**：failed 的「重试」（重新派发需要原始 delegation 上下文与执行器接线，另开条目）；claim/handoff 仍无人使用（0 次），暂按「人的协作板」定位，接进执行器另议。"
+  },
+  {
+   "id": "alarm-sources-a-class",
+   "status": "done",
+   "priority": "P1",
+   "title": "消息中心接 A 档四类平台来源（notify / 后台任务 / 零 token / P5 日报）+ 类型清单从后端取",
+   "criteria": "2026-12-02 交付（afeb55c24）：agent/alarms/sources.py 四个只读 reader（去重键：notify 内容 sha1 / 后台任务 task_id / P5 日期 / 零 token 单条）+ 每 kind 开关与最小严重度（data/alarms_sources.json，默认全开 + 最小 warning）+ collector 的 ops 读者（读不到/被关闭走 keep，单源异常不中断）+ GET/POST /api/alarms/sources + 前端「消息中心·来源」四行开关。类型清单改造：GET /api/notification/types + 投影 type 映射（平台四类各自成 type，health/unit/audit 仍归 alert）。用例：sources 10 条 + 投影 2 条 + 面板 3 条。真机：notify 台账本机尚未生成、async_tasks 为空 ⇒ 0 条假告警；P5 4 天 diff 全空。",
+   "next": "已完成。观察真实产出（等一次自主运行失败 / 后台任务失败 / 零 token 待处理 / P5 差异）；若要接 B 档（审批待办只提醒 / 压缩失败 / 预算 shadow / 技能入轨失败 / 子代理 run / 反馈待处理 / 扩展健康 / LiveShare / 模型降级）另开条目。"
+  },
+  {
+   "id": "settings-grey-unlock",
+   "status": "done",
+   "priority": "P1",
+   "title": "开关中心灰项：locked_kind + unlock_hint +「只看可改」+ 解锁 A/B 级（实机 93 项）",
+   "criteria": "2026-12-02 交付（796cd5efc + 929f68c9b）：解析层 locked_kind/unlock_hint/unlockable（唯一判据 A/B + env_locked）；agent/settings/unlock.py（值先写覆盖层 → 注释 .env 行 → 落回 os.environ → 复核值不变，不一致自动回滚；lock_back 恢复行 + forget_env_applied）；EnvConfigManager.comment_out/uncomment（同一 .env 写入口，备份/锁/审计/测试期 fail-closed）；POST /api/cp/settings/<key>/unlock（confirm=true + 仅 human）与 /lock-back；前端分类徽章 + 解锁按钮（二次确认）+「只看可改」。实机：93 项（A72/B21）全解锁，值不一致 0、仍不可改 0；备份 data/_env_backup_unlock_20261202T002202.env；报告 data/_unlock_report.json。用例：unlock 5 条 + 页面 2 条。",
+   "next": "已完成。**运营口径变化**：这 93 项的权威来源变成覆盖层 —— 手改 .env 里对应行不再生效（行已注释），要改走开关中心或先「重新锁定」。C 级 137 项仍永久只读；动态族 5 项无 .env 行可注释（提示里写明）。"
+  },
+  {
+   "id": "team-board-retry",
+   "status": "done",
+   "priority": "P1",
+   "title": "任务板失败行「重试」：走既有二次派发（最多两轮）",
+   "criteria": "2026-12-02 交付（d6c34fcaf）：失败行新增「重试」→ POST /api/subagent/delegate（task=看板 goal + previous_delegation_id=上一轮），服务端 validate_previous/link_follow_up 再校验（必须真实上过板、不跨租户、未到第二轮）；round>=2 或无 delegation_id 不出按钮；点前 confirm 明说消耗 token 并记成第 2 轮。用例 2 条（点击命中 delegate body / round=2 不出现）。",
+   "next": "已完成。**没做**：claim/handoff 接进执行器 —— 0 次使用且语义未定（人在做就别自动派 / 认领即排队），两种都会改调度行为，需 Owner 先定调。"
   },
   {
    "id": "dsh-parity-e2-3-fork",
