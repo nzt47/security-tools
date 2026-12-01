@@ -13,6 +13,7 @@ flowchart LR
         agent_alarms_promql["agent.alarms.promql"]
         agent_alarms_rules["agent.alarms.rules"]:::crosslayer
         agent_alarms_samples["agent.alarms.samples"]
+        agent_alarms_sources["agent.alarms.sources"]
         agent_alarms_store["agent.alarms.store"]
     end
     subgraph audit [audit]
@@ -643,6 +644,7 @@ flowchart LR
         agent_settings_registry["agent.settings.registry"]:::crosslayer
         agent_settings_resolver["agent.settings.resolver"]:::crosslayer
         agent_settings_service["agent.settings.service"]:::crosslayer
+        agent_settings_unlock["agent.settings.unlock"]
     end
     subgraph skills_mgmt [skills_mgmt]
         agent_skills_mgmt["agent.skills_mgmt"]:::crosslayer
@@ -876,9 +878,13 @@ flowchart LR
     agent_alarms_api -.-> agent_monitoring_coverage_gaps
     agent_alarms_api --> agent_alarms
     agent_alarms_api --> agent_alarms_collector
+    agent_alarms_api --> agent_alarms
+    agent_alarms_api --> agent_alarms
     agent_alarms_api --> agent_alarms_collector
     agent_alarms_api --> agent_alarms_samples
     agent_alarms_api --> agent_alarms
+    agent_alarms_collector --> agent_alarms
+    agent_alarms_collector --> agent_alarms_sources
     agent_alarms_collector --> agent_alarms_store
     agent_alarms_collector -.-> agent_monitoring_dependency_probe
     agent_alarms_collector -.-> agent_extensions_channel_health
@@ -2474,6 +2480,8 @@ flowchart LR
     agent_server_routes_routes_settings -.-> agent_utils
     agent_server_routes_routes_settings -.-> agent_security_approval_session
     agent_server_routes_routes_settings -.-> agent_settings_registry
+    agent_server_routes_routes_settings -.-> agent_settings
+    agent_server_routes_routes_settings -.-> agent_settings
     agent_server_routes_routes_settings --> agent
     agent_server_routes_routes_settings --> agent
     agent_server_routes_routes_skills_mgmt -.-> agent_server_auth
@@ -2655,6 +2663,9 @@ flowchart LR
     agent_settings_service -.-> agent_audit_facade
     agent_settings_service -.-> agent_audit_facade
     agent_settings_service -.-> agent_observability_events
+    agent_settings_unlock -.-> agent_env_config_manager
+    agent_settings_unlock --> agent_settings_overrides
+    agent_settings_unlock --> agent_settings_resolver
     agent_skills_mgmt_approval -.-> agent_security_approval_guard
     agent_skills_mgmt_approval -.-> agent_security_governance_bridge
     agent_skills_mgmt_approval -.-> agent_observability
@@ -3329,9 +3340,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 848
-- 模块节点数: 731
-- 依赖边数: 2460
-- 跨层调用数: 1559
+- 扫描文件数: 850
+- 模块节点数: 733
+- 依赖边数: 2469
+- 跨层调用数: 1562
 - 违规调用数: 0
 - 动态 import 数: 1
