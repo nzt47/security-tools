@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import io
+import os
 
 import pytest
 
@@ -65,6 +66,11 @@ def test_解锁后值不变_原值留在注释里(env):
     assert after is not None and after.editable
     assert after.source == "ui_override", "生效来源应是覆盖层（UI 覆盖）"
     assert after.value == before.value, "解锁不得改变生效值"
+
+    # 【关键】注释 .env 行会弹掉 os.environ ⇒ 解锁必须把值落回运行态，
+    # 否则"直接读 env 的消费者"会丢配置（2026-12-02 实测踩到）
+    assert os.environ.get(spec.env_name) == "on"
+    assert store.env_applied(spec.env_name) is True
 
     text = env_file.read_text(encoding="utf-8")
     assert EnvConfigManager.UNLOCK_COMMENT_PREFIX + spec.env_name + "=on" in text

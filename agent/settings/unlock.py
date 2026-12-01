@@ -22,9 +22,11 @@ import logging
 import threading
 from typing import Any, Dict, Optional
 
+import os
+
 from agent.env_config_manager import get_env_config_manager
 from agent.settings.overrides import get_override_store
-from agent.settings.resolver import resolve
+from agent.settings.resolver import apply_override_to_runtime, resolve
 
 logger = logging.getLogger(__name__)
 
@@ -114,12 +116,22 @@ def unlock(key: str, *, actor: str = _ACTOR_DEFAULT,
             return {"ok": False, "code": "value_changed",
                     "error": "解锁后生效值发生变化（已回滚）；该键请人工核对"}
 
+        # 【关键】注释掉 .env 行会把变量从 os.environ 弹掉，而**直接读 env 的消费者**
+        # 不会去看覆盖层 ⇒ 必须把值落回运行态，否则"解锁"等于把配置删了。
+        # needs_restart 类没有热落点（apply 会返回 applied=False）⇒ 这里也把本进程的
+        # env 恢复成解锁前的值并记账（下一进程启动由 bootstrap 再应用一次）。
+        landing = apply_override_to_runtime(after_resolved, store=store) if after_resolved else {}
+        if after_resolved is not None and not landing.get("applied"):
+            os.environ[env_name] = str(commented)
+            store.mark_env_applied(env_name, str(commented))
+
         logger.info("[Settings] 已解锁 %s（%s 级，值不变）by=%s", spec.key, spec.risk, actor)
         return {
             "ok": True,
             "key": spec.key,
             "risk": spec.risk,
             "env_name": env_name,
+            "runtime_applied": bool(landing.get("applied")),
             "value_unchanged": True,
             "editable": bool(after_resolved.editable) if after_resolved else False,
             "locked_kind": after_resolved.locked_kind() if after_resolved else "",
@@ -135,8 +147,13 @@ def lock_back(key: str, *, actor: str = _ACTOR_DEFAULT) -> Dict[str, Any]:
     env_name = str(getattr(spec, "env_name", "") or "").strip()
     with _LOCK:
         env_mgr = get_env_config_manager()
+        store = get_override_store()
         restored = env_mgr.uncomment(env_name) if env_name else None
-        get_override_store().clear(spec.key)
+        # 取消"本进程应用过"的记账，否则解析层仍把 env 当成"覆盖层的镜像"而忽略它
+        # ⇒ 重新锁定后 editable 还是 True（灰项没回来）
+        if env_name:
+            store.forget_env_applied(env_name)
+        store.clear(spec.key)
         after = _resolve(key)
         logger.info("[Settings] 已重新锁定 %s by=%s", spec.key, actor)
         return {

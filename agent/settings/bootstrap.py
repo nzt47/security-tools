@@ -22,7 +22,7 @@ from typing import Any, Dict, List
 
 from agent.settings.overrides import get_override_store
 from agent.settings.registry import get_spec
-from agent.settings.resolver import apply_override_to_runtime, resolve
+from agent.settings.resolver import _to_env_text, apply_override_to_runtime, resolve
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +70,15 @@ def apply_overrides(*, force: bool = False) -> Dict[str, Any]:
                 {"key": key, "reason": f"被环境变量 {spec.env_name} 覆盖（env 优先）"})
             continue
         landing = apply_override_to_runtime(resolved, store=store)
+        # 【2026-12-02】needs_restart 类没有热落点（apply 返回 applied=False），
+        # 但"重启后生效"正是它们的生效方式：启动这一刻就该把值写回 os.environ。
+        # 不补这一步，解锁过（.env 行被注释）的 needs_restart 键在每个新进程里都会丢值。
+        if (not landing.get("applied") and spec.env_name
+                and not resolved.env_locked and spec.env_name not in os.environ):
+            os.environ[spec.env_name] = _to_env_text(spec, resolved.value)
+            store.mark_env_applied(spec.env_name, None)
+            landing = {"applied": True, "target": "env",
+                       "detail": "启动时写入进程环境变量（needs_restart 的生效方式）"}
         entry = {"key": key, "landing": landing.get("target", ""),
                  "applied": bool(landing.get("applied")),
                  "detail": landing.get("detail", "")}
