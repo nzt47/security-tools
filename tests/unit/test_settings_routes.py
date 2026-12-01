@@ -604,8 +604,10 @@ class TestTokenGuard:
         client, _RS = routes
         app = client.application
         names = [n for n in app.view_functions if n.startswith("cp_settings")]
+        # 2026-12-02 新增两条「解锁 / 重新锁定」（都带 @require_token）
         assert sorted(names) == ["cp_settings_change", "cp_settings_confirm",
-                                 "cp_settings_index", "cp_settings_reset"]
+                                 "cp_settings_index", "cp_settings_lock_back",
+                                 "cp_settings_reset", "cp_settings_unlock"]
         for name in names:
             assert getattr(app.view_functions[name], "__wrapped__", None) is not None
 
