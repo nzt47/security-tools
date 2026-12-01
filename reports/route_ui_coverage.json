@@ -1,28 +1,28 @@
 {
-  "generated_at": "2026-11-30T22:57:37",
+  "generated_at": "2026-12-01T20:45:49",
   "totals": {
-    "routes": 555,
-    "live": 555,
+    "routes": 556,
+    "live": 556,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 495,
+    "ui": 496,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 495,
+      "ui": 496,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
     },
     "by_intent": {
-      "should_be_in_ui": 451,
+      "should_be_in_ui": 452,
       "should_not_be_in_ui": 80,
       "unclassified": 24
     },
     "by_domain": {
       "页面入口": 7,
-      "分身与主线": 27,
+      "分身与主线": 28,
       "观测与诊断": 84,
       "系统与配置": 51,
       "治理与审批": 48,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 499,
+  "frontend_endpoints": 500,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -60,8 +60,6 @@
       "dead_defs": [],
       "ui_refs": [],
       "non_ui_refs": [
-        "agent/tools/custom/api_multi_search_engine.py",
-        "agent/tools/custom/ingested/byted-bp-cdn-pagesdeploy/scripts/subscribe_cdn.py",
         "scripts/_check_page.py"
       ],
       "where": [
@@ -1010,7 +1008,7 @@
         "agent/modules_api.py"
       ],
       "where": [
-        "plugins/admin.py:813"
+        "plugins/admin.py:821"
       ],
       "description": "获取结构化审计日志（只读查询 Append-only 审计日志）",
       "description_source": "handler",
@@ -1645,7 +1643,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:3467"
+        "plugins/chat.py:3481"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -1846,7 +1844,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:797"
+        "plugins/admin.py:805"
       ],
       "description": "获取配置变更日志",
       "description_source": "handler",
@@ -3996,17 +3994,17 @@
       ],
       "non_ui_refs": [
         "agent/audit/ui_middleware.py",
-        "agent/data/checkpoints/20261124T181601Z-ac7d1564/files/agent/settings/registry.py",
         "agent/modules_api.py",
         "agent/server_auth.py",
         "agent/settings/registry.py",
         "app_server.py",
-        "scripts/_t08_http_stress.py",
         "scripts/deploy_workbench.py",
         "scripts/deployment_drill.py",
         "scripts/dev/graceful_shutdown_persist_probe.py",
         "scripts/full_alert_verify.py",
-        "scripts/probe_prefix_cache_interaction.py"
+        "scripts/probe_prefix_cache_interaction.py",
+        "scripts/rollback.ps1",
+        "scripts/rotate_grafana_password.ps1"
       ],
       "where": [
         "plugins/status.py:237"
@@ -5247,7 +5245,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:458"
+        "plugins/admin.py:466"
       ],
       "description": "测试 LLM 实例连接",
       "description_source": "handler",
@@ -7361,7 +7359,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:3142"
+        "plugins/chat.py:3156"
       ],
       "description": "提示词实验室「真实接口」的后端代理（2026-10-14 修 404）。",
       "description_source": "handler",
@@ -8105,7 +8103,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:918"
+        "plugins/admin.py:926"
       ],
       "description": "手动执行一次性能检测",
       "description_source": "handler",
@@ -8130,7 +8128,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:932"
+        "plugins/admin.py:940"
       ],
       "description": "获取性能检测历史记录",
       "description_source": "handler",
@@ -8157,7 +8155,7 @@
         "agent/modules_registry.py"
       ],
       "where": [
-        "plugins/admin.py:888"
+        "plugins/admin.py:896"
       ],
       "description": "启动搜索引擎性能监控",
       "description_source": "handler",
@@ -8184,7 +8182,7 @@
         "agent/modules_api.py"
       ],
       "where": [
-        "plugins/admin.py:875"
+        "plugins/admin.py:883"
       ],
       "description": "获取搜索引擎性能监控状态",
       "description_source": "handler",
@@ -8211,7 +8209,7 @@
         "agent/modules_registry.py"
       ],
       "where": [
-        "plugins/admin.py:904"
+        "plugins/admin.py:912"
       ],
       "description": "停止搜索引擎性能监控",
       "description_source": "handler",
@@ -8236,7 +8234,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:946"
+        "plugins/admin.py:954"
       ],
       "description": "获取性能摘要",
       "description_source": "handler",
@@ -8262,8 +8260,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:514",
-        "plugins/admin.py:526"
+        "plugins/admin.py:522",
+        "plugins/admin.py:534"
       ],
       "description": "配置、认证、审计与模型实例管理插件（任务 T1.6）。",
       "description_source": "module",
@@ -8289,8 +8287,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:589",
-        "plugins/admin.py:652"
+        "plugins/admin.py:597",
+        "plugins/admin.py:660"
       ],
       "description": "配置、认证、审计与模型实例管理插件（任务 T1.6）。",
       "description_source": "module",
@@ -8315,7 +8313,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:714"
+        "plugins/admin.py:722"
       ],
       "description": "配置、认证、审计与模型实例管理插件（任务 T1.6）。",
       "description_source": "module",
@@ -8340,7 +8338,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:762"
+        "plugins/admin.py:770"
       ],
       "description": "配置、认证、审计与模型实例管理插件（任务 T1.6）。",
       "description_source": "module",
@@ -11319,6 +11317,31 @@
       "domain": "分身与主线"
     },
     {
+      "path": "/api/subagent/board/ack",
+      "norm": "/api/subagent/board/ack",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_subagent.py:1622"
+      ],
+      "description": "标记任务「已处理」（不改 status；用于把历史 failed 清出待介入视图）",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "分身/子代理",
+      "intent_note": "分身装配台：创建/导入/销毁/委派/导出/热更新。",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
       "path": "/api/subagent/board/claim",
       "norm": "/api/subagent/board/claim",
       "methods": [
@@ -11333,7 +11356,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1573"
+        "agent/server_routes/routes_subagent.py:1574"
       ],
       "description": "认领任务（他人持有未过期租约 ⇒ 409；force=true 可运维抢占）",
       "description_source": "handler",
@@ -11358,7 +11381,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1621"
+        "agent/server_routes/routes_subagent.py:1645"
       ],
       "description": "交接给另一个人（to 必填；非持有者交接 ⇒ 409）",
       "description_source": "handler",
@@ -11383,7 +11406,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1598"
+        "agent/server_routes/routes_subagent.py:1599"
       ],
       "description": "释放认领（owner 非空且不是持有者 ⇒ 409）",
       "description_source": "handler",
@@ -14134,7 +14157,6 @@
       "non_ui_refs": [
         "agent/audit/ui_middleware.py",
         "agent/utils/perf_monitor.py",
-        "scripts/_t08_http_stress.py",
         "scripts/baseline_loadtest_py.py",
         "scripts/check_mcp_log_level.py",
         "scripts/deployment_drill.py",
@@ -14143,7 +14165,8 @@
         "scripts/mock_intent_layer_traffic.py",
         "scripts/mock_metrics_server.py",
         "scripts/mock_service_standalone.py",
-        "scripts/monitoring_longrun/c2_harness.py"
+        "scripts/monitoring_longrun/c2_harness.py",
+        "scripts/monitoring_longrun/gen_derived_config.py"
       ],
       "where": [
         "agent/server_routes/routes_logging.py:1268"
@@ -14233,5 +14256,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "455747b949f7f317"
+  "content_hash": "44ea529df0fa5785"
 }
