@@ -58,7 +58,7 @@ const PARTS: { name: string; role: string; write: string; read: string; icon: ty
   {
     name: '向量记忆',
     role: '对话与手动录入的原文切片及其向量索引，按语义相似度召回',
-    write: '手动录入（本页「向量记忆 · 手动录入」）/ 对话中自动沉淀 / 压缩前的原文',
+    write: '手动录入（本页「向量记忆」）/ 对话中自动沉淀 / 压缩前的原文',
     read: '/api/vector/search；工作台对话时的记忆注入',
     icon: Brain,
   },
@@ -184,7 +184,7 @@ export default function MemoryStructure() {
           })}
         </div>
         <p className="mt-3 text-caption text-slate-500">
-          提示：三者的统一入口在「全库检索」；「向量记忆」提供手动录入与自动沉淀两种视图。
+          提示：三者的统一入口在「全库检索」；「向量记忆」把手动录入与对话中自动沉淀合在一个视图里（两路来源，同一份向量索引）。
           压缩与窗口水位见「会话任务」页底部的上下文面板。
         </p>
       </Card>

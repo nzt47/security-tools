@@ -1,14 +1,15 @@
 /**
- * 记忆管理 —— 手动记忆 / 自动记忆 / 向量搜索
+ * 向量记忆 —— 手动录入 + 自动沉淀（两路来源，一个视图）+ 向量检索
  * 数据源：/api/memory/overview、/api/memory/manual、/api/vector/search
  *
- * 参数化（缺陷 ②）：同一组件被工作台 memory/manual 与 memory/auto 两个导航项复用，
- * 由导航 key 推导的 mode 决定页面初始模式（manual=手动录入卡片 / auto=自动沉淀说明），
- * 点击不同菜单不再渲染成相同内容（配合 ContentPanel 的 key 重挂载）。
+ * 【2026-12-01 合并】原来的「手动录入 / 自动沉淀」两个视图**只差一张卡**：
+ *   自动那一侧唯一的内容是一段说明 + 一句"请切到手动录入"，而统计卡/检索/删除/导入
+ *   两边完全相同（数字还重复了一遍）。合并后：一个视图，自动沉淀只用一行文字交代
+ *   来源与数量；写入入口始终可见（本页唯一的写操作）。
  */
 import { useEffect, useState } from 'react'
 import { Brain, Search, Plus } from 'lucide-react'
-import { Button, Card, ErrorBox, Input, Loading, Notice, SectionTitle, StatCard, Textarea } from '../components/ui'
+import { Button, Card, ErrorBox, Input, Loading, SectionTitle, StatCard, Textarea } from '../components/ui'
 // 【P1-front 第六批】三个端点都已带 X-Envelope: v2（overview 是 GET，另两个是 POST），
 // 改用显式信封解析：GET 走 getEnvelope、POST 走 postEnvelope（后者的请求头语义与 hubPost 逐条对齐）。
 import { getEnvelope, postEnvelope } from '@/api/envelope'
@@ -39,13 +40,7 @@ interface SearchResult {
   [k: string]: unknown
 }
 
-interface MemoryPageProps {
-  /** 初始模式（默认 manual）；由工作台导航 key 推导：memory/manual → manual、memory/auto → auto */
-  mode?: 'manual' | 'auto'
-}
-
-export default function MemoryPage({ mode = 'manual' }: MemoryPageProps) {
-  const isAuto = mode === 'auto'
+export default function MemoryPage() {
   const [overview, setOverview] = useState<MemoryOverview | null>(null)
   const [manualText, setManualText] = useState('')
   const [saving, setSaving] = useState(false)
@@ -144,8 +139,8 @@ export default function MemoryPage({ mode = 'manual' }: MemoryPageProps) {
   return (
     <div className="p-6">
       <SectionTitle
-        title={isAuto ? '自动记忆' : '记忆管理'}
-        description={isAuto ? '系统在对话过程中自动沉淀的记忆 / 知识检索' : '手动记忆 / 自动记忆 / 知识检索'}
+        title="向量记忆"
+        description="手动录入的关键信息与对话中自动沉淀的记忆，统一走向量检索"
       />
       {error && <div className="mb-4"><ErrorBox message={error} /></div>}
       {msg && <div className="mb-4 rounded-lg border border-slate-800 bg-slate-900 px-4 py-2 text-sm text-cyan-400">{msg}</div>}
@@ -159,43 +154,33 @@ export default function MemoryPage({ mode = 'manual' }: MemoryPageProps) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {isAuto ? (
-          <Card title="自动记忆">
-            <div className="space-y-3 text-sm">
-              <p className="leading-6 text-slate-400">
-                自动记忆由系统在对话过程中自动沉淀，无需手动录入：
-                关键信息 → 窗口事件 → 摘要 → 向量化入库，供后续知识检索复用。
-                当前共沉淀{' '}
-                <span className="font-mono text-cyan-300">{overview?.window_events ?? '-'}</span>{' '}
-                条窗口事件、
-                <span className="font-mono text-cyan-300">{overview?.vector_docs ?? '-'}</span>{' '}
-                条向量文档。
-              </p>
-              <Notice tone="info" size="md" className="leading-6">
-                提示：如需手动录入关键信息，请切到本页「向量记忆」左上角的「手动录入」视图。
-              </Notice>
-            </div>
-          </Card>
-        ) : (
-          <Card title="手动记忆">
-            <Textarea
-              value={manualText}
-              onChange={(e) => setManualText(e.target.value)}
-              rows={5}
-              placeholder="输入要记住的内容…"
-              className="text-ui"
-            />
-            <Button
-              variant="primary"
-              size="md"
-              className="mt-3"
-              onClick={saveManual}
-              disabled={saving || !manualText.trim()}
-            >
-              <Plus size={14} /> {saving ? '保存中…' : '保存记忆'}
-            </Button>
-          </Card>
-        )}
+        <Card title="手动录入">
+          <Textarea
+            value={manualText}
+            onChange={(e) => setManualText(e.target.value)}
+            rows={5}
+            placeholder="输入要记住的内容…"
+            className="text-ui"
+          />
+          <Button
+            variant="primary"
+            size="md"
+            className="mt-3"
+            onClick={saveManual}
+            disabled={saving || !manualText.trim()}
+          >
+            <Plus size={14} /> {saving ? '保存中…' : '保存记忆'}
+          </Button>
+          {/* 【2026-12-01】原「自动沉淀」视图唯一的内容就是这段说明；合并后只留一行，
+              数字与上方统计卡同源（/api/memory/overview），不再重复开一张卡。 */}
+          <p className="mt-3 text-caption leading-5 text-slate-500">
+            对话中自动沉淀：窗口事件{' '}
+            <span className="font-mono text-cyan-300">{overview?.window_events ?? '-'}</span>{' '}
+            条 → 向量文档{' '}
+            <span className="font-mono text-cyan-300">{overview?.vector_docs ?? '-'}</span>{' '}
+            条；两路来源都走向量检索，无需切换视图。
+          </p>
+        </Card>
 
         <Card title="知识检索">
           <div className="flex gap-2">

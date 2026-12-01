@@ -21,7 +21,7 @@ import type { LucideIcon } from 'lucide-react'
 import { PageTabsHeader, Tabs } from '../components/ui'
 import { BookOpen, Brain, Layers, Loader2, Search, Wrench } from 'lucide-react'
 
-// MemoryPage 同时承载「手动记忆 / 自动记忆」（由 mode 参数区分）
+// MemoryPage = 向量记忆（手动录入 + 自动沉淀合并后的单一视图，2026-12-01）
 const MemoryPage = lazy(() => import('./index'))
 const MemoryKnowledge = lazy(() => import('./knowledge'))
 const ExperiencePanel = lazy(() => import('../experience'))
@@ -79,8 +79,6 @@ export interface MemoryHubProps {
 
 export default function MemoryHub({ initialTab }: MemoryHubProps) {
   const [tab, setTab] = useState<MemoryTab>(() => (isMemoryTab(initialTab) ? initialTab : readSavedTab()))
-  // 合并后的「向量记忆」内部再分「手动录入 / 自动沉淀」两种视图（功能不减，入口合一）
-  const [vectorMode, setVectorMode] = useState<'manual' | 'auto'>('manual')
 
   useEffect(() => {
     try {
@@ -122,25 +120,7 @@ export default function MemoryHub({ initialTab }: MemoryHubProps) {
           }
         >
           {tab === 'vector' ? (
-            <div className="flex min-h-full flex-col">
-              {/* 合并前的两个入口（手动记忆 / 自动记忆）→ 页内分段控件，避免功能丢失 */}
-              <div className="flex items-center gap-2 border-b border-slate-800/60 bg-slate-900/30 px-5 py-2">
-                <Tabs
-                  variant="segmented"
-                  aria-label="向量记忆视图"
-                  value={vectorMode}
-                  onChange={(v) => setVectorMode(v as 'manual' | 'auto')}
-                  items={[
-                    { value: 'manual', label: '手动录入' },
-                    { value: 'auto', label: '自动沉淀' },
-                  ]}
-                />
-                <span className="text-caption text-muted-foreground">
-                  {vectorMode === 'manual' ? '手动录入关键信息' : '对话过程中自动沉淀的记忆'}
-                </span>
-              </div>
-              <MemoryPage mode={vectorMode} />
-            </div>
+            <MemoryPage />
           ) : tab === 'structure' ? (
             <MemoryStructure />
           ) : tab === 'knowledge' ? (
