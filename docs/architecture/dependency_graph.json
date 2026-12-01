@@ -4703,7 +4703,7 @@
       "layer": "server_routes",
       "file_path": "agent/server_routes/routes_settings.py",
       "in_degree": 0,
-      "out_degree": 15
+      "out_degree": 16
     },
     {
       "path": "agent.settings",
@@ -4744,6 +4744,14 @@
       "file_path": "",
       "in_degree": 3,
       "out_degree": 1
+    },
+    {
+      "path": "agent.settings.unlock",
+      "name": "unlock",
+      "layer": "settings",
+      "file_path": "",
+      "in_degree": 1,
+      "out_degree": 3
     },
     {
       "path": "agent.server_routes.routes_skills_mgmt",
@@ -5134,14 +5142,6 @@
       "name": "feature_flags",
       "layer": "settings",
       "file_path": "agent/settings/feature_flags.py",
-      "in_degree": 0,
-      "out_degree": 3
-    },
-    {
-      "path": "agent.settings.unlock",
-      "name": "unlock",
-      "layer": "settings",
-      "file_path": "agent/settings/unlock.py",
       "in_degree": 0,
       "out_degree": 3
     },
@@ -9396,7 +9396,7 @@
       "source_layer": "core",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 843,
+      "line": 848,
       "source_file": "agent/env_config_manager.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -9409,7 +9409,7 @@
       "source_layer": "core",
       "target_layer": "audit",
       "import_type": "from_import",
-      "line": 665,
+      "line": 670,
       "source_file": "agent/env_config_manager.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -26881,7 +26881,20 @@
       "source_layer": "server_routes",
       "target_layer": "settings",
       "import_type": "from_import",
-      "line": 540,
+      "line": 551,
+      "source_file": "agent/server_routes/routes_settings.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_settings",
+      "target": "agent.settings.unlock",
+      "source_layer": "server_routes",
+      "target_layer": "settings",
+      "import_type": "from_import",
+      "line": 254,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -26894,7 +26907,7 @@
       "source_layer": "server_routes",
       "target_layer": "settings",
       "import_type": "from_import",
-      "line": 434,
+      "line": 445,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -26907,7 +26920,7 @@
       "source_layer": "server_routes",
       "target_layer": "settings",
       "import_type": "from_import",
-      "line": 454,
+      "line": 465,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -26920,7 +26933,7 @@
       "source_layer": "server_routes",
       "target_layer": "unknown",
       "import_type": "from_import",
-      "line": 475,
+      "line": 486,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -26933,7 +26946,7 @@
       "source_layer": "server_routes",
       "target_layer": "unknown",
       "import_type": "from_import",
-      "line": 491,
+      "line": 502,
       "source_file": "agent/server_routes/routes_settings.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -37968,8 +37981,8 @@
   "stats": {
     "total_files": 850,
     "total_nodes": 733,
-    "total_edges": 2469,
-    "cross_layer_edges": 1562,
+    "total_edges": 2470,
+    "cross_layer_edges": 1563,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
