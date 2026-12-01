@@ -9,8 +9,15 @@
  */
 import request from '@/utils/request'
 
-/** 通知类型 */
-export type NotificationType = 'system' | 'audit' | 'approval' | 'alert'
+/** 通知类型
+ *
+ * 【2026-12-02 消息中心 A 档】报警器台账里除了安全/健康/单位/审计类（仍归 alert），
+ * 又多出四类"平台自己跑的事"：notify（自主运行通知）/ background（后台任务失败）/
+ * zero_token（零 token 维护作业）/ p5（P5 每日报告）。类型清单由后端给出
+ * （GET /api/notification/types），前端不再硬编码只有 alert。 */
+export type NotificationType =
+  | 'system' | 'audit' | 'approval' | 'alert'
+  | 'notify' | 'background' | 'zero_token' | 'p5'
 
 /** 通知项 */
 export interface NotificationItem {
@@ -55,6 +62,14 @@ export function getNotifications(params: NotificationParams): Promise<Notificati
     url: '/notification/list',
     method: 'GET',
     params,
+  })
+}
+
+/** 消息类型清单（后端给 label；前端不再维护类型表） */
+export function getNotificationTypes(): Promise<{ items: Array<{ value: string; label: string }> }> {
+  return request<{ items: Array<{ value: string; label: string }> }>({
+    url: '/notification/types',
+    method: 'GET',
   })
 }
 

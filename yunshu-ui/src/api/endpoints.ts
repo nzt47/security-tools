@@ -35,6 +35,8 @@
 // ═══════════════════════════════════════════════════════════════
 /** 报警列表（当前态）：?state=firing|resolved&unread_only=1&kind=&limit=&offset= */
 export const ALARMS_LIST = '/api/alarms/list';
+/** 消息中心「来源」开关：每 kind 一个开关 + 最小严重度（2026-12-02 A 档四类） */
+export const ALARMS_SOURCES = '/api/alarms/sources';
 /** 未读数（静默中的不计入；summary 随载荷一起给） */
 export const ALARMS_UNREAD = '/api/alarms/unread-count';
 /** 全部标记已读 */

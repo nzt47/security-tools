@@ -24,6 +24,9 @@ vi.mock('@/api/notification', () => ({
   getUnreadCount: vi.fn(),
   markNotificationRead: vi.fn(),
   markAllNotificationsRead: vi.fn(),
+  // 2026-12-02：类型清单改为从后端取（消息中心 A 档四类）；测试给最小清单，
+  // 取不到时组件本来就会退回「安全告警」兜底项。
+  getNotificationTypes: vi.fn(async () => ({ items: [{ value: 'alert', label: '安全告警' }] })),
 }))
 
 const mockGetNotifications = vi.mocked(getNotifications)
@@ -123,7 +126,8 @@ describe('消息中心页', () => {
     expect(all.disabled).toBe(false) // 选过一次类型后必须能回到全部
     expect(screen.getByRole('option', { name: '安全告警' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: '系统公告' })).toBeNull()
-    expect(screen.getByText(/类型目前只有/)).toBeInTheDocument()
+    // 2026-12-02：类型清单改为**从后端取**（安全告警 + 四类平台来源），文案不再写"只有安全告警"
+    expect(screen.getByText(/类型清单由后端给出/)).toBeInTheDocument()
   })
 
   it('T8 带筛选且无结果：空态说明当前筛选，而不是干巴巴「暂无数据」', async () => {

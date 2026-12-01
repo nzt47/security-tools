@@ -178,6 +178,24 @@ _AUDIT_LOGS = [
 # 消息中心只是它的列表视图（分页/已读/筛选仍在这一层做）。
 # 【为什么不在这一层新建第二张表】两张表 = 两套未读 = 顶栏与消息中心各说各话。
 NOTIFICATION_TYPE = "alert"
+#: 【2026-12-02】消息中心 A 档四类接进来后，type 不再恒为 alert ⇒ 取报警器台账的 kind。
+#: 各类的中文名由 /api/notification/types 从后端给出（前端不再硬编码类型表）。
+NOTIFICATION_KIND_LABELS = {
+    "alert": "安全告警",
+    "notify": "自主运行通知",
+    "background": "后台任务失败",
+    "zero_token": "零 token 维护作业",
+    "p5": "P5 每日报告",
+}
+#: 只有这四类平台来源**单独成 type**；其余 kind（health/unit/audit/rule/ci/scheduler/
+#: channel/probe…）全部仍归 "alert"（安全告警）—— 既有契约不变，消息中心只是多出四类可筛。
+PLATFORM_NOTIFICATION_TYPES = ("notify", "background", "zero_token", "p5")
+
+
+def notification_type_of(kind: str) -> str:
+    """台账 kind → 消息中心 type（未登记的平台类一律归 alert）"""
+    text = str(kind or "").strip()
+    return text if text in PLATFORM_NOTIFICATION_TYPES else NOTIFICATION_TYPE
 #: 投影时最多扫多少条报警（消息中心分页在内存里做；台账上限见 store.MAX_ALARMS）
 NOTIFICATION_SCAN_LIMIT = 500
 
@@ -201,6 +219,18 @@ def _notification_sort_ts(text) -> float:
         return 0.0
 
 
+def _notification_types():
+    """类型清单（纯函数，便于单测；路由只负责包信封）"""
+    from agent.alarms.store import get_store
+    seen = {NOTIFICATION_TYPE}
+    for alarm in get_store().list(limit=NOTIFICATION_SCAN_LIMIT):
+        kind = str(alarm.get("kind") or "").strip()
+        if kind:
+            seen.add(notification_type_of(kind))
+    return [{"value": k, "label": NOTIFICATION_KIND_LABELS.get(k, k)}
+            for k in sorted(seen, key=lambda k: (k != NOTIFICATION_TYPE, k))]
+
+
 def _notification_rows():
     """报警器台账 → 消息中心的行（字段与旧契约一致：id/type/title/content/read/createdAt；另加 severity）"""
     from agent.alarms.store import get_store
@@ -208,7 +238,9 @@ def _notification_rows():
     for alarm in get_store().list(limit=NOTIFICATION_SCAN_LIMIT):
         rows.append({
             "id": alarm.get("id"),
-            "type": NOTIFICATION_TYPE,
+            # 2026-12-02：平台四类单独成 type，其余仍归 alert（kind 原样带出，便于排查）
+            "type": notification_type_of(alarm.get("kind")),
+            "kind": str(alarm.get("kind") or ""),
             "severity": alarm.get("severity") or "warning",
             "title": alarm.get("title") or "",
             "content": alarm.get("detail") or "",
@@ -865,11 +897,22 @@ def admin_notification_list():
     type_filter = (request.args.get("type") or "").strip()
     unread_only = (request.args.get("unreadOnly") or "").strip().lower() in ("1", "true", "yes")
     rows = _notification_rows()
-    if type_filter and type_filter != NOTIFICATION_TYPE:
-        rows = []           # 报警器只产出 alert 一类；其它类型不再编造演示数据
+    if type_filter:
+        rows = [r for r in rows if r["type"] == type_filter]
     if unread_only:
         rows = [r for r in rows if not r["read"]]
     return _ok(_paginate(rows, page, page_size))
+
+
+@bp.route("/api/notification/types", methods=["GET"])
+@_require_admin
+def admin_notification_types():
+    """消息中心的类型清单（**从后端取**：前端不再硬编码只有 alert 一类）
+
+    返回台账里真实出现过的 kind（出现在数据里、但没登记中文名的，label 回落 kind 本身），
+    再加 alert —— 它是"安全告警"这一类，即使当前没有记录也要出现在筛选里。
+    """
+    return _ok({"items": _notification_types()})
 
 
 @bp.route("/api/notification/unread-count", methods=["GET"])

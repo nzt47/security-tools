@@ -16,6 +16,7 @@ import { legacyTab, readUrlTab, writeUrlTab } from '@/lib/hubTab'
 import AdminGuard from './AdminGuard'
 import NotificationCenter from '@/pages/system/NotificationCenter'
 import HubChannelsPanel from './messages-channels'
+import AlarmSourcesPanel from '@/components/AlarmSourcesPanel'
 
 type Tab = 'notify' | 'channels'
 
@@ -63,7 +64,12 @@ export default function NotificationsPage() {
         <AdminGuard>
           {/* 【2026-11-21】p-6 → p-4 + level="section"：标题降为 h2 14px，不再出现第二个 h1 */}
           <div className="p-4">
-            {tab === 'notify' && <NotificationCenter level="section" />}
+            {tab === 'notify' && (
+              <>
+                <AlarmSourcesPanel />
+                <NotificationCenter level="section" />
+              </>
+            )}
             {tab === 'channels' && <HubChannelsPanel />}
           </div>
         </AdminGuard>

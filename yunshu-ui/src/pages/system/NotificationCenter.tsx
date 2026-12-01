@@ -4,10 +4,11 @@
  * 数据源：@/api/notification（request.ts 已解包，直接返回业务数据）
  * 结构：useTablePage（列表/筛选/分页）+ 页面内 unread 计数 + 自定义列表渲染
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Bell, BellRing, CheckCheck } from 'lucide-react'
 import {
   getNotifications,
+  getNotificationTypes,
   getUnreadCount,
   markAllNotificationsRead,
   markNotificationRead,
@@ -26,11 +27,10 @@ interface NotificationQuery {
   unreadOnly: boolean
 }
 
-// 【2026-11-13 收口】消息中心 = 报警器台账投影，后端只产出 alert 一类
-// （见 plugins/admin_api.py::NOTIFICATION_TYPE）。此前这里列了 system/audit/approval
-// 三个选项，选了必然空列表 —— 看起来像"筛选坏了"。只保留真正有数据的类型；
-// "全部类型"由 Select 的占位项承担（placeholderOptionDisabled={false} 才可选回去）。
-const TYPE_OPTIONS = [{ value: 'alert', label: '安全告警' }]
+// 【2026-12-02】类型清单**从后端取**（GET /api/notification/types）：报警器台账里
+// health/unit/audit 等仍归「安全告警」，另加四类平台来源（notify/background/
+// zero_token/p5）。取不到就退回「安全告警」一项 —— 宁可少一个筛选项，也不编不存在的类型。
+const FALLBACK_TYPE_OPTIONS = [{ value: 'alert', label: '安全告警' }]
 
 /** 严重度徽章（报警器台账字段；缺省不渲染，旧数据不会因此变形） */
 const SEVERITY_LABEL: Record<string, string> = { critical: '严重', warning: '警告', info: '提示' }
@@ -45,6 +45,10 @@ const TYPE_LABEL: Record<NotificationType, string> = {
   audit: '审计提醒',
   approval: '审批任务',
   alert: '安全告警',
+  notify: '自主运行通知',
+  background: '后台任务失败',
+  zero_token: '零 token 维护作业',
+  p5: 'P5 每日报告',
 }
 
 /** 类型徽章样式（语义 Token：安全告警走 danger，系统公告走 primary，其余走 muted） */
@@ -53,10 +57,25 @@ const TYPE_BADGE: Record<NotificationType, string> = {
   audit: 'bg-muted text-muted-foreground',
   approval: 'bg-muted text-foreground',
   alert: 'bg-danger/10 text-danger',
+  notify: 'bg-primary/10 text-primary',
+  background: 'bg-warning/10 text-warning',
+  zero_token: 'bg-muted text-foreground',
+  p5: 'bg-danger/10 text-danger',
 }
 
 export default function NotificationCenter({ level = 'page' }: { level?: 'page' | 'section' }) {
   const [typeInput, setTypeInput] = useState<NotificationType | ''>('')
+  const [typeOptions, setTypeOptions] = useState<Array<{ value: string; label: string }>>(FALLBACK_TYPE_OPTIONS)
+  useEffect(() => {
+    let alive = true
+    getNotificationTypes()
+      .then((d) => {
+        const items = Array.isArray(d?.items) ? d.items.filter((i) => i && i.value) : []
+        if (alive && items.length > 0) setTypeOptions(items)
+      })
+      .catch(() => { /* 取不到就保留兜底项：筛选少一项，不影响列表 */ })
+    return () => { alive = false }
+  }, [])
   const [unreadOnlyInput, setUnreadOnlyInput] = useState(false)
   const [unread, setUnread] = useState(0)
 
@@ -135,7 +154,7 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
       {/* 筛选区 */}
       <div className="flex flex-wrap items-center gap-3">
         <Select
-          options={TYPE_OPTIONS}
+          options={typeOptions}
           value={typeInput}
           onChange={(v) => setTypeInput(v as NotificationType | '')}
           placeholder="全部类型"
@@ -161,7 +180,7 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
           重置
         </Button>
         <span className="text-xs text-muted-foreground">
-          新消息置顶；类型目前只有「安全告警」（审批单据在「审批收件箱」）
+          新消息置顶；类型清单由后端给出（安全告警 + 四类平台来源；审批单据在「审批收件箱」）
         </span>
       </div>
 

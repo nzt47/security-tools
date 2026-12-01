@@ -326,6 +326,33 @@ def alarms_silence(alarm_id: int):
     return _ok({"id": alarm_id, "silenced_until": until})
 
 
+@alarms_bp.route("/sources", methods=["GET"])
+def alarms_sources_list():
+    """平台来源清单 + 开关（消息中心「来源」区：每 kind 一个开关 + 最小严重度）"""
+    try:
+        from agent.alarms import sources as platform_sources
+        return _ok({"sources": platform_sources.describe(),
+                    "severities": list(platform_sources.SEVERITY_IDS)})
+    except Exception as exc:  # noqa: BLE001
+        logger.error("消息中心来源读取失败: %s", type(exc).__name__)
+        return jsonify({"code": 500, "message": _ERR_TEXT, "data": None}), 500
+
+
+@alarms_bp.route("/sources", methods=["POST"])
+@require_token
+def alarms_sources_update():
+    """改来源开关 / 最小严重度（缺字段保持原值；未知来源与非法严重度忽略）"""
+    try:
+        from agent.alarms import sources as platform_sources
+        body = request.get_json(silent=True) or {}
+        platform_sources.save_config(body)
+        return _ok({"sources": platform_sources.describe(),
+                    "severities": list(platform_sources.SEVERITY_IDS)})
+    except Exception as exc:  # noqa: BLE001
+        logger.error("消息中心来源写入失败: %s", type(exc).__name__)
+        return jsonify({"code": 500, "message": _ERR_TEXT, "data": None}), 500
+
+
 @alarms_bp.route("/collect", methods=["POST"])
 @require_token
 def alarms_collect():

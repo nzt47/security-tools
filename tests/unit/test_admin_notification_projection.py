@@ -74,6 +74,25 @@ class TestNotificationProjection:
 
         assert [row["title"] for row in _rows()] == ["新", "中", "旧-最严重"]
 
+    def test_平台四类单独成_type_其余仍归_alert(self, store):
+        """2026-12-02（消息中心 A 档）：平台四类可筛，安全类契约不变"""
+        store.raise_alarm("ops.notify.abc", kind="notify", severity="warning", title="自主运行")
+        store.raise_alarm("ops.p5.2026-12-01", kind="p5", severity="critical", title="P5 有差异")
+        store.raise_alarm("unit.skills", kind="unit", severity="warning", title="技能异常")
+        by_title = {row["title"]: row for row in _rows()}
+        assert by_title["自主运行"]["type"] == "notify"
+        assert by_title["P5 有差异"]["type"] == "p5"
+        assert by_title["技能异常"]["type"] == "alert", "health/unit/audit 等仍归安全告警"
+        assert by_title["技能异常"]["kind"] == "unit", "kind 原样带出（排查用）"
+
+    def test_类型清单由后端给出(self, store):
+        from plugins.admin_api import _notification_types
+
+        store.raise_alarm("ops.background.t1", kind="background", severity="warning", title="后台失败")
+        labels = {i["value"]: i["label"] for i in _notification_types()}
+        assert labels["alert"] == "安全告警"
+        assert labels["background"] == "后台任务失败"
+
     def test_未读数与台账同源(self, store):
         from plugins.admin_api import admin_notification_unread  # noqa: F401  (导入即证明接线在)
 

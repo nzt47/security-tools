@@ -40,6 +40,8 @@ from collections import deque
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+from agent.alarms import sources as platform_sources
+from agent.alarms.sources import KEY_PREFIX
 from agent.alarms.store import (
     SEVERITY_CRITICAL,
     SEVERITY_WARNING,
@@ -685,6 +687,15 @@ def read_audit_verification() -> Optional[dict]:
 #  一轮采集
 # ════════════════════════════════════════════════════════════
 
+def _read_platform_sources() -> tuple:
+    """平台来源（A 档四类）→ (候选行, 不可用/已关闭的来源 id)
+
+    单独包一层是为了让 collect_once 的 readers 表保持"每个 reader 只返回一个东西"的
+    形状；返回值是二元组，由 ops 分支解包（见 collect_once）。
+    """
+    return platform_sources.read_rows()
+
+
 def collect_once(store: Optional[AlarmStore] = None, *,
                  sources: Optional[Dict[str, Callable[[], object]]] = None) -> Dict[str, object]:
     """跑一轮：读三处信号 → 对齐台账（新的上报、消失的恢复）。
@@ -711,6 +722,10 @@ def collect_once(store: Optional[AlarmStore] = None, *,
         "channel": read_channel_health,
         # 依赖面主动探测（2026-11-13）：通道能发 ≠ 端点连得上；这一路回答"现在连得上吗"
         "probe": read_dependency_probe,
+        # 2026-12-02（消息中心 A 档四类）：平台自己跑的事也要能被看见 ——
+        # 自主运行通知（notify 台账）/ 后台任务失败 / 零 token 作业待处理 / P5 每日报告。
+        # 四个来源都只读既有落盘，开关与最小严重度在 data/alarms_sources.json。
+        "ops": _read_platform_sources,
     }
     if sources:
         readers.update(sources)
@@ -723,6 +738,8 @@ def collect_once(store: Optional[AlarmStore] = None, *,
 
     candidates: Dict[str, dict] = {}
     checked: Dict[str, bool] = {}
+    #: 本轮"平台来源"里不可用/被关闭的来源 id（它们的旧告警一律 keep）
+    ops_unusable: List[str] = []
     #: 逐键 keep（比"整源 keep"更细）：目前只有「单位探针超时」用它 —— 见 UNIT_TIMEOUT_MARK
     keep_keys: set = set()
     for name, reader in readers.items():
@@ -751,6 +768,8 @@ def collect_once(store: Optional[AlarmStore] = None, *,
             rows = channel_candidates(payload)  # type: ignore[arg-type]
         elif name == "probe":
             rows = probe_candidates(payload)  # type: ignore[arg-type]
+        elif name == "ops":
+            rows, ops_unusable = payload  # type: ignore[misc]
         else:
             rows = audit_candidate(payload)  # type: ignore[arg-type]
         for row in rows:
@@ -761,9 +780,13 @@ def collect_once(store: Optional[AlarmStore] = None, *,
     keep = set(keep_keys)
     for name, prefix in (("health", "health."), ("units", "unit."), ("audit", "audit."),
                          ("rules", "rule."), ("scheduler", "scheduler."), ("ci", "ci."),
-                         ("channel", "channel."), ("probe", PROBE_KEY_PREFIX)):
+                         ("channel", "channel."), ("probe", PROBE_KEY_PREFIX),
+                         ("ops", KEY_PREFIX)):
         if not checked.get(name):
             keep |= {k for k in _firing_keys(target) if k.startswith(prefix)}
+    # 「平台来源」是**多源合一**：整源可用不代表四个子源都读到了 ⇒ 逐个 keep
+    if ops_unusable:
+        keep |= set(platform_sources.keep_keys(ops_unusable, _firing_keys(target)))
 
     # 上一轮落盘失败过就先补写（不然 reconcile 后的 consistency 会读到旧盘）
     target.flush()
