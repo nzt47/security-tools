@@ -775,6 +775,12 @@ export interface SettingsItem {
   locked_reason: string;
   /** `locked=true ⇒ editable=false` */
   editable: boolean;
+  /** [[2026-12-02]] 灰项原因分类（'' = 可改）：risk_c_secret / risk_c_path / env_locked / dynamic_family / not_editable */
+  locked_kind?: string;
+  /** 怎么才能改（人话，UI 原样展示） */
+  unlock_hint?: string;
+  /** 能不能「解锁」：仅 A/B 级 + 被 .env 锁定（后端同一份判据） */
+  unlockable?: boolean;
   effect: string;
   effect_label: string;
   needs_restart: boolean;

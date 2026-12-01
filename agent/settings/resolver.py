@@ -214,6 +214,61 @@ class ResolvedSetting:
     fingerprint: str = ""
     value_len_bucket: str = ""
 
+    # ── 灰项分类（2026-12-02）──
+
+    #: 锁定种类（前端按它分组；空串 = 可改）
+    LOCKED_KIND_LABELS = {
+        "risk_c_secret": "C 级密钥（永久只读）",
+        "risk_c_path": "C 级路径/端点（永久只读）",
+        "env_locked": "被 .env 锁定",
+        "dynamic_family": "动态族（运行时注册）",
+        "not_editable": "不可改（其它原因）",
+    }
+
+    def locked_kind(self) -> str:
+        """灰项的**原因分类**（口径 §11.45.4 第 4 条的 locked_kind）
+
+        顺序即优先级：C 级密钥 > C 级路径 > 动态族 > .env 锁定 > 其它。
+        可改的项返回空串（前端据此判断"这不是灰项"）。
+        """
+        if self.editable:
+            return ""
+        spec = self.spec
+        if spec.risk == RISK_C:
+            return "risk_c_secret" if spec.secret else "risk_c_path"
+        if getattr(spec, "dynamic_prefix", ""):
+            return "dynamic_family"
+        if self.env_locked:
+            return "env_locked"
+        return "not_editable"
+
+    def unlockable(self) -> bool:
+        """能不能通过「解锁」变成可改：只有 **A/B 级 + 被 .env 锁定**
+
+        C 级永久只读（值不回传、不接受写入）；动态族是运行时注册的键，没有"注释一行"可解；
+        其余不可改原因与本功能无关。这条判据同时被路由与前端使用（同一份口径）。
+        """
+        return bool(self.env_locked and not self.editable
+                    and self.spec.risk in ("A", "B"))
+
+    def unlock_hint(self) -> str:
+        """怎么才能改（UI 原样展示，不允许含糊）"""
+        kind = self.locked_kind()
+        spec = self.spec
+        if kind == "env_locked":
+            env_name = getattr(spec, "env_name", "") or ""
+            base = ("被 .env 锁定：%s" % env_name) if env_name else "被 .env 锁定"
+            if self.unlockable():
+                return (base + "（%s 级可解锁：值先写进覆盖层，再注释 .env 那一行，"
+                        "原值保留在注释里；生效值与解锁前一致）" % spec.risk)
+            return base + "（C 级：永久只读，不解锁）"
+        if kind == "dynamic_family":
+            return ("动态族：由 %s 前缀的键在运行时注册，不是一条可注释的 .env 行；"
+                    "实际生效键见「动态族」列表" % (getattr(spec, "dynamic_prefix", "") or ""))
+        if kind in ("risk_c_secret", "risk_c_path"):
+            return "C 级：只读脱敏展示，UI 不支持修改（口径 §4.2）"
+        return ""
+
     # ── 投影 ──
 
     def to_public_dict(self) -> Dict[str, Any]:
@@ -235,6 +290,10 @@ class ResolvedSetting:
             "editable": bool(self.editable),
             "locked": not bool(self.editable),
             "locked_reason": self.locked_reason,
+            # ── 2026-12-02：灰项分类与解锁提示（开关中心按 kind 分组 +「只看可改」）──
+            "locked_kind": self.locked_kind(),
+            "unlock_hint": self.unlock_hint(),
+            "unlockable": self.unlockable(),
             "hot_applied": bool(self.hot_applied),
             "masked": bool(self.masked),
             "configured": bool(self.configured),

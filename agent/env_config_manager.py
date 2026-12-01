@@ -285,6 +285,97 @@ class EnvConfigManager:
                 'message': '[Env配置] 已更新一项配置（.env + os.environ）'
             }))
 
+    # ──────────────────────────────────────────────────────────────────────────
+    # 【2026-12-02 新增】解锁 A/B 级开关：把 .env 里的一行**注释掉**（不删值）
+    #
+    # 【为什么需要】开关中心的灰项里有一类是"被 .env 锁定"：env 是权威来源 ⇒ UI 不可改。
+    # Owner 2026-12-02 拍板：A 级（B 级同样）可以解锁，方式 = **值先写覆盖层，再注释
+    # .env 行**。覆盖层（agent/settings/overrides）在 env 缺席时才生效，所以顺序必须是
+    # "先写覆盖层 → 再注释"，中间不会出现"两边都没有、值掉回默认"的窗口。
+    #
+    # 【不易】三条：
+    # 1. **只注释不删值**：原行变成 "#[unlocked] KEY=value"，人和脚本都能原样恢复；
+    # 2. 走同一个 .env 写入口（本类），保留备份 / 跨进程锁 / 审计 —— 不允许第二个写者；
+    # 3. 测试进程 + 仓库根 .env ⇒ fail-closed 拒绝（与会话通道的 apply_many 同口径）。
+    # ──────────────────────────────────────────────────────────────────────────
+
+    #: 解锁注释行的固定前缀（便于识别与恢复；不要改格式，恢复逻辑按它精确匹配）
+    UNLOCK_COMMENT_PREFIX = '#[unlocked] '
+
+    def comment_out(self, key: str) -> Optional[str]:
+        """把 .env 里的 KEY 行注释掉并从 os.environ 移除；返回原值（无该键 ⇒ None）"""
+        key = str(key or '').strip()
+        if not key:
+            return None
+        self._refuse_repo_env_under_tests()
+        with self._file_lock:
+            if not self._env_file.exists():
+                return None
+            content = self._env_file.read_text(encoding='utf-8')
+            lines = content.splitlines()
+            old_value: Optional[str] = None
+            changed = False
+            new_lines: List[str] = []
+            for line in lines:
+                stripped = line.strip()
+                if (not changed and stripped and not stripped.startswith('#')
+                        and '=' in stripped
+                        and stripped.split('=', 1)[0].strip() == key):
+                    old_value = stripped.split('=', 1)[1].strip()
+                    new_lines.append(self.UNLOCK_COMMENT_PREFIX + line)
+                    changed = True
+                    continue
+                new_lines.append(line)
+            if not changed:
+                return None
+            self._backup_env_file()
+            self._atomic_write(new_lines)
+            os.environ.pop(key, None)
+            self._audit_log('unlock_comment', key, old_value, None)
+            logger.info(log_dict({
+                'module_name': 'env_config',
+                'action': 'env_config.unlock_comment',
+                'message': '[Env配置] 已注释一行（解锁开关；原值保留在注释里）'
+            }))
+            return old_value
+
+    def uncomment(self, key: str) -> Optional[str]:
+        """恢复被 comment_out 注释掉的那一行（并把值写回 os.environ）；返回恢复的值"""
+        key = str(key or '').strip()
+        if not key:
+            return None
+        self._refuse_repo_env_under_tests()
+        with self._file_lock:
+            if not self._env_file.exists():
+                return None
+            content = self._env_file.read_text(encoding='utf-8')
+            lines = content.splitlines()
+            restored: Optional[str] = None
+            new_lines: List[str] = []
+            for line in lines:
+                stripped = line.strip()
+                marker = self.UNLOCK_COMMENT_PREFIX
+                if (restored is None and stripped.startswith(marker)
+                        and '=' in stripped):
+                    body = stripped[len(marker):]
+                    if body.split('=', 1)[0].strip() == key:
+                        new_lines.append(body)
+                        restored = body.split('=', 1)[1].strip()
+                        continue
+                new_lines.append(line)
+            if restored is None:
+                return None
+            self._backup_env_file()
+            self._atomic_write(new_lines)
+            os.environ[key] = restored
+            self._audit_log('unlock_restore', key, None, restored)
+            logger.info(log_dict({
+                'module_name': 'env_config',
+                'action': 'env_config.unlock_restore',
+                'message': '[Env配置] 已恢复一行（重新锁定开关）'
+            }))
+            return restored
+
     def delete(self, key: str):
         """从 .env 文件删除配置 + 从 os.environ 移除
 

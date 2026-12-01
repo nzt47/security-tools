@@ -23,6 +23,9 @@ const api = vi.hoisted(() => ({
   changeSetting: vi.fn(),
   confirmSetting: vi.fn(),
   resetSetting: vi.fn(),
+  // 2026-12-02：解锁 A/B 级灰项（写 .env 那一行在后端）
+  unlockSetting: vi.fn(),
+  lockBackSetting: vi.fn(),
 }))
 
 vi.mock('@/lib/cpPanelsApi', () => api)
@@ -794,5 +797,59 @@ describe('7. 枚举项 = 排它单选', () => {
     await waitFor(() => expect(api.changeSetting).toHaveBeenCalled())
     expect(api.changeSetting.mock.calls[0][0]).toBe('CP_SKILL_OVERLAP_VECTOR_PROVIDER')
     expect(api.changeSetting.mock.calls[0][1]).toMatchObject({ value: 'api' })
+  })
+})
+// ═══════════════════════════════════════════════════════════
+//  2026-12-02：灰项分类 +「只看可改」+ 解锁 A/B 级
+// ═══════════════════════════════════════════════════════════
+
+/** A 级、被 .env 锁定 ⇒ 可解锁（locked_kind=env_locked + unlockable） */
+const UNLOCKABLE_ITEM = base({
+  key: 'EVAL_SAMPLE_ENABLED',
+  type: 'bool',
+  value: true,
+  display_value: 'true',
+  risk: 'A',
+  source: 'env',
+  source_label: '环境变量',
+  locked: true,
+  editable: false,
+  env_present: true,
+  locked_reason: '由环境变量 EVAL_SAMPLE_ENABLED 锁定，UI 不可改',
+  locked_kind: 'env_locked',
+  unlock_hint: '被 .env 锁定：EVAL_SAMPLE_ENABLED（A 级可解锁：值先写进覆盖层，再注释 .env 那一行）',
+  unlockable: true,
+})
+
+describe('灰项分类与解锁（2026-12-02）', () => {
+  it('「只看可改」把灰项筛掉，只剩 editable=true 的项', async () => {
+    api.fetchSettings.mockResolvedValue({ ...VIEW, items: [UNLOCKABLE_ITEM, A_ITEM] })
+    renderPanel()
+    await screen.findByText('EVAL_SAMPLE_ENABLED')
+    expect(screen.getByText('PLANNING_WIRE_ENABLED')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /只看可改/ }))
+    await waitFor(() => expect(screen.queryByText('EVAL_SAMPLE_ENABLED')).toBeNull())
+    expect(screen.getByText('PLANNING_WIRE_ENABLED')).toBeInTheDocument()
+  })
+
+  it('可解锁的灰项显示分类/提示与「解锁」，点确认后调 unlock 端点', async () => {
+    api.fetchSettings.mockResolvedValue({ ...VIEW, items: [UNLOCKABLE_ITEM] })
+    api.unlockSetting.mockResolvedValue({ ok: true, key: UNLOCKABLE_ITEM.key, value_unchanged: true })
+    const spy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { container } = renderPanel()
+    await screen.findByText('EVAL_SAMPLE_ENABLED')
+
+    // 分类徽章与解锁提示都会出现「被 .env 锁定」字样 ⇒ 按容器断言，不按全文
+    const kind = container.querySelector('[data-cp-locked-kind="EVAL_SAMPLE_ENABLED"]') as HTMLElement
+    expect(kind.textContent).toContain('被 .env 锁定')
+    expect(kind.textContent).toContain('A 级可解锁')
+    const btn = container.querySelector('[data-cp-unlock="EVAL_SAMPLE_ENABLED"]') as HTMLElement
+    expect(btn).toBeTruthy()
+    fireEvent.click(btn)
+    await waitFor(() => expect(api.unlockSetting).toHaveBeenCalled())
+    expect(api.unlockSetting.mock.calls[0][0]).toBe('EVAL_SAMPLE_ENABLED')
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
   })
 })

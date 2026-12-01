@@ -46,6 +46,7 @@ import {
   confirmSetting,
   fetchSettings,
   resetSetting,
+  unlockSetting,
 } from '@/lib/cpPanelsApi'
 import type {
   Metric,
@@ -129,6 +130,15 @@ const ROW_HEIGHT = 136
  * 只显示契约的 A/B/C 与 payload 计数（`counts.total` / `counts.by_risk`）；
  * 风险的中文说法一律用后端 `risk_label`（行内徽章），芯片不另造措辞。
  */
+/** 灰项分类的中文名（与后端 ResolvedSetting.LOCKED_KIND_LABELS 同源；未知值原样显示） */
+const LOCKED_KIND_LABELS: Record<string, string> = {
+  risk_c_secret: 'C 级密钥（永久只读）',
+  risk_c_path: 'C 级路径/端点（永久只读）',
+  env_locked: '被 .env 锁定',
+  dynamic_family: '动态族（运行时注册）',
+  not_editable: '不可改（其它原因）',
+}
+
 const RISK_FILTERS: Array<{ id: 'all' | 'A' | 'B' | 'C'; label: string }> = [
   { id: 'all', label: '全部' },
   { id: 'A', label: 'A' },
@@ -390,6 +400,8 @@ function SourceLine({ item }: { item: SettingsItem }) {
 interface RowCtx {
   busyKey: string
   resetBusyKey: string
+  /** 正在解锁的键（解锁要写 .env，按钮期间禁用整行） */
+  unlockBusyKey: string
   editingKey: string
   drafts: Record<string, string>
   boolDrafts: Record<string, boolean>
@@ -405,6 +417,8 @@ interface RowCtx {
   onSubmitConfirm: (item: SettingsItem) => void
   onConfirmPending: (item: SettingsItem, pendingId: string) => void
   onReset: (item: SettingsItem) => void
+  /** 解锁 A/B 级灰项（值先写覆盖层、再注释 .env 行，后端复核值不变） */
+  onUnlock: (item: SettingsItem) => void
   onDraft: (key: string, value: string) => void
   onBoolDraft: (key: string, value: boolean) => void
   onSecondFactor: (value: string) => void
@@ -413,7 +427,8 @@ interface RowCtx {
 
 /** 单个开关行 */
 function SettingRow({ item, ctx }: { item: SettingsItem; ctx: RowCtx }) {
-  const busy = ctx.busyKey === item.key || ctx.resetBusyKey === item.key
+  const busy =
+    ctx.busyKey === item.key || ctx.resetBusyKey === item.key || ctx.unlockBusyKey === item.key
   const locked = item.locked || !item.editable
   const confirmFirst = needsConfirmStep(item)
   const feedback = ctx.feedback[item.key]
@@ -582,6 +597,35 @@ function SettingRow({ item, ctx }: { item: SettingsItem; ctx: RowCtx }) {
             >
               <Lock size={10} className="mt-0.5 shrink-0" />
               <span>锁定原因：{item.locked_reason}</span>
+            </div>
+          )}
+
+          {/* ①b 【2026-12-02】灰项分类 + 解锁提示（口径 §11.45.4 第 4 条） */}
+          {item.locked && (
+            <div
+              className="mt-1 flex flex-wrap items-center gap-2 text-caption text-slate-400"
+              data-cp-locked-kind={item.key}
+            >
+              {item.locked_kind && (
+                <span className="rounded-sm border border-slate-700 px-1.5 py-0.5 text-micro text-slate-300">
+                  {LOCKED_KIND_LABELS[item.locked_kind] || item.locked_kind}
+                </span>
+              )}
+              {item.unlock_hint && <span className="min-w-0 flex-1">{item.unlock_hint}</span>}
+              {item.unlockable && (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="xs"
+                  disabled={busy}
+                  data-cp-unlock={item.key}
+                  title="解锁会先把这个值写进覆盖层，再注释 .env 里那一行（原值保留在注释里），并复核生效值不变"
+                  onClick={() => ctx.onUnlock(item)}
+                >
+                  <KeyRound size={9} />
+                  {ctx.unlockBusyKey === item.key ? '解锁中…' : '解锁'}
+                </Button>
+              )}
             </div>
           )}
 
@@ -761,6 +805,9 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
   const [needle, setNeedle] = useState('')
   const [risk, setRisk] = useState<'all' | 'A' | 'B' | 'C'>('all')
   const [onlyOverride, setOnlyOverride] = useState(false)
+  // 【2026-12-02】只看可改：235 个灰项里，Owner 真正要改的往往只有可改的那 433 项
+  const [onlyEditable, setOnlyEditable] = useState(false)
+  const [unlockBusyKey, setUnlockBusyKey] = useState('')
 
   const [busyKey, setBusyKey] = useState('')
   const [resetBusyKey, setResetBusyKey] = useState('')
@@ -788,6 +835,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
       if (risk !== 'all' && it.risk !== risk) return false
       // "已覆盖" 与行内"重置为默认"用同一判定：存在 ui_override（生效或存在但被覆盖）
       if (onlyOverride && !hasOverride(it)) return false
+      if (onlyEditable && !it.editable) return false
       if (!q) return true
       return [
         it.key,
@@ -801,7 +849,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
         .toLowerCase()
         .includes(q)
     })
-  }, [items, needle, risk, onlyOverride])
+  }, [items, needle, risk, onlyOverride, onlyEditable])
 
   // ── 分组（顺序取 payload 的 categories，未登记的类别追加在后）──
   const groups = useMemo(() => {
@@ -908,6 +956,34 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
     }
   }
 
+  /** 解锁 A/B 级灰项：写文件动作，先确认再发（后端还要 confirm=true） */
+  const onUnlock = async (item: SettingsItem) => {
+    const ok = window.confirm(
+      '解锁 ' + item.key + '：\n' +
+      '1) 当前值先写进开关中心覆盖层；\n' +
+      '2) 再把 .env 里那一行注释掉（原值保留在注释里，可点「重新锁定」恢复）；\n' +
+      '3) 后端复核解锁前后生效值一致，不一致会自动回滚。\n\n继续？',
+    )
+    if (!ok) return
+    setUnlockBusyKey(item.key)
+    setErrors((prev) => ({ ...prev, [item.key]: '' }))
+    try {
+      const resp = await unlockSetting(item.key, { reason: '开关中心手动解锁' })
+      if (!resp.ok) {
+        setErrors((prev) => ({ ...prev, [item.key]: resp.error || resp.code || '解锁失败' }))
+      }
+      reload()
+    } catch (e) {
+      const code = settingsDenialCode(e)
+      setErrors((prev) => ({
+        ...prev,
+        [item.key]: code ? '[' + code + '] ' + settingsDenialMessage(e) : settingsDenialMessage(e),
+      }))
+    } finally {
+      setUnlockBusyKey('')
+    }
+  }
+
   const onOpenConfirm = (item: SettingsItem) => {
     setEditingKey(item.key)
     setDrafts((prev) => ({ ...prev, [item.key]: String(item.display_value ?? '') }))
@@ -917,6 +993,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
   const ctx: RowCtx = {
     busyKey,
     resetBusyKey,
+    unlockBusyKey,
     editingKey,
     drafts,
     boolDrafts,
@@ -931,6 +1008,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
     onSubmitConfirm,
     onConfirmPending: (item, pendingId) => void onConfirmPending(item, pendingId),
     onReset: (item) => void onReset(item),
+    onUnlock: (item) => void onUnlock(item),
     onDraft: (key, value) => setDrafts((prev) => ({ ...prev, [key]: value })),
     onBoolDraft: (key, value) => setBoolDrafts((prev) => ({ ...prev, [key]: value })),
     onSecondFactor: setSecondFactor,
@@ -938,10 +1016,10 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
   }
 
   const counts = data?.counts
-  const filtering = needle.trim() !== '' || risk !== 'all' || onlyOverride
+  const filtering = needle.trim() !== '' || risk !== 'all' || onlyOverride || onlyEditable
   // 筛选指纹（2026-11-22）：分组以它为 key ⇒ 条件一变就重新展开；
   // **不用** forceOpen，否则筛选态下分组永远收不起来（Owner 实报的那个 bug）。
-  const filterToken = `${risk}|${needle.trim()}|${onlyOverride ? '1' : '0'}`
+  const filterToken = `${risk}|${needle.trim()}|${onlyOverride ? '1' : '0'}${onlyEditable ? '|e' : ''}`
 
   if (data && !data.ok) {
     return (
@@ -1058,6 +1136,18 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
               {counts?.overridden !== undefined && (
                 <span className="ml-1 opacity-70">{counts.overridden}</span>
               )}
+            </Button>
+
+            <Button
+              variant={onlyEditable ? 'accent' : 'default'}
+              size="xs"
+              onClick={() => setOnlyEditable((v) => !v)}
+              aria-pressed={onlyEditable}
+              data-cp-editable-filter="true"
+              className="rounded-full"
+              title="只看当前真的能改的项（灰项 = C 级 / .env 锁定 / 动态族）"
+            >
+              只看可改
             </Button>
 
             <span className="text-micro text-slate-500">

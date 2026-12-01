@@ -411,6 +411,53 @@ def register_routes(app: Any, state: Any = None) -> None:  # noqa: ARG001
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    # ── 解锁 A/B 级灰项（2026-12-02，Owner 拍板）────────────────────────────
+    #
+    # 【它改的是文件，不是覆盖层】"被 .env 锁定"意味着 env 是权威来源，覆盖层写了也不生效；
+    # 解锁 = 值先写覆盖层 → 注释 .env 那一行 → 复核生效值没变（见 agent/settings/unlock.py）。
+    # 【三道闸】① 只有人工会话（actor_type=human）能做；② 必须带 confirm=true（写文件动作）；
+    # ③ 只对 A/B 级 + env_locked（判据在 resolved.unlockable，C 级永久只读）。
+
+    @app.route(f"{PREFIX}/settings/<key>/unlock", methods=["POST"])
+    @require_token
+    def cp_settings_unlock(key: str):
+        batch = _reject_batch()
+        if batch:
+            return batch
+        ident = _identity_fields()
+        if ident["actor_type"] != "human":
+            return _error("denied", "只有人工会话可以解锁 A/B 级开关", 403)
+        body = request.get_json(silent=True) or {}
+        if not bool(body.get("confirm")):
+            return _error("confirm_required",
+                          "解锁会注释 .env 里的那一行，必须显式 confirm=true", 400)
+        from agent.settings import unlock as unlock_mod   # noqa: PLC0415 惰性
+        result = unlock_mod.unlock(key, actor=ident["actor"],
+                                   note=str(body.get("reason", "") or ""))
+        status = 200 if result.get("ok") else 400
+        if result.get("code") in ("not_unlockable", "unknown_key"):
+            status = 403 if result.get("code") == "not_unlockable" else 404
+        response = make_response(jsonify(result), status)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.route(f"{PREFIX}/settings/<key>/lock-back", methods=["POST"])
+    @require_token
+    def cp_settings_lock_back(key: str):
+        """重新锁定：恢复 .env 行 + 删覆盖层（解锁的反向操作，随时可做）"""
+        batch = _reject_batch()
+        if batch:
+            return batch
+        ident = _identity_fields()
+        if ident["actor_type"] != "human":
+            return _error("denied", "只有人工会话可以重新锁定开关", 403)
+        from agent.settings import unlock as unlock_mod   # noqa: PLC0415 惰性
+        result = unlock_mod.lock_back(key, actor=ident["actor"])
+        status = 200 if result.get("ok") else 404
+        response = make_response(jsonify(result), status)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     # ── 逐工具「需确认」豁免开关（2026-09-22）──────────────────────────────
     #
     # 【为什么放在本模块】它改的就是登记表里的一个键（CP_TOOL_CONFIRM_LEVEL_EXEMPT）：
