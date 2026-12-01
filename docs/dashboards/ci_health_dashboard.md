@@ -221,6 +221,7 @@
 | 2026-12-01 | `1abdca6` | 100.0% (10/10) | 0 | 0 | 59.53 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-01 | `2222ba6` | 100.0% (10/10) | 0 | 0 | 75.82 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-01 | `775aa43` | 100.0% (10/10) | 0 | 0 | 53.88 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-01 | `a1d3e5c` | 100.0% (10/10) | 0 | 0 | 52.59 | — | 0 | ↑ | fix(api): board/ack 补批量入参 task_ids（前端批量按钮实测 400） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
