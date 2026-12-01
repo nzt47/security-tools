@@ -4839,7 +4839,7 @@
       "layer": "server_routes",
       "file_path": "agent/server_routes/routes_subagent.py",
       "in_degree": 0,
-      "out_degree": 51
+      "out_degree": 52
     },
     {
       "path": "agent.subagent.delegation_history",
@@ -4854,7 +4854,7 @@
       "name": "task_board",
       "layer": "subagent",
       "file_path": "",
-      "in_degree": 10,
+      "in_degree": 11,
       "out_degree": 1
     },
     {
@@ -27749,7 +27749,7 @@
       "source_layer": "server_routes",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 1555,
+      "line": 1556,
       "source_file": "agent/server_routes/routes_subagent.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -27762,7 +27762,7 @@
       "source_layer": "server_routes",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 1566,
+      "line": 1567,
       "source_file": "agent/server_routes/routes_subagent.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -27775,7 +27775,7 @@
       "source_layer": "server_routes",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 1579,
+      "line": 1580,
       "source_file": "agent/server_routes/routes_subagent.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -27788,7 +27788,7 @@
       "source_layer": "server_routes",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 1604,
+      "line": 1605,
       "source_file": "agent/server_routes/routes_subagent.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -27801,7 +27801,20 @@
       "source_layer": "server_routes",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 1627,
+      "line": 1628,
+      "source_file": "agent/server_routes/routes_subagent.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_subagent",
+      "target": "agent.subagent.task_board",
+      "source_layer": "server_routes",
+      "target_layer": "subagent",
+      "import_type": "from_import",
+      "line": 1651,
       "source_file": "agent/server_routes/routes_subagent.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -37822,8 +37835,8 @@
   "stats": {
     "total_files": 848,
     "total_nodes": 731,
-    "total_edges": 2459,
-    "cross_layer_edges": 1558,
+    "total_edges": 2460,
+    "cross_layer_edges": 1559,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
