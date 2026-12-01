@@ -1624,17 +1624,34 @@ def register_routes(app, state):
     @require_token
     @log_request(show_response=False)
     def api_subagent_board_ack():
-        """标记任务「已处理」（不改 status；用于把历史 failed 清出待介入视图）"""
-        from agent.subagent.task_board import task_board as board
+        """标记任务「已处理」（不改 status；用于把历史 failed 清出待介入视图）
+
+        两种入参：单条 task_id（回 task），或 task_ids 批量（回 acked 计数）。
+        批量只处理**调用方看得见的那一页**（上限 BOARD_ACK_BATCH_MAX），
+        不提供"一键清空全部"——动作范围必须始终可见。
+        """
+        from agent.subagent.task_board import (
+            BOARD_ACK_BATCH_MAX, BoardNotFound, task_board as board,
+        )
 
         denied = _board_guard()
         if denied is not None:
             return denied
         data = request.get_json(silent=True) or {}
+        who = str(data.get("owner") or "")
+        note = str(data.get("note") or "")
         try:
-            rec = board.ack(str(data.get("task_id") or ""),
-                            owner=str(data.get("owner") or ""),
-                            note=str(data.get("note") or ""))
+            ids = data.get("task_ids")
+            if isinstance(ids, list) and ids:
+                done = 0
+                for tid in ids[:BOARD_ACK_BATCH_MAX]:
+                    try:
+                        board.ack(str(tid), owner=who, note=note)
+                        done += 1
+                    except BoardNotFound:
+                        continue  # 批量里个别任务已不在板上 ⇒ 跳过，不让整批失败
+                return jsonify({"ok": True, "acked": done})
+            rec = board.ack(str(data.get("task_id") or ""), owner=who, note=note)
             return jsonify({"ok": True, "task": rec})
         except Exception as e:  # noqa: BLE001
             mapped = _board_action_error(e)

@@ -63,6 +63,9 @@ BOARD_FOLD_MAX_BYTES = 64 * 1024 * 1024
 #: 看板一页最多返回多少条（超过一律截到本值，避免单次响应过大）
 BOARD_MAX_PAGE = 200
 
+#: 一次批量「标记已处理」最多处理多少条（= 前端一页上限，范围始终可见）
+BOARD_ACK_BATCH_MAX = 200
+
 #: 合法 'board_op' / 'status' 取值（供调用方与用例对拍，防止口径漂移）
 BOARD_OPS = ("create", "update")
 STATUSES = ("pending", "running", "done", "failed", "superseded")

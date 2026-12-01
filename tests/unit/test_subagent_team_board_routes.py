@@ -132,6 +132,16 @@ class TestAck:
         assert client.post("/api/subagent/board/ack",
                            json={"task_id": "t-nope"}).status_code == 404
 
+    def test_批量标记(self, make_client):
+        """前端「本页失败全部标记」走 task_ids；个别不存在的跳过、不整批失败"""
+        client = make_client()
+        r = client.post("/api/subagent/board/ack",
+                        json={"task_ids": ["t-1", "t-2", "t-nope"], "owner": "alice"})
+        assert r.status_code == 200, r.get_data(as_text=True)
+        assert r.get_json()["acked"] == 2
+        body = client.get("/api/subagent/board?scope=attention").get_json()
+        assert body["records"] == [] and body["attention"] == 0
+
 
 class TestDisabled:
     def test_关闭开关四条路由都_404(self, make_client, monkeypatch):
