@@ -644,7 +644,7 @@ flowchart LR
         agent_settings_registry["agent.settings.registry"]:::crosslayer
         agent_settings_resolver["agent.settings.resolver"]:::crosslayer
         agent_settings_service["agent.settings.service"]:::crosslayer
-        agent_settings_unlock["agent.settings.unlock"]
+        agent_settings_unlock["agent.settings.unlock"]:::crosslayer
     end
     subgraph skills_mgmt [skills_mgmt]
         agent_skills_mgmt["agent.skills_mgmt"]:::crosslayer
@@ -2480,6 +2480,7 @@ flowchart LR
     agent_server_routes_routes_settings -.-> agent_utils
     agent_server_routes_routes_settings -.-> agent_security_approval_session
     agent_server_routes_routes_settings -.-> agent_settings_registry
+    agent_server_routes_routes_settings -.-> agent_settings_unlock
     agent_server_routes_routes_settings -.-> agent_settings
     agent_server_routes_routes_settings -.-> agent_settings
     agent_server_routes_routes_settings --> agent
@@ -3342,7 +3343,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 850
 - 模块节点数: 733
-- 依赖边数: 2469
-- 跨层调用数: 1562
+- 依赖边数: 2470
+- 跨层调用数: 1563
 - 违规调用数: 0
 - 动态 import 数: 1
