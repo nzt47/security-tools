@@ -1,34 +1,34 @@
 {
-  "generated_at": "2026-12-01T20:45:49",
+  "generated_at": "2026-12-02T00:19:33",
   "totals": {
-    "routes": 556,
-    "live": 556,
+    "routes": 560,
+    "live": 560,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 496,
+    "ui": 500,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 496,
+      "ui": 500,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
     },
     "by_intent": {
-      "should_be_in_ui": 452,
+      "should_be_in_ui": 455,
       "should_not_be_in_ui": 80,
-      "unclassified": 24
+      "unclassified": 25
     },
     "by_domain": {
       "页面入口": 7,
       "分身与主线": 28,
-      "观测与诊断": 84,
+      "观测与诊断": 85,
       "系统与配置": 51,
-      "治理与审批": 48,
+      "治理与审批": 50,
       "对话与会话": 57,
       "资产与文件": 21,
-      "管理与后台": 18,
+      "管理与后台": 19,
       "调度与任务": 26,
       "业务与评估": 18,
       "技能与工具": 136,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 500,
+  "frontend_endpoints": 504,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -351,7 +351,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "agent/alarms/api.py:329"
+        "agent/alarms/api.py:356"
       ],
       "description": "手动跑一轮采集（诊断/验收用；后台线程正常情况下每分钟自己跑）",
       "description_source": "handler",
@@ -457,6 +457,33 @@
         "agent/alarms/api.py:95"
       ],
       "description": "规则求值状态 + 覆盖率（哪些规则真能算、哪些因为没指标/没样本算不了）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "观测与诊断"
+    },
+    {
+      "path": "/api/alarms/sources",
+      "norm": "/api/alarms/sources",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/alarms/api.py:329",
+        "agent/alarms/api.py:341"
+      ],
+      "description": "平台来源清单 + 开关（消息中心「来源」区：每 kind 一个开关 + 最小严重度）",
       "description_source": "handler",
       "intent": "unclassified",
       "intent_area": "",
@@ -1058,7 +1085,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:503"
+        "plugins/admin_api.py:535"
       ],
       "description": "登录：校验口令（环境变量优先）+ 签发**带签名**的会话令牌。",
       "description_source": "handler",
@@ -1083,7 +1110,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:552"
+        "plugins/admin_api.py:584"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -2176,7 +2203,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_settings.py:464"
+        "agent/server_routes/routes_settings.py:511"
       ],
       "description": "用系统默认程序打开配置文件（**只打开，绝不回读内容**）",
       "description_source": "handler",
@@ -2515,6 +2542,31 @@
       "domain": "治理与审批"
     },
     {
+      "path": "/api/cp/settings/<key>/lock-back",
+      "norm": "/api/cp/settings/*/lock-back",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/lib/cpPanelsApi.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_settings.py:444"
+      ],
+      "description": "重新锁定：恢复 .env 行 + 删覆盖层（解锁的反向操作，随时可做）",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "治理中心",
+      "intent_note": "治理面板面：审批收件箱、开关中心、可观测、ROI；面板尚未接线。",
+      "ui_pending": false,
+      "domain": "治理与审批"
+    },
+    {
       "path": "/api/cp/settings/<key>/reset",
       "norm": "/api/cp/settings/*/reset",
       "methods": [
@@ -2530,6 +2582,31 @@
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_settings.py:397"
+      ],
+      "description": "开关中心 HTTP 面（TASK-S7-01 步骤 3）",
+      "description_source": "module",
+      "intent": "should_be_in_ui",
+      "intent_area": "治理中心",
+      "intent_note": "治理面板面：审批收件箱、开关中心、可观测、ROI；面板尚未接线。",
+      "ui_pending": false,
+      "domain": "治理与审批"
+    },
+    {
+      "path": "/api/cp/settings/<key>/unlock",
+      "norm": "/api/cp/settings/*/unlock",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/lib/cpPanelsApi.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_settings.py:421"
       ],
       "description": "开关中心 HTTP 面（TASK-S7-01 步骤 3）",
       "description_source": "module",
@@ -2556,8 +2633,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_settings.py:422",
-        "agent/server_routes/routes_settings.py:433"
+        "agent/server_routes/routes_settings.py:469",
+        "agent/server_routes/routes_settings.py:480"
       ],
       "description": "开关中心 HTTP 面（TASK-S7-01 步骤 3）",
       "description_source": "module",
@@ -2657,7 +2734,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:899"
+        "plugins/admin_api.py:942"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -3235,7 +3312,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:914"
+        "plugins/admin_api.py:957"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -5883,7 +5960,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:786"
+        "plugins/admin_api.py:818"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -5909,8 +5986,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:813",
-        "plugins/admin_api.py:840"
+        "plugins/admin_api.py:845",
+        "plugins/admin_api.py:872"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -5935,7 +6012,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:780"
+        "plugins/admin_api.py:812"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -6197,7 +6274,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:882"
+        "plugins/admin_api.py:925"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -6222,7 +6299,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:859"
+        "plugins/admin_api.py:891"
       ],
       "description": "消息中心列表 = 报警器台账投影（type 目前只有 alert；unreadOnly=true 只看未读）",
       "description_source": "handler",
@@ -6247,10 +6324,35 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:891"
+        "plugins/admin_api.py:934"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
+      "intent": "should_be_in_ui",
+      "intent_area": "通知中心",
+      "intent_note": "通知中心：列表/已读/全部已读/未读数。",
+      "ui_pending": false,
+      "domain": "管理与后台"
+    },
+    {
+      "path": "/api/notification/types",
+      "norm": "/api/notification/types",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/notification.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "plugins/admin_api.py:907"
+      ],
+      "description": "消息中心的类型清单（**从后端取**：前端不再硬编码只有 alert 一类）",
+      "description_source": "handler",
       "intent": "should_be_in_ui",
       "intent_area": "通知中心",
       "intent_note": "通知中心：列表/已读/全部已读/未读数。",
@@ -6272,7 +6374,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:875"
+        "plugins/admin_api.py:918"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -6785,7 +6887,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:630"
+        "plugins/admin_api.py:662"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -7534,7 +7636,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:636"
+        "plugins/admin_api.py:668"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -7560,8 +7662,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:683",
-        "plugins/admin_api.py:697"
+        "plugins/admin_api.py:715",
+        "plugins/admin_api.py:729"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -7586,7 +7688,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:671"
+        "plugins/admin_api.py:703"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -7611,7 +7713,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:656"
+        "plugins/admin_api.py:688"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -7636,7 +7738,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:621"
+        "plugins/admin_api.py:653"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -11381,7 +11483,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1645"
+        "agent/server_routes/routes_subagent.py:1662"
       ],
       "description": "交接给另一个人（to 必填；非持有者交接 ⇒ 409）",
       "description_source": "handler",
@@ -12596,7 +12698,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:581"
+        "plugins/admin_api.py:613"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -12622,8 +12724,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:570",
-        "plugins/admin_api.py:603"
+        "plugins/admin_api.py:602",
+        "plugins/admin_api.py:635"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -12648,7 +12750,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:540"
+        "plugins/admin_api.py:572"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -12674,7 +12776,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin_api.py:561"
+        "plugins/admin_api.py:593"
       ],
       "description": "云枢管理后台 API 插件（2026-09-01 新增）：登录 / 用户 / 角色 / 菜单 / 审计 / 通知 / 仪表盘。",
       "description_source": "module",
@@ -14256,5 +14358,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "44ea529df0fa5785"
+  "content_hash": "a563eedf824a095c"
 }
