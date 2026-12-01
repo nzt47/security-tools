@@ -226,6 +226,7 @@
 | 2026-12-01 | `4daa125` | 100.0% (14/14) | 0 | 0 | 38.30 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-01 | `40b7fc6` | 100.0% (10/10) | 0 | 0 | 69.06 | — | 0 | ↑ | feat(settings): 开关中心补「重新锁定」（解锁的反向操作，界面可回滚） |
 | 2026-12-01 | `f8f9b40` | 100.0% (10/10) | 0 | 0 | 60.93 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-01 | `a6e844e` | 100.0% (10/10) | 0 | 0 | 66.35 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
