@@ -2550,6 +2550,7 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_subagent_task_board
     agent_server_routes_routes_subagent -.-> agent_subagent_task_board
     agent_server_routes_routes_subagent -.-> agent_subagent_task_board
+    agent_server_routes_routes_subagent -.-> agent_subagent_task_board
     agent_server_routes_routes_subagent -.-> agent_subagent_capabilities
     agent_server_routes_routes_subagent -.-> agent_subagent_bundle
     agent_server_routes_routes_subagent -.-> agent_subagent_dependencies
@@ -3330,7 +3331,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 848
 - 模块节点数: 731
-- 依赖边数: 2459
-- 跨层调用数: 1558
+- 依赖边数: 2460
+- 跨层调用数: 1559
 - 违规调用数: 0
 - 动态 import 数: 1
