@@ -24,6 +24,17 @@ interface AlarmSource {
   default_min_severity?: string
 }
 
+/**
+ * 取 sources 数组：报警器读面是 {code, message, data} 信封，而 hubGet 只 res.json()
+ * （不拆信封）⇒ 直接读 d.sources 会恒为空、整块静默消失（2026-12-02 真机踩到）。
+ * 两种形状都认，取不到就是空数组（块自己会隐藏，不报假错）。
+ */
+function pickSources(payload: unknown): AlarmSource[] {
+  const o = payload as { sources?: AlarmSource[]; data?: { sources?: AlarmSource[] } } | null
+  const arr = o?.data?.sources ?? o?.sources
+  return Array.isArray(arr) ? arr : []
+}
+
 const SEVERITY_OPTIONS = [
   { value: 'info', label: '提示及以上' },
   { value: 'warning', label: '警告及以上' },
@@ -37,8 +48,8 @@ export default function AlarmSourcesPanel() {
 
   const load = useCallback(async () => {
     try {
-      const d = await hubGet<{ sources?: AlarmSource[] }>(ALARMS_SOURCES)
-      setItems(Array.isArray(d?.sources) ? d.sources : [])
+      const d = await hubGet<unknown>(ALARMS_SOURCES)
+      setItems(pickSources(d))
       setError('')
     } catch (e) {
       setError(String(e))
@@ -50,8 +61,9 @@ export default function AlarmSourcesPanel() {
   const patch = async (id: string, body: Record<string, unknown>) => {
     setBusy(id)
     try {
-      const d = await hubPost<{ sources?: AlarmSource[] }>(ALARMS_SOURCES, { [id]: body })
-      if (Array.isArray(d?.sources)) setItems(d.sources)
+      const d = await hubPost<unknown>(ALARMS_SOURCES, { [id]: body })
+      const next = pickSources(d)
+      if (next.length > 0) setItems(next)
       setError('')
     } catch (e) {
       setError(String(e))
