@@ -91,6 +91,14 @@ def test_重新锁定回到解锁前(env):
     assert after is not None and after.editable is False
 
 
+def test_unlocked_keys_只认带前缀的注释行(tmp_path):
+    """「重新锁定」按钮的判据：.env 里被 comment_out 注释掉的那些行"""
+    p = tmp_path / ".env"
+    p.write_text("# 普通注释\n#[unlocked] CP_A=1\nPLAIN=2\n#[unlocked] CP_B=x\n", encoding="utf-8")
+    assert unlock_mod.unlocked_keys(str(p)) == {"CP_A", "CP_B"}
+    assert unlock_mod.unlocked_keys(str(tmp_path / "missing.env")) == set()
+
+
 def test_不可解锁的键被拒(env, monkeypatch):
     spec, _, _ = env
     monkeypatch.setattr(unlock_mod, "resolve", lambda key, **kw: _fake(spec, unlockable=False))

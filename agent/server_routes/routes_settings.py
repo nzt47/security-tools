@@ -248,6 +248,17 @@ def _build_index() -> Dict[str, Any]:
 
     resolved = resolve_all()
     items = [r.to_public_dict() for r in resolved]
+    # 【2026-12-02】标记"这一项是被「解锁」变成可改的"：界面据此给「重新锁定」按钮
+    # （判据是 .env 里那行 #[unlocked]；读一遍文件，O(行数)）
+    try:
+        from agent.settings.unlock import unlocked_keys   # noqa: PLC0415 惰性
+        unlocked_env = unlocked_keys()
+    except Exception:                                     # noqa: BLE001 读不到就不标
+        unlocked_env = set()
+    if unlocked_env:
+        for item in items:
+            env_name = str(item.get("env_name") or "")
+            item["env_unlocked"] = bool(env_name) and env_name in unlocked_env
     # ★ 运行时守卫：C 级若漏了明文，这里直接抛错（而不是"悄悄发出去"）
     # 【2026-09-13 修正】只检查**承载值**的字段（value/display_value），不对整条
     # 投影做子串匹配。原因：元数据（default / validator.options / description）

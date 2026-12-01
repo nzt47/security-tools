@@ -821,7 +821,35 @@ const UNLOCKABLE_ITEM = base({
   unlockable: true,
 })
 
+/** 已解锁的项（.env 行被注释、值在覆盖层）⇒ 给「重新锁定」 */
+const UNLOCKED_ITEM = base({
+  key: 'CP_PORT_PROBES',
+  type: 'str',
+  value: '127.0.0.1:5678',
+  display_value: '127.0.0.1:5678',
+  risk: 'A',
+  source: 'ui_override',
+  source_label: '开关中心覆盖层',
+  editable: true,
+  locked: false,
+  env_present: false,
+  env_unlocked: true,
+})
+
 describe('灰项分类与解锁（2026-12-02）', () => {
+  it('已解锁的项显示「重新锁定」，点确认后调 lock-back 端点', async () => {
+    api.fetchSettings.mockResolvedValue({ ...VIEW, items: [UNLOCKED_ITEM] })
+    api.lockBackSetting.mockResolvedValue({ ok: true, key: 'CP_PORT_PROBES' })
+    const spy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { container } = renderPanel()
+    await screen.findByText('CP_PORT_PROBES')
+    const btn = container.querySelector('[data-cp-lockback="CP_PORT_PROBES"]') as HTMLElement
+    expect(btn).toBeTruthy()
+    fireEvent.click(btn)
+    await waitFor(() => expect(api.lockBackSetting).toHaveBeenCalledWith('CP_PORT_PROBES'))
+    spy.mockRestore()
+  })
+
   it('「只看可改」把灰项筛掉，只剩 editable=true 的项', async () => {
     api.fetchSettings.mockResolvedValue({ ...VIEW, items: [UNLOCKABLE_ITEM, A_ITEM] })
     renderPanel()

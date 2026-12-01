@@ -53,6 +53,29 @@ def _value_key(value: Any) -> str:
     return "str:" + ("" if value is None else str(value))
 
 
+def unlocked_keys(env_file: Optional[str] = None) -> set:
+    """当前处于"已解锁"状态的开关键集合（.env 里被 comment_out 注释掉的那些行）
+
+    读一遍 .env、按 #[unlocked] 前缀匹配 KEY=，O(行数)；设置页每渲染一次调一次可接受。
+    读不到文件 ⇒ 空集（fail-soft：界面上少一个「重新锁定」按钮，不影响其它功能）。
+    """
+    path = env_file or str(get_env_config_manager().env_file)
+    keys = set()
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                text = line.strip()
+                if not text.startswith("#[unlocked] ") or "=" not in text:
+                    continue
+                body = text[len("#[unlocked] "):]
+                env_name = body.split("=", 1)[0].strip()
+                if env_name:
+                    keys.add(env_name)
+    except OSError:
+        return set()
+    return keys
+
+
 def plan(key: str) -> Dict[str, Any]:
     """该开关能不能解锁 / 为什么（只读，前端按钮的显隐就按它）"""
     resolved = _resolve(key)

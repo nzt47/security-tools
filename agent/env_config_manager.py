@@ -285,6 +285,11 @@ class EnvConfigManager:
                 'message': '[Env配置] 已更新一项配置（.env + os.environ）'
             }))
 
+    @property
+    def env_file(self) -> Path:
+        """.env 文件路径（只读；「重新锁定」要按它识别 #[unlocked] 行）"""
+        return self._env_file
+
     # ──────────────────────────────────────────────────────────────────────────
     # 【2026-12-02 新增】解锁 A/B 级开关：把 .env 里的一行**注释掉**（不删值）
     #

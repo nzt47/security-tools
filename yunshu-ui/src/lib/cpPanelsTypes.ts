@@ -781,6 +781,8 @@ export interface SettingsItem {
   unlock_hint?: string;
   /** 能不能「解锁」：仅 A/B 级 + 被 .env 锁定（后端同一份判据） */
   unlockable?: boolean;
+  /** 【2026-12-02】这一项当前是「解锁」状态（.env 里那行被注释）⇒ 显示「重新锁定」 */
+  env_unlocked?: boolean;
   effect: string;
   effect_label: string;
   needs_restart: boolean;

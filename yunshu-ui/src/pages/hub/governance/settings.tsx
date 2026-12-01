@@ -45,6 +45,7 @@ import {
   changeSetting,
   confirmSetting,
   fetchSettings,
+  lockBackSetting,
   resetSetting,
   unlockSetting,
 } from '@/lib/cpPanelsApi'
@@ -402,6 +403,8 @@ interface RowCtx {
   resetBusyKey: string
   /** 正在解锁的键（解锁要写 .env，按钮期间禁用整行） */
   unlockBusyKey: string
+  /** 正在重新锁定的键 */
+  lockBackBusyKey: string
   editingKey: string
   drafts: Record<string, string>
   boolDrafts: Record<string, boolean>
@@ -419,6 +422,8 @@ interface RowCtx {
   onReset: (item: SettingsItem) => void
   /** 解锁 A/B 级灰项（值先写覆盖层、再注释 .env 行，后端复核值不变） */
   onUnlock: (item: SettingsItem) => void
+  /** 重新锁定：恢复 .env 行 + 删覆盖层（解锁的反向操作） */
+  onLockBack: (item: SettingsItem) => void
   onDraft: (key: string, value: string) => void
   onBoolDraft: (key: string, value: boolean) => void
   onSecondFactor: (value: string) => void
@@ -428,7 +433,8 @@ interface RowCtx {
 /** 单个开关行 */
 function SettingRow({ item, ctx }: { item: SettingsItem; ctx: RowCtx }) {
   const busy =
-    ctx.busyKey === item.key || ctx.resetBusyKey === item.key || ctx.unlockBusyKey === item.key
+    ctx.busyKey === item.key || ctx.resetBusyKey === item.key
+    || ctx.unlockBusyKey === item.key || ctx.lockBackBusyKey === item.key
   const locked = item.locked || !item.editable
   const confirmFirst = needsConfirmStep(item)
   const feedback = ctx.feedback[item.key]
@@ -629,6 +635,26 @@ function SettingRow({ item, ctx }: { item: SettingsItem; ctx: RowCtx }) {
             </div>
           )}
 
+          {/* ①c 「解锁」的反向操作：.env 行被注释过的项给「重新锁定」 */}
+          {item.env_unlocked && (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-caption text-slate-400"
+                 data-cp-env-unlocked={item.key}>
+              <span>该项已从 .env 解锁（那行被注释，值在覆盖层）</span>
+              <Button
+                type="button"
+                variant="default"
+                size="xs"
+                disabled={busy}
+                data-cp-lockback={item.key}
+                title="恢复 .env 那一行并删除覆盖层，回到解锁前（.env 重新成为权威来源）"
+                onClick={() => ctx.onLockBack(item)}
+              >
+                <Lock size={9} />
+                {ctx.lockBackBusyKey === item.key ? '重新锁定中…' : '重新锁定'}
+              </Button>
+            </div>
+          )}
+
           {/* ② 机密只读说明（来源：后端 read_only_notice） */}
           {item.secret && item.masked && (
             <div className="mt-1 text-micro text-slate-500" data-cp-masked-note={item.key}>
@@ -808,6 +834,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
   // 【2026-12-02】只看可改：235 个灰项里，Owner 真正要改的往往只有可改的那 433 项
   const [onlyEditable, setOnlyEditable] = useState(false)
   const [unlockBusyKey, setUnlockBusyKey] = useState('')
+  const [lockBackBusyKey, setLockBackBusyKey] = useState('')
 
   const [busyKey, setBusyKey] = useState('')
   const [resetBusyKey, setResetBusyKey] = useState('')
@@ -984,6 +1011,33 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
     }
   }
 
+  /** 重新锁定（解锁的反向）：恢复 .env 行 + 删覆盖层 */
+  const onLockBack = async (item: SettingsItem) => {
+    const ok = window.confirm(
+      '重新锁定 ' + item.key + '：\n' +
+      '1) 把 .env 里那行 #[unlocked] 注释恢复成配置行；\n' +
+      '2) 删掉覆盖层记录（.env 重新成为权威来源）。\n\n继续？',
+    )
+    if (!ok) return
+    setLockBackBusyKey(item.key)
+    setErrors((prev) => ({ ...prev, [item.key]: '' }))
+    try {
+      const resp = await lockBackSetting(item.key)
+      if (!resp.ok) {
+        setErrors((prev) => ({ ...prev, [item.key]: '重新锁定失败（详见服务日志）' }))
+      }
+      reload()
+    } catch (e) {
+      const code = settingsDenialCode(e)
+      setErrors((prev) => ({
+        ...prev,
+        [item.key]: code ? '[' + code + '] ' + settingsDenialMessage(e) : settingsDenialMessage(e),
+      }))
+    } finally {
+      setLockBackBusyKey('')
+    }
+  }
+
   const onOpenConfirm = (item: SettingsItem) => {
     setEditingKey(item.key)
     setDrafts((prev) => ({ ...prev, [item.key]: String(item.display_value ?? '') }))
@@ -994,6 +1048,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
     busyKey,
     resetBusyKey,
     unlockBusyKey,
+    lockBackBusyKey,
     editingKey,
     drafts,
     boolDrafts,
@@ -1009,6 +1064,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
     onConfirmPending: (item, pendingId) => void onConfirmPending(item, pendingId),
     onReset: (item) => void onReset(item),
     onUnlock: (item) => void onUnlock(item),
+    onLockBack: (item) => void onLockBack(item),
     onDraft: (key, value) => setDrafts((prev) => ({ ...prev, [key]: value })),
     onBoolDraft: (key, value) => setBoolDrafts((prev) => ({ ...prev, [key]: value })),
     onSecondFactor: setSecondFactor,
