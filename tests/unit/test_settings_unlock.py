@@ -98,6 +98,14 @@ def test_不可解锁的键被拒(env, monkeypatch):
     assert out["ok"] is False and out["code"] == "not_unlockable"
 
 
+def test_已可改的键再点解锁要说清是_已可改(env, monkeypatch):
+    """真机踩到：已解锁的 A 级键再点解锁回的是 "C 级永久只读"（误导）"""
+    spec, _, _ = env
+    monkeypatch.setattr(unlock_mod, "resolve", lambda key, **kw: _fake(spec, unlockable=False, editable=True))
+    out = unlock_mod.unlock(spec.key)
+    assert out["ok"] is False and out["code"] == "already_editable"
+
+
 def test_值变了就自动回滚(env, monkeypatch):
     spec, env_file, store = env
     real_resolve = resolve
@@ -117,14 +125,14 @@ def test_值变了就自动回滚(env, monkeypatch):
     assert store.get(spec.key) is None, "回滚必须删掉覆盖层"
 
 
-def _fake(spec, *, unlockable=True, value="on"):
+def _fake(spec, *, unlockable=True, value="on", editable=False):
     """最小 ResolvedSetting 替身（只实现 unlock 模块用到的几个方法）"""
     class _R:
         def __init__(self):
             self.spec = spec
             self.value = value
-            self.editable = False
-            self.env_locked = True
+            self.editable = editable
+            self.env_locked = not editable
             self.source = "env"
 
         def unlockable(self):

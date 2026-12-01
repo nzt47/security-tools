@@ -79,6 +79,11 @@ def unlock(key: str, *, actor: str = _ACTOR_DEFAULT,
         return {"ok": False, "code": "unknown_key", "error": "未登记的开关（fail-closed）：%s" % key}
     spec = resolved.spec
     if not resolved.unlockable():
+        # 三种"不能解锁"要说清是哪一种（真机踩到：已解锁的 A 级键再点解锁，
+        # 却回 "C 级永久只读"，误导）
+        if resolved.editable:
+            return {"ok": False, "code": "already_editable",
+                    "error": "该开关当前已可改（无需解锁）"}
         return {"ok": False, "code": "not_unlockable",
                 "error": resolved.unlock_hint() or "该开关不可解锁（C 级永久只读）"}
     env_name = str(getattr(spec, "env_name", "") or "").strip()
