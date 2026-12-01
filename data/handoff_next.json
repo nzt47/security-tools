@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-11-28T16:46:00+08:00",
+ "updated_at": "2026-12-01T21:05:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1533,6 +1533,14 @@
    "title": "E2-2 Team 任务板：认领/释放/交接（乐观锁）+ 看板读面 + 界面块",
    "criteria": "2026-11-26 交付并部署（cd3bd1e86）：TaskRecord 增 owner/claimed_at/lease_until/version/board_action/note；claim/release/handoff 走**追加一行 update**（不改 status、append-only 不变）；他人持未过期租约 ⇒ 409 task_claimed，过期可接手，force 抢占留痕；GET /api/subagent/board + 3 条写路由（require_token；CP_TEAM_BOARD_ENABLED=0 ⇒ 四条 404）；分身页「任务板」块（任务/状态/认领者 + 认领/释放/交接）。验证：引擎 9 + 路由 9 + 页面 7 条测试，ui:check 全绿；真机探针 .local/verify_e2_2_board.py 全过（读面 200 → claim 200 → 他人 claim 409 → handoff 200 → release 200）。",
    "next": "已完成。下一步 E2-3 fork（delegate(fork=true) 带父会话最近 N 条 + 摘要上限），随后 E2-4 Ralph 循环。"
+  },
+  {
+   "id": "team-board-full-fold",
+   "status": "done",
+   "priority": "P1",
+   "title": "分身任务板真 bug：尾窗折叠只显示 50/1363 个任务 + total 是事件行数 + failed 179 无处置 + 布局",
+   "criteria": "2026-12-01 真机：data/subagent_task_board.jsonl 1.1 MiB / 1676 事件 / 1363 任务（done 1184、failed 179、claim 从未使用）。根因 board() 走 query() 的 256 KiB 尾窗折叠 ⇒ 只看到最近 50 个任务，更早的静默消失；total 又是事件行数 ⇒ UI「共 50 条」把窗口当全量。修法：① agent/jsonl_history.py 新增 read_jsonl_all()（整份顺序读，≤64 MiB 超限退回尾窗并返回 truncated=True，调用方必须如实披露）；② board() 全量折叠，读数分三个数互不冒名 total=折叠后任务数 / events=事件行数 / matched=过滤命中，counts 恒为全盘口径，新增 attention + scope=attention + limit + truncated；③ 新增 POST /api/subagent/board/ack「标记已处理」（append-only 追加 handled_at/by/note，status/owner/租约一律不动；下一次真实执行写新行自然清掉；支持 task_ids 本页批量）；④ 前端默认「待介入」三视图（待介入/失败/全部）+ 显示 {shown}/{matched} + 退窗时红字提醒 + 「最近更新/来源」列 + 已处理徽标 + 单条与批量标记；⑤ 分身页布局改「分身列表 → 运行中 → 任务板 → 部署/角色卡」+ 空板折叠成一行。验证：pytest 3 文件 36 passed（含全量折叠回归、与尾窗读对照、超上限退窗标记、ack 不改 status）；前端 agents.test 30 passed；ui:check 全绿；route_ui_coverage 干净 worktree 重派生（活体 556 / ui 496 / 该进却未进 0 / content_hash 44ea529df0fa5785）。真机读数：total 1363 · events 1676 · attention 179 · truncated False。",
+   "next": "已完成（f095368e9 代码 + b44605d25 派生，合并 7261d9714）。**没做**：failed 的「重试」（重新派发需要原始 delegation 上下文与执行器接线，另开条目）；claim/handoff 仍无人使用（0 次），暂按「人的协作板」定位，接进执行器另议。"
   },
   {
    "id": "dsh-parity-e2-3-fork",
