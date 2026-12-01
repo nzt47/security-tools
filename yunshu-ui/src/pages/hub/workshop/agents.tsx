@@ -26,7 +26,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Hammer, Layers, Loader2, Package, Route, Trash2, Users } from 'lucide-react'
-import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, PageTabsHeader, SectionTitle, Tabs, hubGet, hubPost } from '../components/ui'
+import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, ModalBase, PageTabsHeader, SectionTitle, Tabs, hubGet, hubPost } from '../components/ui'
 
 import SubagentRowActions from './SubagentRowActions'
 import {
@@ -451,7 +451,9 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
   const [tasks, setTasks] = useState<BoardTask[]>([])
   const [meta, setMeta] = useState<BoardPayload>({})
   const [scope, setScope] = useState<BoardScope>('attention')
-  const [handoffs, setHandoffs] = useState<Record<string, string>>({})
+  // 交接走弹窗（行内放「输入框 + 按钮」会把状态/认领者挤成竖排，且按钮被裁掉）
+  const [handoffFor, setHandoffFor] = useState<BoardTask | null>(null)
+  const [handoffTo, setHandoffTo] = useState('')
   const [disabled, setDisabled] = useState(false)
   const [me, setMe] = useState<string>(() => {
     try { return localStorage.getItem(BOARD_OWNER_KEY) || '我' } catch { return '我' }
@@ -491,7 +493,8 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
     try {
       await hubPost(url, body)
       if (url === subagentBoardHandoff) {
-        setHandoffs((d) => ({ ...d, [taskId]: '' }))
+        setHandoffFor(null)
+        setHandoffTo('')
       }
       await load()
     } catch (e) { onError(String(e)) }
@@ -558,6 +561,10 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
             <DataTable
               data={tasks}
               keyField="task_id"
+              resizable
+              colStore="yunshu.team.board.cols"
+              minWidth={1020}
+              colWidths={{ goal: 360, status: 130, owner: 96, updated_at: 190, actions: 232 }}
               columns={[
                 {
                   key: 'goal', title: '任务',
@@ -589,21 +596,21 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                   },
                 },
                 {
-                  key: 'owner', title: '认领者',
+                  key: 'owner', title: '认领',
                   render: (r) => {
                     const owner = String(r.owner || '')
                     return (
-                      <span className="text-xs" data-testid={'board-owner-' + r.task_id}>
+                      <span className="whitespace-nowrap text-xs" data-testid={'board-owner-' + r.task_id}>
                         {owner || <span className="text-slate-500">未认领</span>}
                       </span>
                     )
                   },
                 },
                 {
-                  key: 'updated_at', title: '最近更新 / 来源',
+                  key: 'updated_at', title: '更新',
                   render: (r) => (
-                    <span className="flex flex-col font-mono text-micro text-slate-500">
-                      <span>{String(r.updated_at || '—')}</span>
+                    <span className="flex flex-col whitespace-nowrap font-mono text-micro text-slate-500">
+                      <span>{String(r.updated_at || '—').replace('T', ' ').slice(0, 19)}</span>
                       <span>{String(r.subagent || '—')}{r.source ? ' · ' + String(r.source) : ''}</span>
                     </span>
                   ),
@@ -634,23 +641,13 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                         >
                           释放
                         </Button>
-                        <Input
-                          size="xs"
-                          className="w-24"
-                          placeholder="交接给"
-                          value={handoffs[r.task_id] || ''}
-                          disabled={!mine}
-                          data-testid={'board-handoff-input-' + r.task_id}
-                          onChange={(e) => setHandoffs((d) => ({ ...d, [r.task_id]: e.target.value }))}
-                        />
                         <Button
                           size="xs"
                           variant="default"
-                          disabled={!mine || !String(handoffs[r.task_id] || '').trim()}
+                          disabled={!mine}
+                          title="把任务交接给另一个人（弹窗）"
                           data-testid={'board-handoff-' + r.task_id}
-                          onClick={() => act(subagentBoardHandoff, {
-                            task_id: r.task_id, to: handoffs[r.task_id], owner: me,
-                          }, r.task_id)}
+                          onClick={() => { setHandoffFor(r); setHandoffTo('') }}
                         >
                           交接
                         </Button>
@@ -658,10 +655,11 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                           <Button
                             size="xs"
                             variant="danger-outline"
+                            title="标记已处理（只把失败移出「待介入」，不改执行结果）"
                             data-testid={'board-ack-' + r.task_id}
                             onClick={() => act(subagentBoardAck, { task_id: r.task_id, owner: me }, r.task_id)}
                           >
-                            标记已处理
+                            标记
                           </Button>
                         )}
                       </div>
@@ -686,6 +684,44 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
           </>
         )}
       </Card>
+      <ModalBase
+        open={!!handoffFor}
+        title="把任务交接给谁"
+        closeButton
+        testId="board-handoff-modal"
+        onClose={() => { setHandoffFor(null); setHandoffTo('') }}
+        footer={(
+          <>
+            <Button size="sm" variant="default" onClick={() => { setHandoffFor(null); setHandoffTo('') }}>取消</Button>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!handoffTo.trim() || !handoffFor}
+              data-testid={handoffFor ? 'board-handoff-confirm-' + handoffFor.task_id : 'board-handoff-confirm'}
+              onClick={() => {
+                if (!handoffFor) return
+                void act(subagentBoardHandoff, {
+                  task_id: handoffFor.task_id, to: handoffTo, owner: me,
+                }, handoffFor.task_id)
+              }}
+            >
+              确认交接
+            </Button>
+          </>
+        )}
+      >
+        <p className="mb-2 text-xs text-slate-400" data-testid="board-handoff-goal">
+          {String(handoffFor?.goal || handoffFor?.task_id || '')}
+        </p>
+        <Input
+          size="xs"
+          className="w-full"
+          placeholder="交接给（名字）"
+          value={handoffTo}
+          data-testid={handoffFor ? 'board-handoff-input-' + handoffFor.task_id : 'board-handoff-input'}
+          onChange={(e) => setHandoffTo(e.target.value)}
+        />
+      </ModalBase>
     </div>
   )
 }

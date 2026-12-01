@@ -448,16 +448,39 @@ describe('分身 · Team 任务板', () => {
     await waitFor(() => expect(screen.getByText(/任务已被 alice 认领/)).toBeInTheDocument())
   })
 
-  it('持有者交接：输入目标人后发到 handoff 端点', async () => {
+  it('持有者交接：弹窗里输入目标人后发到 handoff 端点', async () => {
     boardRows = [{ ...TASK, owner: '我', version: 1 }]
     render(<WorkshopAgents />)
     await waitFor(() => expect(screen.getByTestId('board-handoff-dlg-task-1')).toBeInTheDocument())
     expect(screen.getByTestId('board-release-dlg-task-1')).not.toBeDisabled()
-    fireEvent.change(screen.getByTestId('board-handoff-input-dlg-task-1'), { target: { value: 'carol' } })
+    // 2026-12-02：交接输入从「行内」搬到「弹窗」（行内输入会把状态/认领者挤成竖排）
     fireEvent.click(screen.getByTestId('board-handoff-dlg-task-1'))
+    await waitFor(() => expect(screen.getByTestId('board-handoff-input-dlg-task-1')).toBeInTheDocument())
+    fireEvent.change(screen.getByTestId('board-handoff-input-dlg-task-1'), { target: { value: 'carol' } })
+    fireEvent.click(screen.getByTestId('board-handoff-confirm-dlg-task-1'))
     await waitFor(() => expect(postCalls.some((c) => c.url.includes('/board/handoff'))).toBe(true))
     expect(postCalls.find((c) => c.url.includes('/board/handoff'))!.body).toEqual(
       { task_id: 'dlg-task-1', to: 'carol', owner: '我' },
     )
+  })
+
+  it('默认只拉「待介入」视图（服务端过滤），读数按任务数披露', async () => {
+    boardRows = [{ ...TASK }]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-row-dlg-task-1')).toBeInTheDocument())
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]))
+    expect(urls.some((u) => u.includes('/api/subagent/board?') && u.includes('scope=attention'))).toBe(true)
+    expect(screen.getByTestId('board-counts').textContent).toContain('个任务')
+  })
+
+  it('失败任务可「标记」为已处理（不打成完成）', async () => {
+    boardRows = [{ ...TASK, status: 'failed' }]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-ack-dlg-task-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('board-ack-dlg-task-1'))
+    await waitFor(() => expect(postCalls.some((c) => c.url.includes('/api/subagent/board/ack'))).toBe(true))
+    expect(postCalls.find((c) => c.url.includes('/board/ack'))!.body).toEqual({
+      task_id: 'dlg-task-1', owner: '我',
+    })
   })
 })
