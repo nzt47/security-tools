@@ -130,6 +130,9 @@ class TestReplayStore:
         assert meta["replay_id"] == "r-001"
         assert meta["size_bytes"] > 0
         assert meta["stored"] is True
+        # 【2026-12-02】路由响应要 created_at：save() 必须带回它，否则路由 KeyError ⇒ 500
+        # （线上真事：数据已落库、客户端看到 500 后重试 ⇒ 重复回放）
+        assert meta.get("created_at"), "save() 必须回 created_at"
         # 文件应实际存在
         assert Path(meta["file_path"]).exists()
         # 验证元数据已写入 DB

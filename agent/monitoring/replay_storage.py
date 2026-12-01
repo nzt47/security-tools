@@ -325,6 +325,9 @@ class ReplayStorage:
 
         # 3. 写 SQLite（锁内：共享连接需互斥；失败仅记录待回滚文件，锁外清理）
         db_error: Optional[sqlite3.Error] = None
+        # 【2026-12-02】落库时刻要回给调用方：路由响应要 created_at，而 save() 之前只回
+        # replay_id/file_path/size_bytes ⇒ 路由 KeyError ⇒ 500（数据已存进去、客户端重试 ⇒ 重复回放）
+        created_at = datetime.datetime.now().isoformat()
         with self._lock:
             try:
                 self._conn.execute(
@@ -338,8 +341,7 @@ class ReplayStorage:
                     (
                         replay_id, trace_id, user_session_id, error_id, ts_iso,
                         int(duration_sec), int(event_count), file_path, int(size_bytes),
-                        1 if compressed else 0, encoding,
-                        datetime.datetime.now().isoformat(),
+                        1 if compressed else 0, encoding, created_at,
                     ),
                 )
                 _emit_log(action, "debug", tid, result="db_written",
@@ -375,6 +377,7 @@ class ReplayStorage:
             "replay_id": replay_id,
             "file_path": file_path,
             "size_bytes": size_bytes,
+            "created_at": created_at,
             "stored": True,
         }
 

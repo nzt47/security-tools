@@ -133,7 +133,10 @@ def register_routes(app, state):
             "replay_id": meta["replay_id"],
             "file_path": meta["file_path"],
             "size_bytes": meta["size_bytes"],
-            "created_at": meta["created_at"],
+            # 【2026-12-02】meta 里没有 created_at 时不能 KeyError（线上 500 的根因：
+            # 数据已存进去、客户端看到 500 后重试 ⇒ 重复回放）。存储层已保证带上；
+            # 这里再兜一层，缺了就用当前时刻，绝不把"已成功的写入"报成 500。
+            "created_at": meta.get("created_at") or datetime.now().isoformat(),
         }), 201
 
     # ═══════════════════════════════════════════════════════════════
