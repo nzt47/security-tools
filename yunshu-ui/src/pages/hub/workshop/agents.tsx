@@ -621,14 +621,23 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                     // （服务端 validate_previous 会再校验一次；已到第二轮的直接禁用）
                     const failed = String(r.status || '') === 'failed'
                     const roundNo = Number(r.round || 1)
+                    // 【2026-12-02 Owner 授权定调】claim = "谁在跟这条任务"：认领不接调度器
+                    // （owner 是界面自由文本，没有身份绑定），但**重试权**归认领者 ——
+                    // 他人持有效租约时禁用重试（要抢就交接或等租约过期），无人认领/自己认领放行。
+                    const leaseActive = !!String(r.lease_until || '')
+                      && Date.parse(String(r.lease_until)) > Date.now()
+                    const claimedByOther = !!owner && !mine && leaseActive
                     const canRetry = failed
                       && !!String(r.delegation_id || '')
                       && roundNo < 2
+                      && !claimedByOther
                     const retryTitle = !failed
                       ? '只有失败的任务需要重试'
                       : roundNo >= 2
                         ? '已是第二轮：二次派发最多两轮（再做请新建任务）'
-                        : '用看板上记录的目标重新派发一轮（目标按 160 字截断；会记成第 2 轮）'
+                        : claimedByOther
+                          ? '已被 ' + owner + ' 认领（租约到 ' + String(r.lease_until) + '）：先交接或等租约过期'
+                          : '用看板上记录的目标重新派发一轮（目标按 160 字截断；会记成第 2 轮）'
                     return (
                       <div className="flex items-center justify-end gap-1">
                         <Button

@@ -478,6 +478,21 @@ describe('分身 · Team 任务板', () => {
     spy.mockRestore()
   })
 
+  it('他人持有效租约时不出「重试」（重试权归认领者）', async () => {
+    const future = new Date(Date.now() + 3600_000).toISOString()
+    boardRows = [{ ...TASK, status: 'failed', delegation_id: 'dlg-x', round: 1, owner: 'alice', lease_until: future }]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-row-dlg-task-1')).toBeInTheDocument())
+    expect(screen.queryByTestId('board-retry-dlg-task-1')).toBeNull()
+  })
+
+  it('自己认领（或无人认领）时可以重试', async () => {
+    const future = new Date(Date.now() + 3600_000).toISOString()
+    boardRows = [{ ...TASK, status: 'failed', delegation_id: 'dlg-y', round: 1, owner: '我', lease_until: future }]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-retry-dlg-task-1')).toBeInTheDocument())
+  })
+
   it('已是第二轮时重试按钮不出现（二次派发最多两轮）', async () => {
     boardRows = [{ ...TASK, status: 'failed', delegation_id: 'dlg-prev-2', round: 2 }]
     render(<WorkshopAgents />)
