@@ -563,8 +563,8 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
               keyField="task_id"
               resizable
               colStore="yunshu.team.board.cols"
-              minWidth={1020}
-              colWidths={{ goal: 360, status: 130, owner: 96, updated_at: 190, actions: 232 }}
+              minWidth={720}
+              colWidths={{ goal: 320, status: 100, owner: 84, actions: 212 }}
               columns={[
                 {
                   key: 'goal', title: '任务',
@@ -575,6 +575,10 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                       </span>
                       <span className="font-mono text-micro text-slate-500">
                         {r.task_id} · 第 {Number(r.round || 1)} 轮 · v{Number(r.version || 0)}
+                      </span>
+                      <span className="whitespace-nowrap font-mono text-micro text-slate-600">
+                        {String(r.updated_at || '—').replace('T', ' ').slice(0, 19)}
+                        {' · '}{String(r.subagent || '—')}{r.source ? ' · ' + String(r.source) : ''}
                       </span>
                     </span>
                   ),
@@ -605,15 +609,6 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                       </span>
                     )
                   },
-                },
-                {
-                  key: 'updated_at', title: '更新',
-                  render: (r) => (
-                    <span className="flex flex-col whitespace-nowrap font-mono text-micro text-slate-500">
-                      <span>{String(r.updated_at || '—').replace('T', ' ').slice(0, 19)}</span>
-                      <span>{String(r.subagent || '—')}{r.source ? ' · ' + String(r.source) : ''}</span>
-                    </span>
-                  ),
                 },
                 {
                   key: 'actions', title: '操作',
