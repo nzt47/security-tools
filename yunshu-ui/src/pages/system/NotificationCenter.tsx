@@ -115,7 +115,9 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
     if (item.acked) return
     try {
       await ackAlarm(item.id)
-      setList((rows) => rows.map((r) => (r.id === item.id ? { ...r, acked: true } : r)))
+      // 后端 ack 同时把 read 置 true（store.ack）⇒ 本地也要一起翻，否则「标记已读」和未读数会残留
+      setList((rows) => rows.map((r) => (r.id === item.id ? { ...r, acked: true, read: true } : r)))
+      if (!item.read) setUnread((n) => Math.max(0, n - 1))
     } catch {
       // 错误提示已由 request.ts 统一处理
     }

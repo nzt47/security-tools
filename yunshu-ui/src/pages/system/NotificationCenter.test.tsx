@@ -175,13 +175,17 @@ describe('消息中心页', () => {
     )
   })
 
-  it('T12 点「确认」调 ack 接口并就地显示「已确认」', async () => {
-    mockGetNotifications.mockResolvedValue({ list: [MOCK_LIST[1]], total: 1 })
+  it('T12 点「确认」：ack 一次并同时清掉未读残留（后端 ack 会置 read）', async () => {
+    mockGetNotifications.mockResolvedValue({ list: [MOCK_LIST[0]], total: 1 })
     renderList()
-    await screen.findByText('检测到异常登录行为')
+    await screen.findByText('系统例行维护公告')
+    expect(screen.getByText(/条未读通知/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '确认' }))
-    await waitFor(() => expect(mockAckAlarm).toHaveBeenCalledWith(2))
+    await waitFor(() => expect(mockAckAlarm).toHaveBeenCalledWith(1))
     expect(await screen.findByText('已确认')).toBeInTheDocument()
+    // 已确认 ⇒ 未读也清：红点按钮消失、顶部计数归零
+    await waitFor(() => expect(screen.queryByRole('button', { name: '标记已读' })).toBeNull())
+    expect(screen.getByText('没有未读通知')).toBeInTheDocument()
   })
 
   it('T6 分页：下一页参数正确、末页禁用', async () => {
