@@ -15,9 +15,10 @@
  * （`agent/subagent/assembly.py`），`SubagentConfig` 里没有 line 字段（见 docs/分身装配单.md §6）。
  * 在本页给一个"选主线"的下拉会暗示它能决定工具集，那是假的 ⇒ 只作只读说明。
  */
-import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, ClipboardCopy, Hammer, Loader2, PanelLeftOpen, Rocket, ShieldCheck, Users, X } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, ClipboardCopy, Hammer, Loader2, Rocket, ShieldCheck, Users } from 'lucide-react'
 import { Badge, Button, Card, ErrorBox, hubPost, Input, Loading, SectionTitle, Select, Textarea } from '../components/ui'
+import { Card as UiCard } from '@/components/ui'
 import { SUBAGENT_CREATE, SUBAGENT_LIST } from '@/api/endpoints'
 import { getEnvelope } from '@/api/envelope'
 import {
@@ -74,26 +75,65 @@ const STATE_COLOR: Record<string, 'green' | 'amber' | 'slate'> = {
   missing: 'slate',
 }
 
+/** 六步卡片（标题 + 可折叠正文）。id 只用于折叠状态与用例，不再做左侧跳转锚点 */
 const STEPS = [
-  { id: 'step-identity', label: '① 身份与角色', short: '① 身份' },
-  { id: 'step-brain', label: '② 大脑', short: '② 大脑' },
-  { id: 'step-memory', label: '③ 记忆', short: '③ 记忆' },
-  { id: 'step-hands', label: '④ 工具与技能', short: '④ 工具' },
-  { id: 'step-boundary', label: '⑤ 权限与边界', short: '⑤ 权限' },
-  { id: 'step-generate', label: '⑥ 生成与带走', short: '⑥ 生成' },
-]
+  { id: 'identity', label: '① 身份与角色' },
+  { id: 'brain', label: '② 大脑' },
+  { id: 'memory', label: '③ 记忆' },
+  { id: 'hands', label: '④ 工具与技能（只读说明）' },
+  { id: 'boundary', label: '⑤ 权限与边界' },
+  { id: 'generate', label: '⑥ 生成与带走' },
+] as const
 
-/** 左侧「定位标签」（①-⑥ 步骤跳转）的形态：full 完整 / rail 只显示标签的细条 / hidden 收起 */
-type StepNavMode = 'full' | 'rail' | 'hidden'
-const STEP_NAV_KEY = 'yunshu.assembly.stepNav'
+/** 折叠状态持久化：这是版式偏好（"我只看第 ② 步"），刷新不该跳回全展开 */
+const COLLAPSED_KEY = 'yunshu.assembly.collapsed'
 
-const readStepNavMode = (): StepNavMode => {
+const readCollapsedIds = (): string[] => {
   try {
-    const v = localStorage.getItem(STEP_NAV_KEY)
-    return v === 'rail' || v === 'hidden' ? v : 'full'
+    const raw = localStorage.getItem(COLLAPSED_KEY)
+    if (!raw) return []
+    const arr = JSON.parse(raw)
+    if (!Array.isArray(arr)) return []
+    return arr.filter((x): x is string => typeof x === 'string' && STEPS.some((s) => s.id === x))
   } catch {
-    return 'full'
+    return []
   }
+}
+
+/**
+ * 单张装配卡片：收起时只剩一条标题细条（无内边距空壳），展开时显示正文。
+ * 标题本身是按钮（整条可点，键盘可达），右侧箭头表示当前状态。
+ */
+function StepCard({
+  step, collapsed, onToggle, children,
+}: {
+  step: { id: string; label: string }
+  collapsed: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <UiCard
+      className="overflow-hidden"
+      data-testid={'assembly-card-' + step.id}
+      data-step-card={step.id}
+      data-collapsed={collapsed ? 'true' : 'false'}
+    >
+      <Button
+        type="button"
+        variant="plain"
+        size="bare"
+        onClick={onToggle}
+        aria-expanded={!collapsed}
+        data-testid={'assembly-card-toggle-' + step.id}
+        className="flex w-full items-center justify-start gap-2 px-4 py-2.5 text-left"
+      >
+        <span className="flex-1 text-body font-medium text-foreground">{step.label}</span>
+        {collapsed ? <ChevronRight size={13} className="shrink-0 text-slate-400" /> : <ChevronDown size={13} className="shrink-0 text-slate-400" />}
+      </Button>
+      {!collapsed && <div className="border-t border-border p-4">{children}</div>}
+    </UiCard>
+  )
 }
 
 export interface AssemblyConsoleProps {
@@ -109,13 +149,19 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
   // undefined = 未取到（后端不可用）；null = 未装线；string = 当前激活主线 id
   const [activeLine, setActiveLine] = useState<string | null | undefined>(undefined)
   const [expanded, setExpanded] = useState('')
-  // 【2026-12-02】左侧「定位标签」（①-⑥ 步骤跳转）三态：完整 / 只显示标签的细条 / 收起。
-  // 记住选择：这是版式偏好，不该每次进页都重选。
-  const [navMode, setNavMode] = useState<StepNavMode>(readStepNavMode)
-  const changeNav = (mode: StepNavMode) => {
-    setNavMode(mode)
-    try { localStorage.setItem(STEP_NAV_KEY, mode) } catch { /* 仅内存态 */ }
+  // 【2026-12-02 Owner 定稿】左侧定位标签不要了：六步直接做成**可折叠卡片**
+  // （收起只剩标题细条），支持单张切换 + 全部展开/全部收起；折叠状态记忆。
+  const [collapsedIds, setCollapsedIds] = useState<string[]>(readCollapsedIds)
+  const isCollapsed = (id: string) => collapsedIds.includes(id)
+  const saveCollapsed = (next: string[]) => {
+    setCollapsedIds(next)
+    try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next)) } catch { /* 仅内存态 */ }
   }
+  const toggleStep = (id: string) => {
+    saveCollapsed(isCollapsed(id) ? collapsedIds.filter((x) => x !== id) : [...collapsedIds, id])
+  }
+  const expandAll = () => saveCollapsed([])
+  const collapseAll = () => saveCollapsed(STEPS.map((s) => s.id))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -209,21 +255,10 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
     } catch { setMessage('复制失败（浏览器未授权剪贴板）') }
   }
 
-  const jump = (id: string) => {
-    document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-  }
-
   if (loading) return <div className="p-6"><Loading text="正在装配…" /></div>
 
   const templateIds = (roleCatalog?.templates ?? []).map((t) => String(t.id || ''))
   const extraTemplate = form.roleTemplate && !templateIds.includes(form.roleTemplate)
-
-  // 三态各自对应一套栅格：细条 56px（只放「① 身份」这类短标签），收起时不占列
-  const gridCols = navMode === 'full'
-    ? 'lg:grid-cols-[150px_minmax(0,1fr)_300px]'
-    : navMode === 'rail'
-      ? 'lg:grid-cols-[56px_minmax(0,1fr)_300px]'
-      : 'lg:grid-cols-[minmax(0,1fr)_300px]'
 
   return (
     <div className="p-6">
@@ -234,19 +269,11 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         {TEMPLATES.map((t) => (
           <Button key={t.key} type="button" onClick={() => applyTemplate(t)} title={t.hint} data-testid={'assembly-template-' + t.key} variant="default" size="xs">{t.label}</Button>
         ))}
-        {navMode === 'hidden' && (
-          <Button
-            type="button"
-            onClick={() => changeNav('full')}
-            variant="default"
-            size="xs"
-            data-testid="assembly-nav-show"
-            title="显示左侧定位标签（①-⑥ 步骤跳转）"
-          >
-            <PanelLeftOpen size={11} /> 定位标签
-          </Button>
-        )}
-        <Button type="button" onClick={onShowAgents} data-testid="assembly-go-agents" className="ml-auto" variant="default" size="xs"><Users size={11} /> 去分身列表</Button>
+        <span className="ml-auto flex items-center gap-1">
+          <Button type="button" onClick={expandAll} variant="default" size="xs" data-testid="assembly-expand-all" title="展开全部六步">全部展开</Button>
+          <Button type="button" onClick={collapseAll} variant="default" size="xs" data-testid="assembly-collapse-all" title="全部收起成只显示标题的细条">全部收起</Button>
+          <Button type="button" onClick={onShowAgents} data-testid="assembly-go-agents" variant="default" size="xs"><Users size={11} /> 去分身列表</Button>
+        </span>
       </div>
 
       {error && <div className="mb-3"><ErrorBox message={error} /></div>}
@@ -254,60 +281,10 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         <div className="mb-3 rounded-lg border border-emerald-800/60 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-300" data-testid="assembly-message">{message}</div>
       )}
 
-      <div className={'grid gap-4 ' + gridCols}>
-        {/* 左：定位标签（①-⑥ 步骤跳转）。三态由工具栏/自身按钮切换，选择记在 localStorage。 */}
-        {navMode !== 'hidden' && (
-          <nav className="flex flex-col gap-1" aria-label="组装步骤" data-nav-mode={navMode}>
-            <div className="mb-0.5 flex items-center justify-between gap-1">
-              {navMode === 'full' && <span className="text-micro text-slate-500">定位标签</span>}
-              <span className="ml-auto flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="default"
-                  size="xs"
-                  className="px-1"
-                  onClick={() => changeNav(navMode === 'full' ? 'rail' : 'full')}
-                  title={navMode === 'full' ? '收起成只显示标签的细条' : '展开显示完整步骤名'}
-                  aria-label={navMode === 'full' ? '收起定位标签' : '展开定位标签'}
-                  data-testid="assembly-nav-toggle"
-                >
-                  {navMode === 'full' ? <ChevronLeft size={11} /> : <ChevronRight size={11} />}
-                </Button>
-                <Button
-                  type="button"
-                  variant="default"
-                  size="xs"
-                  className="px-1"
-                  onClick={() => changeNav('hidden')}
-                  title="取消左侧定位标签（页面更宽；工具栏的「定位标签」可随时叫回来）"
-                  aria-label="取消定位标签"
-                  data-testid="assembly-nav-hide"
-                >
-                  <X size={11} />
-                </Button>
-              </span>
-            </div>
-            {STEPS.map((s) => (
-              <Button
-                key={s.id}
-                type="button"
-                onClick={() => jump(s.id)}
-                variant="default"
-                size="xs"
-                title={s.label}
-                aria-label={'跳到 ' + s.label}
-                data-testid={'assembly-step-' + s.id}
-                className={navMode === 'rail' ? 'px-0' : undefined}
-              >
-                {navMode === 'rail' ? s.short : s.label}
-              </Button>
-            ))}
-          </nav>
-        )}
-
-        {/* 中：配置区 */}
-        <div className="flex flex-col gap-4">
-          <Card title="① 身份与角色">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        {/* 配置区：六步卡片可各自折叠（收起只剩标题细条），工具栏可全部展开/收起 */}
+        <div className="flex flex-col gap-3">
+          <StepCard step={STEPS[0]} collapsed={isCollapsed('identity')} onToggle={() => toggleStep('identity')}>
             <div id="step-identity" className="grid gap-3 md:grid-cols-2">
               <Input value={form.name} onChange={(e) => set('name', e.target.value)} data-testid="assembly-name" placeholder="分身名称 *（唯一）" size="md" />
               <Select
@@ -385,9 +362,9 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 自由文本只在 template+text / full-system 档生效；默认档提交会被后端 400（不静默忽略）。
               </p>
             )}
-          </Card>
+          </StepCard>
 
-          <Card title="② 大脑">
+          <StepCard step={STEPS[1]} collapsed={isCollapsed('brain')} onToggle={() => toggleStep('brain')}>
             <div id="step-brain" className="grid gap-3 md:grid-cols-2">
               <Input value={form.modelId} onChange={(e) => set('modelId', e.target.value)} list="assembly-model-options" data-testid="assembly-model" placeholder={llmCatalog?.model ? '留空 = 跟随母体（' + llmCatalog.model + '）' : '留空 = 跟随母体'} size="md" />
               <datalist id="assembly-model-options">
@@ -402,9 +379,9 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
               执行后端（inproc / subprocess / container）由部署配置决定，不在本页选；
               当前可用性与缺口见右侧「执行后端」面。
             </p>
-          </Card>
+          </StepCard>
 
-          <Card title="③ 记忆">
+          <StepCard step={STEPS[2]} collapsed={isCollapsed('memory')} onToggle={() => toggleStep('memory')}>
             <div id="step-memory" className="grid gap-3 md:grid-cols-2">
               <Input value={form.memoryProvider} onChange={(e) => set('memoryProvider', e.target.value)} data-testid="assembly-memory" placeholder="记忆提供商（声明字段）" size="md" />
               <Select value={form.memoryMode} onChange={(v) => set('memoryMode', v)} data-testid="assembly-memory-mode" size="sm" placeholder="记忆档：不表态（后端默认 none）" placeholderOptionDisabled={false} options={[{ label: 'brokered（母体代管；本页只提供这一档）', value: 'brokered' }]} />
@@ -434,9 +411,9 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
               （它读的是 <code>memory_topics</code>，不是记忆域）。
               实际生效/降级以「分身」列表的 memory 视图为准。
             </p>
-          </Card>
+          </StepCard>
 
-          <Card title="④ 工具与技能（只读说明）">
+          <StepCard step={STEPS[3]} collapsed={isCollapsed('hands')} onToggle={() => toggleStep('hands')}>
             <div
               className="mb-3 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-body text-slate-300"
               data-testid="assembly-active-line"
@@ -453,9 +430,9 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
               如需调整，请到「主线档案」视图。
             </p>
             <Input value={form.toolSources} onChange={(e) => set('toolSources', e.target.value)} data-testid="assembly-tools" placeholder="工具源（逗号分隔；声明字段，尚未接线）" size="md" className="mt-3" />
-          </Card>
+          </StepCard>
 
-          <Card title="⑤ 权限与边界">
+          <StepCard step={STEPS[4]} collapsed={isCollapsed('boundary')} onToggle={() => toggleStep('boundary')}>
             <div id="step-boundary" className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-1.5">
                 {PERMISSIONS.map((p) => {
@@ -480,9 +457,9 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 尚未进 SubagentConfig（见右侧「自主权分级」面）。
               </p>
             </div>
-          </Card>
+          </StepCard>
 
-          <Card title="⑥ 生成与带走">
+          <StepCard step={STEPS[5]} collapsed={isCollapsed('generate')} onToggle={() => toggleStep('generate')}>
             <div id="step-generate" className="flex flex-col gap-3">
               <div className="flex items-center gap-2">
                 <pre
@@ -501,7 +478,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 scripts/build_offline_pack.py 在联网机预构建 wheelhouse）—— 见「可带走 bundle」面。
               </div>
             </div>
-          </Card>
+          </StepCard>
         </div>
 
         {/* 右：主权清单 */}

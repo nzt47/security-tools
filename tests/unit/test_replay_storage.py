@@ -471,6 +471,27 @@ class TestCleanup:
         assert cleaned == 0
         assert temp_storage.get_by_id("r-recent-clean") is not None
 
+    def test_preview_old_records_只读不删(self, temp_storage, sample_events):
+        """dry_run 预览：列出过期记录，但**一条都不删**（2026-12-02 修：预览曾真删）"""
+        old_ts = (datetime.now() - timedelta(days=40)).isoformat()
+        new_ts = (datetime.now() - timedelta(days=1)).isoformat()
+        old_meta = temp_storage.store(
+            replay_id="r-old-preview", data=json.dumps(sample_events), timestamp=old_ts)
+        temp_storage.store(
+            replay_id="r-new-preview", data=json.dumps(sample_events), timestamp=new_ts)
+
+        preview = temp_storage.preview_old_records(days=30)
+        assert [r["replay_id"] for r in preview] == ["r-old-preview"]
+        assert preview[0]["size_bytes"] == old_meta["size_bytes"]
+
+        # 关键断言：预览不删文件、不删记录
+        assert Path(old_meta["file_path"]).exists()
+        assert temp_storage.get_by_id("r-old-preview") is not None
+        assert temp_storage.get_by_id("r-new-preview") is not None
+
+        # 之后真删，数量与预览一致（同一 cutoff）
+        assert temp_storage.cleanup_old_records(days=30) == len(preview)
+
 
 # ─── 边界场景测试 ────────────────────────────────────────────────────
 

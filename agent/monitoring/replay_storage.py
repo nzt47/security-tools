@@ -631,6 +631,65 @@ class ReplayStorage:
 
     # ── 清理 ───────────────────────────────────────────────
 
+    def _cutoff_for_days(self, days: int) -> str:
+        """校验保留天数并算出截止时间（预览与清理**共用**，避免两边各算一套）
+
+        Args:
+            days: 保留天数（0 ≤ days ≤ get_max_analyze_days()）
+
+        Raises:
+            ValueError: days 为负数 / 非整数 / 超过上限
+        """
+        from agent.monitoring.observability_config import get_max_analyze_days
+        max_days = get_max_analyze_days()
+        if isinstance(days, bool) or not isinstance(days, int) or days < 0:
+            raise ValueError(f"days 必须为非负整数，得到: {days!r}")
+        if days > max_days:
+            raise ValueError(f"days 超过上限 {max_days}，得到: {days}")
+        return (datetime.datetime.now() - datetime.timedelta(days=days)).isoformat()
+
+    def preview_old_records(self, days: int = 30) -> List[Dict[str, Any]]:
+        """列出 days 天前的回放（**只读**：不删文件、不删 DB 记录）
+
+        【为什么必须有它】界面的「预览（dry_run）」必须真的不删。2026-12-02 实测：
+        `POST /api/replay/cleanup {dry_run:true}` 被路由忽略、直接调 cleanup_old_records
+        ⇒ 点"预览"就物理删掉了排障现场，而界面还写着"未删除"。预览与清理共用
+        `_cutoff_for_days`（同一次校验/同一个截止时间），避免"预览说 3 条、真删 5 条"。
+
+        Returns:
+            过期记录（旧 → 新）：replay_id / timestamp / size_bytes / event_count / url
+        """
+        cutoff = self._cutoff_for_days(days)
+        action = "preview_old_records"
+        t0 = time.time()
+        with self._lock:
+            try:
+                rows = self._conn.execute(
+                    """SELECT replay_id, timestamp, size_bytes, event_count,
+                              trace_id, user_session_id
+                       FROM replay WHERE timestamp < ? ORDER BY timestamp""",
+                    (cutoff,),
+                ).fetchall()
+            except sqlite3.Error as e:
+                err = ReplayStorageError(REPLAY_ERR_DB_FAILED, f"查询过期记录失败: {e}")
+                _emit_log(action, "error", None, result="db_query_failed",
+                          duration_ms=_ms(t0), error=str(e), code=err.code)
+                raise err from e
+        records = [
+            {
+                "replay_id": r["replay_id"],
+                "timestamp": r["timestamp"],
+                "size_bytes": int(r["size_bytes"] or 0),
+                "event_count": int(r["event_count"] or 0),
+                "trace_id": r["trace_id"] or "",
+                "user_session_id": r["user_session_id"] or "",
+            }
+            for r in rows
+        ]
+        _emit_log(action, "info", None, result="ok", duration_ms=_ms(t0),
+                  days=days, count=len(records))
+        return records
+
     def cleanup_old_records(self, days: int = 30) -> int:
         """清理 days 天前的回放记录（文件 + DB）
 
@@ -643,17 +702,9 @@ class ReplayStorage:
         Raises:
             ValueError: days 为负数或超过 36500 时抛出
         """
-        # 边界显性化：校验 days 参数，防止 OverflowError
-        from agent.monitoring.observability_config import get_max_analyze_days
-        max_days = get_max_analyze_days()
-        if not isinstance(days, int) or days < 0:
-            raise ValueError(f"days 必须为非负整数，得到: {days!r}")
-        if days > max_days:
-            raise ValueError(f"days 超过上限 {max_days}，得到: {days}")
-
         action = "cleanup_old_records"
         t0 = time.time()
-        cutoff = (datetime.datetime.now() - datetime.timedelta(days=days)).isoformat()
+        cutoff = self._cutoff_for_days(days)
         deleted_files = 0
         deleted_records = 0
 

@@ -3,21 +3,33 @@
  * ------------------------------------------------------------------
  *   GET  /api/replay/list            查询回放列表（分页/过滤）
  *   GET  /api/replay/<id>            单条回放元数据
- *   GET  /api/replay/<id>/data       解码后的回放数据（JSON 字符串）
+ *   GET  /api/replay/<id>/data       回放数据（rrweb 事件数组，原始 JSON —— 可能很大）
  *   GET  /api/replay/stats           与错误/追踪/会话的关联统计
- *   POST /api/replay/cleanup         清理过期回放（可先 dry_run）
+ *   POST /api/replay/cleanup         清理过期回放（支持 dry_run 预览；2026-12-02 前被忽略）
  *
- * 【为什么这里强调"先预览再清理"】清理是按保留期**物理删除**回放数据；
- * 而回放正是排障时唯一的现场。默认 dry_run=true，看清会删多少再决定。
+ * 【2026-12-02 改版：三处都是"看不见/会卡死"的真问题】
+ *   1. 元数据 / 数据 原先渲染在**页面最底部**（列表 + 关联统计 + 清理之后）⇒ 点完看不到，
+ *      还要自己往下滚（同 §11.40 的"点详情什么都不显示"）。改成**右侧抽屉**（ModalBase drawer），
+ *      两个 Tab（元数据 / 数据）同处一屏。
+ *   2. 「数据」原先 `JSON.stringify(data, null, 2)` 整段渲染 —— rrweb 事件动辄几十万字符，
+ *      缩进版再翻倍，<pre> 直接把主线程卡死。现在**先取原始文本**（不 parse、不缩进），
+ *      只渲染前 PREVIEW_MAX_CHARS 字符，并明确标注截断；全文可「复制」或「下载 JSON」。
+ *   3. 「清理过期回放」原先常驻页面底部、且"预览"其实会真删（后端忽略 dry_run）。
+ *      现在清理进**弹窗**，必须先预览（dry_run 只读，列出会删哪些）才能执行；
+ *      后端已修成真 dry_run（见 routes_replay / replay_storage）。
  *
- * 【为什么详情与数据分两步拉】列表只带元数据（体积小、翻页快）；
- * 回放数据可能很大，必须点开某一条才拉，且要能单独失败而不影响列表。
+ * 【为什么详情与数据分两步拉】列表只带元数据（体积小、翻页快）；回放数据可能很大，
+ * 必须点开某一条才拉，且要能单独失败而不影响列表。
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Film, Loader2, RefreshCw, Search, Trash2,
+  BookOpen, Copy, Download, Film, Loader2, RefreshCw, Search, Trash2,
 } from 'lucide-react'
-import { Button, Checkbox, CodeBlock, ErrorBox, hubGet, hubPost, Notice, PageHeader, Select } from '../components/ui'
+import {
+  Button, Checkbox, ErrorBox, hubGet, hubPost, Input, ModalBase, Notice, PageHeader, Select, Tabs,
+} from '../components/ui'
+import { getApiToken } from '@/lib/apiToken'
+import ReplayHelp from '@/components/ReplayHelp'
 import {
   REPLAY_CLEANUP,
   REPLAY_LIST,
@@ -26,9 +38,8 @@ import {
   replayData,
 } from '@/api/endpoints'
 
-const BTN = 'inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-caption text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50'
-
-const INPUT = 'rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-hidden focus:border-cyan-600'
+/** 数据预览上限（字符）：超过就只渲染这段，全文走复制/下载 —— 防大 JSON 卡死主线程 */
+export const PREVIEW_MAX_CHARS = 120_000
 
 interface ReplayRow {
   replay_id?: string
@@ -42,6 +53,33 @@ interface ReplayRow {
   [k: string]: unknown
 }
 
+interface CleanupPreview {
+  dry_run?: boolean
+  days?: number
+  count?: number
+  bytes?: number
+  records?: Array<{ replay_id?: string; timestamp?: string; size_bytes?: number }>
+  truncated?: boolean
+}
+
+/** 取回放原始文本（不 JSON.parse、不缩进）：大对象在这里不会被放大 */
+export async function fetchReplayDataText(id: string): Promise<string> {
+  const headers: Record<string, string> = {}
+  const token = getApiToken()
+  if (token) headers.Authorization = 'Bearer ' + token
+  const res = await fetch(replayData(id), { headers })
+  if (!res.ok) throw new Error('读取回放数据失败（HTTP ' + res.status + '）')
+  return res.text()
+}
+
+function fmtBytes(n?: number | null): string {
+  const v = Number(n)
+  if (!Number.isFinite(v) || v <= 0) return '0 B'
+  if (v >= 1024 * 1024) return (v / 1024 / 1024).toFixed(1) + ' MB'
+  if (v >= 1024) return Math.round(v / 1024) + ' KB'
+  return v + ' B'
+}
+
 export default function ReplayCenter() {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -52,12 +90,24 @@ export default function ReplayCenter() {
   const [limit, setLimit] = useState('20')
   const [stats, setStats] = useState<Record<string, unknown> | null>(null)
 
+  // 抽屉：元数据 / 数据（同一条回放的两个 Tab）
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerId, setDrawerId] = useState('')
+  const [drawerTab, setDrawerTab] = useState<'meta' | 'data'>('meta')
   const [meta, setMeta] = useState<Record<string, unknown> | null>(null)
-  const [data, setData] = useState<Record<string, unknown> | null>(null)
-  const [activeId, setActiveId] = useState('')
+  const [metaBusy, setMetaBusy] = useState(false)
+  const [metaErr, setMetaErr] = useState('')
+  const [dataText, setDataText] = useState('')
+  const [dataBusy, setDataBusy] = useState(false)
+  const [dataErr, setDataErr] = useState('')
 
+  // 清理弹窗：必须先预览（dry_run）才能执行
+  const [cleanupOpen, setCleanupOpen] = useState(false)
+  const [cleanupDays, setCleanupDays] = useState('30')
+  const [preview, setPreview] = useState<CleanupPreview | null>(null)
   const [confirmCleanup, setConfirmCleanup] = useState(false)
-  const [cleanupResult, setCleanupResult] = useState<Record<string, unknown> | null>(null)
+  const [cleanupBusy, setCleanupBusy] = useState('')
+  const [helpOpen, setHelpOpen] = useState(false)
 
   const fail = (label: string, e: unknown) => setErr(label + '：' + (e instanceof Error ? e.message : String(e)))
 
@@ -78,47 +128,109 @@ export default function ReplayCenter() {
 
   useEffect(() => { void load() }, [load])
 
-  const openMeta = async (id: string) => {
-    setBusy('meta'); setErr(''); setMeta(null); setData(null); setActiveId(id)
+  const loadMeta = useCallback(async (id: string) => {
+    setMetaBusy(true); setMetaErr(''); setMeta(null)
     try {
       const r = await hubGet<Record<string, unknown>>(replayById(id))
-      setMeta(r)
-    } catch (e) { fail('读取回放元数据失败', e) } finally { setBusy('') }
+      // 路由回 {ok, record}；旧替身/旧版可能直接回 record —— 两种形状都认
+      const rec = (r as { record?: Record<string, unknown> }).record
+      setMeta(rec ?? r)
+    } catch (e) { setMetaErr('读取回放元数据失败：' + (e instanceof Error ? e.message : String(e))) }
+    finally { setMetaBusy(false) }
+  }, [])
+
+  const loadData = useCallback(async (id: string) => {
+    setDataBusy(true); setDataErr(''); setDataText('')
+    try {
+      setDataText(await fetchReplayDataText(id))
+    } catch (e) { setDataErr(e instanceof Error ? e.message : String(e)) }
+    finally { setDataBusy(false) }
+  }, [])
+
+  const openDetail = (id: string, tab: 'meta' | 'data') => {
+    setDrawerOpen(true); setDrawerId(id); setDrawerTab(tab); setErr('')
+    if (tab === 'meta') void loadMeta(id)
+    if (tab === 'data') void loadData(id)
   }
 
-  const openData = async (id: string) => {
-    setBusy('data'); setErr(''); setData(null); setActiveId(id)
-    try {
-      const r = await hubGet<Record<string, unknown>>(replayData(id))
-      setData(r)
-    } catch (e) { fail('读取回放数据失败', e) } finally { setBusy('') }
+  const switchTab = (tab: 'meta' | 'data') => {
+    setDrawerTab(tab)
+    if (!drawerId) return
+    if (tab === 'meta' && meta === null && !metaBusy) void loadMeta(drawerId)
+    if (tab === 'data' && !dataText && !dataBusy) void loadData(drawerId)
   }
 
-  const cleanup = async (dryRun: boolean) => {
-    setBusy('cleanup'); setErr(''); setMsg(''); setCleanupResult(null)
+  const closeDrawer = () => { setDrawerOpen(false) }
+
+  const daysNumber = () => {
+    const n = Number.parseInt(cleanupDays, 10)
+    if (!Number.isFinite(n)) return 30
+    return Math.min(365, Math.max(1, n))
+  }
+
+  const runPreview = async () => {
+    setCleanupBusy('preview'); setErr(''); setMsg(''); setPreview(null); setConfirmCleanup(false)
     try {
-      const r = await hubPost<Record<string, unknown>>(REPLAY_CLEANUP, { dry_run: dryRun })
-      setCleanupResult(r)
-      const removed = (r?.deleted ?? r?.removed ?? r?.cleaned) as unknown
-      setMsg(dryRun ? '预览完成（未删除）' : '已清理过期回放' + (Array.isArray(removed) ? '：' + removed.length + ' 条' : ''))
-      if (!dryRun) { setConfirmCleanup(false); await load() }
-    } catch (e) { fail('清理失败', e) } finally { setBusy('') }
+      const r = await hubPost<CleanupPreview>(REPLAY_CLEANUP, { days: daysNumber(), dry_run: true })
+      setPreview(r)
+      const n = Number(r?.count ?? 0)
+      setMsg(n > 0 ? '预览完成：将删除 ' + n + ' 条（未删除任何数据）' : '预览完成：没有过期回放（未删除任何数据）')
+    } catch (e) { fail('预览清理失败', e) } finally { setCleanupBusy('') }
+  }
+
+  const runCleanup = async () => {
+    setCleanupBusy('cleanup'); setErr(''); setMsg('')
+    try {
+      const r = await hubPost<{ cleaned?: number }>(REPLAY_CLEANUP, { days: daysNumber(), dry_run: false })
+      const n = Number(r?.cleaned ?? 0)
+      setMsg('已清理过期回放：' + n + ' 条（物理删除，不可恢复）')
+      setPreview(null); setConfirmCleanup(false)
+      await load()
+    } catch (e) { fail('清理失败', e) } finally { setCleanupBusy('') }
+  }
+
+  const copyText = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); setMsg('已复制到剪贴板') }
+    catch { setMsg('复制失败：浏览器未授权剪贴板（可改用「下载 JSON」）') }
+  }
+
+  const downloadText = (text: string, id: string) => {
+    try {
+      const blob = new Blob([text], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'replay-' + (id || 'data') + '.json'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setMsg('已开始下载（' + fmtBytes(blob.size) + '）')
+    } catch {
+      setMsg('下载失败：浏览器不允许创建下载')
+    }
   }
 
   const loading = busy !== ''
+  const previewText = dataText.length > PREVIEW_MAX_CHARS
+    ? dataText.slice(0, PREVIEW_MAX_CHARS)
+    : dataText
 
   return (
     <div className="h-full overflow-y-auto p-4">
-      {/* 【2026-11-21 收口】页头改 PageHeader（h1 16px + 说明 + 右侧动作）：
-          原来这里是手拼 <h2 className="text-ui"> + 图标 + 说明，标题比其他叶子页小一号、
-          也没有 h1（真机逐叶复核发现；封装规范 §1「叶子页头（无页签）→ PageHeader」）。 */}
       <PageHeader
         icon={<Film size={14} className="text-primary" />}
         title="回放中心"
-        description="会话回放：排障时唯一的现场 —— 清理前必须先看会删多少"
+        description="会话回放：排障时唯一的现场 —— 数据可能很大，清理前必须先预览"
         actions={
           <>
-            <Select value={limit} onChange={(v) => { setLimit(v); void load(v)}} aria-label="回放条数" size="sm" hidePlaceholder options={[{ label: '20 条', value: '20' }, { label: '50 条', value: '50' }, { label: '100 条', value: '100' }]} />
+            <Button type="button" variant="default" size="xs" onClick={() => setHelpOpen(true)} aria-label="回放中心帮助" title="回放中心使用手册：它是什么、怎么读、怎么清理">
+              <BookOpen size={11} /> 帮助
+            </Button>
+            <Button type="button" variant="default" size="xs" onClick={() => { setCleanupOpen(true); setPreview(null); setConfirmCleanup(false); setMsg('') }} aria-label="打开清理过期回放" title="清理过期回放（先预览，再确认执行）">
+              <Trash2 size={11} /> 清理
+            </Button>
+            <Select value={limit} onChange={(v) => { setLimit(v); void load(v) }} aria-label="回放条数" size="sm" hidePlaceholder options={[{ label: '20 条', value: '20' }, { label: '50 条', value: '50' }, { label: '100 条', value: '100' }]} />
             <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新回放列表">
               {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
             </Button>
@@ -155,59 +267,162 @@ export default function ReplayCenter() {
                 <span className="font-mono text-micro text-cyan-300">{id}</span>
                 <span className="text-slate-300">{String(r.url ?? '')}</span>
                 <span className="font-mono text-micro text-slate-600">{String(r.created_at ?? '')}</span>
-                {r.size_bytes != null && <span className="text-micro text-slate-500">{Math.round(Number(r.size_bytes) / 1024)} KB</span>}
+                {r.size_bytes != null && <span className="text-micro text-slate-500">{fmtBytes(Number(r.size_bytes))}</span>}
                 <span className="ml-auto flex items-center gap-1">
-                  <Button type="button" variant="default" size="xs" onClick={() => void openMeta(id)} disabled={loading} aria-label={'回放元数据 ' + id}>元数据</Button>
-                  <Button type="button" variant="default" size="xs" onClick={() => void openData(id)} disabled={loading} aria-label={'回放数据 ' + id}>数据</Button>
+                  <Button type="button" variant="default" size="xs" onClick={() => openDetail(id, 'meta')} aria-label={'回放元数据 ' + id}>元数据</Button>
+                  <Button type="button" variant="default" size="xs" onClick={() => openDetail(id, 'data')} aria-label={'回放数据 ' + id}>数据</Button>
                 </span>
               </div>
             )
           })}
-          {rows.length === 0 && <div className="text-caption text-slate-500">没有回放记录（采样率 VITE_REPLAY_SAMPLE_RATE 默认 1\%）。</div>}
+          {rows.length === 0 && <div className="text-caption text-slate-500">没有回放记录（采样率 VITE_REPLAY_SAMPLE_RATE 默认 1%）。</div>}
         </div>
       </div>
 
       <div className="mb-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
         <div className="mb-1 text-caption text-slate-400">关联统计（错误 / 追踪 / 会话）</div>
-        <CodeBlock maxH={256}>{JSON.stringify(stats ?? {}, null, 2)}</CodeBlock>
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-sm bg-slate-950/60 p-2 font-mono text-micro text-slate-300" data-testid="replay-stats">
+          {JSON.stringify(stats ?? {}, null, 2)}
+        </pre>
       </div>
 
-      <div className="mb-2 rounded-lg border border-red-900/40 bg-red-500/5 p-3">
-        <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-red-300">
-          <Trash2 size={11} /> 清理过期回放（按保留期物理删除）
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="default" size="xs" onClick={() => void cleanup(true)} disabled={loading} aria-label="预览清理回放">
-            {busy === 'cleanup' ? <Loader2 size={11} className="animate-spin" /> : null} 预览（dry_run）
-          </Button>
-          <Checkbox checked={confirmCleanup} onChange={(e) => setConfirmCleanup(e.target.checked)} label="我确认删除过期回放" aria-label="确认清理回放" />
-          <Button type="button" variant="danger-outline" size="xs" onClick={() => void cleanup(false)} disabled={loading || !confirmCleanup} aria-label="清理回放">
-            执行清理
-          </Button>
-        </div>
-        {cleanupResult && <CodeBlock maxH={256} className="mt-2">{JSON.stringify(cleanupResult, null, 2)}</CodeBlock>}
-      </div>
-
-      {(meta || data) && (
-        <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-          <div className="mb-1 flex items-center gap-2 text-caption text-slate-400">
-            <Film size={11} className="text-cyan-400" /> {activeId}
-            <Button type="button" onClick={() => { setMeta(null); setData(null); setActiveId('') }} variant="default" size="xs" className="ml-auto">关闭</Button>
+      {/* 元数据 / 数据：右侧抽屉（同一条回放两个 Tab），不再渲染到页面底部 */}
+      <ModalBase
+        open={drawerOpen}
+        onClose={closeDrawer}
+        variant="drawer"
+        width="max-w-3xl"
+        title="回放详情"
+        header={(
+          <span className="flex flex-wrap items-center gap-2">
+            <Film size={14} className="text-primary" /> 回放详情
+            <span className="font-mono text-caption font-normal text-muted-foreground">{drawerId}</span>
+          </span>
+        )}
+        closeButton
+        testId="replay-drawer"
+        footer={<Button type="button" size="xs" variant="accent" onClick={closeDrawer}>关闭</Button>}
+      >
+        <Tabs
+          aria-label="回放详情视图"
+          value={drawerTab}
+          onChange={(v) => switchTab(v as 'meta' | 'data')}
+          items={[{ value: 'meta', label: '元数据' }, { value: 'data', label: '数据' }]}
+        />
+        {drawerTab === 'meta' && (
+          <div className="mt-2" data-testid="replay-meta-pane">
+            {metaBusy && <div className="text-caption text-slate-400"><Loader2 size={11} className="inline animate-spin" /> 读取元数据…</div>}
+            {metaErr && <ErrorBox message={metaErr} />}
+            {!metaBusy && !metaErr && meta && (
+              <>
+                <div className="mb-1 flex items-center gap-2 text-caption text-slate-500">
+                  <span>元数据（文件大小、事件数、关联 id —— 不含事件正文）</span>
+                  <Button type="button" variant="default" size="xs" className="ml-auto" onClick={() => void copyText(JSON.stringify(meta, null, 2))}>
+                    <Copy size={11} /> 复制
+                  </Button>
+                </div>
+                <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded-sm bg-slate-950/60 p-2 font-mono text-micro text-slate-300" data-testid="replay-meta">
+                  {JSON.stringify(meta, null, 2)}
+                </pre>
+              </>
+            )}
           </div>
-          {meta && (
-            <>
-              <div className="mb-1 text-micro text-slate-500">元数据</div>
-              <CodeBlock maxH={256}>{JSON.stringify(meta, null, 2)}</CodeBlock>
-            </>
-          )}
-          {data && (
-            <>
-              <div className="mt-2 mb-1 text-micro text-slate-500">回放数据</div>
-              <CodeBlock maxH={320}>{JSON.stringify(data, null, 2)}</CodeBlock>
-            </>
-          )}
+        )}
+        {drawerTab === 'data' && (
+          <div className="mt-2" data-testid="replay-data-pane">
+            {dataBusy && <div className="text-caption text-slate-400"><Loader2 size={11} className="inline animate-spin" /> 读取回放数据…（大文件可能需要几秒）</div>}
+            {dataErr && <ErrorBox message={dataErr} />}
+            {!dataBusy && !dataErr && dataText && (
+              <>
+                <div className="mb-1 flex flex-wrap items-center gap-2 text-caption text-slate-500">
+                  <span data-testid="replay-data-size">原始 {fmtBytes(dataText.length)} / {dataText.length.toLocaleString()} 字符</span>
+                  {dataText.length > PREVIEW_MAX_CHARS && (
+                    <span className="text-amber-400" data-testid="replay-data-truncated">
+                      预览只显示前 {PREVIEW_MAX_CHARS.toLocaleString()} 字符（折叠面板会卡死，全文请复制/下载）
+                    </span>
+                  )}
+                  <span className="ml-auto flex items-center gap-1">
+                    <Button type="button" variant="default" size="xs" onClick={() => void copyText(dataText)}> <Copy size={11} /> 复制全文</Button>
+                    <Button type="button" variant="default" size="xs" onClick={() => downloadText(dataText, drawerId)}> <Download size={11} /> 下载 JSON</Button>
+                  </span>
+                </div>
+                <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded-sm bg-slate-950/60 p-2 font-mono text-micro text-slate-300" data-testid="replay-data">
+                  {previewText}
+                </pre>
+              </>
+            )}
+          </div>
+        )}
+      </ModalBase>
+
+      {/* 清理过期回放：弹窗 + 先预览（真 dry_run）再执行 */}
+      <ModalBase
+        open={cleanupOpen}
+        onClose={() => setCleanupOpen(false)}
+        title="清理过期回放"
+        testId="replay-cleanup-modal"
+        width="max-w-2xl"
+        closeButton
+        footer={(
+          <>
+            <Button type="button" size="sm" variant="default" onClick={() => setCleanupOpen(false)}>取消</Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="danger-outline"
+              disabled={!preview || !confirmCleanup || cleanupBusy !== ''}
+              onClick={() => void runCleanup()}
+              data-testid="replay-cleanup-execute"
+            >
+              {cleanupBusy === 'cleanup' ? <Loader2 size={11} className="animate-spin" /> : null} 执行清理
+            </Button>
+          </>
+        )}
+      >
+        <p className="text-caption text-slate-400">
+          按保留期<strong className="text-red-300">物理删除</strong>回放文件与索引（删了不可恢复）。
+          回放是排障现场，<strong className="text-slate-200">必须先预览</strong>看清会删哪些，再勾确认执行。
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-caption text-slate-500">保留最近</span>
+          <Input
+            size="xs"
+            className="w-20"
+            value={cleanupDays}
+            inputMode="numeric"
+            aria-label="保留天数"
+            data-testid="replay-cleanup-days"
+            onChange={(e) => { setCleanupDays(e.target.value); setPreview(null); setConfirmCleanup(false) }}
+          />
+          <span className="text-caption text-slate-500">天（1~365）</span>
+          <Button type="button" variant="default" size="xs" onClick={() => void runPreview()} disabled={cleanupBusy !== ''} aria-label="预览清理回放" data-testid="replay-cleanup-preview">
+            {cleanupBusy === 'preview' ? <Loader2 size={11} className="animate-spin" /> : null} 预览（dry_run，不删除）
+          </Button>
         </div>
-      )}
+        {preview && (
+          <div className="mt-2 rounded-sm border border-slate-800 bg-slate-950/50 p-2" data-testid="replay-cleanup-preview-result">
+            <div className="text-caption text-slate-300">
+              保留 {preview.days} 天 ⇒ 将删除 <strong className="text-red-300">{preview.count ?? 0}</strong> 条，
+              共 {fmtBytes(preview.bytes)}。
+            </div>
+            {(preview.records ?? []).length > 0 && (
+              <ul className="mt-1 max-h-48 overflow-auto font-mono text-micro text-slate-400">
+                {(preview.records ?? []).map((r) => (
+                  <li key={String(r.replay_id)}>
+                    {String(r.replay_id)} · {String(r.timestamp ?? '')} · {fmtBytes(r.size_bytes)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {preview.truncated && <div className="mt-1 text-micro text-amber-400">只列出前 200 条（删除仍按全部过期记录执行）</div>}
+            <div className="mt-2">
+              <Checkbox checked={confirmCleanup} onChange={(e) => setConfirmCleanup(e.target.checked)} label="我确认删除这些过期回放" aria-label="确认清理回放" />
+            </div>
+          </div>
+        )}
+      </ModalBase>
+
+      <ReplayHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   )
 }

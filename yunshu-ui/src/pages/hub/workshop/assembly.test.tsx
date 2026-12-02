@@ -74,45 +74,53 @@ function previewJson(): Record<string, unknown> {
   return JSON.parse(screen.getByTestId('assembly-preview').textContent ?? '{}')
 }
 
-describe('组装台 · 左侧定位标签（①-⑥ 步骤跳转）可折叠 / 可取消（2026-12-02）', () => {
-  const navEl = () => document.querySelector('nav[aria-label="组装步骤"]') as HTMLElement | null
+describe('组装台 · 六步卡片可折叠成标题细条（2026-12-02 Owner 定稿）', () => {
+  const card = (id: string) => document.querySelector('[data-testid="assembly-card-' + id + '"]') as HTMLElement | null
+  // 只数卡片本体（标题按钮的 testid 也是 assembly-card-toggle-*，不能用前缀数）
+  const allCards = () => [...document.querySelectorAll('[data-step-card]')] as HTMLElement[]
 
-  it('默认完整：6 个步骤标签都带完整名字', async () => {
+  it('左侧定位标签已去掉：六步直接是卡片，默认全展开', async () => {
     await settle()
-    expect(navEl()?.getAttribute('data-nav-mode')).toBe('full')
-    expect(screen.getAllByTestId(/^assembly-step-/)).toHaveLength(6)
-    expect(screen.getByTestId('assembly-step-step-identity').textContent).toBe('① 身份与角色')
+    expect(document.querySelector('nav[aria-label="组装步骤"]')).toBeNull()
+    expect(allCards()).toHaveLength(6)
+    expect(allCards().every((c) => c.getAttribute('data-collapsed') === 'false')).toBe(true)
+    expect(screen.getByTestId('assembly-name')).toBeInTheDocument()
   })
 
-  it('收起成只显示标签的细条：短标签 + 记住选择 + 可再展开', async () => {
+  it('单张收起：只剩标题细条（正文不渲染），其它卡片不受影响', async () => {
     await settle()
-    fireEvent.click(screen.getByTestId('assembly-nav-toggle'))
-    expect(navEl()?.getAttribute('data-nav-mode')).toBe('rail')
-    expect(screen.getByTestId('assembly-step-step-identity').textContent).toBe('① 身份')
-    expect(localStorage.getItem('yunshu.assembly.stepNav')).toBe('rail')
-
-    fireEvent.click(screen.getByTestId('assembly-nav-toggle'))
-    expect(navEl()?.getAttribute('data-nav-mode')).toBe('full')
-    expect(screen.getByTestId('assembly-step-step-identity').textContent).toBe('① 身份与角色')
+    fireEvent.click(screen.getByTestId('assembly-card-toggle-identity'))
+    expect(card('identity')?.getAttribute('data-collapsed')).toBe('true')
+    expect(screen.queryByTestId('assembly-name')).toBeNull()
+    expect(screen.getByTestId('assembly-card-identity').textContent).toContain('① 身份与角色')
+    // 其它卡片仍展开
+    expect(card('brain')?.getAttribute('data-collapsed')).toBe('false')
+    expect(screen.getByTestId('assembly-model')).toBeInTheDocument()
+    // 再点展开
+    fireEvent.click(screen.getByTestId('assembly-card-toggle-identity'))
+    expect(screen.getByTestId('assembly-name')).toBeInTheDocument()
   })
 
-  it('取消定位标签：导航消失，工具栏「定位标签」可叫回来', async () => {
+  it('全部收起 / 全部展开', async () => {
     await settle()
-    fireEvent.click(screen.getByTestId('assembly-nav-hide'))
-    expect(navEl()).toBeNull()
-    expect(screen.queryByTestId('assembly-nav-toggle')).toBeNull()
-    expect(localStorage.getItem('yunshu.assembly.stepNav')).toBe('hidden')
+    fireEvent.click(screen.getByTestId('assembly-collapse-all'))
+    expect(allCards().every((c) => c.getAttribute('data-collapsed') === 'true')).toBe(true)
+    // 收起到只剩标题：正文控件都不在文档里
+    expect(screen.queryByTestId('assembly-name')).toBeNull()
+    expect(screen.queryByTestId('assembly-create')).toBeNull()
+    expect(screen.getByTestId('assembly-card-generate').textContent).toContain('⑥ 生成与带走')
 
-    fireEvent.click(screen.getByTestId('assembly-nav-show'))
-    expect(navEl()?.getAttribute('data-nav-mode')).toBe('full')
-    expect(localStorage.getItem('yunshu.assembly.stepNav')).toBe('full')
+    fireEvent.click(screen.getByTestId('assembly-expand-all'))
+    expect(allCards().every((c) => c.getAttribute('data-collapsed') === 'false')).toBe(true)
+    expect(screen.getByTestId('assembly-create')).toBeInTheDocument()
   })
 
-  it('细条形态可从 localStorage 恢复（刷新不跳回）', async () => {
-    localStorage.setItem('yunshu.assembly.stepNav', 'rail')
+  it('折叠状态按 id 记忆（刷新恢复），非法值被忽略', async () => {
+    localStorage.setItem('yunshu.assembly.collapsed', JSON.stringify(['memory', 'not-a-step']))
     await settle()
-    expect(navEl()?.getAttribute('data-nav-mode')).toBe('rail')
-    expect(screen.getByTestId('assembly-step-step-brain').textContent).toBe('② 大脑')
+    expect(card('memory')?.getAttribute('data-collapsed')).toBe('true')
+    expect(card('identity')?.getAttribute('data-collapsed')).toBe('false')
+    expect(allCards()).toHaveLength(6)
   })
 })
 

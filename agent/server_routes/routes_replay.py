@@ -293,16 +293,46 @@ def register_routes(app, state):
     @require_token
     @log_request()
     def api_replay_cleanup():
-        """清理过期回放数据
+        """清理过期回放数据（**支持 dry_run 预览**）
 
         请求体（JSON）：
-            days: int  保留天数（默认 30）
+            days: int      保留天数（默认 30，1~365）
+            dry_run: bool  只列出会删哪些记录、不删任何东西（默认 false）
+
+        【2026-12-02 修】旧实现忽略 dry_run、直接删 ⇒ 界面点"预览（未删除）"实际已经
+        物理删除了排障现场。现在 dry_run 走 storage.preview_old_records（只读查询），
+        返回 count/bytes/records，真删才调 cleanup_old_records。
         """
         payload = request.get_json(silent=True) or {}
-        days = max(1, min(int(payload.get("days", 30)), 365))
+        try:
+            days = int(payload.get("days", 30))
+        except (TypeError, ValueError):
+            days = 30
+        days = max(1, min(days, 365))
+        dry_run = bool(payload.get("dry_run", False))
 
         try:
+            if dry_run:
+                records = storage.preview_old_records(days=days)
+                total_bytes = sum(int(r.get("size_bytes") or 0) for r in records)
+                return jsonify({
+                    "ok": True,
+                    "dry_run": True,
+                    "days": days,
+                    "count": len(records),
+                    "bytes": total_bytes,
+                    # 只回前 200 条（够看清"会删哪些"，又不会把响应撑大）
+                    "records": records[:200],
+                    "truncated": len(records) > 200,
+                })
             cleaned = storage.cleanup_old_records(days=days)
+        except ValueError:
+            # days 校验失败是调用方参数问题（不是服务端异常），回固定文案
+            return jsonify({
+                "ok": False,
+                "error_code": "REPLAY_API_009",
+                "error": "保留天数不合法（允许 0~365 天）",
+            }), 400
         except Exception as e:
             logger.error(f"[ReplayAPI] 清理失败: {e}", exc_info=True)
             return jsonify({
@@ -311,6 +341,6 @@ def register_routes(app, state):
                 "error": "清理失败（详情见服务端日志）",
             }), 500
 
-        return jsonify({"ok": True, "cleaned": cleaned, "days": days})
+        return jsonify({"ok": True, "dry_run": False, "cleaned": cleaned, "days": days})
 
     logger.info(log_dict({'module_name': 'routes_replay', 'action': 'log', 'msg': '[ReplayRoutes] 已注册 6 个回放相关路由'}))
