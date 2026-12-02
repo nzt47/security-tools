@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-03T02:30:00+08:00",
+ "updated_at": "2026-12-03T03:10:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1677,6 +1677,14 @@
    "title": "规范守卫答疑：raw_heading 是存量计数（不是违规）+ 面板「基线」列修复 + 基线收紧 78→74",
    "criteria": "Owner 问：其他量具都是 0，只有 raw_heading 75。查证：它统计原生 <h1>/<h2>/<h3> 的存量（排除 components/ui 与 .test.），当前 74/52 文件；74 处全部在 5 行内带 text-* 字号（合规），0 处注释误报。量具是棘轮，不要求清零；其余项为 0 是因为有替代原语或被禁。另发现接口 baseline 只回 current、面板「基线」列恒「—」。",
    "next": "已落地（§11.57）：engine 的 baseline 载荷补每项基线、面板显示当前/基线、用例锁定；data/ui_primitive_baseline.json 用 --write-baseline 收紧到 74（raw_heading 78→74），之后真·只降不升。"
+  },
+  {
+   "id": "ia-remove-platform-leaf",
+   "status": "done",
+   "priority": "P2",
+   "title": "删除「平台能力」叶子（三个 Tab 都是别的叶子的只读子集，旧深链落系统总览）",
+   "criteria": "Owner：平台能力叶子看起来没什么作用。核查：页面 = 功能单位/工具/调度 三个只读 Tab，分别复用 /api/system/units、/api/tools/config、/api/scheduler/overview；三块在系统总览（功能单位 Tab）、工具与接入、调度与开关里都更完整。页面无独有字段、无写操作，代码 references 只有导航配置与一条导航测试。",
+   "next": "已落地（§11.58）：删 platform.tsx + 导航叶子/懒加载；LEGACY 映射 panorama/platform → panorama/health；导航测试 54 passed；ui_reachability 重派生 113→112；ui:check 通过。若还要一屏三计数，建议系统总览顶部加摘要行，不再开叶子。"
   }
  ]
 }
