@@ -373,6 +373,18 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(link?.getAttribute('href')).toContain('tab=llm-monitor')
   })
 
+  it('本轮装配的「查看完整请求」带上当前会话（跳到监控后能定位）', async () => {
+    useLayoutStore.setState({ activeSessionId: 'sess-42' } as never)
+    render(<ContextManagerBar />)
+    expand()
+
+    const row = await screen.findByTestId('assembly-summary')
+    const link = row.querySelector('a')
+    expect(link?.getAttribute('href')).toContain('panel=prompt-lab')
+    expect(link?.getAttribute('href')).toContain('tab=llm-monitor')
+    expect(link?.getAttribute('href')).toContain('session=sess-42')
+  })
+
   it('本轮装配无实测样本时如实显示 — 与提示（不冒充 0）', async () => {
     envMock.mockResolvedValue({
       current_tokens: 0,

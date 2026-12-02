@@ -141,3 +141,49 @@ describe('需求③：LLM 通信监控（折叠面板 / Token 替代时间 / 会
     expect(screen.getByText('总调用')).toBeTruthy()
   })
 })
+
+describe('深链定位：按会话过滤并高亮最近一条（2026-12-02）', () => {
+  const rowEl = (id: string) => document.querySelector(`[data-lm-record="${id}"]`) as HTMLElement | null
+
+  it('带 focusSession ⇒ 请求带 session_id，展开并高亮该会话最近一条', async () => {
+    h.records = [
+      { ...RECORD, id: 'other-newest', session_id: 'other', timestamp_str: '23:10:00' },
+      { ...RECORD, id: 'mine-newest', session_id: 'sess-1', timestamp_str: '23:05:00' },
+      { ...RECORD, id: 'mine-older', session_id: 'sess-1', timestamp_str: '23:00:00' },
+    ]
+    render(<LlmMonitorPanel focusSession="sess-1" />)
+
+    // 过滤横幅（说清"按哪个会话、几条、已定位"）
+    const banner = await screen.findByTestId('lm-session-filter')
+    expect(banner.textContent).toContain('sess-1')
+    await waitFor(() => expect(banner.textContent).toContain('已定位到最近一次调用'))
+
+    // 读面按会话取数（不是前端从全部会话里硬筛）
+    const { hubGet } = await import('../hub/components/ui')
+    expect(vi.mocked(hubGet)).toHaveBeenCalledWith(expect.stringContaining('session_id=sess-1'))
+
+    // 目标行：高亮 + 自动展开（最近一条 = mine-newest，不是 other-newest）
+    const row = await waitFor(() => {
+      const el = rowEl('mine-newest')
+      expect(el).toBeTruthy()
+      expect(el?.className).toContain('focus')
+      expect(el?.querySelector('.lm-record-head')?.getAttribute('aria-expanded')).toBe('true')
+      return el as HTMLElement
+    })
+    expect(row.className).toContain('focus')
+    expect(rowEl('other-newest')?.className).not.toContain('focus')
+    expect(rowEl('mine-older')?.querySelector('.lm-record-head')?.getAttribute('aria-expanded')).toBe('false')
+
+    // 清掉过滤回到全部会话
+    fireEvent.click(screen.getByRole('button', { name: '查看全部会话' }))
+    await waitFor(() => expect(screen.queryByTestId('lm-session-filter')).toBeNull())
+  })
+
+  it('该会话没有记录时如实说（不冒充"暂无记录"）', async () => {
+    h.records = []
+    render(<LlmMonitorPanel focusSession="sess-empty" />)
+    expect(await screen.findByText(/该会话（sess-empty）还没有 LLM 调用记录/)).toBeTruthy()
+    const banner = screen.getByTestId('lm-session-filter')
+    expect(banner.textContent).toContain('sess-empty')
+  })
+})

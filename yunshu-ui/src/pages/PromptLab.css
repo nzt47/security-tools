@@ -895,6 +895,25 @@
 .lm-record.error {
   border-color: color-mix(in srgb, var(--pl-danger) 40%, transparent);
 }
+/* 深链定位（2026-12-02）：从「本轮装配 · 查看完整请求」跳过来时，被指到的那一条 —— 
+   边框 + 光晕 + 两次淡入，让"刚才那一轮"从一屏记录里一眼可辨（6s 后自动褪去）。 */
+.lm-record.focus {
+  border-color: color-mix(in srgb, var(--pl-accent) 70%, var(--wb-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pl-accent) 30%, transparent);
+  animation: lm-focus-flash 1.4s ease-out 2;
+}
+@keyframes lm-focus-flash {
+  0% { background: color-mix(in srgb, var(--pl-accent) 18%, transparent); }
+  100% { background: color-mix(in srgb, var(--pl-surface) 55%, transparent); }
+}
+/* 过滤/定位横幅（与 .pl-id-hint 同族，只补排列） */
+.lm-focus-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
 .lm-record-head {
   display: flex;
   align-items: center;

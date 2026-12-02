@@ -57,6 +57,7 @@ import FactorCard from './FactorCard';
 import CustomFactorForm from './CustomFactorForm';
 import PreviewPanel from './PreviewPanel';
 import IdentityPromptPanel, { toIdentityPromptPanelProps } from './IdentityPromptPanel';
+import { readPromptLabDeepLink } from './deepLink';
 import LlmMonitorPanel from './LlmMonitorPanel';
 // 2026-10-18：系统提示词模板（3 条 /api/system-prompt*）并入本页 Tab ——
 // 它与"影响因素/人格"同属"模型侧配置"，此前只有后端与手改文件。
@@ -136,7 +137,14 @@ export default function PromptLab() {
   /** 三列宽度：拖拽条改，松手写 localStorage（Owner：「由我来定列宽吧」） */
   const columns = useColumnLayout();
 
-  const [tab, setTab] = useState<LabTab>(readSavedTab);
+  // 【2026-12-02】深链：「本轮装配 → 查看完整请求」带 tab=llm-monitor&session=<id> 进来，
+  // 直接落到 LLM 通信监控并按该会话定位（而不是让用户从全部会话的记录里自己找）。
+  const deepLink = useMemo(
+    () => readPromptLabDeepLink(typeof window !== 'undefined' ? window.location.hash : '', LAB_TABS.map((t) => t.id)),
+    [],
+  )
+  const [tab, setTab] = useState<LabTab>(() => (deepLink.tab as LabTab) || readSavedTab())
+  const [focusSession, setFocusSession] = useState<string>(deepLink.session);
   const [filter, setFilter] = useState<Filter>('all');
   const [showForm, setShowForm] = useState(false);
   // 身份提示词面板聚焦项：悬停某面板项 → 右侧提示词区域高亮该节的发出内容
@@ -152,6 +160,17 @@ export default function PromptLab() {
       /* localStorage 不可用时仅内存态 */
     }
   }, [tab]);
+
+  // 页面已打开时再点深链（只变 hash、组件不重挂）也要跟着切 Tab / 换定位会话
+  useEffect(() => {
+    const onHashChange = () => {
+      const link = readPromptLabDeepLink(window.location.hash, LAB_TABS.map((t) => t.id))
+      if (link.tab) setTab(link.tab as LabTab)
+      setFocusSession(link.session)
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, []);
 
   const defs = useMemo(() => allFactors(customFactors), [customFactors]);
 
@@ -475,7 +494,7 @@ export default function PromptLab() {
       ) : (
         /* LLM 通信监控：主内容区整屏（原页面底部并入 → 提为主 Tab） */
         <div className="pl-tab-body">
-          <LlmMonitorPanel />
+          <LlmMonitorPanel focusSession={focusSession} />
         </div>
       )}
 

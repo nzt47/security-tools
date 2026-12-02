@@ -28,6 +28,8 @@ import {
 
 const AUTO_REFRESH_MS = 10_000
 const PAGE_SIZE = 30
+/** 深链定位后的高亮持续时长（够看清是哪一条，又不长期污染列表语义） */
+const FOCUS_HIGHLIGHT_MS = 6_000
 
 interface LlmStats {
   enabled?: boolean
@@ -126,7 +128,12 @@ function copyText(text: string, done: (msg: string) => void) {
 
 const SOURCE_ICON: Record<string, string> = { summarize: '📝', tool_calling: '🔧', chat: '💬' }
 
-export default function LlmMonitorPanel() {
+export interface LlmMonitorPanelProps {
+  /** 深链定位：来自「本轮装配 · 查看完整请求」的会话 id（空 = 不按会话过滤） */
+  focusSession?: string
+}
+
+export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelProps) {
   const [stats, setStats] = useState<LlmStats | null>(null)
   const [records, setRecords] = useState<LlmRecord[]>([])
   const [total, setTotal] = useState(0)
@@ -138,16 +145,27 @@ export default function LlmMonitorPanel() {
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 【2026-12-02 深链】按会话过滤 + 定位（展开并短暂高亮）该会话最近一次调用。
+  // 只影响本面板的读面：不过滤时行为与之前完全一致（全部会话）。
+  const [sessionFilter, setSessionFilter] = useState(focusSession)
+  const [highlightId, setHighlightId] = useState('')
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 已经定位过的 `会话:记录` —— 10s 自动刷新时不重复滚动/闪烁 */
+  const focusedKeyRef = useRef('')
 
   const load = useCallback(async (opts?: { append?: boolean; source?: string }) => {
     const src = opts?.source ?? source
     setError('')
     try {
       const offset = opts?.append ? records.length : 0
+      const sid = sessionFilter.trim()
+      const sidQuery = sid ? `&session_id=${encodeURIComponent(sid)}` : ''
       const [s, rec] = await Promise.allSettled([
-        hubGet<LlmStats | { data?: LlmStats }>(LLM_MONITOR_STATS),
+        hubGet<LlmStats | { data?: LlmStats }>(
+          sid ? `${LLM_MONITOR_STATS}?session_id=${encodeURIComponent(sid)}` : LLM_MONITOR_STATS,
+        ),
         hubGet<{ records?: LlmRecord[]; total?: number; data?: LlmRecord[] }>(
-          `/api/llm-monitor/records?limit=${PAGE_SIZE}&offset=${offset}${src ? `&source=${encodeURIComponent(src)}` : ''}`,
+          `/api/llm-monitor/records?limit=${PAGE_SIZE}&offset=${offset}${src ? `&source=${encodeURIComponent(src)}` : ''}${sidQuery}`,
         ),
       ])
       if (s.status === 'fulfilled') setStats(unwrap<LlmStats>(s.value, {} as LlmStats))
@@ -164,19 +182,61 @@ export default function LlmMonitorPanel() {
     } finally {
       setLoading(false)
     }
-  }, [records.length, source])
+  }, [records.length, source, sessionFilter])
 
   useEffect(() => {
     void load()
     const timer = setInterval(() => void load(), AUTO_REFRESH_MS)
     return () => clearInterval(timer)
-    // 仅依赖 source/首次：load 内部读取 records.length（分页偏移），
+    // 仅依赖 source / sessionFilter / 首次：load 内部读取 records.length（分页偏移），
     // 放进依赖会导致每页都重建定时器（自动刷新失效）。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source])
+  }, [source, sessionFilter])
+
+  // 深链会话变化（同一页面再点一次链接）：换过滤条件并清掉上一轮的定位记忆
+  useEffect(() => {
+    setSessionFilter(focusSession)
+    setHighlightId('')
+    setExpanded({})
+    focusedKeyRef.current = ''
+  }, [focusSession])
+
+  /** 定位：该会话最近一次调用（列表倒序 ⇒ 第一条命中即最近），展开 + 高亮 + 滚到可见 */
+  useEffect(() => {
+    const sid = sessionFilter.trim()
+    if (!sid || loading) return
+    const hit = records.find((r) => String(r.session_id ?? '') === sid)
+    const key = sid + ':' + (hit?.id ?? '')
+    if (focusedKeyRef.current === key) return   // 10s 自动刷新：同一条不重复滚动/闪烁
+    focusedKeyRef.current = key
+    if (!hit) {
+      setHighlightId('')
+      return
+    }
+    setExpanded((prev) => ({ ...prev, [hit.id]: true }))
+    setHighlightId(hit.id)
+    if (highlightTimer.current) clearTimeout(highlightTimer.current)
+    highlightTimer.current = setTimeout(() => setHighlightId(''), FOCUS_HIGHLIGHT_MS)
+    // 等一帧让列表先渲染（jsdom 没有 scrollIntoView ⇒ 静默跳过，不影响用例）
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn: () => void) => setTimeout(fn, 0)
+    raf(() => {
+      const el = document.querySelector(`[data-lm-record="${hit.id}"]`) as HTMLElement | null
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }
+    })
+  }, [sessionFilter, records, loading])
+
+  const clearSessionFilter = () => {
+    setSessionFilter('')
+    setHighlightId('')
+    setExpanded({})
+    focusedKeyRef.current = ''
+  }
 
   useEffect(() => () => {
     if (searchTimer.current) clearTimeout(searchTimer.current)
+    if (highlightTimer.current) clearTimeout(highlightTimer.current)
   }, [])
 
   const clear = async () => {
@@ -260,6 +320,16 @@ export default function LlmMonitorPanel() {
 
       {error && <p className="pl-error">{error}</p>}
       {msg && <p className="pl-id-msg">{msg}</p>}
+      {sessionFilter && (
+        <p className="pl-id-hint lm-focus-hint" data-testid="lm-session-filter">
+          已按会话 <b>{sessionFilter}</b> 过滤：{loading ? '加载中…' : `${total} 条`}
+          {highlightId ? ' · 已定位到最近一次调用（已展开并高亮）' : ''}
+          {' '}
+          <Button type="button" variant="default" size="sm" onClick={clearSessionFilter}>
+            查看全部会话
+          </Button>
+        </p>
+      )}
 
       {/* 统计条（对齐 legacy：总调用 / 发送 tokens / 接收 tokens / 平均耗时 / 估算费用） */}
       <div className="pl-monitor-stats">
@@ -301,7 +371,11 @@ export default function LlmMonitorPanel() {
       {/* 记录列表：折叠面板 */}
       {visible.length === 0 ? (
         <div className="pl-monitor-empty">
-          {loading ? '加载中…' : records.length === 0 ? '暂无 LLM 通信记录（发起一次对话后出现）' : '没有匹配的记录'}
+          {loading ? '加载中…' : records.length === 0
+            ? (sessionFilter
+              ? `该会话（${sessionFilter}）还没有 LLM 调用记录`
+              : '暂无 LLM 通信记录（发起一次对话后出现）')
+            : '没有匹配的记录'}
         </div>
       ) : (
         <div className="lm-records">
@@ -311,7 +385,11 @@ export default function LlmMonitorPanel() {
             const tcCount = r.tool_calls?.length ?? 0
             const hasReasoning = Boolean(r.reasoning)
             return (
-              <div key={r.id} className={`lm-record ${isError ? 'error' : ''}`}>
+              <div
+                key={r.id}
+                data-lm-record={r.id}
+                className={`lm-record ${isError ? 'error' : ''}${highlightId === r.id ? ' focus' : ''}`}
+              >
                 <Button variant="plain" size="bare"
                   type="button"
                   className="lm-record-head"

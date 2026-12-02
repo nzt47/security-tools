@@ -739,10 +739,16 @@ export function ContextManagerBar() {
                     </span>
                   ))
                 )}
+                {/* 【2026-12-02】带上当前会话 id：监控台账是**全部会话**的调用，只跳 Tab 还得
+                    自己从几十条里找"刚才那一轮"。带 session 过去 ⇒ 面板按会话过滤 + 定位最近一条
+                    （展开 + 高亮 + 滚到可见）。没有选中会话时退回纯 Tab 跳转。 */}
                 <a
-                  href={hubHref('prompt-lab', { tab: 'llm-monitor' })}
+                  href={hubHref('prompt-lab', {
+                    tab: 'llm-monitor',
+                    ...(activeSessionId ? { session: activeSessionId } : {}),
+                  })}
                   className="ml-auto shrink-0 text-micro text-cyan-400 hover:text-cyan-300 hover:underline"
-                  title="打开「提示词实验室 · LLM 通信监控」：逐条查看每次调用的完整请求（system prompt + messages + tools）与响应"
+                  title="打开「提示词实验室 · LLM 通信监控」并定位到本会话最近一次调用：逐条查看完整请求（system prompt + messages + tools）与响应"
                 >
                   查看完整请求 →
                 </a>
