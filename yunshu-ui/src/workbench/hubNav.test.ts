@@ -321,7 +321,7 @@ describe('hubNav 导航结构（2026-10-28 · 方案 A：插件与扩展并入�
 describe('hubNav 导航结构（2026-11-21 · 按「看/改」重组：观测 / 操作 / 配置）', () => {
   /** 只读叶子白名单（页面里没有任何写操作）—— 变了就要先想清楚"它还算只看吗" */
   const READ_ONLY = [
-    'panorama/health', 'panorama/runtime', 'panorama/platform', 'observability/logs',
+    'panorama/health', 'panorama/runtime', 'observability/logs',
     'replay', 'governance/board', 'governance/business',
   ]
   /** 可写叶子白名单（审批 / 反馈 / 修复 / 调度 / 账号 / 实例 / 消息 / 资源 / 安全） */
@@ -335,6 +335,16 @@ describe('hubNav 导航结构（2026-11-21 · 按「看/改」重组：观测 / 
     expect(label('panorama')).toBe('观测（只读）')
     expect(label('governance')).toBe('操作（可改）')
     expect(label('admin')).toBe('配置（低频·危险）')
+  })
+
+  it('「平台能力」不再是叶子（三块读数各有专门叶子）；旧深链落到系统总览', () => {
+    // 2026-12-03：平台能力页的三个 Tab 分别是 系统总览·功能单位 / 工具与接入 / 调度与开关 的
+    // 只读子集，没有独有信息 ⇒ 删叶子；旧链接必须仍可用。
+    const keys = flattenNav(HUB_NAV).map((i) => i.key)
+    expect(keys).not.toContain('panorama/platform')
+    expect(LEGACY_NAV_KEY_MAP['panorama/platform']).toBe('panorama/health')
+    expect(resolveNavKey('panorama/platform')).toBe('panorama/health')
+    expect(navKeyFromSearch('?panel=panorama/platform')).toBe('panorama/health')
   })
 
   it('观测桶里全是只读叶子；操作 / 配置桶里全是可写叶子（整桶语义一致）', () => {

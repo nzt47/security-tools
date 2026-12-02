@@ -23,7 +23,7 @@ import {
   Users, Hammer,
   Settings, Shield, Bell, FlaskConical,
   Layers, ListChecks, BarChart3, Cpu, ShieldAlert, HardDrive, Film, ShieldCheck,
-  PackagePlus, Workflow, Boxes,
+  PackagePlus, Workflow,
 } from 'lucide-react'
 
 // ═══ Code Splitting：按导航项懒加载（Vite 自动分包）═══
@@ -36,9 +36,6 @@ import { DISCOVERED_FEATURES } from './featureRegistry'
 const PanoramaHealth = lazy(() => import('@/pages/hub/panorama/health'))
 // 【2026-11-21 导航重组】全景感知 + 系统监控 → 一个叶子「运行监控」（页内两 Tab）
 const RuntimeMonitor = lazy(() => import('@/pages/hub/panorama/runtime'))
-// 【2026-11-02 C-3】平台能力：运维对象（功能单位 / 工具 / 调度）单独一个叶子。
-// Owner 口径：平台能力不进「能力卡」（那边是 LLM 技能 + 元生功能），要能单独打开。
-const PlatformCapability = lazy(() => import('@/pages/hub/panorama/platform'))
 // 【2026-11-21 导航重组】日志查看 + 操作审计 + 系统日志 + 审计链 + 数据导出 → 一个叶子「日志与审计」
 const LogsAndAudit = lazy(() => import('@/pages/hub/observability/logs'))
 // 【2026-11-21 导航重组】治理看板：消化流水线 / 能力地图 / 成本 ROI / 自愈事故 / 路由覆盖 五 Tab
@@ -178,10 +175,9 @@ export const HUB_NAV: HubNavItem[] = [
       { key: 'panorama/health', label: '系统总览', icon: Activity, component: PanoramaHealth },
       // 运行监控 = 全景感知 + 系统拓扑（2026-11-21 合并，页内两 Tab）
       { key: 'panorama/runtime', label: '运行监控', icon: Server, component: RuntimeMonitor },
-      // 【2026-11-02 C-3】平台能力：复用 /api/system/units + /api/tools/config +
-      // /api/scheduler/overview 三个既有只读端点（**不造** /api/system/platform-cards，§11.36 K）。
-      { key: 'panorama/platform', label: '平台能力', icon: Boxes, component: PlatformCapability },
-      // 日志与审计 = 实时日志 / 操作审计 / 系统日志 / 审计链 / 数据导出（五 Tab）
+      // 【2026-12-03 Owner】「平台能力」叶子已删除：它的三个 Tab（功能单位 / 工具 / 调度）
+      // 分别是系统总览·功能单位、工具与接入、调度与开关的只读子集，没有独有信息或写操作。
+      // 旧深链 ?panel=panorama/platform 由 LEGACY_NAV_KEY_MAP 落到系统总览（见下）。      // 日志与审计 = 实时日志 / 操作审计 / 系统日志 / 审计链 / 数据导出（五 Tab）
       { key: 'observability/logs', label: '日志与审计', icon: FileText, component: LogsAndAudit },
       // 会话回放是**运行时观测**产物（列表/详情读 /api/replay/*），与日志同类；清理动作在页内
       { key: 'replay', label: '回放中心', icon: Film, component: ReplayCenter },
@@ -401,6 +397,8 @@ export const LEGACY_NAV_KEY_MAP: Readonly<Record<string, string>> = Object.freez
   //         governance/pipeline|capabilities|roi|incidents|route-coverage → 治理看板。
   //   操作：governance/settings → 调度与开关（引擎 · 开关中心 Tab）。
   //   配置：admin/users|roles|menus → 账号与权限。
+  // 【2026-12-03】平台能力叶子删除：三块读数各有专门叶子，旧深链落到系统总览（功能单位同页）。
+  'panorama/platform': 'panorama/health',
   'panorama/sensors': 'panorama/runtime',
   'panorama/monitor': 'panorama/runtime',
   'panorama/logs': 'observability/logs',
