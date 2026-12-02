@@ -910,6 +910,7 @@ flowchart LR
     agent_alarms_rules --> agent_alarms_samples
     agent_alarms_samples -.-> agent_monitoring_business_metrics
     agent_alarms_samples --> agent_alarms_prometheus_source
+    agent_alarms_sources -.-> agent_context
     agent_api_gateway --> agent_rate_limiter
     agent_api_gateway -.-> agent_monitoring_tracing
     agent_api_gateway -.-> agent_utils_singleton_manager
@@ -3343,7 +3344,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 850
 - 模块节点数: 733
-- 依赖边数: 2470
-- 跨层调用数: 1563
+- 依赖边数: 2471
+- 跨层调用数: 1564
 - 违规调用数: 0
 - 动态 import 数: 1

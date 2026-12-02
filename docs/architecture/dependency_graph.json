@@ -135,7 +135,7 @@
       "layer": "alarms",
       "file_path": "",
       "in_degree": 1,
-      "out_degree": 0
+      "out_degree": 1
     },
     {
       "path": "agent.monitoring.dependency_probe",
@@ -231,6 +231,14 @@
       "layer": "alarms",
       "file_path": "",
       "in_degree": 1,
+      "out_degree": 0
+    },
+    {
+      "path": "agent.context",
+      "name": "context",
+      "layer": "context",
+      "file_path": "",
+      "in_degree": 22,
       "out_degree": 0
     },
     {
@@ -800,14 +808,6 @@
       "file_path": "agent/context/cot_translate.py",
       "in_degree": 0,
       "out_degree": 1
-    },
-    {
-      "path": "agent.context",
-      "name": "context",
-      "layer": "context",
-      "file_path": "",
-      "in_degree": 21,
-      "out_degree": 0
     },
     {
       "path": "agent.context.goal",
@@ -6474,6 +6474,19 @@
       "line": 152,
       "source_file": "agent/alarms/samples.py",
       "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.alarms.sources",
+      "target": "agent.context",
+      "source_layer": "alarms",
+      "target_layer": "context",
+      "import_type": "from_import",
+      "line": 498,
+      "source_file": "agent/alarms/sources.py",
+      "is_cross_layer": true,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
@@ -37981,8 +37994,8 @@
   "stats": {
     "total_files": 850,
     "total_nodes": 733,
-    "total_edges": 2470,
-    "cross_layer_edges": 1563,
+    "total_edges": 2471,
+    "cross_layer_edges": 1564,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
@@ -37994,6 +38007,7 @@
       "extensions": 19,
       "health": 7,
       "audit": 8,
+      "context": 13,
       "tools": 44,
       "observability": 13,
       "security": 10,
@@ -38009,7 +38023,6 @@
       "sandbox": 6,
       "config": 2,
       "orchestrator": 13,
-      "context": 13,
       "dao": 1,
       "descriptors": 4,
       "digestion": 18,
