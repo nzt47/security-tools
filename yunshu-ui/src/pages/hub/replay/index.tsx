@@ -68,11 +68,11 @@ const RANGE_HOURS: Record<Exclude<ReplayRange, 'all'>, number> = {
   '30d': 24 * 30,
 }
 
-/** 时间窗 → 查询串（all = 不带时间参数，后端直接回最近记录；显式窗口带 start/end） */
+/** 时间窗 → 查询串（**每个窗口都带 start/end**：后端"不带参数"的默认路径是"最近 24h"，
+ *  不是"全部"；「全部」用 1970→现在 的显式范围表达，语义才和标签一致） */
 function rangeQuery(range: ReplayRange): string {
-  if (range === 'all') return ''
   const end = new Date()
-  const start = new Date(end.getTime() - RANGE_HOURS[range] * 3600_000)
+  const start = range === 'all' ? new Date(0) : new Date(end.getTime() - RANGE_HOURS[range] * 3600_000)
   return '&start_time=' + encodeURIComponent(start.toISOString()) + '&end_time=' + encodeURIComponent(end.toISOString())
 }
 

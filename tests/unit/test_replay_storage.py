@@ -22,7 +22,7 @@ import json
 import os
 import shutil
 import tempfile
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -226,13 +226,14 @@ class TestReplayStore:
         data2 = json.dumps(sample_events + [{"type": 99}])
         temp_storage.store(replay_id="r-dup", data=data1)
         meta2 = temp_storage.store(replay_id="r-dup", data=data2)
-        # 数据库中应只有 1 条记录
-        records = temp_storage.list_by_trace_id("", limit=10)
-        # list_by_trace_id 在 trace_id 为空时返回空，用 list_recent_24h 验证
-        records = temp_storage.list_recent_24h()
-        dup_records = [r for r in records if r["replay_id"] == "r-dup"]
-        assert len(dup_records) == 1
-        assert dup_records[0]["replay_id"] == "r-dup"
+        # 数据库中应只有 1 条记录（直接查主键/计数：本用例审的是"覆盖"语义，
+        # 不该依赖 list_recent_24h 的时间窗——那是另一个用例的职责，2026-12-02 拆开）
+        row = temp_storage.get_by_id("r-dup")
+        assert row is not None and row["size_bytes"] == meta2["size_bytes"]
+        count = temp_storage._conn.execute(
+            "SELECT COUNT(*) AS c FROM replay WHERE replay_id = ?", ("r-dup",)
+        ).fetchone()["c"]
+        assert count == 1
 
 
 # ─── 查询测试 ────────────────────────────────────────────────────────
@@ -319,14 +320,14 @@ class TestReplayQuery:
 
     def test_list_by_time_range(self, temp_storage):
         """list_by_time_range 应按时间过滤"""
-        # 插入 1 小时前和 5 小时前各一条
-        old_ts = (datetime.now() - timedelta(hours=5)).isoformat()
-        new_ts = (datetime.now() - timedelta(hours=1)).isoformat()
+        # 插入 1 小时前和 5 小时前各一条（UTC ISO 'Z'：store 会把任何时区归一成 UTC 存储）
+        old_ts = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat().replace("+00:00", "Z")
+        new_ts = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
         temp_storage.store(replay_id="r-old", data="[]", timestamp=old_ts)
         temp_storage.store(replay_id="r-new", data="[]", timestamp=new_ts)
-        # 查询最近 3 小时
-        cutoff = (datetime.now() - timedelta(hours=3)).isoformat()
-        now = datetime.now().isoformat()
+        # 查询最近 3 小时（边界也用 UTC：库里是 UTC Z，混本地字符串会错位 8 小时）
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat().replace("+00:00", "Z")
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         records = temp_storage.list_by_time_range(cutoff, now)
         ids = [r["replay_id"] for r in records]
         assert "r-new" in ids
@@ -341,15 +342,32 @@ class TestReplayQuery:
 
     def test_list_recent_24h(self, temp_storage):
         """list_recent_24h 应只返回最近 24 小时的记录"""
-        # 插入 1 小时前和 25 小时前各一条
-        recent_ts = (datetime.now() - timedelta(hours=1)).isoformat()
-        old_ts = (datetime.now() - timedelta(hours=25)).isoformat()
+        # 插入 1 小时前和 25 小时前各一条（**UTC ISO 'Z'**，与 rrweb 上传的格式一致）
+        recent_ts = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+        old_ts = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat().replace("+00:00", "Z")
         temp_storage.store(replay_id="r-recent", data="[]", timestamp=recent_ts)
         temp_storage.store(replay_id="r-old24", data="[]", timestamp=old_ts)
         records = temp_storage.list_recent_24h()
         ids = [r["replay_id"] for r in records]
         assert "r-recent" in ids
         assert "r-old24" not in ids
+
+    def test_list_recent_24h_用UTC截止并复用范围查询(self, temp_storage, monkeypatch):
+        """UTC/本地混比回归（2026-12-02）：截止时间必须是 UTC-aware，且与范围查询同一条路径。
+
+        旧实现用本地 `datetime.now()` 做字符串比较，而表里 timestamp 是 UTC ISO（带 Z）
+        ⇒ UTC+8 机器上 16–24 小时前的记录被漏掉（真机：24h 只回 2 条，实际 41 条）。
+        这里钉住：list_recent_24h 必须委托 list_by_time_range，且 start/end 都带 +00:00。
+        """
+        captured: dict = {}
+        def fake_range(start_time, end_time, limit=100):
+            captured.update(start=start_time, end=end_time, limit=limit)
+            return []
+        monkeypatch.setattr(temp_storage, "list_by_time_range", fake_range)
+        assert temp_storage.list_recent_24h(limit=7) == []
+        assert captured["limit"] == 7
+        assert captured["start"].endswith("+00:00"), captured["start"]
+        assert captured["end"].endswith("+00:00"), captured["end"]
 
 
 # ─── 关联统计测试 ────────────────────────────────────────────────────

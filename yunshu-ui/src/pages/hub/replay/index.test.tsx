@@ -70,7 +70,8 @@ describe('ReplayCenter', () => {
     await waitFor(() => expect(boardCalls().at(-1)).toContain('/api/replay/list?limit=20&start_time='))
 
     fireEvent.change(screen.getByLabelText('回放时间范围'), { target: { value: 'all' } })
-    await waitFor(() => expect(boardCalls().at(-1)).toBe('/api/replay/list?limit=20'))
+    // 「全部」= 1970→现在 的显式范围（后端不带参数时是"最近 24h"，不能拿来当全部）
+    await waitFor(() => expect(boardCalls().at(-1)).toContain('start_time=1970-01-01'))
   })
 
   it('元数据与数据都进右侧抽屉（不再渲染到页面底部）', async () => {

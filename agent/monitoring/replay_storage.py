@@ -248,18 +248,25 @@ class ReplayStorage:
                       duration_ms=_ms(t0), error=err.message, code=err.code)
             raise err
 
-        ts_iso = timestamp or datetime.datetime.now().isoformat()
-        # 时间戳合法性校验
+        # 【2026-12-02 统一时间戳格式】表里的 timestamp 一律存 **UTC ISO 'Z'**。
+        # 原因：rrweb 上传端写的就是 UTC Z，而旧 store() 默认写"本地无时区" ⇒ 同一列混两种格式，
+        # 按时间窗做字符串比较时整体错位 8 小时（真机：最近 24 小时少回 16–24h 那一段，
+        # 统计窗口也偏）。现在写入时归一：带时区的转 UTC；无时区的按**本地时区**解释再转 UTC
+        # （与旧行为语义一致，只是存储表示变了）。
+        raw_ts = timestamp or datetime.datetime.now(datetime.timezone.utc).isoformat()
         try:
-            datetime.datetime.fromisoformat(ts_iso)
+            parsed = datetime.datetime.fromisoformat(str(raw_ts).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.astimezone()          # 本地时区 → 带 tz
+            ts_iso = parsed.astimezone(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
         except (ValueError, TypeError) as e:
             err = ReplayStorageError(
                 REPLAY_ERR_INVALID_INPUT,
-                f"timestamp 格式无效: {ts_iso!r}",
+                f"timestamp 格式无效: {raw_ts!r}",
             )
             _emit_log(action, "error", tid, result="invalid_timestamp",
                       duration_ms=_ms(t0), error=err.message, code=err.code,
-                      raw_timestamp=str(ts_iso))
+                      raw_timestamp=str(raw_ts))
             raise err from e
 
         file_path = self._file_path_for(replay_id, ts_iso, compressed)
@@ -508,29 +515,18 @@ class ReplayStorage:
             raise err from e
 
     def list_recent_24h(self, limit: int = 100) -> List[Dict[str, Any]]:
-        """查询最近 24 小时回放列表"""
-        action = "list_recent_24h"
-        t0 = time.time()
-        cutoff = (datetime.datetime.now() - datetime.timedelta(hours=24)).isoformat()
-        try:
-            with self._lock:
-                rows = self._conn.execute(
-                    """
-                    SELECT * FROM replay
-                    WHERE timestamp >= ?
-                    ORDER BY timestamp DESC
-                    LIMIT ?
-                    """,
-                    (cutoff, int(limit)),
-                ).fetchall()
-            _emit_log(action, "debug", None, result="ok",
-                      duration_ms=_ms(t0), count=len(rows))
-            return [dict(r) for r in rows]
-        except sqlite3.Error as e:
-            err = ReplayStorageError(REPLAY_ERR_DB_FAILED, f"查询失败: {e}")
-            _emit_log(action, "error", None, result="db_query_failed",
-                      duration_ms=_ms(t0), error=str(e), code=err.code)
-            raise err from e
+        """查询最近 24 小时回放列表
+
+        【2026-12-02 修：UTC/本地混比会把 16–24 小时前的记录漏掉】表里的 `timestamp` 是
+        **UTC ISO（带 Z）**（前端 rrweb 上传就这么写），而旧实现拿 `datetime.now()`（本地）
+        减 24 小时做字符串比较：在 UTC+8 机器上截止串是 `…T23:08`，于是 `…T21:11Z`
+        （= 本地次日 05:11）被判成"更早"⇒ **最近 24 小时只回 2 条，实际有 41 条**
+        （2026-12-02 真机对拍）。现在统一用 UTC 截止，并复用 `list_by_time_range`
+        （同一个查询路径，避免两条实现慢慢漂移）。
+        """
+        end = datetime.datetime.now(datetime.timezone.utc)
+        start = end - datetime.timedelta(hours=24)
+        return self.list_by_time_range(start.isoformat(), end.isoformat(), limit=limit)
 
     def _list_by_field(self, field: str, value: str, limit: int, action: str) -> List[Dict[str, Any]]:
         """内部辅助：按单字段查询列表"""
@@ -571,7 +567,9 @@ class ReplayStorage:
         """
         action = "get_correlation_stats"
         t0 = time.time()
-        cutoff = (datetime.datetime.now() - datetime.timedelta(hours=hours)).isoformat()
+        # 【2026-12-02】同 list_recent_24h：表里 timestamp 是 UTC ISO（带 Z），截止时间也必须用 UTC，
+        # 否则 UTC+8 机器上的窗口会整体偏 8 小时（统计少算最近的记录）。
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)).isoformat()
         try:
             with self._lock:
                 total = self._conn.execute(
