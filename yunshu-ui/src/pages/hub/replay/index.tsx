@@ -257,7 +257,8 @@ export default function ReplayCenter() {
 
       <div className="mb-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
         <div className="mb-2 flex items-center gap-2 text-caption text-slate-400">
-          <Search size={11} className="text-cyan-400" /> 回放列表（{rows.length}/{total}）
+          <Search size={11} className="text-cyan-400" /> 回放列表（最近 24 小时，{rows.length}/{total}）
+          <span className="text-micro text-slate-600" title="列表只看最近 24 小时；清理按保留期覆盖全部历史，两者范围不同">· 列表窗口 24h</span>
         </div>
         <div className="flex flex-col gap-1">
           {rows.map((r) => {
@@ -382,6 +383,10 @@ export default function ReplayCenter() {
         <p className="text-caption text-slate-400">
           按保留期<strong className="text-red-300">物理删除</strong>回放文件与索引（删了不可恢复）。
           回放是排障现场，<strong className="text-slate-200">必须先预览</strong>看清会删哪些，再勾确认执行。
+        </p>
+        <p className="mt-1 text-micro text-slate-500">
+          注意：清理范围是<strong className="text-slate-300">全部历史</strong>（按保留期），不是上面列表的
+          「最近 24 小时」窗口 —— 预览里的条数才是这次会删的数量。
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <span className="text-caption text-slate-500">保留最近</span>
