@@ -544,6 +544,19 @@ describe('分身 · Team 任务板', () => {
     expect(screen.queryByTestId('board-retry-dlg-task-1')).toBeNull()
   })
 
+  it('「失败」视图只按 status 过滤，不叠加 scope=attention（标记过处理的失败仍可复查/重试）', async () => {
+    boardRows = [{ ...TASK, status: 'failed', delegation_id: 'dlg-1', handled_at: '2026-12-02T12:00:00+08:00' }]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-row-dlg-task-1')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('tab', { name: '失败' }))
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((c) => String(c[0]))
+      const last = urls.filter((u) => u.includes('/api/subagent/board?')).pop() || ''
+      expect(last).toContain('status=failed')
+      expect(last).not.toContain('scope=attention')
+    })
+  })
+
   it('默认只拉「待介入」视图（服务端过滤），读数按任务数披露', async () => {
     boardRows = [{ ...TASK }]
     render(<WorkshopAgents />)

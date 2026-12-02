@@ -474,7 +474,10 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
     try {
       const qs = new URLSearchParams({ limit: String(BOARD_PAGE_SIZE) })
       if (scope === 'attention') qs.set('scope', 'attention')
-      if (scope === 'failed') { qs.set('scope', 'attention'); qs.set('status', 'failed') }
+      // 【2026-12-02】「失败」是**复查面**：只按 status 过滤，不叠加 scope=attention
+      // （叠加会把已「标记已处理」的失败也藏掉 ⇒ 标完就再也点不到重试；
+      //  「标记」的口径只是把它移出「待介入」，见 §16 / 帮助手册）。
+      if (scope === 'failed') qs.set('status', 'failed')
       const d = await hubGet<BoardPayload>(SUBAGENT_BOARD + '?' + qs.toString())
       setTasks(Array.isArray(d?.records) ? d.records : [])
       setMeta(d || {})
