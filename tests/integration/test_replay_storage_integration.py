@@ -166,7 +166,13 @@ class TestStore:
         storage.close()
 
     def test_store_custom_timestamp(self, storage):
-        ts = "2026-01-15T10:30:00"
+        """自定义时间戳：带时区的原样归一成 UTC 'Z'；无时区的按本地解释再转 UTC。
+
+        【2026-12-02 口径】表里 timestamp 统一存 UTC ISO 'Z'（与 rrweb 上传一致）——
+        旧实现把调用方字符串原样落库，导致同列混"本地无时区"与"UTC Z"，按时间窗比较整体错位。
+        """
+        import datetime as _dt
+        ts = "2026-01-15T10:30:00Z"
         result = storage.store(
             replay_id="replay-006",
             data="{}",
@@ -175,6 +181,12 @@ class TestStore:
         assert result["stored"] is True
         meta = storage.get_by_id("replay-006")
         assert meta["timestamp"] == ts
+
+        naive = "2026-01-15T10:30:00"
+        storage.store(replay_id="replay-006b", data="{}", timestamp=naive)
+        expect = (_dt.datetime.fromisoformat(naive).astimezone(_dt.timezone.utc)
+                  .isoformat().replace("+00:00", "Z"))
+        assert storage.get_by_id("replay-006b")["timestamp"] == expect
         storage.close()
 
 
