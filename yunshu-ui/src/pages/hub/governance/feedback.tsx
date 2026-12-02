@@ -18,10 +18,9 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  BookOpen, CheckCircle2, FileText, Loader2, MessageSquare, RefreshCw, Send, Star,
+  BookOpen, CheckCircle2, FileText, Loader2, MessageSquare, RefreshCw, Save, Send, Star,
 } from 'lucide-react'
 import { Button, CodeBlock, ErrorBox, hubGet, hubPost, Input, ModalBase, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
-import DevNotesPanel from './dev-notes'
 import {
   FEEDBACK_LIST,
   FEEDBACK_QUALITY_CASES,
@@ -58,8 +57,10 @@ interface Summary {
   time_range_days?: number
 }
 
-// 【2026-11-05】新增 notes：开发随记（问题与想法）—— 复用反馈存储，category=dev-note。
-type Tab = 'list' | 'report' | 'cases' | 'submit' | 'notes'
+// 【2026-12-03】「开发随记」并入「反馈列表」：两者本来就是同一张表 + 同一套端点
+// （随记 = category=dev-note 的反馈），分两个 Tab 只会让同一条记录出现两次。
+// 现在一个列表 + 「分类」筛选（全部 / 开发随记）+ 就地记一条；不再单开 Tab。
+type Tab = 'list' | 'report' | 'cases' | 'submit'
 
 export default function FeedbackCenter() {
   const [tab, setTab] = useState<Tab>('list')
@@ -72,6 +73,9 @@ export default function FeedbackCenter() {
   const [total, setTotal] = useState<number>(0)
   const [statusFilter, setStatusFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
+  //: 分类筛选：'' = 全部；dev-note = 开发随记（与用户反馈区分的那一类）
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [noteText, setNoteText] = useState('')
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null)
 
   const [report, setReport] = useState<Record<string, unknown> | null>(null)
@@ -104,19 +108,20 @@ export default function FeedbackCenter() {
     } catch (e) { fail('读取反馈汇总失败', e) } finally { setBusy('') }
   }, [])
 
-  const loadList = useCallback(async (status = statusFilter, type = typeFilter) => {
+  const loadList = useCallback(async (status = statusFilter, type = typeFilter, category = categoryFilter) => {
     setBusy('list'); setErr('')
     try {
       const params = '?limit=50&offset=0'
         + (status ? '&status=' + encodeURIComponent(status) : '')
         + (type ? '&feedback_type=' + encodeURIComponent(type) : '')
+        + (category ? '&category=' + encodeURIComponent(category) : '')
       const r = await hubGet<unknown>(FEEDBACK_LIST + params)
       const d = pickData<{ items?: FeedbackRow[]; total?: number } | FeedbackRow[]>(r)
       const arr = Array.isArray(d) ? d : (d?.items ?? [])
       setRows(arr)
       setTotal(Array.isArray(d) ? arr.length : (d?.total ?? arr.length))
     } catch (e) { fail('读取反馈列表失败', e) } finally { setBusy('') }
-  }, [statusFilter, typeFilter])
+  }, [statusFilter, typeFilter, categoryFilter])
 
   const loadReport = useCallback(async () => {
     setBusy('report'); setErr('')
@@ -165,6 +170,28 @@ export default function FeedbackCenter() {
     } catch (e) { fail('标记失败', e) } finally { setBusy('') }
   }
 
+  /** 就地记一条开发随记（不再单开 Tab）：约定 category=dev-note + type=suggestion，
+   *  trace_id 仅作标识；写入后刷新列表与汇总，让新条目立刻出现在当前筛选里。 */
+  const saveNote = async () => {
+    const body = noteText.trim()
+    if (!body) { setErr('先写点什么'); return }
+    setBusy('note'); setErr(''); setMsg('')
+    try {
+      const r = await hubPost<{ ok?: boolean; success?: boolean; error?: string }>(FEEDBACK_SUBMIT, {
+        trace_id: 'dev-note:' + Date.now(),
+        feedback_type: 'suggestion',
+        category: 'dev-note',
+        rating: 0,
+        comment: body,
+        context: { source: 'workbench' },
+      })
+      if (r?.ok === false || r?.success === false) { setErr('记录失败：' + (r?.error || '后端拒绝')); return }
+      setNoteText('')
+      setMsg('已记下（反馈列表 · 开发随记）')
+      await Promise.all([loadList(), loadSummary()])
+    } catch (e) { fail('记录失败', e) } finally { setBusy('') }
+  }
+
   const submit = async () => {
     setBusy('submit'); setErr(''); setMsg('')
     try {
@@ -190,7 +217,7 @@ export default function FeedbackCenter() {
       <PageTabsHeader
         icon={<MessageSquare size={14} className="text-primary" />}
         title="反馈中心"
-        hint="汇总 · 报告 · 优质案例 · 逐条受理 · 提交"
+        hint="汇总 · 报告 · 优质案例 · 逐条受理（含开发随记）· 提交"
         actions={(
           <Button
             type="button"
@@ -209,7 +236,7 @@ export default function FeedbackCenter() {
             size="sm"
             value={tab}
             onChange={(v) => setTab(v as typeof tab)}
-            items={([['list', '反馈列表'], ['report', '分析报告'], ['cases', '优质案例'], ['submit', '提交反馈'], ['notes', '开发随记']] as const).map(([id, label]) => ({ value: id, label }))}
+            items={([['list', '反馈列表'], ['report', '分析报告'], ['cases', '优质案例'], ['submit', '提交反馈']] as const).map(([id, label]) => ({ value: id, label }))}
           />
         )}
       />
@@ -237,13 +264,26 @@ export default function FeedbackCenter() {
       {/* 页签已上移到 PageTabsHeader（2026-11-21） */}
 
 
-      {tab === 'notes' && <DevNotesPanel />}
-
       {tab === 'list' && (
         <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+          {/* 就地记一条开发随记（原「开发随记」Tab 的写入能力，合并后仍在同一页） */}
+          <div className="mb-2 flex items-start gap-2">
+            <Textarea
+              size="sm"
+              className="min-h-[40px]"
+              aria-label="记录问题或想法"
+              placeholder="用着用着发现的问题、突然想到的做法……记在这里（分类=开发随记，可在下方筛选查看）"
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+            />
+            <Button type="button" onClick={() => void saveNote()} disabled={loading || !noteText.trim()} aria-label="记下来" variant="accent" size="xs" className="shrink-0">
+              {busy === 'note' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 记下来
+            </Button>
+          </div>
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Select value={statusFilter} onChange={(v) => setStatusFilter(v)} aria-label="反馈状态" size="sm" placeholder="全部状态" placeholderOptionDisabled={false} options={[{ label: 'open', value: 'open' }, { label: 'resolved', value: 'resolved' }, { label: 'ignored', value: 'ignored' }]} />
+            <Select value={statusFilter} onChange={(v) => setStatusFilter(v)} aria-label="反馈状态" size="sm" placeholder="全部状态" placeholderOptionDisabled={false} options={[{ label: '待处理', value: 'pending' }, { label: '已分析', value: 'analyzed' }, { label: '已解决', value: 'resolved' }]} />
             <Select value={typeFilter} onChange={(v) => setTypeFilter(v)} aria-label="反馈类型" size="sm" placeholder="全部类型" placeholderOptionDisabled={false} options={[{ label: 'like', value: 'like' }, { label: 'dislike', value: 'dislike' }, { label: 'report', value: 'report' }, { label: 'suggestion', value: 'suggestion' }]} />
+            <Select value={categoryFilter} onChange={(v) => setCategoryFilter(v)} aria-label="反馈分类" size="sm" placeholder="全部分类" placeholderOptionDisabled={false} options={[{ label: '开发随记', value: 'dev-note' }]} />
             <Button type="button" variant="accent" size="xs" onClick={() => void loadList()} disabled={loading} aria-label="按条件查询反馈">
               {busy === 'list' ? <Loader2 size={11} className="animate-spin" /> : null} 查询
             </Button>
@@ -257,7 +297,10 @@ export default function FeedbackCenter() {
                 <div key={id + i} className="rounded-sm border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-caption">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-sm bg-slate-800 px-1.5 text-micro text-slate-400">{r.feedback_type ?? '?'}</span>
-                    <span className="text-slate-300">{r.category ?? ''}</span>
+                    {r.category === 'dev-note' && (
+                      <span className="rounded-sm bg-cyan-900/40 px-1.5 text-micro text-cyan-300">随记</span>
+                    )}
+                    <span className="text-slate-300">{r.category && r.category !== 'dev-note' ? r.category : ''}</span>
                     <span className={'text-micro ' + (r.status === 'resolved' ? 'text-emerald-400' : 'text-amber-400')}>{r.status ?? ''}</span>
                     <span className="font-mono text-micro text-slate-600">{r.created_at_iso ?? ''}</span>
                     <span className="ml-auto flex items-center gap-1">

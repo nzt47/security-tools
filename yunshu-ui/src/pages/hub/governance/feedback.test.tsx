@@ -53,12 +53,47 @@ describe('FeedbackCenter', () => {
     render(<FeedbackCenter />)
     await screen.findByText('答得不对')
 
-    fireEvent.change(screen.getByLabelText('反馈状态'), { target: { value: 'open' } })
+    // 【2026-12-03】状态值对齐库里真实取值 pending/analyzed/resolved（旧下拉的 open/ignored 恒 0 条）
+    fireEvent.change(screen.getByLabelText('反馈状态'), { target: { value: 'pending' } })
     fireEvent.change(screen.getByLabelText('反馈类型'), { target: { value: 'dislike' } })
     fireEvent.click(screen.getByRole('button', { name: '按条件查询反馈' }))
     await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith(
-      '/api/feedback/list?limit=50&offset=0&status=open&feedback_type=dislike',
+      '/api/feedback/list?limit=50&offset=0&status=pending&feedback_type=dislike',
     ))
+  })
+
+  it('开发随记并入列表：分类筛选带 category=dev-note', async () => {
+    fbGets()
+    render(<FeedbackCenter />)
+    await screen.findByText('答得不对')
+
+    fireEvent.change(screen.getByLabelText('反馈分类'), { target: { value: 'dev-note' } })
+    fireEvent.click(screen.getByRole('button', { name: '按条件查询反馈' }))
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith(
+      '/api/feedback/list?limit=50&offset=0&category=dev-note',
+    ))
+  })
+
+  it('就地记一条开发随记：空输入不可点，提交带 dev-note 约定并刷新列表', async () => {
+    fbGets()
+    render(<FeedbackCenter />)
+    await screen.findByText('答得不对')
+
+    const save = screen.getByRole('button', { name: '记下来' }) as HTMLButtonElement
+    expect(save.disabled, '空输入不许产生空记录').toBe(true)
+
+    fireEvent.change(screen.getByLabelText('记录问题或想法'), { target: { value: '压缩太频繁' } })
+    expect(save.disabled).toBe(false)
+    api.hubPost.mockResolvedValue({ success: true })
+    const before = api.hubGet.mock.calls.length
+    fireEvent.click(save)
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith('/api/feedback/submit', expect.objectContaining({
+      trace_id: expect.stringMatching(/^dev-note:/),
+      feedback_type: 'suggestion',
+      category: 'dev-note',
+      comment: '压缩太频繁',
+    })))
+    await waitFor(() => expect(api.hubGet.mock.calls.length).toBeGreaterThan(before))
   })
 
   it('标记已解决走 POST resolve；详情走 GET <id>', async () => {

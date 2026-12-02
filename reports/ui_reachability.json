@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-11-28T13:09:41",
+  "generated_at": "2026-12-03T01:39:54",
   "entry": "yunshu-ui/src/main.tsx",
   "scanned": {
-    "source_modules": 336,
-    "reachable_modules": 328,
-    "page_files": 114
+    "source_modules": 352,
+    "reachable_modules": 344,
+    "page_files": 113
   },
   "unreachable": [],
   "orphan_default": [],
-  "content_hash": "e027408c5ff29d9e",
+  "content_hash": "9965449458a03d08",
   "page_files": [
     "yunshu-ui/src/pages/Export/index.tsx",
     "yunshu-ui/src/pages/Login/index.tsx",
@@ -36,7 +36,6 @@
     "yunshu-ui/src/pages/hub/governance/board.tsx",
     "yunshu-ui/src/pages/hub/governance/business.tsx",
     "yunshu-ui/src/pages/hub/governance/components.tsx",
-    "yunshu-ui/src/pages/hub/governance/dev-notes.tsx",
     "yunshu-ui/src/pages/hub/governance/feedback.tsx",
     "yunshu-ui/src/pages/hub/governance/implicitEntry.tsx",
     "yunshu-ui/src/pages/hub/governance/index.tsx",
