@@ -12,6 +12,7 @@ import {
   markNotificationRead,
   type NotificationItem,
 } from '@/api/notification'
+import { ackAlarm } from '@/api/alarms'
 import NotificationCenter from './NotificationCenter'
 
 const MOCK_LIST: NotificationItem[] = [
@@ -29,10 +30,16 @@ vi.mock('@/api/notification', () => ({
   getNotificationTypes: vi.fn(async () => ({ items: [{ value: 'alert', label: '安全告警' }] })),
 }))
 
+// 消息中心 2026-12-02 起每行可「确认」（与顶栏报警器同一套 ack 台账）
+vi.mock('@/api/alarms', () => ({
+  ackAlarm: vi.fn(async (id: number) => ({ id, acked: true })),
+}))
+
 const mockGetNotifications = vi.mocked(getNotifications)
 const mockGetUnreadCount = vi.mocked(getUnreadCount)
 const mockMarkRead = vi.mocked(markNotificationRead)
 const mockMarkAllRead = vi.mocked(markAllNotificationsRead)
+const mockAckAlarm = vi.mocked(ackAlarm)
 
 function renderList() {
   return render(<NotificationCenter />)
@@ -41,7 +48,8 @@ function renderList() {
 beforeEach(() => {
   vi.clearAllMocks()
   mockGetNotifications.mockResolvedValue({ list: MOCK_LIST, total: 2 })
-  mockGetUnreadCount.mockResolvedValue({ unread: 1 })
+  // 后端 /api/notification/unread-count 的线上载荷是 {count}（2026-12-02 对齐）
+  mockGetUnreadCount.mockResolvedValue({ count: 1 })
 })
 
 afterEach(() => {
@@ -146,6 +154,34 @@ describe('消息中心页', () => {
     expect(screen.getAllByRole('button', { name: '标记已读' }).length).toBe(1)
     fireEvent.click(screen.getByRole('button', { name: '全部已读' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: '标记已读' })).toBeNull())
+  })
+
+  it('T10 未读数读后端 {count}（回归：曾读 {unread} ⇒ 铃铛恒「没有未读通知」）', async () => {
+    mockGetUnreadCount.mockResolvedValue({ count: 3 })
+    renderList()
+    expect(await screen.findByText('3')).toBeInTheDocument()
+    expect(screen.getByText(/条未读通知/)).toBeInTheDocument()
+    expect(screen.queryByText('没有未读通知')).toBeNull()
+  })
+
+  it('T11 改类型立即生效（不点「查询」也该重拉）', async () => {
+    renderList()
+    await screen.findByText('系统例行维护公告')
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'alert' } })
+    await waitFor(() =>
+      expect(mockGetNotifications).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1, type: 'alert' }),
+      ),
+    )
+  })
+
+  it('T12 点「确认」调 ack 接口并就地显示「已确认」', async () => {
+    mockGetNotifications.mockResolvedValue({ list: [MOCK_LIST[1]], total: 1 })
+    renderList()
+    await screen.findByText('检测到异常登录行为')
+    fireEvent.click(screen.getByRole('button', { name: '确认' }))
+    await waitFor(() => expect(mockAckAlarm).toHaveBeenCalledWith(2))
+    expect(await screen.findByText('已确认')).toBeInTheDocument()
   })
 
   it('T6 分页：下一页参数正确、末页禁用', async () => {

@@ -76,7 +76,7 @@ SOURCES: Tuple[SourceSpec, ...] = (
     SourceSpec("background", "后台任务失败",
                "后台任务（/api/background/tasks）最终态 failed 的条目"),
     SourceSpec("zero_token", "零 token 维护作业",
-               "维护作业待人工处理的项（data/maintenance/zero_token_pending.json）"),
+               "非空闲时排队、空闲自动补跑（18:00 后强制）；排队项见 data/maintenance/zero_token_pending.json"),
     SourceSpec("p5", "P5 每日零差异报告",
                "逐日报告的差异条目；缺失当天的报告也提示（读 data/session_events/_shadow_daily.json）"),
 )
@@ -272,8 +272,11 @@ def zero_token_rows() -> Optional[List[Dict[str, Any]]]:
         "key": KEY_PREFIX + "zero_token.pending",
         "kind": "zero_token",
         "severity": "warning",
-        "title": "[维护作业] %d 项零 token 作业待人工处理" % len(keys),
-        "detail": "、".join(str(k) for k in keys[:12])[:400],
+        # 【口径】这是**排队**，不是"等人救火"：run_job 到点不空闲就排队，drain_pending 每 10 分钟
+        # 空闲补跑、18:00（FALLBACK_HOUR）后强制。旧文案「待人工处理」会让人以为必须手动点一下。
+        "title": "[维护作业] %d 项零 token 作业排队中（空闲自动补跑，18:00 后强制）" % len(keys),
+        "detail": ("作业：" + "、".join(str(k) for k in keys[:12])
+                   + "｜要立刻跑：治理与运营 → 调度 → 对应「维护·…」行「立即执行」")[:400],
         "subject": date[:40],
         "source": "data/maintenance/zero_token_pending.json",
     }]

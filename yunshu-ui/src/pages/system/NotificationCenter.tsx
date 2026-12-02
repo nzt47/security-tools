@@ -16,6 +16,7 @@ import {
   type NotificationType,
 } from '@/api/notification'
 import { Badge, Button, Card, Checkbox, Empty, Loading, PageContainer, Pagination, Select } from '@/components/ui'
+import { ackAlarm } from '@/api/alarms'
 import { useTablePage } from '@/hooks/useTablePage'
 
 const PAGE_SIZE = 10
@@ -94,11 +95,31 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
         }),
         getUnreadCount(),
       ])
-      setUnread(countRes.unread)
+      // 【2026-12-02 修】后端回 {count}（不是 {unread}）；读错字段会让「没有未读通知」恒成立
+      setUnread(Math.max(0, Number(countRes?.count ?? 0)))
       return res
     },
     defaultQuery: { page: 1, pageSize: PAGE_SIZE, type: '', unreadOnly: false },
   })
+
+  /** 立即生效的筛选：下拉/勾选变化就重拉（2026-12-02 实机反馈：只改控件不点「查询」看着像没效果） */
+  const applyFilters = (next: { type?: NotificationType | ''; unreadOnly?: boolean } = {}) => {
+    handleSearch({
+      type: next.type !== undefined ? next.type : typeInput,
+      unreadOnly: next.unreadOnly !== undefined ? next.unreadOnly : unreadOnlyInput,
+    })
+  }
+
+  /** 确认（人已知悉）：与「已读」「已自动恢复」是三件事，用报警器同一套 ack 台账 */
+  const handleAck = async (item: NotificationItem) => {
+    if (item.acked) return
+    try {
+      await ackAlarm(item.id)
+      setList((rows) => rows.map((r) => (r.id === item.id ? { ...r, acked: true } : r)))
+    } catch {
+      // 错误提示已由 request.ts 统一处理
+    }
+  }
 
   /** 单条标记已读：成功后本地更新该条状态与未读数（无需重拉） */
   const handleMarkRead = async (item: NotificationItem) => {
@@ -156,17 +177,26 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
         <Select
           options={typeOptions}
           value={typeInput}
-          onChange={(v) => setTypeInput(v as NotificationType | '')}
+          onChange={(v) => {
+            const next = v as NotificationType | ''
+            setTypeInput(next)
+            applyFilters({ type: next })
+          }}
           placeholder="全部类型"
           placeholderOptionDisabled={false}
           aria-label="消息类型"
           className="w-32"
         />
-        <Checkbox checked={unreadOnlyInput} onChange={(e) => setUnreadOnlyInput(e.target.checked)} label="仅看未读" />
-        <Button
-          variant="primary"
-          onClick={() => handleSearch({ type: typeInput, unreadOnly: unreadOnlyInput })}
-        >
+        <Checkbox
+          checked={unreadOnlyInput}
+          onChange={(e) => {
+            const next = e.target.checked
+            setUnreadOnlyInput(next)
+            applyFilters({ unreadOnly: next })
+          }}
+          label="仅看未读"
+        />
+        <Button variant="primary" onClick={() => applyFilters()}>
           查询
         </Button>
         <Button
@@ -192,7 +222,10 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
           <Empty
             description={
               (query.type || query.unreadOnly)
-                ? '没有匹配的消息（当前带筛选：类型「安全告警」/仅看未读 —— 换个条件或点「重置」）'
+                ? '没有匹配的消息（当前带筛选：' +
+                  (query.type ? '类型「' + (typeOptions.find((o) => o.value === query.type)?.label ?? query.type) + '」' : '') +
+                  (query.unreadOnly ? '仅看未读' : '') +
+                  ' —— 换个条件或点「重置」）'
                 : undefined
             }
           />
@@ -233,15 +266,27 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">{item.content}</p>
                 </div>
-                {!item.read && (
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={() => void handleMarkRead(item)}
-                  >
-                    标记已读
-                  </Button>
-                )}
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  {!item.acked && (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => void handleAck(item)}
+                      title="确认 = 人已知悉这一条；不改执行结果，也不等于已修复"
+                    >
+                      确认
+                    </Button>
+                  )}
+                  {!item.read && (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => void handleMarkRead(item)}
+                    >
+                      标记已读
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

@@ -73,9 +73,14 @@ export function getNotificationTypes(): Promise<{ items: Array<{ value: string; 
   })
 }
 
-/** 获取未读通知数量 */
-export function getUnreadCount(): Promise<{ unread: number }> {
-  return request<{ unread: number }>({
+/** 获取未读通知数量
+ *
+ * 【2026-12-02 实机修】后端回的是 `{count}`（plugins/admin_api.py::admin_notification_unread 的
+ * `_ok({"count": ...})`），这里以前声明成 `{unread}` ⇒ 页面读 `countRes.unread` 恒 undefined
+ * ⇒ 永远显示「没有未读通知」、」全部已读」按钮恒灰。**类型必须对齐线上载荷**：
+ * 单测 mock 也要按 `{count}` 给，否则 mock 会把契约错误藏起来（本轮就是这么漏的）。 */
+export function getUnreadCount(): Promise<{ count: number }> {
+  return request<{ count: number }>({
     url: '/notification/unread-count',
     method: 'GET',
   })
