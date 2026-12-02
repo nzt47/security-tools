@@ -229,6 +229,7 @@
 | 2026-12-01 | `a6e844e` | 100.0% (10/10) | 0 | 0 | 66.35 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-01 | `ddb9f95` | 100.0% (10/10) | 0 | 0 | 53.44 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-02 | `669e862` | 100.0% (10/10) | 0 | 0 | 63.15 | — | 0 | ↑ | docs(handoff): §11.49 接手核对 + P1 看板清理（写面尾窗修复的根因/用例/结果）+ 口径 §16 补判据 |
+| 2026-12-02 | `3a9c54a` | 100.0% (10/10) | 0 | 0 | 40.79 | — | 0 | ↑ | docs(handoff): §11.50 Owner 四问收口（消息中心三修 / 零 token 排队语义 / Dependabot minimatch 根因 |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
