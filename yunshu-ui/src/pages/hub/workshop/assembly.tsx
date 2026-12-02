@@ -16,7 +16,7 @@
  * 在本页给一个"选主线"的下拉会暗示它能决定工具集，那是假的 ⇒ 只作只读说明。
  */
 import { useEffect, useMemo, useState } from 'react'
-import { ClipboardCopy, Hammer, Loader2, Rocket, ShieldCheck, Users } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ClipboardCopy, Hammer, Loader2, PanelLeftOpen, Rocket, ShieldCheck, Users, X } from 'lucide-react'
 import { Badge, Button, Card, ErrorBox, hubPost, Input, Loading, SectionTitle, Select, Textarea } from '../components/ui'
 import { SUBAGENT_CREATE, SUBAGENT_LIST } from '@/api/endpoints'
 import { getEnvelope } from '@/api/envelope'
@@ -75,13 +75,26 @@ const STATE_COLOR: Record<string, 'green' | 'amber' | 'slate'> = {
 }
 
 const STEPS = [
-  { id: 'step-identity', label: '① 身份与角色' },
-  { id: 'step-brain', label: '② 大脑' },
-  { id: 'step-memory', label: '③ 记忆' },
-  { id: 'step-hands', label: '④ 工具与技能' },
-  { id: 'step-boundary', label: '⑤ 权限与边界' },
-  { id: 'step-generate', label: '⑥ 生成与带走' },
+  { id: 'step-identity', label: '① 身份与角色', short: '① 身份' },
+  { id: 'step-brain', label: '② 大脑', short: '② 大脑' },
+  { id: 'step-memory', label: '③ 记忆', short: '③ 记忆' },
+  { id: 'step-hands', label: '④ 工具与技能', short: '④ 工具' },
+  { id: 'step-boundary', label: '⑤ 权限与边界', short: '⑤ 权限' },
+  { id: 'step-generate', label: '⑥ 生成与带走', short: '⑥ 生成' },
 ]
+
+/** 左侧「定位标签」（①-⑥ 步骤跳转）的形态：full 完整 / rail 只显示标签的细条 / hidden 收起 */
+type StepNavMode = 'full' | 'rail' | 'hidden'
+const STEP_NAV_KEY = 'yunshu.assembly.stepNav'
+
+const readStepNavMode = (): StepNavMode => {
+  try {
+    const v = localStorage.getItem(STEP_NAV_KEY)
+    return v === 'rail' || v === 'hidden' ? v : 'full'
+  } catch {
+    return 'full'
+  }
+}
 
 export interface AssemblyConsoleProps {
   /** 生成成功后"去分身列表"的去处（由容器切视图） */
@@ -96,6 +109,13 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
   // undefined = 未取到（后端不可用）；null = 未装线；string = 当前激活主线 id
   const [activeLine, setActiveLine] = useState<string | null | undefined>(undefined)
   const [expanded, setExpanded] = useState('')
+  // 【2026-12-02】左侧「定位标签」（①-⑥ 步骤跳转）三态：完整 / 只显示标签的细条 / 收起。
+  // 记住选择：这是版式偏好，不该每次进页都重选。
+  const [navMode, setNavMode] = useState<StepNavMode>(readStepNavMode)
+  const changeNav = (mode: StepNavMode) => {
+    setNavMode(mode)
+    try { localStorage.setItem(STEP_NAV_KEY, mode) } catch { /* 仅内存态 */ }
+  }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -198,6 +218,13 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
   const templateIds = (roleCatalog?.templates ?? []).map((t) => String(t.id || ''))
   const extraTemplate = form.roleTemplate && !templateIds.includes(form.roleTemplate)
 
+  // 三态各自对应一套栅格：细条 56px（只放「① 身份」这类短标签），收起时不占列
+  const gridCols = navMode === 'full'
+    ? 'lg:grid-cols-[150px_minmax(0,1fr)_300px]'
+    : navMode === 'rail'
+      ? 'lg:grid-cols-[56px_minmax(0,1fr)_300px]'
+      : 'lg:grid-cols-[minmax(0,1fr)_300px]'
+
   return (
     <div className="p-6">
       <SectionTitle title="组装台" description="按主权二十面拼装一个分身：装什么、缺什么，一目了然" />
@@ -207,6 +234,18 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         {TEMPLATES.map((t) => (
           <Button key={t.key} type="button" onClick={() => applyTemplate(t)} title={t.hint} data-testid={'assembly-template-' + t.key} variant="default" size="xs">{t.label}</Button>
         ))}
+        {navMode === 'hidden' && (
+          <Button
+            type="button"
+            onClick={() => changeNav('full')}
+            variant="default"
+            size="xs"
+            data-testid="assembly-nav-show"
+            title="显示左侧定位标签（①-⑥ 步骤跳转）"
+          >
+            <PanelLeftOpen size={11} /> 定位标签
+          </Button>
+        )}
         <Button type="button" onClick={onShowAgents} data-testid="assembly-go-agents" className="ml-auto" variant="default" size="xs"><Users size={11} /> 去分身列表</Button>
       </div>
 
@@ -215,13 +254,56 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         <div className="mb-3 rounded-lg border border-emerald-800/60 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-300" data-testid="assembly-message">{message}</div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[150px_minmax(0,1fr)_300px]">
-        {/* 左：步骤导航 */}
-        <nav className="flex flex-col gap-1" aria-label="组装步骤">
-          {STEPS.map((s) => (
-            <Button key={s.id} type="button" onClick={() => jump(s.id)} variant="default" size="xs">{s.label}</Button>
-          ))}
-        </nav>
+      <div className={'grid gap-4 ' + gridCols}>
+        {/* 左：定位标签（①-⑥ 步骤跳转）。三态由工具栏/自身按钮切换，选择记在 localStorage。 */}
+        {navMode !== 'hidden' && (
+          <nav className="flex flex-col gap-1" aria-label="组装步骤" data-nav-mode={navMode}>
+            <div className="mb-0.5 flex items-center justify-between gap-1">
+              {navMode === 'full' && <span className="text-micro text-slate-500">定位标签</span>}
+              <span className="ml-auto flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="xs"
+                  className="px-1"
+                  onClick={() => changeNav(navMode === 'full' ? 'rail' : 'full')}
+                  title={navMode === 'full' ? '收起成只显示标签的细条' : '展开显示完整步骤名'}
+                  aria-label={navMode === 'full' ? '收起定位标签' : '展开定位标签'}
+                  data-testid="assembly-nav-toggle"
+                >
+                  {navMode === 'full' ? <ChevronLeft size={11} /> : <ChevronRight size={11} />}
+                </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="xs"
+                  className="px-1"
+                  onClick={() => changeNav('hidden')}
+                  title="取消左侧定位标签（页面更宽；工具栏的「定位标签」可随时叫回来）"
+                  aria-label="取消定位标签"
+                  data-testid="assembly-nav-hide"
+                >
+                  <X size={11} />
+                </Button>
+              </span>
+            </div>
+            {STEPS.map((s) => (
+              <Button
+                key={s.id}
+                type="button"
+                onClick={() => jump(s.id)}
+                variant="default"
+                size="xs"
+                title={s.label}
+                aria-label={'跳到 ' + s.label}
+                data-testid={'assembly-step-' + s.id}
+                className={navMode === 'rail' ? 'px-0' : undefined}
+              >
+                {navMode === 'rail' ? s.short : s.label}
+              </Button>
+            ))}
+          </nav>
+        )}
 
         {/* 中：配置区 */}
         <div className="flex flex-col gap-4">

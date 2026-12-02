@@ -431,12 +431,56 @@ describe('分身 · Team 任务板', () => {
     expect(localStorage.getItem('yunshu.team.owner')).toBe('bob')
   })
 
-  it('他人已认领时认领/释放按钮禁用', async () => {
-    boardRows = [{ ...TASK, owner: 'alice' }]
+  it('他人持有效租约时认领/释放/交接按钮禁用（并给出原因）', async () => {
+    const future = new Date(Date.now() + 3600_000).toISOString()
+    boardRows = [{ ...TASK, owner: 'alice', lease_until: future }]
     render(<WorkshopAgents />)
     await waitFor(() => expect(screen.getByTestId('board-claim-dlg-task-1')).toBeInTheDocument())
     expect(screen.getByTestId('board-claim-dlg-task-1')).toBeDisabled()
     expect(screen.getByTestId('board-release-dlg-task-1')).toBeDisabled()
+    expect(screen.getByTestId('board-handoff-dlg-task-1')).toBeDisabled()
+    // 提示气泡要说清"为什么点不了"
+    expect(screen.getByTestId('board-claim-dlg-task-1').getAttribute('title')).toContain('已被 alice 认领')
+    expect(screen.getByTestId('board-release-dlg-task-1').getAttribute('title')).toContain('只有当前认领人能释放')
+  })
+
+  it('他人租约已过期 ⇒ 认领可点（接手），与后端判据一致', async () => {
+    const past = new Date(Date.now() - 3600_000).toISOString()
+    boardRows = [{ ...TASK, owner: 'alice', lease_until: past }]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-claim-dlg-task-1')).toBeInTheDocument())
+    expect(screen.getByTestId('board-claim-dlg-task-1')).not.toBeDisabled()
+    expect(screen.getByTestId('board-claim-dlg-task-1').getAttribute('title')).toContain('认领 = 我来跟这条任务')
+    // 但释放仍然只有认领人能点
+    expect(screen.getByTestId('board-release-dlg-task-1')).toBeDisabled()
+  })
+
+  it('任务板「帮助」：打开联机手册（设计目的 / 四个按钮的条件 / 三个场景）', async () => {
+    boardRows = [{ ...TASK }]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-help')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('board-help'))
+    await waitFor(() => expect(screen.getByTestId('board-help-body')).toBeInTheDocument())
+    const body = screen.getByTestId('board-help-body')
+    expect(body.textContent).toContain('设计目的')
+    expect(body.textContent).toContain('四个按钮：条件与效果')
+    expect(body.textContent).toContain('场景 A：我看到一条失败，想再跑一次')
+    expect(body.textContent).toContain('认领不会开始/停止任务')
+    // 动作说明与按钮一一对应
+    for (const key of ['claim', 'release', 'handoff', 'retry']) {
+      expect(screen.getByTestId('board-help-action-' + key)).toBeInTheDocument()
+    }
+  })
+
+  it('认领/释放/交接/重试的提示气泡说清"点了会怎样"', async () => {
+    boardRows = [
+      { ...TASK, task_id: 'dlg-mine', status: 'failed', delegation_id: 'dlg-prev-9', round: 1, owner: '我' },
+    ]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('board-row-dlg-mine')).toBeInTheDocument())
+    expect(screen.getByTestId('board-release-dlg-mine').getAttribute('title')).toContain('放弃认领')
+    expect(screen.getByTestId('board-handoff-dlg-mine').getAttribute('title')).toContain('重试权随之转移')
+    expect(screen.getByTestId('board-retry-dlg-mine').getAttribute('title')).toContain('消耗 token')
   })
 
   it('冲突 409 要显示成错误（不吞）', async () => {

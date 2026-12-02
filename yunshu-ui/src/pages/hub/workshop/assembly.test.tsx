@@ -56,7 +56,12 @@ vi.stubGlobal('fetch', fetchMock)
 
 const AssemblyConsole = (await import('./assembly')).default
 
-beforeEach(() => { fetchMock.mockClear(); postCalls.length = 0 })
+beforeEach(() => {
+  fetchMock.mockClear()
+  postCalls.length = 0
+  // 版式偏好也记在 localStorage（定位标签三态）；用例间必须隔离，否则随机顺序会串态
+  localStorage.clear()
+})
 afterEach(cleanup)
 
 async function settle() {
@@ -68,6 +73,48 @@ async function settle() {
 function previewJson(): Record<string, unknown> {
   return JSON.parse(screen.getByTestId('assembly-preview').textContent ?? '{}')
 }
+
+describe('组装台 · 左侧定位标签（①-⑥ 步骤跳转）可折叠 / 可取消（2026-12-02）', () => {
+  const navEl = () => document.querySelector('nav[aria-label="组装步骤"]') as HTMLElement | null
+
+  it('默认完整：6 个步骤标签都带完整名字', async () => {
+    await settle()
+    expect(navEl()?.getAttribute('data-nav-mode')).toBe('full')
+    expect(screen.getAllByTestId(/^assembly-step-/)).toHaveLength(6)
+    expect(screen.getByTestId('assembly-step-step-identity').textContent).toBe('① 身份与角色')
+  })
+
+  it('收起成只显示标签的细条：短标签 + 记住选择 + 可再展开', async () => {
+    await settle()
+    fireEvent.click(screen.getByTestId('assembly-nav-toggle'))
+    expect(navEl()?.getAttribute('data-nav-mode')).toBe('rail')
+    expect(screen.getByTestId('assembly-step-step-identity').textContent).toBe('① 身份')
+    expect(localStorage.getItem('yunshu.assembly.stepNav')).toBe('rail')
+
+    fireEvent.click(screen.getByTestId('assembly-nav-toggle'))
+    expect(navEl()?.getAttribute('data-nav-mode')).toBe('full')
+    expect(screen.getByTestId('assembly-step-step-identity').textContent).toBe('① 身份与角色')
+  })
+
+  it('取消定位标签：导航消失，工具栏「定位标签」可叫回来', async () => {
+    await settle()
+    fireEvent.click(screen.getByTestId('assembly-nav-hide'))
+    expect(navEl()).toBeNull()
+    expect(screen.queryByTestId('assembly-nav-toggle')).toBeNull()
+    expect(localStorage.getItem('yunshu.assembly.stepNav')).toBe('hidden')
+
+    fireEvent.click(screen.getByTestId('assembly-nav-show'))
+    expect(navEl()?.getAttribute('data-nav-mode')).toBe('full')
+    expect(localStorage.getItem('yunshu.assembly.stepNav')).toBe('full')
+  })
+
+  it('细条形态可从 localStorage 恢复（刷新不跳回）', async () => {
+    localStorage.setItem('yunshu.assembly.stepNav', 'rail')
+    await settle()
+    expect(navEl()?.getAttribute('data-nav-mode')).toBe('rail')
+    expect(screen.getByTestId('assembly-step-step-brain').textContent).toBe('② 大脑')
+  })
+})
 
 describe('组装台 · 生成与自解释', () => {
   it('起点模板「代码审查」把角色模板设为 code_review', async () => {

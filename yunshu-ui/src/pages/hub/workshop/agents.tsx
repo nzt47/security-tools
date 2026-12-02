@@ -25,10 +25,11 @@
  */
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Hammer, Layers, Loader2, Package, Route, Trash2, Users } from 'lucide-react'
+import { BookOpen, Hammer, Layers, Loader2, Package, Route, Trash2, Users } from 'lucide-react'
 import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, ModalBase, PageTabsHeader, SectionTitle, Tabs, hubGet, hubPost } from '../components/ui'
 
 import SubagentRowActions from './SubagentRowActions'
+import TaskBoardHelp from './TaskBoardHelp'
 import {
   SUBAGENT_BOARD,
   SUBAGENT_DELEGATE,
@@ -456,6 +457,8 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
   const [handoffFor, setHandoffFor] = useState<BoardTask | null>(null)
   const [handoffTo, setHandoffTo] = useState('')
   const [disabled, setDisabled] = useState(false)
+  // 【2026-12-02】联机帮助：四个动作的语义/条件/流程都在弹窗里说清（按钮本身的 title 只够一句话）
+  const [helpOpen, setHelpOpen] = useState(false)
   const [me, setMe] = useState<string>(() => {
     try { return localStorage.getItem(BOARD_OWNER_KEY) || '我' } catch { return '我' }
   })
@@ -506,8 +509,18 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
   // 空板折叠成一行：1363 条里没有待介入的时候，不该占掉半屏
   if (total === 0) {
     return (
-      <div className="mb-4 text-caption text-slate-500" data-testid="team-board">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-caption text-slate-500" data-testid="team-board">
         <span data-testid="board-empty">任务板：暂无任务（子代理委派完成后自动上板）</span>
+        <Button
+          size="xs"
+          variant="default"
+          data-testid="board-help"
+          title="任务板使用手册：它是什么、四个按钮怎么用、什么时候能点"
+          onClick={() => setHelpOpen(true)}
+        >
+          <BookOpen size={11} /> 帮助
+        </Button>
+        <TaskBoardHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
       </div>
     )
   }
@@ -521,6 +534,17 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
       <SectionTitle
         title="任务板"
         description="全量折叠的委派任务；认领/交接只是协作标记，不改变执行结果"
+        actions={(
+          <Button
+            size="xs"
+            variant="default"
+            data-testid="board-help"
+            title="任务板使用手册：设计目的、四个按钮的条件与效果、三个常见流程"
+            onClick={() => setHelpOpen(true)}
+          >
+            <BookOpen size={11} /> 帮助
+          </Button>
+        )}
       />
       <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-slate-500">
         <Tabs
@@ -627,6 +651,20 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                     const leaseActive = !!String(r.lease_until || '')
                       && Date.parse(String(r.lease_until)) > Date.now()
                     const claimedByOther = !!owner && !mine && leaseActive
+                    // 【2026-12-02】按钮的提示气泡（title）：说清"能不能点 / 点了会怎样"，
+                    // 与「帮助」弹窗里的条件表同源（改判据时两处一起改）。
+                    const claimTitle = claimedByOther
+                      ? '已被 ' + owner + ' 认领（租约到 ' + String(r.lease_until || '—') +
+                        '）：先用「交接」接过来，或等租约过期（过期后这里会自动可点）'
+                      : mine
+                        ? '你已认领这条任务（再点无效）'
+                        : '认领 = 我来跟这条任务：只记协作、不改变执行结果；认领后可「释放 / 交接」，并获得重试权'
+                    const releaseTitle = mine
+                      ? '释放 = 放弃认领（清空认领人与租约）；释放后任何人都可认领或重试'
+                      : '只有当前认领人能释放'
+                    const handoffTitle = mine
+                      ? '交接 = 把任务转给另一个人：弹窗填接手人后对方成为认领人，重试权随之转移'
+                      : '只有当前认领人能交接'
                     const canRetry = failed
                       && !!String(r.delegation_id || '')
                       && roundNo < 2
@@ -637,13 +675,15 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                         ? '已是第二轮：二次派发最多两轮（再做请新建任务）'
                         : claimedByOther
                           ? '已被 ' + owner + ' 认领（租约到 ' + String(r.lease_until) + '）：先交接或等租约过期'
-                          : '用看板上记录的目标重新派发一轮（目标按 160 字截断；会记成第 2 轮）'
+                          : '用看板上记录的目标重新派发一轮（目标按 160 字截断；会记成第 2 轮、消耗 token，点后会二次确认）'
                     return (
                       <div className="flex items-center justify-end gap-1">
                         <Button
                           size="xs"
                           variant="default"
-                          disabled={!!owner && !mine}
+                          disabled={claimedByOther}
+                          title={claimTitle}
+                          aria-label={'认领：' + claimTitle}
                           data-testid={'board-claim-' + r.task_id}
                           onClick={() => act(subagentBoardClaim, { task_id: r.task_id, owner: me }, r.task_id)}
                         >
@@ -653,6 +693,8 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                           size="xs"
                           variant="default"
                           disabled={!mine}
+                          title={releaseTitle}
+                          aria-label={'释放：' + releaseTitle}
                           data-testid={'board-release-' + r.task_id}
                           onClick={() => act(subagentBoardRelease, { task_id: r.task_id, owner: me }, r.task_id)}
                         >
@@ -662,7 +704,8 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                           size="xs"
                           variant="default"
                           disabled={!mine}
-                          title="把任务交接给另一个人（弹窗）"
+                          title={handoffTitle}
+                          aria-label={'交接：' + handoffTitle}
                           data-testid={'board-handoff-' + r.task_id}
                           onClick={() => { setHandoffFor(r); setHandoffTo('') }}
                         >
@@ -673,6 +716,7 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                             size="xs"
                             variant="default"
                             title={retryTitle}
+                            aria-label={'重试：' + retryTitle}
                             data-testid={'board-retry-' + r.task_id}
                             onClick={() => {
                               const ok = window.confirm(
@@ -693,7 +737,8 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                           <Button
                             size="xs"
                             variant="danger-outline"
-                            title="标记已处理（只把失败移出「待介入」，不改执行结果）"
+                            title="标记已处理 = 人已看过这条失败：只把它移出「待介入」视图，不改状态/成绩；下一次真实执行会写新行，标记自然消失"
+                            aria-label="标记已处理：只移出待介入视图，不改执行结果"
                             data-testid={'board-ack-' + r.task_id}
                             onClick={() => act(subagentBoardAck, { task_id: r.task_id, owner: me }, r.task_id)}
                           >
@@ -760,6 +805,8 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
           onChange={(e) => setHandoffTo(e.target.value)}
         />
       </ModalBase>
+      {/* 联机帮助（与空板那一份同一个组件；按钮各挂一处） */}
+      <TaskBoardHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   )
 }
