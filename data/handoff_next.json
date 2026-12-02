@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-03T03:10:00+08:00",
+ "updated_at": "2026-12-03T04:10:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1685,6 +1685,14 @@
    "title": "删除「平台能力」叶子（三个 Tab 都是别的叶子的只读子集，旧深链落系统总览）",
    "criteria": "Owner：平台能力叶子看起来没什么作用。核查：页面 = 功能单位/工具/调度 三个只读 Tab，分别复用 /api/system/units、/api/tools/config、/api/scheduler/overview；三块在系统总览（功能单位 Tab）、工具与接入、调度与开关里都更完整。页面无独有字段、无写操作，代码 references 只有导航配置与一条导航测试。",
    "next": "已落地（§11.58）：删 platform.tsx + 导航叶子/懒加载；LEGACY 映射 panorama/platform → panorama/health；导航测试 54 passed；ui_reachability 重派生 113→112；ui:check 通过。若还要一屏三计数，建议系统总览顶部加摘要行，不再开叶子。"
+  },
+  {
+   "id": "approval-inbox-history",
+   "status": "done",
+   "priority": "P1",
+   "title": "审批收件箱补历史读面（原先只有 pending_review，已裁决记录界面不可见）",
+   "criteria": "Owner 问历史审批件怎么看。诊断：approval_inbox 写死 flow.list({'state':'pending_review'})，/api/cp/approvals/inbox 无状态参数；记录在 data/approval_records.jsonl，界面/API 均无读面。",
+   "next": "已落地（953979a63，§11.59）：approval_inbox 支持 state（pending_review 默认 / approved / rejected / merged / archived / history / all），非法值 400；item 带 state/updated_at/decision_reason/merged_at；pending_total 改为真实待审数 + listed_total；前端状态下拉 + 历史只读（无批驳按钮、显示裁决时间与理由）。用例：后端 14+2、前端 31。"
   }
  ]
 }
