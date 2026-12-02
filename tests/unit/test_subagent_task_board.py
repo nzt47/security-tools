@@ -382,3 +382,57 @@ class TestDefaultPath:
         repo_root = os.path.dirname(os.path.dirname(DEFAULT_PATH))
         assert os.path.isfile(os.path.join(repo_root, "app_server.py")), (
             f"默认看板路径不在仓库根 data/ 下（推导层数可能写错）: {DEFAULT_PATH}")
+
+
+# ════════════════════════════════════════════════════════════
+#  G8 全量读：写操作（claim / release / ack / handoff）与跟单校验
+#     不被「256 KiB 尾窗」截断（2026-12-02 真机：184 条批量标记只成功 37 条）
+# ════════════════════════════════════════════════════════════
+
+#: 一条就超过 read_jsonl_tail 默认窗口（256 KiB）的填充行长度
+_FILLER_BYTES = 300 * 1024
+
+
+def _push_task_outside_tail_window(board, task_id="old-1", delegation_id="dlg-old"):
+    """写一个老任务，再用一条超长填充行把它挤出尾窗（之后写的才是"最近的"）"""
+    assert board.record_create({
+        "task_id": task_id, "board_op": "create", "status": "failed",
+        "delegation_id": delegation_id, "round": 1,
+        "created_at": "2026-11-01T00:00:00+08:00",
+        "updated_at": "2026-11-01T00:00:00+08:00",
+        "goal": "老任务"}) is True
+    # 没有 task_id 的填充行（折叠读会跳过；只为把老任务挤出尾窗）
+    assert board.record_create({"board_op": "create", "note": "x" * _FILLER_BYTES}) is True
+    assert board.record_create({
+        "task_id": "new-1", "board_op": "create", "status": "failed",
+        "goal": "新任务"}) is True
+
+
+class TestG8FullReadBeyondTailWindow:
+    def test_尾窗之外的已处理标记能写进去(self, store):
+        _push_task_outside_tail_window(store)
+        tail_ids = {r.get("task_id")
+                    for r in tb_module.read_jsonl_tail(store._path, 100_000)}
+        assert "old-1" not in tail_ids, "夹具没把老任务挤出尾窗 ⇒ 这条用例证明不了任何事"
+
+        assert store.latest("old-1") is not None, "latest 仍走尾窗 ⇒ 老任务被当成不存在"
+        rec = store.ack("old-1", owner="lead", note="清历史 failed")
+        assert rec["status"] == "failed", "标记已处理不许改 status"
+        assert rec["handled_at"] and rec["handled_by"] == "lead"
+        assert store.has_task("old-1") is True
+
+        # 折叠读里该任务仍在（只是不在待介入视图）——不做假删除
+        attention = store.board(scope="attention")
+        assert "old-1" not in {r["task_id"] for r in attention["records"]}
+        assert attention["counts"]["failed"] == 2, "counts 恒为全盘口径"
+
+    def test_跟单校验能看到尾窗之外的上一轮(self, store):
+        _push_task_outside_tail_window(store)
+        found = store.find_delegation("dlg-old")
+        assert found is not None and found["task_id"] == "old-1"
+
+    def test_真正不存在的任务仍然_NotFound(self, store):
+        _push_task_outside_tail_window(store)
+        with pytest.raises(tb_module.BoardNotFound):
+            store.ack("no-such-task")
+

@@ -379,7 +379,7 @@ class TaskBoard:
         if not tid:
             return False
         try:
-            for row in read_jsonl_tail(self._path, _FOLD_SCAN_LIMIT):
+            for row in self._all_rows():
                 if _text(row.get("task_id")) == tid:
                     return True
         except Exception as e:  # noqa: BLE001
@@ -388,8 +388,21 @@ class TaskBoard:
 
     # ── 读 ──
 
+    def _all_rows(self) -> list[dict]:
+        """整份看板事件（文件原序：旧 → 新；超过 BOARD_FOLD_MAX_BYTES 才退回尾窗）
+
+        【为什么写操作也必须全量读（2026-12-02 真机）】`read_jsonl_tail` 只读末尾
+        256 KiB：本机 1409 个任务 / 1724 条事件时，尾窗只覆盖最近 **37** 个任务
+        ⇒ 批量「标记已处理」184 条只成功 37 条，其余抛 BoardNotFound 被路由
+        `continue` 吞掉（回 `{"acked": 37}`，界面像"清过了"，其实还剩 147 条）。
+        与 board() 的全量折叠同口径：**问"有没有 / 是什么"就必须读全量**；
+        只有"最近发生了什么"才允许尾窗（见 `query()`）。
+        """
+        rows, _truncated = read_jsonl_all(self._path, max_bytes=BOARD_FOLD_MAX_BYTES)
+        return rows
+
     def find_delegation(self, delegation_id: str) -> Optional[dict]:
-        """按 delegation_id 查最近一条看板事件（尾部窗口；缺失/读失败 ⇒ None）
+        """按 delegation_id 查最近一条看板事件（**全量**读；缺失/读失败 ⇒ None）
 
         【用途】二次派发的**跟单基准**：路由据此校验"上一轮确实上过板"，并取出它的
         task_id / round / tenant_id / subject_id / goal（见
@@ -402,7 +415,7 @@ class TaskBoard:
         if not target:
             return None
         try:
-            rows = read_jsonl_tail(self._path, _FOLD_SCAN_LIMIT)
+            rows = self._all_rows()
         except Exception as e:  # noqa: BLE001
             logger.debug("[TaskBoard] 委派查找失败（按未找到处理）: %s", e)
             return None
@@ -458,12 +471,16 @@ class TaskBoard:
     # 的字段后再覆盖 owner/租约/version —— 折叠读（latest 胜）自然得到当前态。
 
     def latest(self, task_id: str) -> Optional[dict]:
-        """该 task_id 的最新一条事件（读失败/不存在 ⇒ None，fail-soft）"""
+        """该 task_id 的最新一条事件（**全量**读；读失败/不存在 ⇒ None，fail-soft）
+
+        这里不能用尾窗：`_act`（claim / release / ack / handoff）全部以它为前提，
+        尾窗外的老任务会被当成"板上没有"（BoardNotFound）⇒ 批量标记静默漏人。
+        """
         tid = _text(task_id)
         if not tid:
             return None
         try:
-            rows = read_jsonl_tail(self._path, _FOLD_SCAN_LIMIT)
+            rows = self._all_rows()
         except Exception as e:  # noqa: BLE001
             logger.debug("[TaskBoard] 任务读取失败（按未找到处理）: %s", e)
             return None
