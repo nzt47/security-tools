@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-03T01:00:00+08:00",
+ "updated_at": "2026-12-03T01:45:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1661,6 +1661,14 @@
    "title": "消息中心 B 档：口径定调 + 接四类（审批只提醒 / 反馈待处理 / 子代理失败 / 压缩失败）",
    "criteria": "B 档九类先定口径：消息中心与铃铛是同一张台账的两个投影（store 头注），不存在『只进铃铛』的第二套未读 ⇒ 逐源判断『告知型 + 有只读落盘』才接。已接四类；扩展健康（已被 channel.* 覆盖）与技能入轨失败（当场回滚无跨会话待办）判定不接；预算 shadow（无 would_drop 落盘）、LiveShare（无待处理语义）、模型降级（默认关闭、单次降级是正常韧性）暂不接。",
    "next": "已落地（82c83787c，§11.55.3）：agent/alarms/sources.py 四个只读 reader + compaction_log.recent_failures + admin_api 四个 type + 前端类型；采集用例隔离平台来源。余下五类见 §11.55.2 表，要接先补生产者/阈值。"
+  },
+  {
+   "id": "feedback-merge-dev-notes",
+   "status": "done",
+   "priority": "P2",
+   "title": "反馈中心：「开发随记」并入「反馈列表」+ 状态筛选取值修正",
+   "criteria": "Owner 反馈：反馈列表与开发随记两个 Tab 是否可合并。查证：随记 = feedback 表 category=dev-note 的行，与列表共用 /api/feedback/submit|list|resolve，分两个 Tab 只会重复展示；且列表的状态下拉给的是 open/ignored，库里真实值只有 pending/analyzed/resolved ⇒ 选 open 恒 0 条。",
+   "next": "已落地（5363694e2，§11.56）：Tab 5→4，列表加「分类」筛选 + 行内「随记」徽标 + 就地记随记输入框；删 dev-notes.tsx(+test) 并把三条被锁行为并入 feedback.test.tsx；状态筛选改真实取值；reports/ui_reachability.json 干净 worktree 重派生（114→113）。"
   }
  ]
 }
