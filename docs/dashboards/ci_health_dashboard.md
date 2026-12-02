@@ -236,6 +236,7 @@
 | 2026-12-02 | `1e57acb` | 100.0% (10/10) | 0 | 0 | 81.94 | — | 0 | ↑ | test(replay): 自定义时间戳用例对齐 UTC 'Z' 归一（CI 集成 shard2 红） |
 | 2026-12-02 | `e4b8b64` | 100.0% (13/13) | 0 | 0 | 78.45 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-02 | `e98ec98` | 100.0% (13/13) | 0 | 0 | 53.42 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-02 | `e875c17` | 100.0% (13/13) | 0 | 0 | 78.13 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
