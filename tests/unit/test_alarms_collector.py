@@ -27,6 +27,17 @@ from agent.alarms.collector import (
 from agent.alarms.store import STATE_FIRING, STATE_RESOLVED, AlarmStore
 
 
+@pytest.fixture(autouse=True)
+def _isolate_platform_sources(monkeypatch):
+    """平台来源读的是**真实运行期文件**（反馈库里就有 pending 真数据）。
+
+    本文件测的是 health/units/audit/rules 等源的行为；不隔离的话 reconcile 会把
+    真反馈当成「上一轮的告警」，raise / resolved 计数全部对不上（2026-12-03 实伤）。
+    """
+    from agent.alarms import sources as platform_sources
+    monkeypatch.setattr(platform_sources, "read_rows", lambda cfg=None: ([], []))
+
+
 @pytest.fixture
 def store(tmp_path: Path) -> AlarmStore:
     return AlarmStore(tmp_path / "state.json", tmp_path / "events.jsonl")

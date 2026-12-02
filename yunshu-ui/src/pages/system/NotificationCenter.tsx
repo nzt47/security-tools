@@ -29,8 +29,9 @@ interface NotificationQuery {
 }
 
 // 【2026-12-02】类型清单**从后端取**（GET /api/notification/types）：报警器台账里
-// health/unit/audit 等仍归「安全告警」，另加四类平台来源（notify/background/
-// zero_token/p5）。取不到就退回「安全告警」一项 —— 宁可少一个筛选项，也不编不存在的类型。
+// health/unit/audit 等仍归「安全告警」，另有平台来源（A 档 notify/background/zero_token/p5
+// + B 档 approval/feedback/subagent/compression）。取不到就退回「安全告警」一项 ——
+// 宁可少一个筛选项，也不编不存在的类型。
 const FALLBACK_TYPE_OPTIONS = [{ value: 'alert', label: '安全告警' }]
 
 /** 严重度徽章（报警器台账字段；缺省不渲染，旧数据不会因此变形） */
@@ -50,6 +51,9 @@ const TYPE_LABEL: Record<NotificationType, string> = {
   background: '后台任务失败',
   zero_token: '零 token 维护作业',
   p5: 'P5 每日报告',
+  feedback: '反馈待处理',
+  subagent: '子代理运行失败',
+  compression: '上下文压缩失败',
 }
 
 /** 类型徽章样式（语义 Token：安全告警走 danger，系统公告走 primary，其余走 muted） */
@@ -62,6 +66,9 @@ const TYPE_BADGE: Record<NotificationType, string> = {
   background: 'bg-warning/10 text-warning',
   zero_token: 'bg-muted text-foreground',
   p5: 'bg-danger/10 text-danger',
+  feedback: 'bg-muted text-foreground',
+  subagent: 'bg-warning/10 text-warning',
+  compression: 'bg-warning/10 text-warning',
 }
 
 export default function NotificationCenter({ level = 'page' }: { level?: 'page' | 'section' }) {

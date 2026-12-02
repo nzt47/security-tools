@@ -18,6 +18,8 @@ import request from '@/utils/request'
 export type NotificationType =
   | 'system' | 'audit' | 'approval' | 'alert'
   | 'notify' | 'background' | 'zero_token' | 'p5'
+  /** 【2026-12-03】B 档四类：审批待办（只提醒）/ 反馈待处理 / 子代理失败 / 压缩失败 */
+  | 'feedback' | 'subagent' | 'compression'
 
 /** 通知项 */
 export interface NotificationItem {

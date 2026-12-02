@@ -186,10 +186,17 @@ NOTIFICATION_KIND_LABELS = {
     "background": "后台任务失败",
     "zero_token": "零 token 维护作业",
     "p5": "P5 每日报告",
+    # 【2026-12-03】B 档四类：都是「要知悉」的告知型来源，各自成 type 以便筛选；
+    # 审批待办只提醒（裁决本身仍在审批收件箱/对话框，不在消息中心做）。
+    "approval": "审批待办（只提醒）",
+    "feedback": "反馈待处理",
+    "subagent": "子代理运行失败",
+    "compression": "上下文压缩失败",
 }
-#: 只有这四类平台来源**单独成 type**；其余 kind（health/unit/audit/rule/ci/scheduler/
-#: channel/probe…）全部仍归 "alert"（安全告警）—— 既有契约不变，消息中心只是多出四类可筛。
-PLATFORM_NOTIFICATION_TYPES = ("notify", "background", "zero_token", "p5")
+#: 平台来源（A 档四类 + B 档四类）**单独成 type**；其余 kind（health/unit/audit/rule/ci/
+#: scheduler/channel/probe…）全部仍归 "alert"（安全告警）—— 既有契约不变。
+PLATFORM_NOTIFICATION_TYPES = ("notify", "background", "zero_token", "p5",
+                               "approval", "feedback", "subagent", "compression")
 
 
 def notification_type_of(kind: str) -> str:

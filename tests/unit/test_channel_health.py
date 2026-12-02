@@ -25,6 +25,14 @@ from agent.extensions.channels_installer import ChannelInstaller
 from agent.extensions.store import ExtensionStore
 
 
+@pytest.fixture(autouse=True)
+def _isolate_platform_sources(monkeypatch):
+    """平台来源读**真实运行期文件**（反馈库带 pending 真数据）；本文件只测通道源。
+    """
+    from agent.alarms import sources as platform_sources
+    monkeypatch.setattr(platform_sources, "read_rows", lambda cfg=None: ([], []))
+
+
 @pytest.fixture()
 def ledger(tmp_path, monkeypatch):
     """把台账指到 tmp（否则会写生产 data/extensions/channel_health.json）。"""

@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -23,6 +25,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(src, "ASYNC_TASKS", str(tmp_path / "async_tasks.jsonl"))
     monkeypatch.setattr(src, "ZERO_TOKEN", str(tmp_path / "zero_token.json"))
     monkeypatch.setattr(src, "P5_DAILY", str(tmp_path / "shadow_daily.json"))
+    monkeypatch.setattr(src, "APPROVAL_RECORDS", str(tmp_path / "approvals.jsonl"))
+    monkeypatch.setattr(src, "FEEDBACK_DB", str(tmp_path / "feedback.db"))
+    monkeypatch.setattr(src, "SUBAGENT_RUNS", str(tmp_path / "subagent_runs.json"))
     return tmp_path
 
 
@@ -34,7 +39,8 @@ def _write(path, rows):
 
 def test_来源清单与缺省配置(env):
     names = [s["id"] for s in src.describe()]
-    assert names == ["notify", "background", "zero_token", "p5"]
+    assert names == ["notify", "background", "zero_token", "p5",
+                    "approval", "feedback", "subagent", "compression"]
     assert all(s["enabled"] for s in src.describe())
     assert all(s["min_severity"] == "warning" for s in src.describe())
 
@@ -121,6 +127,94 @@ def test_配置坏文件回落缺省(env):
     cfg = src.load_config()
     assert set(cfg) == set(src.SOURCE_IDS)
     assert all(cfg[k]["enabled"] for k in cfg)
+
+
+# ════════════════════════════════════════════════════════════
+#  B 档四类（2026-12-03）：审批只提醒 / 反馈待处理 / 子代理失败 / 压缩失败
+# ════════════════════════════════════════════════════════════
+
+
+def _approval(state, when, *, origin="", object_type="tool_call"):
+    payload = {"origin": origin} if origin else {}
+    return {"record_id": "appr-x", "object_type": object_type, "state": state,
+            "created_at": when.strftime("%Y-%m-%dT%H:%M:%S"), "payload": payload}
+
+
+def test_审批只提醒_24h内且排除对话内(env):
+    now = datetime.now()
+    _write(src.APPROVAL_RECORDS, [
+        _approval("pending_review", now - timedelta(hours=1)),
+        _approval("pending_review", now - timedelta(hours=2), origin="inline_chat"),
+        _approval("pending_review", now - timedelta(days=3)),
+        _approval("approved", now - timedelta(minutes=5)),
+    ])
+    rows = src.approval_rows()
+    assert len(rows) == 1, "聚合一条；过期的 / 对话内弹过的 / 已裁决的都不算待办"
+    row = rows[0]
+    assert row["key"] == "ops.approval.pending" and row["kind"] == "approval"
+    assert "1 条待办" in row["title"] and "只提醒" in row["detail"]
+
+
+def test_审批台账缺失不编告警(env):
+    assert src.approval_rows() == []
+
+
+def _make_feedback_db(path, rows):
+    con = sqlite3.connect(str(path))
+    con.execute("CREATE TABLE feedback (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                " feedback_id TEXT, feedback_type TEXT, comment TEXT,"
+                " status TEXT, created_at REAL)")
+    con.executemany("INSERT INTO feedback (feedback_id, feedback_type, comment, status,"
+                    " created_at) VALUES (?,?,?,?,?)", rows)
+    con.commit()
+    con.close()
+
+
+def test_反馈只看pending且逐条成行(env):
+    _make_feedback_db(src.FEEDBACK_DB, [
+        ("f-1", "suggestion", "建议一", "pending", 3.0),
+        ("f-2", "dislike", "不满意", "pending", 2.0),
+        ("f-3", "suggestion", "已处理", "resolved", 1.0),
+    ])
+    rows = src.feedback_rows()
+    assert [r["key"] for r in rows] == ["ops.feedback.f-1", "ops.feedback.f-2"]
+    assert all(r["kind"] == "feedback" and r["severity"] == "warning" for r in rows)
+    assert rows[0]["detail"] == "建议一"
+
+
+def test_反馈库不存在不是源故障(env):
+    assert src.feedback_rows() == [], "还没人提过反馈 = 空，不是 keep"
+
+
+def test_子代理只看近期failed(env):
+    now = datetime.now(timezone.utc)
+    with open(src.SUBAGENT_RUNS, "w", encoding="utf-8") as handle:
+        json.dump({"runs": [
+            {"run_id": "r-boom", "subagent": "sub-1", "status": "failed",
+             "started_at": now.isoformat(), "reason": "E_TOOL"},
+            {"run_id": "r-done", "status": "done", "started_at": now.isoformat()},
+            {"run_id": "r-old", "status": "failed",
+             "started_at": (now - timedelta(hours=10)).isoformat()},
+        ]}, handle)
+    rows = src.subagent_rows()
+    assert [r["key"] for r in rows] == ["ops.subagent.r-boom"]
+    assert "E_TOOL" in rows[0]["detail"]
+
+
+def test_压缩失败按会话只报最新一条(env):
+    from agent.context import compaction_log
+
+    compaction_log.reset()
+    try:
+        compaction_log.record("s1", ok=False, reason="empty_summary", messages=5)
+        compaction_log.record("s1", ok=False, reason="error", messages=6)
+        compaction_log.record("s2", ok=True)
+        rows = src.compression_rows()
+        assert [r["key"] for r in rows] == ["ops.compression.s1"]
+        assert "执行异常" in rows[0]["detail"], "报的是该会话最新一次失败原因"
+        assert "事件型" in rows[0]["detail"], "进程重启即空，不许说成已恢复"
+    finally:
+        compaction_log.reset()
 
 
 def test_配置只认已知来源与合法严重度(env):

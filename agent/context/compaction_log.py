@@ -82,6 +82,43 @@ def recent(session_id: Any, limit: int = DEFAULT_LIMIT) -> List[Dict[str, Any]]:
     return list(reversed(rows[-n:]))
 
 
+def recent_failures(*, within_sec: float = 3600.0,
+                    limit: int = 20) -> List[Dict[str, Any]]:
+    """最近 **失败** 的压缩（每个会话只取最新一条；新→旧）。
+
+    【为什么不是 recent 的过滤版】recent 按会话取，报警器等「全局看板」没有会话
+    上下文；而失败是**事件**，重复失败的同一会话只该提醒一次（键按会话稳定，
+    重复上报只会 count+1，不会刷屏）。返回值里带上 session_id 供调用方组键。
+
+    【事件语义】环是纯内存的：进程重启后这里为空 ⇒ 调用方应把该源当「没有候选」，
+    这与「恢复」不是一回事 —— 告警详情里要如实写「事件型，重启后不再显示」。
+    """
+    try:
+        window = max(0.0, float(within_sec))
+    except (TypeError, ValueError):
+        window = 0.0
+    try:
+        cap = max(1, int(limit))
+    except (TypeError, ValueError):
+        cap = DEFAULT_LIMIT
+    cutoff = time.time() - window
+    out: List[Dict[str, Any]] = []
+    try:
+        with _lock:
+            for session_id, bucket in _events.items():
+                for event in reversed(bucket):
+                    if event.get("ok"):
+                        continue
+                    if float(event.get("ts") or 0.0) < cutoff:
+                        break
+                    out.append(dict(event, session_id=session_id))
+                    break
+    except Exception:  # noqa: BLE001 读数失败绝不影响压缩
+        return []
+    out.sort(key=lambda item: float(item.get("ts") or 0.0), reverse=True)
+    return out[:cap]
+
+
 def reset(session_id: Any = None) -> None:
     """清空（测试与"换会话"用）；None = 全部。"""
     try:
@@ -94,7 +131,8 @@ def reset(session_id: Any = None) -> None:
         pass
 
 
-__all__ = ["MAX_PER_SESSION", "DEFAULT_LIMIT", "REASONS", "record", "recent", "reset"]
+__all__ = ["MAX_PER_SESSION", "DEFAULT_LIMIT", "REASONS", "record", "recent",
+           "recent_failures", "reset"]
 
 #: 别名（给测试/调用方读上界）
 MAX_PER_SESSION = _MAX_PER_SESSION

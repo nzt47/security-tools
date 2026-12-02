@@ -93,6 +93,19 @@ class TestNotificationProjection:
         assert labels["alert"] == "安全告警"
         assert labels["background"] == "后台任务失败"
 
+    def test_B档四类各自成_type_且有中文名(self, store):
+        """2026-12-03：审批只提醒 / 反馈待处理 / 子代理失败 / 压缩失败"""
+        kinds = ("approval", "feedback", "subagent", "compression")
+        for kind in kinds:
+            store.raise_alarm("ops.%s.x" % kind, kind=kind, severity="warning",
+                              title="B-" + kind)
+        rows = {row["kind"]: row for row in _rows()}
+        assert all(rows[k]["type"] == k for k in kinds), "B 档四类不再被归进 alert"
+        from plugins.admin_api import _notification_types
+        labels = {i["value"]: i["label"] for i in _notification_types()}
+        assert labels["approval"] == "审批待办（只提醒）"
+        assert labels["compression"] == "上下文压缩失败"
+
     def test_未读数与台账同源(self, store):
         from plugins.admin_api import admin_notification_unread  # noqa: F401  (导入即证明接线在)
 

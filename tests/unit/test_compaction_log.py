@@ -67,6 +67,42 @@ def test_trigger_只认_manual_其余按自动():
     assert clog.record("s", ok=True, trigger="wat")["trigger"] == "auto"
 
 
+def test_全局失败_每会话只留最新一条(monkeypatch):
+    import types
+
+    clock = types.SimpleNamespace(time=lambda: 1000.0)
+    monkeypatch.setattr(clog, "time", clock)
+    clog.record("s1", ok=False, reason="empty_summary")
+    clog.record("s1", ok=False, reason="error")
+    clog.record("s1", ok=True)
+    clog.record("s2", ok=False, reason="merge_empty")
+    rows = clog.recent_failures(within_sec=60)
+    by_session = {r["session_id"]: r for r in rows}
+    assert set(by_session) == {"s1", "s2"}
+    assert by_session["s1"]["reason"] == "error", "s1 只报最近一次失败，且不被后续成功覆盖"
+    assert all(not r["ok"] for r in rows)
+
+
+def test_全局失败_窗口外的历史不再报(monkeypatch):
+    import types
+
+    clock = types.SimpleNamespace(time=lambda: 1000.0)
+    monkeypatch.setattr(clog, "time", clock)
+    clog.record("s1", ok=False, reason="error")
+    clock.time = lambda: 2000.0
+    assert clog.recent_failures(within_sec=60) == [], "事件型告警只看窗口内的失败"
+
+
+def test_全局失败_上限(monkeypatch):
+    import types
+
+    clock = types.SimpleNamespace(time=lambda: 1000.0)
+    monkeypatch.setattr(clog, "time", clock)
+    for i in range(5):
+        clog.record("s%d" % i, ok=False, reason="error")
+    assert len(clog.recent_failures(within_sec=60, limit=2)) == 2
+
+
 def test_used_prefix_三态():
     assert clog.record("s", ok=True, used_prefix=True)["used_prefix"] is True
     assert clog.record("s", ok=True, used_prefix=False)["used_prefix"] is False
