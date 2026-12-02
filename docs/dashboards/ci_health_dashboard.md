@@ -228,6 +228,7 @@
 | 2026-12-01 | `f8f9b40` | 100.0% (10/10) | 0 | 0 | 60.93 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-01 | `a6e844e` | 100.0% (10/10) | 0 | 0 | 66.35 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-01 | `ddb9f95` | 100.0% (10/10) | 0 | 0 | 53.44 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-02 | `669e862` | 100.0% (10/10) | 0 | 0 | 63.15 | — | 0 | ↑ | docs(handoff): §11.49 接手核对 + P1 看板清理（写面尾窗修复的根因/用例/结果）+ 口径 §16 补判据 |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
