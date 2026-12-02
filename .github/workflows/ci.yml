@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  # 【2026-12-03】手动触发：push run 被看板 bot 的 [skip ci] 提交取消 / GitHub Actions 故障丢事件时，
+  # 可以对任意 ref 补跑同一套 CI（无需为了触发再造一个空提交）。
+  workflow_dispatch:
   push:
     branches:
       - main
