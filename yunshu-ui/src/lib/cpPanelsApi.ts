@@ -74,8 +74,10 @@ export function fetchCapabilityMap(
 }
 
 /** 审批收件箱（P0）：待审 + 批量裁决分组 + 气泡可见性 */
+/** 审批收件箱（P0）：待审 + 批量裁决分组 + 气泡可见性；
+ *  state='history' 看已裁决历史（2026-12-03），默认 pending_review。 */
 export function fetchApprovalInbox(
-  params: { limit?: number; object_type?: string; include_inline?: boolean } = {},
+  params: { limit?: number; object_type?: string; include_inline?: boolean; state?: string } = {},
 ): Promise<ApprovalInboxView> {
   const q = buildQuery(params)
   return request<ApprovalInboxView>(`${PREFIX}/approvals/inbox${q ? `?${q}` : ''}`)

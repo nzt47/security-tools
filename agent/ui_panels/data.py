@@ -650,8 +650,13 @@ def _capability_card(row: Mapping[str, Any]) -> Dict[str, Any]:
 # ════════════════════════════════════════════════════════════
 
 
+#: 审批「历史」= 已裁决的终态集合（2026-12-03 Owner 问「历史件怎么看」）
+_APPROVAL_HISTORY_STATES = ("approved", "rejected", "merged", "archived")
+
+
 def approval_inbox(*, flow: Any = None, limit: int = 50,
-                   object_type: str = "", include_inline: bool = False) -> Dict[str, Any]:
+                   object_type: str = "", include_inline: bool = False,
+                   state: str = "pending_review") -> Dict[str, Any]:
     """审批收件箱（P0）：待审记录 + 批量裁决分组键
 
     批量裁决口径（§7「同策略同风险一键批」）：
@@ -663,6 +668,11 @@ def approval_inbox(*, flow: Any = None, limit: int = 50,
         （``bubble.visible``），前端不得自行放宽。
     """
     limit = _clamp(limit, high=200)
+    wanted = str(state or "pending_review").strip().lower()
+    if wanted in ("", "pending"):
+        wanted = "pending_review"
+    if wanted not in ("pending_review", "history", "all") + _APPROVAL_HISTORY_STATES:
+        wanted = "pending_review"  # 路由层已校验；这里兜底，绝不把拼错当成"看全部"
     if flow is None:
         try:
             from agent.server_routes.routes_approval import get_approval_flow
@@ -671,17 +681,25 @@ def approval_inbox(*, flow: Any = None, limit: int = 50,
             return {"ok": False, "error": f"审批流不可用: {type(e).__name__}",
                     "items": [], "count": 0}
     try:
-        # 多取一些再过滤：对话内弹窗接管的单默认**不进收件箱待办**
-        # （2026-11-08 Operator 要求），但排障时可用 include_inline=True 看全量。
-        records = flow.list({"state": "pending_review"},
-                            limit=max(limit, limit * 4) if not include_inline else limit)
+        if wanted == "pending_review":
+            # 多取一些再过滤：对话内弹窗接管的单默认**不进收件箱待办**
+            # （2026-11-08 Operator 要求），但排障时可用 include_inline=True 看全量。
+            records = flow.list({"state": "pending_review"},
+                                limit=max(limit, limit * 4) if not include_inline else limit)
+        elif wanted == "history":
+            # 历史 = 已裁决终态；按 created_at 降序（ApprovalFlow.list 的排序）
+            records = flow.list({"state": _APPROVAL_HISTORY_STATES}, limit=limit)
+        elif wanted == "all":
+            records = flow.list(None, limit=limit)
+        else:
+            records = flow.list({"state": wanted}, limit=limit)
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"待审清单读取失败: {type(e).__name__}",
+        return {"ok": False, "error": f"审批清单读取失败: {type(e).__name__}",
                 "items": [], "count": 0}
 
     from agent.approval_surface import is_inline_payload
     inline_hidden = 0
-    if not include_inline:
+    if wanted == "pending_review" and not include_inline:
         kept = []
         for _r in records:
             if is_inline_payload(getattr(_r, "payload", None)):
@@ -725,6 +743,11 @@ def approval_inbox(*, flow: Any = None, limit: int = 50,
             "actor_type": r.actor_type,
             "manual_required": bool(r.manual_required),
             "created_at": r.created_at,
+            # 【2026-12-03】历史件必须能看出"谁在什么时候、为什么这么判"
+            "state": r.state,
+            "updated_at": r.updated_at,
+            "decision_reason": str(r.decision_reason or "")[:300],
+            "merged_at": r.merged_at,
             "risk": risk,
             # inline_chat = 对话里弹窗裁决（默认不进本收件箱）
             "origin": str((r.payload or {}).get("origin") or "")
@@ -751,27 +774,45 @@ def approval_inbox(*, flow: Any = None, limit: int = 50,
         g["bubble_visible_count"] += 1 if visible else 0
 
     n = len(items)
+    # 待审总数与"当前筛选列出数"分开报（历史视图下 count 不是待审数，不能冒名）
+    try:
+        pending_count = int(flow.count_by_state("pending_review"))
+    except Exception:  # noqa: BLE001
+        pending_count = n
     return {
         "ok": True,
         "panel": panel_map("approval_inbox"),
         "generated_at": datetime.now().isoformat(timespec="seconds"),
+        #: 本次筛选（state）原样回带，前端据此确认自己看的是哪一档
+        "state": wanted,
         "count": n,
         # 被对话内弹窗接管、因此未列在本页的条数（>0 时说明"少的那些"在哪，不是丢了）
         "inline_hidden": inline_hidden,
         "include_inline": bool(include_inline),
         "pending_total": metric(
-            n, source="agent/skills_mgmt/approval.py::ApprovalFlow.list({'state':'pending_review'})",
-            formula="待审记录条数（上限 200 条/页）", unit="count", sample_size=n),
+            pending_count,
+            source="agent/skills_mgmt/approval.py::ApprovalFlow.count_by_state('pending_review')",
+            formula="待审记录总数（与当前状态筛选无关）", unit="count",
+            sample_size=pending_count),
+        "listed_total": metric(
+            n, source=f"ApprovalFlow.list(state={wanted!r})",
+            formula="按当前状态筛选列出的条数（上限 200 条/页）", unit="count",
+            sample_size=n),
         "pending_by_type": {
             k: v for k, v in sorted(
                 _count(items, "object_type").items())},
         "bubble_hidden": metric(
-            sum(1 for i in items if not i["bubble"]["visible"]),
+            sum(1 for i in items if not i["bubble"]["visible"])
+            if wanted == "pending_review" else 0,
             source="governance_trace_fields()::undo_hint / compensating_action",
-            formula="缺 undo_hint 且无补偿动作的待审记录数（这些记录不出气泡）",
+            formula="缺 undo_hint 且无补偿动作的待审记录数（非待审视图恒 0）",
             unit="count", sample_size=n),
         "items": items,
-        "batch_groups": sorted(groups.values(), key=lambda g: (-g["count"], g["batch_key"])),
+        # 历史 / 单状态视图没有"待审一键批"语义 ⇒ 分组只给待审视图
+        "batch_groups": (sorted(groups.values(), key=lambda g: (-g["count"], g["batch_key"]))
+                         if wanted == "pending_review" else []),
+        # 历史视图的"不出气泡"没有意义（记录已裁决）⇒ 归零，不拿它冒充筛选结果
+        "bubble_hidden_for_filter": (wanted == "pending_review"),
         "decision_contract": {
             "operation_human_only": "§7.0 审批 Approve/Deny 仅 human，矩阵单表校验",
             "requires_second_factor": "destructive 风险强制二次认证（§5.7⑦）",

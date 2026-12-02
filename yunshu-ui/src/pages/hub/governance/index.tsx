@@ -527,21 +527,31 @@ function describeBatchFailures(out: BatchDecisionResult): string {
   return bad.map((r) => describeDecisionRow(r)).join('；')
 }
 
+/** 审批记录状态中文名（历史视图；值域见 ApprovalFlow.APPROVAL_STATES） */
+const APPROVAL_STATE_LABEL: Record<string, string> = {
+  draft: '草稿', pending_review: '待审批', approved: '已批准',
+  rejected: '已驳回', merged: '已合并', archived: '已归档',
+}
+
 export function ApprovalInboxPanel() {
   // 【2026-11-08 Operator 要求】对话里触发的工具审批**在对话内弹窗裁决**，不再进这里。
   // 默认隐藏它们；勾上「含对话内审批」可看全量（排障/审计），否则人会以为"单子丢了"。
   const [includeInline, setIncludeInline] = useState(false)
+  // 【2026-12-03】历史读面：默认待审；可切已批准 / 已驳回 / 已合并 / 全部历史。
+  // 历史件只读（已裁决的记录不能再批/驳），批量裁决区只在待审视图出现。
+  const [viewState, setViewState] = useState('pending_review')
+  const isPending = viewState === 'pending_review'
   const { data, loading, error, reload } = usePanel<ApprovalInboxView>(
     // 读取失败也带上 HTTP 状态 / 后端业务码：401（无令牌）与 403 panel_denied
     // 的处置方式不同，只显示 message 会糊成一句 "HTTP 4xx"（同上）。
     async () => {
       try {
-        return await fetchApprovalInbox({ limit: 100, include_inline: includeInline })
+        return await fetchApprovalInbox({ limit: 100, include_inline: includeInline, state: viewState })
       } catch (e) {
         throw new Error(describeApiError(e))
       }
     },
-    [includeInline],
+    [includeInline, viewState],
   )
   const { state: sec } = useSecurityState()
   const [selected, setSelected] = useState<Record<string, boolean>>({})
@@ -622,7 +632,8 @@ export function ApprovalInboxPanel() {
             actions={
               <span className="flex items-center gap-2 text-xs">
                 <MetricValue metric={data.pending_total} label="待审" />
-                <MetricValue metric={data.bubble_hidden} label="不出气泡" />
+                {data.listed_total && <MetricValue metric={data.listed_total} label="列出" />}
+                {isPending && <MetricValue metric={data.bubble_hidden} label="不出气泡" />}
                 {data.inline_hidden ? (
                   <span className="text-caption text-slate-500" data-testid="approvals-inline-hidden"
                     title="这些审批是对话里发起的：工作台会直接弹窗让你「批准并继续 / 拒绝」，不属于要在收件箱里翻待办的那一类">
@@ -634,13 +645,37 @@ export function ApprovalInboxPanel() {
           />
           {data.error && <div className="mb-2 text-xs text-red-300">{data.error}</div>}
 
+          {/* 【2026-12-03】状态筛选：待审是默认；历史件从这里切（已批准/已驳回/已合并/全部历史） */}
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <Select
+              value={viewState}
+              onChange={(v) => { setViewState(v); setSelected({}); setBatchId('') }}
+              aria-label="审批状态"
+              size="sm"
+              hidePlaceholder
+              options={[
+                { label: '待审批', value: 'pending_review' },
+                { label: '已批准', value: 'approved' },
+                { label: '已驳回', value: 'rejected' },
+                { label: '已合并', value: 'merged' },
+                { label: '全部历史', value: 'history' },
+                { label: '全部（含待审）', value: 'all' },
+              ]}
+            />
+            <span className="text-caption text-slate-500" data-testid="approvals-view-hint">
+              {isPending ? '待审队列（可批/可驳）' : '历史只读（已裁决记录不可再批/驳）'}
+            </span>
+          </div>
           {/* 默认只列"需要你来翻"的待办；对话内审批可按需展开（排障/审计） */}
+          {isPending && (
           <label className="mb-2 flex items-center gap-1.5 text-caption text-slate-500">
             <Checkbox data-testid="approvals-include-inline" checked={includeInline} onChange={(e) => setIncludeInline(e.target.checked)} />
             含「对话内弹窗」审批（{data.inline_hidden ?? 0} 条）
           </label>
+          )}
 
-          {/* ★ 批量裁决：同策略同风险一键批（分组键来自后端） */}
+          {/* ★ 批量裁决：只对待审视图有意义（历史件已裁决，不能"一键批"） */}
+          {isPending && (
           <div className="mb-3 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
             <div className="mb-2 flex items-center gap-2 text-xs text-slate-400">
               <Users size={13} /> 同策略同风险可一键批（§7）——分组键由后端给出，前端不推断
@@ -691,6 +726,7 @@ export function ApprovalInboxPanel() {
               </div>
             )}
           </div>
+          )}
 
           {/* 空列表要有明确状态：空白的列表框会让人误判成"没渲染 / 加载失败"。
               这里**刻意不用 AbsentBox**：收件箱为空 = 待审 0 条（数据源正常），
@@ -701,7 +737,7 @@ export function ApprovalInboxPanel() {
               data-cp-approval-empty="true"
               className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-6 text-center text-xs text-slate-500"
             >
-              暂无待审记录（pending_review = 0）
+              {isPending ? '暂无待审记录（pending_review = 0）' : '当前筛选没有记录'}
               <div className="mt-1 text-micro text-slate-600">
                 若预期有记录，请核对令牌与 panel.approvals 查看权——读取失败会以红条如实显示（401 / 403）
               </div>
@@ -720,6 +756,7 @@ export function ApprovalInboxPanel() {
                   onToggle={() => { setSelected((s) => ({ ...s, [i.record_id]: !s[i.record_id] })); setBatchId('') }}
                   onRefresh={reload}
                   sec={sec}
+                  readOnly={!isPending}
                 />
               )}
             />
@@ -746,13 +783,15 @@ export function ApprovalInboxPanel() {
 }
 
 function ApprovalRow({
-  item, checked, onToggle, onRefresh, sec,
+  item, checked, onToggle, onRefresh, sec, readOnly = false,
 }: {
   item: ApprovalItem
   checked: boolean
   onToggle: () => void
   onRefresh: () => void
   sec: SecurityRenderState | null
+  /** 历史视图：已裁决记录只读（不勾选、不批/驳） */
+  readOnly?: boolean
 }) {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
@@ -787,7 +826,7 @@ function ApprovalRow({
 
   return (
     <div className="flex items-start gap-3 border-b border-slate-800/60 px-3 py-2 text-xs">
-      <Checkbox checked={checked} onChange={onToggle} className="mt-1" />
+      {readOnly ? <span className="mt-1 w-3 shrink-0" aria-hidden /> : <Checkbox checked={checked} onChange={onToggle} className="mt-1" />}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           {/* 记录 id：批量裁决与审计追溯的唯一句柄——裁决被拒时要能把它原样报出去 */}
@@ -797,6 +836,11 @@ function ApprovalRow({
           <span className="font-mono text-caption text-cyan-300">{item.object_type}</span>
           <span className="truncate text-slate-300">{item.object_id}</span>
           <StatusBadge tone="blue">{item.level}</StatusBadge>
+          {readOnly && (
+            <StatusBadge tone={item.state === 'rejected' ? 'red' : (item.state === 'approved' || item.state === 'merged') ? 'green' : 'blue'}>
+              {APPROVAL_STATE_LABEL[item.state || ''] || item.state || '—'}
+            </StatusBadge>
+          )}
           <StatusBadge tone={toneForRisk(item.risk)}>风险 {item.risk || '未标注'}</StatusBadge>
           {item.manual_required && (
             <StatusBadge tone="yellow" title="§7.0：审批 Approve/Deny 仅 human">人工</StatusBadge>
@@ -827,10 +871,18 @@ function ApprovalRow({
         <div className="mt-0.5 text-micro text-slate-600">
           {item.actor} / {item.actor_type || '—'} · 创建于 {formatTime(item.created_at)}
         </div>
+        {readOnly && (
+          <div className="mt-0.5 text-micro text-slate-500" data-testid="approval-history-meta">
+            {item.updated_at ? `裁决于 ${formatTime(item.updated_at)}` : '裁决时间未记录'}
+            {item.decision_reason ? ` · 理由：${item.decision_reason}` : ''}
+            {item.merged_at ? ` · 合并于 ${formatTime(item.merged_at)}` : ''}
+          </div>
+        )}
         {msg && <div className="mt-1 text-micro text-cyan-300">{msg}</div>}
         {err && <div className="mt-1 break-all text-micro text-red-300">{err}</div>}
       </div>
-      {/* ★ U2：审批按钮区挂在工作台内的 Shadow DOM 自治单元里 */}
+      {/* ★ U2：审批按钮区挂在工作台内的 Shadow DOM 自治单元里（历史只读不出现） */}
+      {!readOnly && (
       <ApprovalZone inline>
         <div className="flex items-center gap-2">
           <Button type="button" variant="primary" size="xs" disabled={busy || !sec} data-primary="true" onClick={() => single('approve')}>
@@ -841,6 +893,7 @@ function ApprovalRow({
           </Button>
         </div>
       </ApprovalZone>
+      )}
     </div>
   )
 }

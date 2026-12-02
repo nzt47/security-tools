@@ -272,6 +272,11 @@ export interface ApprovalItem {
   actor_type: string;
   manual_required: boolean;
   created_at: string;
+  /** 【2026-12-03】历史件：记录状态与裁决信息（待审视图为 pending_review / 空串） */
+  state?: 'draft' | 'pending_review' | 'approved' | 'rejected' | 'merged' | 'archived';
+  updated_at?: string;
+  decision_reason?: string;
+  merged_at?: string;
   risk: string | null;
   /** 同策略同风险分组键（`object_type|level|risk`）——一键批的唯一依据 */
   batch_key: string;
@@ -304,7 +309,11 @@ export interface ApprovalInboxView {
   panel: PanelMeta;
   generated_at: string;
   count: number;
+  /** 【2026-12-03】本次筛选的状态（后端原样回带） */
+  state?: string;
   pending_total: Metric;
+  /** 按当前状态筛选列出的条数（与 pending_total 分开报，历史视图下两者不同） */
+  listed_total?: Metric;
   pending_by_type: Record<string, number>;
   bubble_hidden: Metric;
   items: ApprovalItem[];

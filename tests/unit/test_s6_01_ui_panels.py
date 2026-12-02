@@ -352,6 +352,36 @@ class TestApprovalInbox:
         assert inbox["bubble_hidden"]["value"] == 1
         assert "缺 undo_hint" in item["bubble"]["rule"]
 
+    def test_history_state_returns_decided_records(self, tmp_path):
+        """2026-12-03：历史件读面（state=history）——已裁决记录 + 裁决字段，且不再算待审。"""
+        flow = self._flow(tmp_path)
+        r1 = flow.submit("stage.promote", "cp.a", action="promote", description="d1", actor="system")
+        r2 = flow.submit("stage.promote", "cp.b", action="promote", description="d2", actor="system")
+        r3 = flow.submit("stage.promote", "cp.c", action="promote", description="d3", actor="system")
+        flow.approve(r2.record_id)
+        flow.reject(r3.record_id, reason="不合规")
+        hist = D.approval_inbox(flow=flow, state="history")
+        assert hist["state"] == "history"
+        assert {i["record_id"] for i in hist["items"]} == {r2.record_id, r3.record_id}, \
+            "历史 = 已裁决终态，待审的 r1 不在里面"
+        by_id = {i["record_id"]: i for i in hist["items"]}
+        assert by_id[r2.record_id]["state"] == "approved"
+        assert by_id[r3.record_id]["state"] == "rejected"
+        assert by_id[r3.record_id]["decision_reason"] == "不合规"
+        assert by_id[r3.record_id]["updated_at"], "裁决时间必须带出，否则历史看不出何时判的"
+        assert hist["pending_total"]["value"] == 1, "pending_total 是真实待审数，不随筛选冒充"
+        assert hist["listed_total"]["value"] == 2
+        assert hist["batch_groups"] == [], "历史件不能一键批"
+        pend = D.approval_inbox(flow=flow)
+        assert {i["record_id"] for i in pend["items"]} == {r1.record_id}, "默认仍只回待审"
+        assert pend["pending_total"]["value"] == 1
+
+    def test_unknown_state_falls_back_to_pending(self, tmp_path):
+        flow = self._flow(tmp_path)
+        flow.submit("stage.promote", "cp.a", action="promote", description="d", actor="system")
+        inbox = D.approval_inbox(flow=flow, state="bogus")
+        assert inbox["state"] == "pending_review", "拼错不得被当成看全部"
+
     def test_flow_unavailable_reports_error(self):
         class _Boom:
             def list(self, *a, **k):
@@ -754,6 +784,23 @@ class TestReadEndpointsAuthorization:
         assert prio["approval_inbox"] == "P0"
         assert prio["capability_map"] == "P1"
         assert prio["memory_skills"] == "P2"
+
+
+class TestInboxStateFilter:
+    """2026-12-03：历史件读面 —— state 参数与非法值拒绝（不静默回落）。"""
+
+    def test_history_state_and_invalid_state(self, app_client):
+        client, _R, _AR = app_client
+        ok = client.get("/api/cp/approvals/inbox?state=history")
+        assert ok.status_code == 200
+        body = ok.get_json()
+        assert body["state"] == "history"
+        assert body["batch_groups"] == [], "历史视图不提供一键批分组"
+        assert "listed_total" in body and "pending_total" in body
+        bad = client.get("/api/cp/approvals/inbox?state=bogus")
+        assert bad.status_code == 400
+        assert bad.get_json()["ok"] is False
+        assert "state 仅支持" in bad.get_json()["error"]
 
 
 class TestSevenActions:

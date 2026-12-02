@@ -287,9 +287,19 @@ def register_routes(app: Any, state: Any = None) -> None:  # noqa: ARG001
                                object_type="panel.approvals")
         if err:
             return err
+        # 【2026-12-03】state：默认待审；history=已裁决终态；all=全部；或单个状态。
+        # 非法值不静默回落（否则"拼错"会看起来像"没有历史"）。
+        raw_state = (request.args.get("state") or "").strip().lower()
+        allowed_states = ("", "pending_review", "pending", "history", "all",
+                          "approved", "rejected", "merged", "archived", "draft")
+        if raw_state not in allowed_states:
+            return jsonify({"ok": False,
+                            "error": "state 仅支持 pending_review / approved / rejected / "
+                                     "merged / archived / history / all"}), 400
         return jsonify(D.approval_inbox(
             limit=_int_arg("limit", 50, low=1, high=200),
             object_type=request.args.get("object_type", "") or "",
+            state=raw_state or "pending_review",
             # 默认不列"对话内弹窗已接管"的待办；排障时 ?include_inline=1
             include_inline=str(request.args.get("include_inline") or "").lower() in (
                 "1", "true", "yes", "on")))

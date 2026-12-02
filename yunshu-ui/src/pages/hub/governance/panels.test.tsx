@@ -238,6 +238,33 @@ describe('3. 审批收件箱面板（P0）', () => {
     expect(await screen.findByText(/stage\.promote · L1 · 风险 low（2）/)).toBeInTheDocument()
   })
 
+it('历史件：切到已驳回后按 state 拉取，只读展示裁决信息、无批准按钮', async () => {
+    api.fetchApprovalInbox.mockResolvedValue(inbox)
+    render(<GovernancePanels panel="approvals" />)
+    await screen.findByText(/stage\.promote · L1 · 风险 low（2）/)
+
+    const hist = {
+      ...inbox,
+      state: 'rejected',
+      count: 1,
+      listed_total: M(1),
+      items: [{ ...inbox.items[0], record_id: 'h1', state: 'rejected',
+        updated_at: '2026-09-13T10:00:00', decision_reason: '不合规' }],
+      batch_groups: [],
+    }
+    api.fetchApprovalInbox.mockResolvedValue(hist)
+    fireEvent.change(screen.getByLabelText('审批状态'), { target: { value: 'rejected' } })
+
+    await waitFor(() => expect(api.fetchApprovalInbox).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: 'rejected' }),
+    ))
+    // 历史行只读：显示裁决时间与理由，且不出现批/驳按钮
+    expect(await screen.findByText(/裁决于/)).toBeInTheDocument()
+    expect(screen.getByText(/理由：不合规/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '批准' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '驳回' })).toBeNull()
+  })
+
 it('页级标题是 h1（PageHeader）：面板头不再重复同名 h2', async () => {
     api.fetchApprovalInbox.mockResolvedValue(inbox)
     const { container } = render(<GovernancePanels panel="approvals" />)
