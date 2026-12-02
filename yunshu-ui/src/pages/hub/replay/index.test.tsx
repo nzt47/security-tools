@@ -52,10 +52,25 @@ describe('ReplayCenter', () => {
   it('列表与统计并发拉取', async () => {
     gets()
     render(<ReplayCenter />)
-    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/replay/list?limit=20'))
+    // 默认窗口 24h ⇒ 带 start_time/end_time（后端两者都给才走范围查询）
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith(expect.stringContaining('/api/replay/list?limit=20&start_time=')))
     await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/replay/stats'))
     expect(await screen.findByText('r1')).toBeTruthy()
     expect(screen.getByText('2 KB')).toBeTruthy()
+  })
+
+  it('时间范围可切：7 天窗口重新拉取（带新的 start/end），全部则不带时间参数', async () => {
+    gets()
+    render(<ReplayCenter />)
+    await screen.findByText('r1')
+    const boardCalls = () => api.hubGet.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith('/api/replay/list'))
+    expect(boardCalls().at(-1)).toContain('start_time=')
+
+    fireEvent.change(screen.getByLabelText('回放时间范围'), { target: { value: '7d' } })
+    await waitFor(() => expect(boardCalls().at(-1)).toContain('/api/replay/list?limit=20&start_time='))
+
+    fireEvent.change(screen.getByLabelText('回放时间范围'), { target: { value: 'all' } })
+    await waitFor(() => expect(boardCalls().at(-1)).toBe('/api/replay/list?limit=20'))
   })
 
   it('元数据与数据都进右侧抽屉（不再渲染到页面底部）', async () => {

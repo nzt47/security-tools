@@ -53,6 +53,29 @@ interface ReplayRow {
   [k: string]: unknown
 }
 
+type ReplayRange = '24h' | '7d' | '30d' | 'all'
+
+const RANGE_ITEMS: ReadonlyArray<{ value: ReplayRange; label: string }> = [
+  { value: '24h', label: '最近 24 小时' },
+  { value: '7d', label: '最近 7 天' },
+  { value: '30d', label: '最近 30 天' },
+  { value: 'all', label: '全部' },
+]
+
+const RANGE_HOURS: Record<Exclude<ReplayRange, 'all'>, number> = {
+  '24h': 24,
+  '7d': 24 * 7,
+  '30d': 24 * 30,
+}
+
+/** 时间窗 → 查询串（all = 不带时间参数，后端直接回最近记录；显式窗口带 start/end） */
+function rangeQuery(range: ReplayRange): string {
+  if (range === 'all') return ''
+  const end = new Date()
+  const start = new Date(end.getTime() - RANGE_HOURS[range] * 3600_000)
+  return '&start_time=' + encodeURIComponent(start.toISOString()) + '&end_time=' + encodeURIComponent(end.toISOString())
+}
+
 interface CleanupPreview {
   dry_run?: boolean
   days?: number
@@ -88,6 +111,9 @@ export default function ReplayCenter() {
   const [rows, setRows] = useState<ReplayRow[]>([])
   const [total, setTotal] = useState(0)
   const [limit, setLimit] = useState('20')
+  // 【2026-12-02】列表时间窗：24h / 7 天 / 30 天 / 全部。后端 /api/replay/list 支持
+  // start_time+end_time（两者都给才走范围查询）⇒ 这里只负责算窗口，规则仍以后端为准。
+  const [range, setRange] = useState<ReplayRange>('24h')
   const [stats, setStats] = useState<Record<string, unknown> | null>(null)
 
   // 抽屉：元数据 / 数据（同一条回放的两个 Tab）
@@ -111,11 +137,11 @@ export default function ReplayCenter() {
 
   const fail = (label: string, e: unknown) => setErr(label + '：' + (e instanceof Error ? e.message : String(e)))
 
-  const load = useCallback(async (lim = limit) => {
+  const load = useCallback(async (lim = limit, win = range) => {
     setBusy('load'); setErr('')
     try {
       const [l, s] = await Promise.allSettled([
-        hubGet<{ records?: ReplayRow[]; total?: number }>(REPLAY_LIST + '?limit=' + encodeURIComponent(lim)),
+        hubGet<{ records?: ReplayRow[]; total?: number }>(REPLAY_LIST + '?limit=' + encodeURIComponent(lim) + rangeQuery(win)),
         hubGet<{ stats?: Record<string, unknown> }>(REPLAY_STATS),
       ])
       if (l.status === 'fulfilled') {
@@ -124,7 +150,7 @@ export default function ReplayCenter() {
       }
       if (s.status === 'fulfilled') setStats(s.value?.stats ?? null)
     } catch (e) { fail('读取回放列表失败', e) } finally { setBusy('') }
-  }, [limit])
+  }, [limit, range])
 
   useEffect(() => { void load() }, [load])
 
@@ -230,6 +256,14 @@ export default function ReplayCenter() {
             <Button type="button" variant="default" size="xs" onClick={() => { setCleanupOpen(true); setPreview(null); setConfirmCleanup(false); setMsg('') }} aria-label="打开清理过期回放" title="清理过期回放（先预览，再确认执行）">
               <Trash2 size={11} /> 清理
             </Button>
+            <Select
+              value={range}
+              onChange={(v) => { const next = v as ReplayRange; setRange(next); void load(limit, next) }}
+              aria-label="回放时间范围"
+              size="sm"
+              hidePlaceholder
+              options={RANGE_ITEMS.map((r) => ({ label: r.label, value: r.value }))}
+            />
             <Select value={limit} onChange={(v) => { setLimit(v); void load(v) }} aria-label="回放条数" size="sm" hidePlaceholder options={[{ label: '20 条', value: '20' }, { label: '50 条', value: '50' }, { label: '100 条', value: '100' }]} />
             <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新回放列表">
               {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
@@ -257,8 +291,8 @@ export default function ReplayCenter() {
 
       <div className="mb-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
         <div className="mb-2 flex items-center gap-2 text-caption text-slate-400">
-          <Search size={11} className="text-cyan-400" /> 回放列表（最近 24 小时，{rows.length}/{total}）
-          <span className="text-micro text-slate-600" title="列表只看最近 24 小时；清理按保留期覆盖全部历史，两者范围不同">· 列表窗口 24h</span>
+          <Search size={11} className="text-cyan-400" /> 回放列表（{RANGE_ITEMS.find((r) => r.value === range)?.label}，{rows.length}/{total}）
+          <span className="text-micro text-slate-600" title="列表只显示所选时间窗；清理按保留期覆盖全部历史，两者范围不同">· 列表窗口 {RANGE_ITEMS.find((r) => r.value === range)?.label}</span>
         </div>
         <div className="flex flex-col gap-1">
           {rows.map((r) => {
