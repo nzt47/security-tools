@@ -38,6 +38,10 @@ def test_check_报告形状与基线():
     assert set(d["counts"]) >= {"total", "error", "warning"}
     assert d["baseline"]["passed"] is True
     assert d["baseline"]["regressions"] == []
+    # 【2026-12-03】面板要显示「当前 / 基线」两列：接口必须带每项基线（此前只有 current）
+    base = d["baseline"]["baseline"]
+    assert "raw_heading" in base
+    assert base["raw_heading"] >= d["baseline"]["current"]["raw_heading"]
     assert len(d["findings"]) <= 5
     assert d["scanned_files"] > 0
     assert d["duration_ms"] >= 0

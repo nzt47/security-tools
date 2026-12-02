@@ -26,6 +26,16 @@
   2026-11-20 起排除，raw_button 8→1、raw_select 1→0、raw_heading 80→78）。
 - 指标：raw_button / raw_select / raw_input / raw_textarea / raw_range / arbitrary_text / raw_heading。
 - 基线文件：`data/ui_primitive_baseline.json`（提交入库，随收敛一起减小）。
+
+## 为什么 raw_heading 通常不是 0（2026-12-03 补）
+
+原生 `<h1>/<h2>/<h3>` 是**允许**的标签：规则只要求字号必须显式写在标签上
+（`text-title` / `text-ui` / `text-body`，由 ui_guard 的 `heading.scale` 逐标签检查）。
+所以 raw_heading 数的是「还在用原生标题标签的存量」，是**棘轮**（基线只降不升），不是违规数。
+其余指标为 0，是因为它们都有替代原语（Button/Input/Select/Textarea/Slider）或写法被直接禁止
+（任意值字号 `text-[Npx]` / CSS 硬编码颜色）。
+
+基线高于当前值 = 还有缓冲（仍可通过 CI）；要收紧就 `--write-baseline`，把基线拉到当前值。
 """
 from __future__ import annotations
 

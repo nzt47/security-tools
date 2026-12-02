@@ -290,6 +290,9 @@ def check(*, root: Optional[Path] = None, mode: str = "fast",
         counts={"total": len(findings), **sev}, by_rule=by_rule,
         scanned_files=int(counts.get("_files", 0)),
         baseline={"path": "data/ui_primitive_baseline.json", "current": current,
+                  # 【2026-12-03】把**每项基线**也带出去：面板的「基线」列原来只能读到 current，
+                  # 于是永远显示「—」，用户看不出"当前 74 / 基线 78"的差。
+                  "baseline": {k: int(v) for k, v in baseline.items()},
                   "regressions": regressions, "passed": not regressions},
         errors=errors, duration_ms=round((time.perf_counter() - t0) * 1000, 1))
     with _LAST_LOCK:

@@ -34,6 +34,8 @@ interface Finding {
 interface Baseline {
   path: string
   current: Record<string, number>
+  /** 【2026-12-03】基线文件里的每项门槛（此前接口没带，面板「基线」列恒显示 —） */
+  baseline?: Record<string, number>
   regressions: Array<{ metric: string; baseline: number; current: number; delta: number }>
   passed: boolean
 }
@@ -136,12 +138,11 @@ export default function UiGuardPage() {
   const baselineRows = useMemo(() => {
     const b = report?.baseline
     if (!b) return []
-    return Object.entries(b.current).map(([metric, current]) => ({
-      metric,
-      current,
-      baseline: Object.prototype.hasOwnProperty.call(b, metric) ? b.current[metric] : null,
-      delta: 0,
-    }))
+    const base = b.baseline ?? {}
+    return Object.entries(b.current).map(([metric, current]) => {
+      const has = Object.prototype.hasOwnProperty.call(base, metric)
+      return { metric, current, baseline: has ? base[metric] : null, delta: has ? current - base[metric] : 0 }
+    })
   }, [report])
 
   const runFix = async (apply: boolean) => {
