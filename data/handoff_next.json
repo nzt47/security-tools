@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-02T03:00:00+08:00",
+ "updated_at": "2026-12-03T01:00:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1653,6 +1653,14 @@
    "title": "E3-2 Office 三件套（render/convert/recalculate）与 Office 技能",
    "criteria": "依赖现状（2026-11-27 实测）：python-docx 1.2.0 已装到本机、python-pptx / openpyxl 早已可用，但 **LibreOffice 仍缺**（soffice 不在 PATH，也没有 C:\\Program Files\\LibreOffice）。⇒ office_render / office_convert / office_recalculate 这三条**做不了**（它们本质是 LibreOffice无头调用）；能做的是纯库路线：docx/xlsx/pptx 的读写与结构编辑（不改输入、不写工作区）。 【2026-11-27 部分交付】558466e85：docx_read（纯标准库 zipfile + ElementTree 解析word/document.xml，取正文段落与表格；上限 400 段 / 120k 字符 / 200 行表格，超限 truncated=true；不依赖 LibreOffice 也不依赖 python-docx）⇒ 「读 Word 文档」这一半已可用。仍缺 render/convert/recalculate（必须 LibreOffice）与 xlsx/pptx 的同等抽取（openpyxl/pptx 未进主依赖）。 【2026-11-27 收口（Owner 授权按推荐决策）】决定**不装 LibreOffice**（本机与 CI 都没有，为渲染截图值 350MB 依赖不划算）⇒ E3-2 走纯库路线并收口：新增 pptx_read（agent/office/pptx_text.py + agent/tools/pptx_tools.py + YAML，e7c7b821c）：页序以 ppt/presentation.xml 的 sldIdLst+rels 为准、每页取 p:sp 段落与 a:tbl 表格、上限 200 页/120k 字符/每页 200 段（truncated 如实标）、不取备注/母版/图片。派生：工具索引 106→107、清单 156→157、主线可见集 33→34（boost+max_tools 34，preview 实测 added=[pptx_read]/lost=[]）、S0 5.8826→5.8942、v1 τ 仍 0.0297（28/50）；干净 worktree 378 passed。真机 E2E：上传 .pptx 后模型用 pptx_read读对第 1 页标题/正文与第 2 页表格（.local/verify_pptx_tool.py 退出 0）。设计/判据：docs/plan/2026-11-27-e3-2-pptx-read-design.md。",
    "next": "已收口：读 Office 三件套（docx_read/xlsx_read/pptx_read）齐了；office_render/convert/recalculate 明确不做（需要 LibreOffice，Owner 已授权按推荐不装）。后续若真有渲染/转换需求，再单独排期装 LibreOffice。"
+  },
+  {
+   "id": "message-center-b-tier-sources",
+   "status": "done",
+   "priority": "P2",
+   "title": "消息中心 B 档：口径定调 + 接四类（审批只提醒 / 反馈待处理 / 子代理失败 / 压缩失败）",
+   "criteria": "B 档九类先定口径：消息中心与铃铛是同一张台账的两个投影（store 头注），不存在『只进铃铛』的第二套未读 ⇒ 逐源判断『告知型 + 有只读落盘』才接。已接四类；扩展健康（已被 channel.* 覆盖）与技能入轨失败（当场回滚无跨会话待办）判定不接；预算 shadow（无 would_drop 落盘）、LiveShare（无待处理语义）、模型降级（默认关闭、单次降级是正常韧性）暂不接。",
+   "next": "已落地（82c83787c，§11.55.3）：agent/alarms/sources.py 四个只读 reader + compaction_log.recent_failures + admin_api 四个 type + 前端类型；采集用例隔离平台来源。余下五类见 §11.55.2 表，要接先补生产者/阈值。"
   }
  ]
 }

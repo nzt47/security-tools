@@ -1,4 +1,4 @@
-"""消息中心 · 平台来源（A 档四类）—— 只读，产出"候选告警行"
+"""消息中心 · 平台来源（A 档四类 + B 档四类）—— 只读，产出"候选告警行"
 
 【为什么需要这一层】消息中心此前只接"安全/规则"类告警（rule./health./unit./ci./scheduler./
 channel./probe.），而**平台自己跑的事**（自主运行收尾、后台任务失败、零 token 作业待处理、
@@ -8,6 +8,12 @@ P5 每日零差异报告）只能靠人去翻日志。本轮把四类已有落�
   background    data/async_tasks.jsonl                         后台任务的最终态（failed）
   zero_token    data/maintenance/zero_token_pending.json        零 token 维护作业的待处理项
   p5            data/session_events/_shadow_daily.json          P5 逐日报告的"有差异/缺报"
+
+B 档（2026-12-03）再补四类**告知型**来源（只提醒，不做裁决）：
+  approval      data/approval_records.jsonl                     待审批（24h 内新挂、排除对话内弹窗）
+  feedback      data/feedback/feedback.db                       反馈中心 status=pending（只读打开）
+  subagent      data/subagent_runs.json                         子代理 run 失败（近 6 小时启动）
+  compression   agent/context/compaction_log.py（进程内事件环）  压缩失败（每会话最新一条）
 
 【不易】四条硬约束：
 1. **只读、不埋点**：四类都是既有文件，读不到就"没有候选"，绝不因为读失败而编一条告警

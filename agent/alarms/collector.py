@@ -722,7 +722,7 @@ def collect_once(store: Optional[AlarmStore] = None, *,
         "channel": read_channel_health,
         # 依赖面主动探测（2026-11-13）：通道能发 ≠ 端点连得上；这一路回答"现在连得上吗"
         "probe": read_dependency_probe,
-        # 2026-12-02（消息中心 A 档四类）：平台自己跑的事也要能被看见 ——
+        # 2026-12-02（消息中心 A 档四类）+ 2026-12-03（B 档四类）：平台自己跑的事也要能被看见 ——
         # 自主运行通知（notify 台账）/ 后台任务失败 / 零 token 作业待处理 / P5 每日报告。
         # 四个来源都只读既有落盘，开关与最小严重度在 data/alarms_sources.json。
         "ops": _read_platform_sources,
