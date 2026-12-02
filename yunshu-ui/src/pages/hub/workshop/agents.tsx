@@ -29,7 +29,8 @@ import { BookOpen, Hammer, Layers, Loader2, Package, Route, Trash2, Users } from
 import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, ModalBase, PageTabsHeader, SectionTitle, Tabs, hubGet, hubPost } from '../components/ui'
 
 import SubagentRowActions from './SubagentRowActions'
-import TaskBoardHelp from './TaskBoardHelp'
+// 弹窗组件放 components/（口径：src/pages/** 多一个 .tsx 会让 reports/ui_reachability.json 漂移 ⇒ CI 红）
+import TaskBoardHelp from '@/components/TaskBoardHelp'
 import {
   SUBAGENT_BOARD,
   SUBAGENT_DELEGATE,
