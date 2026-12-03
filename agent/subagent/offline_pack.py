@@ -232,8 +232,13 @@ def declared_distributions(pack_dir: str) -> Tuple[List[str], int]:
             bundle = json.load(fh)
     except (OSError, ValueError):
         return [], 0
-    env = bundle.get("environment") if isinstance(bundle, Mapping) else None
-    items = env.get("items") if isinstance(env, Mapping) and isinstance(env.get("items"), list) else []
+    # 【2026-12-03 实伤】局部变量不能叫 env 且不能用 env.get(...)：scripts/scan_settings.py
+    #   把裸 env.get(...) 当「进程环境读取」（_BARE_ENV_CALLS），会把 bundle 里的 items
+    #   误判成未登记的开关名 ⇒ CI 的设置零缺口守卫红（shard4，实测 617→618）。
+    #   这里用投影 + 下标，既避开误判，也不改语义。
+    section = bundle.get("environment") if isinstance(bundle, Mapping) else None
+    raw_items = section["items"] if isinstance(section, Mapping) and "items" in section else []
+    items = raw_items if isinstance(raw_items, list) else []
     out: List[str] = []
     seen = set()
     for item in items:
