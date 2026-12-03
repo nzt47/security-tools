@@ -1,27 +1,41 @@
 #!/usr/bin/env python3
-"""离线包构建入口 —— 把导出 bundle + wheelhouse 打成一个可带走的包（S5 / portability）
+"""离线包构建入口 —— 把导出 bundle + wheelhouse 打成一个「真·断网可装」的包（S5 / portability）
 
 【它解决什么（不这样会怎样）】
     裸 JSON 导出只声明依赖清单（environment.items），换机断网时**装不上**：
-    `offline_ready` 只能恒 false。本脚本在**联网机**上把声明依赖的 wheel 下到一个
-    目录（wheelhouse），把 artifacts 段写回 bundle 并重算 offline_ready，最后打成
-    `<dest>.tar.gz`（内含 bundle.json + wheelhouse/ + wheelhouse_manifest.json）。
-    拿到这个包的目标机才真正"断网也能装齐"。
+    offline_ready 只能恒 false。本脚本在**联网机**上把声明依赖的 wheel 下到
+    wheelhouse，把 artifacts 段写回 bundle 并重算 offline_ready，再补三样
+    「装得起来」必需、以前却没有的东西：
+
+      ① requirements.lock        —— 按 wheelhouse **实际内容**锁定的 name==version 清单；
+      ② install_offline.ps1/.sh  —— 目标机一条命令装（--no-index --find-links，严格不出网）；
+      ③ pack_manifest.json       —— 包格式版本 + 目标解释器/平台 + 逐文件校验和 + 自证结果。
+
+    最后打成 <dest>.tar.gz（内含以上全部）；--pack-dir 交付到下载目录供
+    GET /api/subagent/<name>/offline_pack 取。目标机用 scripts/verify_offline_pack.py
+    先自检（缺件清单 / 校验和 / 目标匹配），再跑安装脚本。
 
 【诚实边界】
-    · 只有 operator 显式运行本脚本才会联网（`pip download`）；模块导入期零网络。
-    · `--only-binary=:all:` 是默认：拿不到 wheel 的依赖会让 pip 失败并**如实报错**，
-      不静默退回 sdist 源码构建（那与"离线可装"不是一回事）。要放宽用 `--allow-sdist`。
-    · `--skip-download` 只扫描已有 wheelhouse（离线复算 / CI 用），不碰网络。
-    · offline_ready 必须"覆盖全部声明依赖"才为真（见 dependencies.offline_ready）；
-      只带几个 wheel 的包会如实保持 false。
+    · 只有 operator 显式运行本脚本才会联网（pip download）；模块导入期零网络。
+    · --only-binary=:all: 是默认：拿不到 wheel 的依赖让 pip 失败并**如实报错**，
+      不静默退回 sdist 源码构建（那与「离线可装」不是一回事）。
+    · 跨平台/跨解释器（--target-platform / --python-version / --abi / --implementation）
+      时**强制** --only-binary（sdist 无法为别的平台构建）；且本机 pip 不能替目标机做
+      解析自证 ⇒ 自证记 skipped 并写明原因，不假装验证过。
+    · --verify 默认开：本机跑 pip install --dry-run --no-index --find-links 证明
+      「不出网也能解析齐」；失败只**如实记录**（verify.status=failed）并继续，
+      要让构建直接失败用 --strict-verify。
+    · offline_ready 仍要求覆盖全部声明依赖（见 dependencies.offline_ready）：
+      只带几个 wheel 的包会如实保持 false，覆盖度写在 pack_manifest.coverage。
 
 用法：
     python scripts/build_offline_pack.py --bundle bundle.json --dest out/pack
     python scripts/build_offline_pack.py --bundle bundle.json --dest out/pack --only numpy,packaging
-    python scripts/build_offline_pack.py --bundle bundle.json --dest out/pack --skip-download
+    python scripts/build_offline_pack.py --bundle b.json --dest out/pack --target-platform win_amd64 --python-version 3.12
+    python scripts/build_offline_pack.py --bundle bundle.json --dest out/pack --skip-download --strict-verify
 
-退出码：0 成功；2 参数/读入错误；3 pip 下载失败；4 生成的包不合法。
+退出码：0 成功；2 参数/读入错误；3 pip 下载失败；4 生成的包不合法；
+        5 按名交付失败；6 严格自证未通过。
 """
 from __future__ import annotations
 
@@ -31,6 +45,8 @@ import os
 import subprocess
 import sys
 import tarfile
+from datetime import datetime
+from typing import Any, Dict, List, Mapping, Sequence
 
 
 if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path:  # pragma: no cover
@@ -38,8 +54,17 @@ if os.path.dirname(os.path.dirname(os.path.abspath(__file__))) not in sys.path: 
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+#: 包清单格式版本（与 agent/subagent/offline_pack.py 的 PACK_FORMAT 一致）
+PACK_FORMAT = 1
+#: 生成进包里的安装脚本（两个平台各一份；内容只有命令，无任何密钥）
+INSTALLERS = ("install_offline.ps1", "install_offline.sh")
+#: 生成进包里的说明文件名
+README_NAME = "README_离线安装.md"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="构建可带走离线包（bundle + wheelhouse）")
+    parser = argparse.ArgumentParser(
+        description="构建可带走离线包（bundle + wheelhouse + 安装脚本 + 包清单）")
     parser.add_argument("--bundle", required=True, help="导出的 bundle.json 路径")
     parser.add_argument("--dest", required=True, help="输出目录（会创建）")
     parser.add_argument("--only", default="", help="只给这些分发名打包（逗号分隔）")
@@ -51,15 +76,83 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pack-dir", default="",
                         help="把成品复制到该目录的 <分身名>.tar.gz（供 API 下载；"
                              "对应 CP_SUBAGENT_OFFLINE_PACK_DIR）")
+    parser.add_argument("--target-platform", default="",
+                        help="目标平台标签（如 win_amd64 / manylinux2014_x86_64；默认本机）")
+    parser.add_argument("--python-version", default="",
+                        help="目标 Python 版本（如 3.12；默认本机）")
+    parser.add_argument("--implementation", default="",
+                        help="目标解释器实现（默认 cp）")
+    parser.add_argument("--abi", default="",
+                        help="目标 ABI 标签（如 cp312；默认按目标 Python 推断）")
+    parser.add_argument("--no-verify", action="store_true",
+                        help="跳过离线可装自证（pip --no-index --dry-run）")
+    parser.add_argument("--strict-verify", action="store_true",
+                        help="自证未通过即失败（默认只记录，不挡出货）")
     return parser
 
 
-def _download(specs, wheelhouse, *, allow_sdist, runner=None):
+# ════════════════════════════════════════════════════════════
+#  目标描述 / pip 下载
+# ════════════════════════════════════════════════════════════
+
+
+def _target_python(python_version: str) -> str:
+    """--python-version 归一成「主.次」（接受 3.12 / 3.12.0）"""
+    raw = str(python_version or "").strip()
+    if not raw:
+        return "%d.%d" % sys.version_info[:2]
+    parts = raw.split(".")
+    return ".".join(parts[:2]) if len(parts) >= 2 else raw
+
+
+def _current_platform_tag() -> str:
+    """本机 pip 平台标签（win_amd64 / manylinux… / macosx…）"""
+    import sysconfig
+
+    try:
+        return str(sysconfig.get_platform()).replace("-", "_").replace(".", "_")
+    except Exception:  # noqa: BLE001 取不到就留空（如实：不知道目标平台）
+        return ""
+
+
+def _target_record(args: argparse.Namespace) -> Dict[str, str]:
+    """写进 pack_manifest 的目标描述（始终填满，便于目标机比对）"""
+    py = _target_python(args.python_version)
+    abi = str(args.abi or "").strip() or ("cp" + py.replace(".", ""))
+    return {
+        "python": py,
+        "platform": (str(args.target_platform or "").strip() or _current_platform_tag()),
+        "implementation": (str(args.implementation or "").strip() or "cp"),
+        "abi": abi,
+        "running": "%d.%d.%d" % sys.version_info[:3],
+    }
+
+
+def _cross_target(args: argparse.Namespace) -> bool:
+    """用户是否显式指定了「非本机」目标（四项任一）"""
+    return bool(str(args.target_platform or "").strip()
+                or str(args.python_version or "").strip()
+                or str(args.abi or "").strip()
+                or str(args.implementation or "").strip())
+
+
+def _download(specs: Sequence[str], wheelhouse: str, *, allow_sdist: bool,
+              target: Mapping[str, str] | None = None, runner=None) -> Dict[str, Any]:
     """跑 pip download（唯一联网点；runner 可注入便于测试）"""
     os.makedirs(wheelhouse, exist_ok=True)
     argv = [sys.executable, "-m", "pip", "download", "--dest", wheelhouse]
-    if not allow_sdist:
+    cross = bool(target)
+    if cross and allow_sdist:
+        return {"returncode": 2, "stdout": "", "argv": argv,
+                "stderr": "跨平台/跨解释器打包不能允许 sdist：目标机无法从源码构建（去掉 --allow-sdist）"}
+    if (not allow_sdist) or cross:
         argv += ["--only-binary", ":all:"]
+    if cross:
+        for flag, key in (("--platform", "platform"), ("--python-version", "python"),
+                          ("--implementation", "implementation"), ("--abi", "abi")):
+            value = str((target or {}).get(key) or "").strip()
+            if value:
+                argv += [flag, value]
     argv += list(specs)
     run = runner or subprocess.run
     try:
@@ -71,7 +164,215 @@ def _download(specs, wheelhouse, *, allow_sdist, runner=None):
             "stderr": getattr(proc, "stderr", "") or "", "argv": argv}
 
 
-def _make_tar(dest_root, out_path):
+# ════════════════════════════════════════════════════════════
+#  包内附属物：锁定清单 / 安装脚本 / 说明 / 包清单
+# ════════════════════════════════════════════════════════════
+
+
+def _sha256(path: str) -> str:
+    from agent.subagent.offline_pack import sha256_file
+
+    return sha256_file(path)
+
+
+def _write_lock(wheelhouse: str, path: str) -> List[str]:
+    """按 wheelhouse 实际内容写 name==version（去重、排序；供 pip -r 使用）"""
+    from agent.subagent.offline_pack import wheel_dist_version
+
+    pinned: Dict[str, str] = {}
+    entries = sorted(os.listdir(wheelhouse)) if os.path.isdir(wheelhouse) else []
+    for entry in entries:
+        if not entry.lower().endswith(".whl"):
+            continue
+        dist, ver = wheel_dist_version(entry)
+        if dist and ver:
+            pinned.setdefault(dist, ver)
+    lines = ["%s==%s" % (dist, pinned[dist]) for dist in sorted(pinned)]
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("# 由 scripts/build_offline_pack.py 生成：wheelhouse 内实际版本，勿手改\n")
+        for line in lines:
+            fh.write(line + "\n")
+    return lines
+
+
+def _installer_ps1(target: Mapping[str, str]) -> str:
+    """Windows 安装脚本（只有 pip 命令，无密钥、无网络）"""
+    return "\n".join([
+        "# 云枢分身离线安装（由 scripts/build_offline_pack.py 生成，勿手改）",
+        "# 目标：Python {0} / {1}".format(target.get("python") or "", target.get("platform") or "any"),
+        "$ErrorActionPreference = 'Stop'",
+        "$here = Split-Path -Parent $MyInvocation.MyCommand.Path",
+        "Set-Location $here",
+        "Write-Host '离线安装：pip --no-index --find-links wheelhouse（全程不出网）'",
+        r'& python -m pip install --no-index --find-links "$here\wheelhouse" -r "$here\requirements.lock"',
+        "if ($LASTEXITCODE -ne 0) {",
+        "  Write-Error '离线安装失败：见上方 pip 输出。wheel 可能不适用于本机平台/版本；先跑 python scripts/verify_offline_pack.py --pack . 看缺件清单'",
+        "  exit 1",
+        "}",
+        "Write-Host '依赖安装完成。下一步：① 在 .env 配好 bundle.secrets.refs 的密钥引用；② 起服务后 POST /api/subagent/import 导入 bundle.json'",
+        "",
+    ])
+
+
+def _installer_sh(target: Mapping[str, str]) -> str:
+    """POSIX 安装脚本（同上：只有 pip 命令）"""
+    return "\n".join([
+        "#!/bin/sh",
+        "# 云枢分身离线安装（由 scripts/build_offline_pack.py 生成，勿手改）",
+        "# 目标：Python {0} / {1}".format(target.get("python") or "", target.get("platform") or "any"),
+        "set -eu",
+        'here=$(cd "$(dirname "$0")" && pwd)',
+        "echo '离线安装：pip --no-index --find-links wheelhouse（全程不出网）'",
+        'python3 -m pip install --no-index --find-links "$here/wheelhouse" -r "$here/requirements.lock"',
+        "echo '依赖安装完成。下一步：① 在 .env 配好 bundle.secrets.refs 的密钥引用；② 起服务后 POST /api/subagent/import 导入 bundle.json'",
+        "",
+    ])
+
+
+def _write_installers(dest: str, target: Mapping[str, str]) -> List[str]:
+    ps1 = os.path.join(dest, "install_offline.ps1")
+    sh = os.path.join(dest, "install_offline.sh")
+    with open(ps1, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(_installer_ps1(target))
+    with open(sh, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(_installer_sh(target))
+    return list(INSTALLERS)
+
+
+def _readme(name: str, target: Mapping[str, str], declared: Sequence[str],
+            missing: Sequence[str], verify: Mapping[str, Any]) -> str:
+    """包内说明（如实写覆盖度与自证状态；不含任何密钥）"""
+    covered = len([d for d in declared if d not in missing])
+    lines = [
+        "# 离线安装包：{0}".format(name or "(未命名分身)"),
+        "",
+        "> 由 scripts/build_offline_pack.py 生成。包内**不含**云枢代码本体、密钥值、记忆正文；",
+        "> bundle.json 里的 secrets 只有环境变量**引用名**。",
+        "",
+        "## 包里有什么",
+        "",
+        "| 文件 | 用途 |",
+        "|---|---|",
+        "| bundle.json | 分身装配/身份/启动协议（POST /api/subagent/import 的入参） |",
+        "| wheelhouse/ | 目标平台的全部依赖 wheel（离线安装的唯一来源） |",
+        "| wheelhouse_manifest.json | wheel 逐文件 sha256（自检用） |",
+        "| requirements.lock | 锁定版本清单（pip install -r 的入参） |",
+        "| install_offline.ps1 / .sh | 目标机一条命令安装（--no-index，不出网） |",
+        "| pack_manifest.json | 包格式版本 + 目标解释器/平台 + 校验和 + 自证结果 |",
+        "",
+        "## 目标",
+        "",
+        "- Python {0} / {1} / ABI {2}".format(target.get("python") or "?", target.get("platform") or "?",
+                                             target.get("abi") or "?"),
+        "- 覆盖度：声明 {0} 条 / 已覆盖 {1} 条 / 缺 {2} 条{3}".format(
+            len(declared), covered, len(missing),
+            ("（" + ", ".join(list(missing)[:8]) + "）") if missing else ""),
+        "- 离线可装自证：{0}{1}".format(
+            verify.get("status") or "unknown",
+            ("（" + str(verify.get("detail") or "") + "）") if verify.get("detail") else ""),
+        "",
+        "## 怎么装（断网机器）",
+        "",
+        "1. 先把包解压到任意目录；",
+        "2. 自检（不需要网络）：python scripts/verify_offline_pack.py --pack .",
+        "3. Windows：powershell -ExecutionPolicy Bypass -File .\\install_offline.ps1",
+        "   Linux/macOS：sh ./install_offline.sh",
+        "   等价命令：python -m pip install --no-index --find-links wheelhouse -r requirements.lock",
+        "4. 在 .env 配好 bundle.secrets.refs 列出的密钥（值不随包走），起服务后导入 bundle.json。",
+        "",
+        "## 装不上时怎么判",
+        "",
+        "- 缺件清单看自检输出的 missing；",
+        "- 平台/版本不匹配会直接说「包面向 X，本机 Y」；",
+        "- 包内文件损坏会列 corrupt 文件名（sha256 与清单不符）。",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _write_readme(dest: str, name: str, target: Mapping[str, str],
+                  declared: Sequence[str], missing: Sequence[str],
+                  verify: Mapping[str, Any]) -> str:
+    path = os.path.join(dest, README_NAME)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(_readme(name, target, declared, missing, verify))
+    return path
+
+
+def _verify_offline(wheelhouse: str, lock_path: str, *, runner=None,
+                    timeout: int = 900) -> Dict[str, Any]:
+    """离线可装自证：pip install --dry-run --no-index（不安装任何东西、不出网）"""
+    argv = [sys.executable, "-m", "pip", "install", "--dry-run", "--ignore-installed",
+            "--no-index", "--find-links", wheelhouse, "--no-input", "-r", lock_path]
+    run = runner or subprocess.run
+    stamp = datetime.now().astimezone().isoformat(timespec="seconds")
+    try:
+        proc = run(argv, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return {"status": "skipped", "detail": "自证超时（%ds）" % timeout,
+                "checked_at": stamp, "argv": argv}
+    except OSError as exc:  # noqa: BLE001 跑不起来就不是"验证过"
+        return {"status": "skipped", "detail": "自证跑不起来（%s）" % type(exc).__name__,
+                "checked_at": stamp, "argv": argv}
+    code = int(getattr(proc, "returncode", 1) or 0)
+    err = str(getattr(proc, "stderr", "") or "")
+    if code == 0:
+        return {"status": "ok", "detail": "pip --no-index --dry-run 解析通过（未安装、未联网）",
+                "checked_at": stamp, "argv": argv}
+    if "no such option" in err.lower():
+        return {"status": "skipped", "detail": "本机 pip 太旧，没有 --dry-run",
+                "checked_at": stamp, "argv": argv}
+    tail = (err.strip().splitlines() or ["pip 解析失败"])[-1]
+    return {"status": "failed", "detail": tail[:300], "checked_at": stamp, "argv": argv}
+
+
+def _write_pack_manifest(dest: str, *, name: str, target: Mapping[str, str],
+                         artifacts: Mapping[str, Any], lock_lines: Sequence[str],
+                         declared: Sequence[str], missing: Sequence[str],
+                         verify: Mapping[str, Any]) -> Dict[str, Any]:
+    """写包清单（格式版本 + 目标 + 校验和 + 覆盖度 + 自证）"""
+    declared_list = list(declared)
+    missing_list = list(missing)
+    doc: Dict[str, Any] = {
+        "format": PACK_FORMAT,
+        "version": "1",
+        "name": name,
+        "built_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "script": "scripts/build_offline_pack.py",
+        "target": dict(target),
+        "counts": {
+            "wheels": int(artifacts.get("count") or 0),
+            "bytes": int(artifacts.get("total_bytes") or 0),
+            "lock_entries": len(list(lock_lines)),
+            "declared": len(declared_list),
+        },
+        "coverage": {
+            "declared": len(declared_list),
+            "covered": len([d for d in declared_list if d not in missing_list]),
+            "missing": missing_list,
+            "partial": bool(missing_list),
+        },
+        "checksums": {
+            "bundle.json": _sha256(os.path.join(dest, "bundle.json")),
+            "requirements.lock": _sha256(os.path.join(dest, "requirements.lock")),
+        },
+        "wheelhouse": {
+            "manifest": "wheelhouse_manifest.json",
+            "digest": str(artifacts.get("digest") or ""),
+            "count": int(artifacts.get("count") or 0),
+        },
+        "verify": dict(verify),
+        "installers": list(INSTALLERS),
+        "secrets": "包内只有环境变量引用名，无任何密钥值",
+    }
+    with open(os.path.join(dest, "pack_manifest.json"), "w", encoding="utf-8",
+              newline="\n") as fh:
+        json.dump(doc, fh, ensure_ascii=False, indent=2, sort_keys=True)
+        fh.write("\n")
+    return doc
+
+
+def _make_tar(dest_root: str, out_path: str) -> str:
     """把输出目录打成 tar.gz（arcname = 目录名，解包后自成一个包目录）"""
     arc = os.path.basename(os.path.normpath(dest_root))
     with tarfile.open(out_path, "w:gz") as tar:
@@ -81,11 +382,13 @@ def _make_tar(dest_root, out_path):
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    from agent.subagent.bundle import (bundle_from_json, bundle_to_json, validate_bundle)
+    from agent.subagent.bundle import (bundle_from_json, bundle_to_json,
+                                       validate_bundle)
     from agent.subagent.credentials import assert_manifest_secret_free
     from agent.subagent.dependencies import (apply_artifacts_to_bundle,
-                                            scan_wheelhouse,
-                                            wheel_specs_from_environment)
+                                             scan_wheelhouse,
+                                             wheel_specs_from_environment)
+    from agent.subagent.offline_pack import declared_distributions, safe_pack_name
 
     try:
         with open(args.bundle, "r", encoding="utf-8") as fh:
@@ -101,16 +404,18 @@ def main(argv=None) -> int:
         print("environment 段没有可打包的声明依赖（items 为空？）", file=sys.stderr)
         return 2
 
+    target = _target_record(args)
+    cross = _cross_target(args)
     wheelhouse = os.path.join(args.dest, "wheelhouse")
     if not args.skip_download:
-        result = _download(specs, wheelhouse, allow_sdist=args.allow_sdist)
+        result = _download(specs, wheelhouse, allow_sdist=args.allow_sdist,
+                           target=(target if cross else None))
         if result["returncode"] != 0:
-            print("pip download 失败（rc=%s）：\n%s" % (result["returncode"],
-                                                          result["stderr"][-2000:]),
-                  file=sys.stderr)
+            print("pip download 失败（rc=%s）：\n%s"
+                  % (result["returncode"], result["stderr"][-2000:]), file=sys.stderr)
             return 3
-        print("[offline-pack] wheel 已下载到 %s（%d 个声明依赖）"
-              % (wheelhouse, len(specs)))
+        print("[offline-pack] wheel 已下载到 %s（%d 个声明依赖，目标 %s/%s）"
+              % (wheelhouse, len(specs), target["python"], target["platform"]))
     else:
         print("[offline-pack] --skip-download：只扫描 %s" % wheelhouse)
 
@@ -118,44 +423,78 @@ def main(argv=None) -> int:
     packed = apply_artifacts_to_bundle(bundle, artifacts)
     problems = validate_bundle(packed)
     if problems:
-        # [C-6-B4 2026-11-04] 不打印也不落盘明细：validate_bundle 的消息可能内联包内字段值
-        # （CodeQL 会按明文泄漏/明文存储判）。要排查就在 Python 里直接调 validate_bundle。
+        # 不打印也不落盘明细：validate_bundle 的消息可能内联包内字段值（CodeQL 判明文泄漏）
         print("生成包不合法：%d 项（明细请直接调用 validate_bundle 查看）" % len(problems),
               file=sys.stderr)
         return 4
     assert_manifest_secret_free(packed)
 
     os.makedirs(args.dest, exist_ok=True)
-    bundle_out = os.path.join(args.dest, "bundle.json")
-    with open(bundle_out, "w", encoding="utf-8") as fh:
+    with open(os.path.join(args.dest, "bundle.json"), "w", encoding="utf-8",
+              newline="\n") as fh:
         fh.write(bundle_to_json(packed))
 
+    lock_lines = _write_lock(wheelhouse, os.path.join(args.dest, "requirements.lock"))
+    if not lock_lines:
+        print("wheelhouse 里没有可用 wheel（requirements.lock 为空）", file=sys.stderr)
+        return 4
+
+    declared, declared_items = declared_distributions(args.dest)
+    present = set()
+    from agent.subagent.offline_pack import wheel_dist_version
+    for entry in sorted(os.listdir(wheelhouse)):
+        if entry.lower().endswith(".whl"):
+            dist, _ver = wheel_dist_version(entry)
+            if dist:
+                present.add(dist)
+    missing = [d for d in declared if d not in present]
+
+    if args.no_verify:
+        verify: Dict[str, Any] = {"status": "skipped", "detail": "--no-verify"}
+    elif cross:
+        verify = {"status": "skipped",
+                  "detail": "跨平台/跨解释器目标：本机 pip 不能替目标机做解析自证"}
+    else:
+        verify = _verify_offline(wheelhouse, os.path.join(args.dest, "requirements.lock"))
+
+    name = str((packed.get("identity") or {}).get("name") or "").strip()
+    _write_installers(args.dest, target)
+    _write_readme(args.dest, name, target, declared, missing, verify)
+    manifest = _write_pack_manifest(args.dest, name=name, target=target,
+                                    artifacts=artifacts, lock_lines=lock_lines,
+                                    declared=declared, missing=missing, verify=verify)
+
     env_out = packed.get("environment") or {}
-    declared = len(env_out.get("items") or [])
-    print("[offline-pack] wheels=%d bytes=%s offline_ready=%s（声明依赖 %d）"
+    print("[offline-pack] wheels=%d bytes=%s offline_ready=%s（声明 %d 条 / 已覆盖 %d / 缺 %d）"
           % (artifacts.get("count"), artifacts.get("total_bytes"),
-             env_out.get("offline_ready"), declared))
+             env_out.get("offline_ready"), declared_items,
+             manifest["coverage"]["covered"], len(missing)))
+    print("[offline-pack] 离线可装自证: %s%s"
+          % (verify.get("status"), ("（" + str(verify.get("detail") or "") + "）")
+             if verify.get("detail") else ""))
     if not env_out.get("offline_ready"):
         print("[offline-pack] 未达离线就绪：wheelhouse 未覆盖全部声明依赖，"
               "或本机 missing/version_mismatch，或 python 版本不匹配", file=sys.stderr)
+    if verify.get("status") == "failed":
+        print("[offline-pack] 警告：自证未通过（包仍会生成；--strict-verify 可让它直接失败）",
+              file=sys.stderr)
     if not args.no_tar:
         tar_out = _make_tar(args.dest, os.path.normpath(args.dest) + ".tar.gz")
         print("[offline-pack] 已打包: %s" % tar_out)
         if args.pack_dir:
-            # 按分身名交付到下载目录（名字非法即拒绝，不替调用方"清洗"成别的名字）
             import shutil
 
-            from agent.subagent.offline_pack import safe_pack_name
-            who = str((packed.get("identity") or {}).get("name") or "").strip()
-            safe = safe_pack_name(who)
+            safe = safe_pack_name(name)
             if not safe:
-                print("identity.name 非法，无法按名交付（--pack-dir 跳过）: %r" % who,
+                print("identity.name 非法，无法按名交付（--pack-dir 跳过）: %r" % name,
                       file=sys.stderr)
                 return 5
             os.makedirs(args.pack_dir, exist_ok=True)
             served = os.path.join(args.pack_dir, safe + ".tar.gz")
             shutil.copy2(tar_out, served)
             print("[offline-pack] 已交付到下载目录: %s" % served)
+    if args.strict_verify and verify.get("status") != "ok":
+        return 6
     return 0
 
 

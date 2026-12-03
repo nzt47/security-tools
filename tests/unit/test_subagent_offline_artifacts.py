@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -229,3 +230,198 @@ class TestA3Entries:
         # 不改传入对象
         assert bundle["secrets"]["refs"][0]["env_var"] == "X"
 
+
+
+# ═══════════════════════════════════════════════════════════════
+#  A5/A6（2026-12-03）：真·断网可装 —— 包内自带安装脚本/锁定清单/包清单 + 自检
+# ═══════════════════════════════════════════════════════════════
+#
+# 【为什么加这两组】此前离线包只有 bundle.json + wheelhouse，目标机要手敲
+# pip 命令（Windows 还没有进程替换），也没人能回答"这个包在这台机器上缺什么"。
+# A5 钉住"包里必须有可执行安装物 + 锁定清单 + 目标描述"；A6 钉住自检的四类判据
+# （清单缺失 / 校验和不符 / 缺件 / 目标不匹配），且必须**逐条给名字**。
+
+def _sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+class TestA5OfflineInstallable:
+    def _build(self, tmp_path, declared=("numpy",), wheel_names=("numpy",), extra_args=()):
+        env = _env([{"name": n, "specifier": ""} for n in declared],
+                   {n: "1.0.0" for n in declared})
+        bundle_path = tmp_path / "bundle.json"
+        bundle_path.write_text(bundle_to_json(_bundle(tmp_path, env)), encoding="utf-8")
+        dest = tmp_path / "out_pack"
+        wh = dest / "wheelhouse"
+        wh.mkdir(parents=True, exist_ok=True)
+        for name in wheel_names:
+            (wh / (name + "-1.0.0-py3-none-any.whl")).write_bytes(b"dummy-wheel")
+        packs = tmp_path / "packs"
+        proc = subprocess.run(
+            [sys.executable, str(_REPO_ROOT / "scripts" / "build_offline_pack.py"),
+             "--bundle", str(bundle_path), "--dest", str(dest), "--skip-download",
+             "--pack-dir", str(packs), *extra_args],
+            capture_output=True, text=True, timeout=300)
+        return proc, dest, packs
+
+    def test_包内自带锁定清单安装脚本与包清单(self, tmp_path):
+        proc, dest, packs = self._build(tmp_path)
+        assert proc.returncode == 0, proc.stderr[-1500:]
+        # ① 锁定清单：按 wheelhouse 实际版本锁死
+        assert "numpy==1.0.0" in (dest / "requirements.lock").read_text(encoding="utf-8")
+        # ② 安装脚本：只走 --no-index（严格不出网），且不含任何密钥值
+        ps1 = (dest / "install_offline.ps1").read_text(encoding="utf-8")
+        sh = (dest / "install_offline.sh").read_text(encoding="utf-8")
+        for text in (ps1, sh):
+            assert "--no-index" in text and "wheelhouse" in text
+            assert "API_KEY" not in text and "SECRET" not in text
+        # ③ 包清单：格式版本 + 目标 + 校验和 + 覆盖度 + 自证
+        man = json.loads((dest / "pack_manifest.json").read_text(encoding="utf-8"))
+        assert man["format"] == 1
+        assert man["target"]["python"] and man["target"]["platform"]
+        assert man["coverage"]["missing"] == [] and man["coverage"]["partial"] is False
+        assert man["checksums"]["bundle.json"] == _sha(dest / "bundle.json")
+        assert man["checksums"]["requirements.lock"] == _sha(dest / "requirements.lock")
+        assert man["verify"]["status"] in ("ok", "failed", "skipped")
+        # ④ tar 里同样齐全（交付的是 tar，不是目录）
+        import tarfile
+        with tarfile.open(str(packs / "sa-offline.tar.gz"), "r:gz") as tar:
+            names = set(tar.getnames())
+        for suffix in ("install_offline.ps1", "install_offline.sh",
+                       "pack_manifest.json", "requirements.lock", "bundle.json"):
+            assert any(n.endswith(suffix) for n in names), suffix
+
+    def test_只打部分依赖时如实标_partial(self, tmp_path):
+        proc, dest, _packs = self._build(tmp_path, declared=("numpy", "packaging"),
+                                         wheel_names=("numpy",))
+        assert proc.returncode == 0, proc.stderr[-1500:]
+        man = json.loads((dest / "pack_manifest.json").read_text(encoding="utf-8"))
+        assert man["coverage"]["partial"] is True
+        assert man["coverage"]["missing"] == ["packaging"]
+        assert man["coverage"]["covered"] == 1
+
+    def test_跨平台目标写进清单且自证记_skipped(self, tmp_path):
+        proc, dest, _packs = self._build(
+            tmp_path, extra_args=("--target-platform", "manylinux2014_x86_64",
+                                  "--python-version", "3.12"))
+        assert proc.returncode == 0, proc.stderr[-1500:]
+        man = json.loads((dest / "pack_manifest.json").read_text(encoding="utf-8"))
+        assert man["target"]["platform"] == "manylinux2014_x86_64"
+        assert man["verify"]["status"] == "skipped"
+        assert "本机" in man["verify"]["detail"]
+
+    def test_跨目标下载传平台参数且禁止_sdist(self):
+        mod = _load_script("build_offline_pack.py")
+        captured = {}
+
+        class _P:
+            returncode = 0
+            stdout = ""
+            stderr = ""
+
+        def runner(argv, **kw):
+            captured["argv"] = list(argv)
+            return _P()
+
+        out = mod._download(["numpy==1.0.0"], "wh", allow_sdist=False,
+                            target={"platform": "manylinux2014_x86_64",
+                                    "python": "3.12", "implementation": "cp",
+                                    "abi": "cp312"}, runner=runner)
+        assert out["returncode"] == 0
+        argv = captured["argv"]
+        assert "--only-binary" in argv and ":all:" in argv
+        assert "--platform" in argv and "manylinux2014_x86_64" in argv
+        assert "--python-version" in argv and "3.12" in argv
+        # 跨目标 + 允许 sdist ⇒ 直接拒绝（rc=2），不静默退回源码构建
+        bad = mod._download(["numpy"], "wh", allow_sdist=True,
+                            target={"platform": "win_amd64"}, runner=runner)
+        assert bad["returncode"] == 2
+
+
+class TestA6VerifyPack:
+    def _pack(self, tmp_path, *, declared=("numpy",), wheels=("numpy",), python="3.12"):
+        from agent.subagent import offline_pack as op
+
+        root = tmp_path / "pack"
+        wh = root / "wheelhouse"
+        wh.mkdir(parents=True)
+        files = []
+        for name in wheels:
+            fname = name + "-1.0.0-py3-none-any.whl"
+            (wh / fname).write_bytes(b"wheel-bytes")
+            files.append({"name": fname, "bytes": 11, "sha256": _sha(wh / fname),
+                          "distribution": name})
+        (wh / "wheelhouse_manifest.json").write_text(
+            json.dumps({"files": files}), encoding="utf-8")
+        (root / "bundle.json").write_text(
+            json.dumps({"environment": {"items": [{"name": d} for d in declared]}}),
+            encoding="utf-8")
+        (root / "requirements.lock").write_text("numpy==1.0.0" + "\n", encoding="utf-8")
+        man = {"format": op.PACK_FORMAT, "version": "1", "name": "sa-offline",
+               "built_at": "2026-12-03T00:00:00+08:00",
+               "target": {"python": python, "platform": "win_amd64", "abi": "cp312"},
+               "checksums": {"bundle.json": _sha(root / "bundle.json"),
+                             "requirements.lock": _sha(root / "requirements.lock")},
+               "verify": {"status": "ok"}}
+        (root / "pack_manifest.json").write_text(json.dumps(man), encoding="utf-8")
+        return root
+
+    def test_完整包自检通过(self, tmp_path):
+        from agent.subagent import offline_pack as op
+
+        result = op.verify_pack_dir(self._pack(tmp_path))
+        assert result["ok"] is True
+        assert result["missing"] == [] and result["corrupt"] == []
+        assert result["wheels"] == 1
+        assert result["name"] == "sa-offline"
+
+    def test_缺件逐条给名字(self, tmp_path):
+        from agent.subagent import offline_pack as op
+
+        result = op.verify_pack_dir(self._pack(tmp_path, declared=("numpy", "packaging")))
+        assert result["ok"] is True            # 包本身可用（诚实边界：覆盖度不足）
+        assert result["missing"] == ["packaging"]
+        assert any("packaging" in w for w in result["warnings"])
+
+    def test_wheel_被篡改报损坏(self, tmp_path):
+        from agent.subagent import offline_pack as op
+
+        root = self._pack(tmp_path)
+        (root / "wheelhouse" / "numpy-1.0.0-py3-none-any.whl").write_bytes(b"tampered")
+        result = op.verify_pack_dir(root)
+        assert result["ok"] is False
+        assert result["code"] == "E_PACK_INTEGRITY"
+        assert result["corrupt"]
+
+    def test_没有包清单的旧包如实说(self, tmp_path):
+        from agent.subagent import offline_pack as op
+
+        root = self._pack(tmp_path)
+        (root / "pack_manifest.json").unlink()
+        result = op.verify_pack_dir(root)
+        assert result["ok"] is False
+        assert result["code"] == "E_PACK_MANIFEST_MISSING"
+
+    def test_目标版本不匹配_strict_才失败(self, tmp_path):
+        from agent.subagent import offline_pack as op
+
+        root = self._pack(tmp_path, python="3.9")
+        assert op.verify_pack_dir(root)["target_match"] is False
+        assert op.verify_pack_dir(root)["ok"] is True
+        strict = op.verify_pack_dir(root, strict_target=True)
+        assert strict["ok"] is False
+        assert strict["code"] == "E_PACK_TARGET_MISMATCH"
+
+    def test_归档拒绝路径穿越(self, tmp_path):
+        import tarfile
+
+        from agent.subagent import offline_pack as op
+
+        bad = tmp_path / "evil.tar.gz"
+        payload = tmp_path / "evil.txt"
+        payload.write_text("x", encoding="utf-8")
+        with tarfile.open(bad, "w:gz") as tar:
+            tar.add(payload, arcname="../evil.txt")
+        result = op.verify_pack_archive(bad)
+        assert result["ok"] is False
+        assert result["code"] == "E_PACK_BAD_ARCHIVE"
