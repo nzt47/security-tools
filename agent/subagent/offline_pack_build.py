@@ -27,6 +27,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
+from agent.utils import proc as _proc
+
 from agent.subagent.offline_pack import OfflinePackError, safe_pack_name
 
 __all__ = [
@@ -69,12 +71,6 @@ def build_paths(name: Any) -> Dict[str, str]:
     }
 
 
-def _hidden_kwargs() -> Dict[str, Any]:
-    from agent.utils import proc as _proc
-
-    return dict(_proc.hidden_kwargs())
-
-
 def pid_alive(pid: Any) -> bool:
     """进程是否还活着（跨平台；异常一律按「不活」处理）"""
     try:
@@ -87,7 +83,7 @@ def pid_alive(pid: Any) -> bool:
         if sys.platform == "win32":
             out = subprocess.run(["tasklist", "/FI", "PID eq %d" % value, "/NH"],
                                  capture_output=True, text=True, timeout=10,
-                                 **_hidden_kwargs())
+                                 **_proc.hidden_kwargs())
             return str(value) in (out.stdout or "")
         os.kill(value, 0)
         return True
@@ -177,17 +173,21 @@ def start(name: Any, bundle: Mapping[str, Any], *, pack_dir: str,
     if bundle_python:
         argv.append("--bundle-python")
     log = open(paths["log"], "ab")
+    # 【形态口径】守卫要求调用点出现 **_proc.hidden_kwargs()（变量名也必须叫 hidden_kwargs）：
+    #   父进程没有控制台时，未加 CREATE_NO_WINDOW 的子进程会被 Windows 分配一个新控制台（弹黑窗）。
+    hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
     kwargs: Dict[str, Any] = {
         "cwd": str(_REPO_ROOT), "env": env, "stdout": log, "stderr": subprocess.STDOUT,
         "stdin": subprocess.DEVNULL,
     }
-    kwargs.update(_hidden_kwargs())
     if sys.platform == "win32":
         # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP：不随请求线程/服务退出而死
-        kwargs["creationflags"] = 0x00000008 | 0x00000200
+        hidden_kwargs["creationflags"] = int(hidden_kwargs.get("creationflags", 0)) | 0x00000008 | 0x00000200
+    else:
+        kwargs["start_new_session"] = True
     run = spawn or subprocess.Popen
     try:
-        proc = run(argv, **kwargs)
+        proc = run(argv, **hidden_kwargs, **kwargs)
     finally:
         log.close()
     pid = int(getattr(proc, "pid", 0) or 0)

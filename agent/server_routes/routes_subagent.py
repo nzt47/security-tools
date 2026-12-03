@@ -264,6 +264,9 @@ _BIZ_TEXT = {
     "E_OFFLINE_PACK_BAD_NAME": "离线包名字非法（按名精确匹配，不接受路径）",
     "E_OFFLINE_PACK_NOT_BUILT": "离线包未预构建（先跑 scripts/build_offline_pack.py --pack-dir）",
     "E_OFFLINE_PACK": "离线包不可用（明细见服务日志）",
+    "E_PACK_BUILD_RUNNING": "该分身已有离线包在构建（同名单飞，稍后再试）",
+    "E_PACK_NOT_A_DIR": "离线包构建产物不完整（明细见服务日志）",
+    "E_PACK_INTEGRITY": "离线包校验失败：文件缺失或校验和不符",
     "E_BUNDLE_INVALID": "非法 bundle：结构/版本/必需键校验未通过（明细见服务日志）",
     "E_BUNDLE_BACKEND_UNSUPPORTED": "未知执行后端（fail-closed：不回落到默认后端）",
     "E_BUNDLE_IMPORT_FAILED": "bundle 导入失败（详见服务日志）",
@@ -934,8 +937,7 @@ def register_routes(app, state):
         try:
             bundle = _export_bundle_for(name)
         except KeyError:
-            return jsonify({"ok": False, "error_code": "E_SUBAGENT_NOT_FOUND",
-                            "error": "分身不存在: %s" % name}), 404
+            return _biz_fail("E_SUBAGENT_NOT_FOUND", 404)
         except ManifestSecretLeak as e:  # noqa: F821 由上层 import
             logger.error("[SubagentAPI] 离线包构建被密钥闸拦下 name=%s: %s", name, e)
             return _biz_fail("E_MANIFEST_SECRET_LEAK", 409)
@@ -945,9 +947,9 @@ def register_routes(app, state):
             started = start_build(name, bundle, pack_dir=pack_dir,
                                   bundle_python=bundle_python)
         except OfflinePackError as e:
+            # 文案只取常量表（_BIZ_TEXT），异常原文进日志 —— 路由不该回吐 str(e)（CodeQL/守卫口径）
             status = 409 if e.code in ("E_PACK_BUILD_RUNNING",) else 400
-            logger.info("[SubagentAPI] 离线包构建被拒 name=%s code=%s", name, e.code)
-            return jsonify({"ok": False, "error_code": e.code, "error": str(e)}), status
+            return _biz_fail(e.code, status, exc=e)
         except Exception as e:  # noqa: BLE001
             return _fail(e)
         logger.info("[SubagentAPI] 离线包构建已提交 name=%s pid=%s bundle_python=%s",
