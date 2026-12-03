@@ -244,6 +244,7 @@
 | 2026-12-03 | `782fd23` | 100.0% (13/13) | 0 | 0 | 44.20 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-03 | `2f5115b` | 100.0% (13/13) | 0 | 0 | 78.35 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-03 | `e7f213c` | 100.0% (13/13) | 0 | 0 | 77.63 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-03 | `ac0549c` | 100.0% (13/13) | 0 | 0 | 59.06 | — | 0 | ↑ | fix(subagent): 离线包自检的 env 变量名触发设置零缺口守卫（CI shard4 红） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
