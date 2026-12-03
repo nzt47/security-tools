@@ -470,8 +470,9 @@ class TestA7EmbeddedRuntime:
     def test_带运行时_改pth装pip且安装脚本用它(self, tmp_path):
         from agent.subagent import offline_pack as op
 
+        # 显式指定 Windows 目标：这个特性只对 Windows 生效，用例不能依赖"宿主恰好是 Windows"
         proc, dest = self._build(tmp_path, extra_args=(
-            "--bundle-python",
+            "--target-platform", "win_amd64", "--bundle-python",
             "--python-runtime-zip", str(self._fake_zip(tmp_path)),
             "--pip-wheel", str(self._fake_pip(tmp_path))))
         assert proc.returncode == 0, proc.stderr[-1500:]
@@ -494,7 +495,7 @@ class TestA7EmbeddedRuntime:
         from agent.subagent import offline_pack as op
 
         proc, dest = self._build(tmp_path, extra_args=(
-            "--bundle-python",
+            "--target-platform", "win_amd64", "--bundle-python",
             "--python-runtime-zip", str(self._fake_zip(tmp_path)),
             "--pip-wheel", str(self._fake_pip(tmp_path))))
         assert proc.returncode == 0, proc.stderr[-1500:]
@@ -513,7 +514,8 @@ class TestA7EmbeddedRuntime:
         assert "只支持 Windows" in proc.stderr
 
     def test_离线且不给_zip时如实拒绝(self, tmp_path):
-        proc, _dest = self._build(tmp_path, extra_args=("--bundle-python",))
+        proc, _dest = self._build(tmp_path, extra_args=(
+            "--target-platform", "win_amd64", "--bundle-python"))
         assert proc.returncode == 2
         assert "--python-runtime-zip" in proc.stderr
 

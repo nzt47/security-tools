@@ -99,6 +99,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="自取运行时 zip 的 URL（逗号分隔可给多个，按序尝试；默认官方 + 两个镜像）")
     parser.add_argument("--pip-wheel", default="",
                         help="本地 pip wheel（给了就不联网下载；内嵌运行时需要 pip 才能装依赖）")
+    parser.add_argument("--pip-timeout", type=int, default=60,
+                        help="pip 单次网络读超时秒数（默认 60；出口不稳时调大）")
+    parser.add_argument("--pip-retries", type=int, default=5,
+                        help="pip 失败重试次数（默认 5；出口不稳时调大）")
     return parser
 
 
@@ -148,7 +152,8 @@ def _cross_target(args: argparse.Namespace) -> bool:
 
 
 def _download(specs: Sequence[str], wheelhouse: str, *, allow_sdist: bool,
-              target: Mapping[str, str] | None = None, runner=None) -> Dict[str, Any]:
+              target: Mapping[str, str] | None = None,
+              pip_args: Sequence[str] = (), runner=None) -> Dict[str, Any]:
     """取依赖（唯一联网点；runner 可注入便于测试）
 
     · 默认：pip download --only-binary=:all: —— 只接受现成 wheel，拿不到就失败并如实报错
@@ -168,6 +173,7 @@ def _download(specs: Sequence[str], wheelhouse: str, *, allow_sdist: bool,
     else:
         argv = [sys.executable, "-m", "pip", "download", "--dest", wheelhouse,
                 "--only-binary", ":all:"]
+    argv += list(pip_args)
     if cross:
         for flag, key in (("--platform", "platform"), ("--python-version", "python"),
                           ("--implementation", "implementation"), ("--abi", "abi")):
@@ -578,7 +584,9 @@ def main(argv=None) -> int:
     wheelhouse = os.path.join(args.dest, "wheelhouse")
     if not args.skip_download:
         result = _download(specs, wheelhouse, allow_sdist=args.allow_sdist,
-                           target=(target if cross else None))
+                           target=(target if cross else None),
+                           pip_args=["--timeout", str(max(5, int(args.pip_timeout))),
+                                     "--retries", str(max(0, int(args.pip_retries)))])
         if result["returncode"] != 0:
             print("pip download 失败（rc=%s）：\n%s"
                   % (result["returncode"], result["stderr"][-2000:]), file=sys.stderr)
