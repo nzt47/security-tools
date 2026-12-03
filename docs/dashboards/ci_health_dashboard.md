@@ -245,6 +245,7 @@
 | 2026-12-03 | `2f5115b` | 100.0% (13/13) | 0 | 0 | 78.35 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-03 | `e7f213c` | 100.0% (13/13) | 0 | 0 | 77.63 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-03 | `ac0549c` | 100.0% (13/13) | 0 | 0 | 59.06 | — | 0 | ↑ | fix(subagent): 离线包自检的 env 变量名触发设置零缺口守卫（CI shard4 红） |
+| 2026-12-03 | `83eae93` | 100.0% (13/13) | 0 | 0 | 54.13 | — | 0 | ↑ | fix(subagent): A7 用例显式指定 Windows 目标（Linux CI 上被平台守卫挡住）+ pip 超时/重试参数 |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
