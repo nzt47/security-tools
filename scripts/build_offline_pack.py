@@ -69,7 +69,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dest", required=True, help="输出目录（会创建）")
     parser.add_argument("--only", default="", help="只给这些分发名打包（逗号分隔）")
     parser.add_argument("--allow-sdist", action="store_true",
-                        help="允许 pip 取源码包（默认只取 wheel）")
+                        help="对只有 sdist 的依赖在构建机构建成 wheel（pip wheel；产物仍是 wheelhouse）")
     parser.add_argument("--skip-download", action="store_true",
                         help="跳过 pip download，只扫描已有 wheelhouse")
     parser.add_argument("--no-tar", action="store_true", help="不生成 tar.gz")
@@ -88,6 +88,17 @@ def build_parser() -> argparse.ArgumentParser:
                         help="跳过离线可装自证（pip --no-index --dry-run）")
     parser.add_argument("--strict-verify", action="store_true",
                         help="自证未通过即失败（默认只记录，不挡出货）")
+    # ── 随包带运行时（2026-12-03：回答「目标机还要不要装 Python」） ──
+    parser.add_argument("--bundle-python", action="store_true",
+                        help="把 CPython embeddable 运行时打进包（仅 Windows 目标）：目标机无需预装 Python")
+    parser.add_argument("--python-runtime-version", default="3.12.10",
+                        help="内嵌运行时版本（默认 3.12.10，须与 --python-version 同主次）")
+    parser.add_argument("--python-runtime-zip", default="",
+                        help="本地 CPython embeddable zip（给了就不联网下载）")
+    parser.add_argument("--python-runtime-url", default="",
+                        help="自取运行时 zip 的 URL（逗号分隔可给多个，按序尝试；默认官方 + 两个镜像）")
+    parser.add_argument("--pip-wheel", default="",
+                        help="本地 pip wheel（给了就不联网下载；内嵌运行时需要 pip 才能装依赖）")
     return parser
 
 
@@ -138,15 +149,25 @@ def _cross_target(args: argparse.Namespace) -> bool:
 
 def _download(specs: Sequence[str], wheelhouse: str, *, allow_sdist: bool,
               target: Mapping[str, str] | None = None, runner=None) -> Dict[str, Any]:
-    """跑 pip download（唯一联网点；runner 可注入便于测试）"""
+    """取依赖（唯一联网点；runner 可注入便于测试）
+
+    · 默认：pip download --only-binary=:all: —— 只接受现成 wheel，拿不到就失败并如实报错
+      （不静默退回 sdist：sdist 到目标机还得再构建，那不是离线可装）。
+    · --allow-sdist：改用 pip wheel —— **sdist 在构建机就构建成 wheel**，产物仍是 wheelhouse，
+      目标机依然只装 wheel、不需要编译器与网络。只有 sdist 的纯 Python 包（如 pyautogui）
+      因此也能进包；需要 C 编译器的 sdist 仍会失败（如实报错，不假装成功）。
+    · 跨平台/跨解释器只能取现成 wheel（本机无法为别的平台构建）⇒ 与 --allow-sdist 冲突即拒。
+    """
     os.makedirs(wheelhouse, exist_ok=True)
-    argv = [sys.executable, "-m", "pip", "download", "--dest", wheelhouse]
     cross = bool(target)
     if cross and allow_sdist:
-        return {"returncode": 2, "stdout": "", "argv": argv,
-                "stderr": "跨平台/跨解释器打包不能允许 sdist：目标机无法从源码构建（去掉 --allow-sdist）"}
-    if (not allow_sdist) or cross:
-        argv += ["--only-binary", ":all:"]
+        return {"returncode": 2, "stdout": "", "argv": [],
+                "stderr": "跨平台/跨解释器打包不能允许 sdist：本机无法为别的平台构建 wheel（去掉 --allow-sdist）"}
+    if allow_sdist:
+        argv = [sys.executable, "-m", "pip", "wheel", "--wheel-dir", wheelhouse]
+    else:
+        argv = [sys.executable, "-m", "pip", "download", "--dest", wheelhouse,
+                "--only-binary", ":all:"]
     if cross:
         for flag, key in (("--platform", "platform"), ("--python-version", "python"),
                           ("--implementation", "implementation"), ("--abi", "abi")):
@@ -195,23 +216,38 @@ def _write_lock(wheelhouse: str, path: str) -> List[str]:
     return lines
 
 
-def _installer_ps1(target: Mapping[str, str]) -> str:
-    """Windows 安装脚本（只有 pip 命令，无密钥、无网络）"""
-    return "\n".join([
+def _installer_ps1(target: Mapping[str, str], *, embedded: bool = False) -> str:
+    """Windows 安装脚本（只有 pip 命令，无密钥、无网络）
+
+    embedded=True ⇒ 优先用包内的 runtime/python/python.exe（目标机不需要预装 Python），
+    退路才是 PATH 里的 python —— 两头都找不到时不静默，直接报清楚。
+    """
+    lines = [
         "# 云枢分身离线安装（由 scripts/build_offline_pack.py 生成，勿手改）",
         "# 目标：Python {0} / {1}".format(target.get("python") or "", target.get("platform") or "any"),
         "$ErrorActionPreference = 'Stop'",
         "$here = Split-Path -Parent $MyInvocation.MyCommand.Path",
         "Set-Location $here",
+    ]
+    if embedded:
+        lines += [
+            "# 包内自带 CPython 运行时（embeddable）：目标机不需要预装 Python",
+            "$py = Join-Path $here 'runtime\\python\\python.exe'",
+            "if (-not (Test-Path $py)) { $py = 'python' }",
+        ]
+    else:
+        lines += ["$py = 'python'"]
+    lines += [
         "Write-Host '离线安装：pip --no-index --find-links wheelhouse（全程不出网）'",
-        r'& python -m pip install --no-index --find-links "$here\wheelhouse" -r "$here\requirements.lock"',
+        r'& $py -m pip install --no-index --find-links "$here\wheelhouse" -r "$here\requirements.lock"',
         "if ($LASTEXITCODE -ne 0) {",
         "  Write-Error '离线安装失败：见上方 pip 输出。wheel 可能不适用于本机平台/版本；先跑 python scripts/verify_offline_pack.py --pack . 看缺件清单'",
         "  exit 1",
         "}",
         "Write-Host '依赖安装完成。下一步：① 在 .env 配好 bundle.secrets.refs 的密钥引用；② 起服务后 POST /api/subagent/import 导入 bundle.json'",
         "",
-    ])
+    ]
+    return "\n".join(lines)
 
 
 def _installer_sh(target: Mapping[str, str]) -> str:
@@ -229,11 +265,12 @@ def _installer_sh(target: Mapping[str, str]) -> str:
     ])
 
 
-def _write_installers(dest: str, target: Mapping[str, str]) -> List[str]:
+def _write_installers(dest: str, target: Mapping[str, str], *,
+                      embedded: bool = False) -> List[str]:
     ps1 = os.path.join(dest, "install_offline.ps1")
     sh = os.path.join(dest, "install_offline.sh")
     with open(ps1, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(_installer_ps1(target))
+        fh.write(_installer_ps1(target, embedded=embedded))
     with open(sh, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(_installer_sh(target))
     return list(INSTALLERS)
@@ -259,6 +296,7 @@ def _readme(name: str, target: Mapping[str, str], declared: Sequence[str],
         "| requirements.lock | 锁定版本清单（pip install -r 的入参） |",
         "| install_offline.ps1 / .sh | 目标机一条命令安装（--no-index，不出网） |",
         "| pack_manifest.json | 包格式版本 + 目标解释器/平台 + 校验和 + 自证结果 |",
+        "| runtime/python/ | **可选**：内嵌 CPython 运行时 + pip（有它就不用目标机预装 Python） |",
         "",
         "## 目标",
         "",
@@ -326,11 +364,141 @@ def _verify_offline(wheelhouse: str, lock_path: str, *, runner=None,
     return {"status": "failed", "detail": tail[:300], "checked_at": stamp, "argv": argv}
 
 
+#: CPython embeddable 发行包（Windows，免安装运行时）：官方 + 两个国内镜像，按序尝试。
+#   【为什么要多个】2026-12-03 实测：某些网络下 python.org 的**正文**传输会被挂住
+#   （HEAD 200、GET 卡死），换镜像即可；也可用 --python-runtime-url / --python-runtime-zip 指定。
+DEFAULT_RUNTIME_URLS = (
+    "https://www.python.org/ftp/python/{version}/python-{version}-embed-amd64.zip",
+    "https://registry.npmmirror.com/-/binary/python/{version}/python-{version}-embed-amd64.zip",
+    "https://mirrors.huaweicloud.com/python/{version}/python-{version}-embed-amd64.zip",
+)
+
+
+def _download_file(url: str, path: str, *, timeout: int = 300) -> Dict[str, Any]:
+    """下载一个文件（唯一联网点之二；失败如实返回，不抛）"""
+    import shutil
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp, open(path, "wb") as fh:
+            shutil.copyfileobj(resp, fh)
+    except Exception as exc:  # noqa: BLE001 网络异常一律如实返回
+        return {"ok": False, "detail": "%s: %s" % (type(exc).__name__, exc)}
+    return {"ok": True, "detail": "", "bytes": int(os.path.getsize(path))}
+
+
+def _patch_pth(python_dir: str) -> Dict[str, Any]:
+    """embeddable 的 pythonXY._pth：补 Lib\\site-packages、打开 import site
+
+    官方 embeddable 默认**不**把 Lib/site-packages 放进 sys.path，也不执行 site
+    （注释掉的 import site）；不补这两行，装好的依赖 import 不到。
+    """
+    entries = [e for e in os.listdir(python_dir) if e.endswith("._pth")]
+    if not entries:
+        return {"ok": False, "detail": "运行时目录里没有 ._pth（不是官方 embeddable 包？）"}
+    path = os.path.join(python_dir, entries[0])
+    with open(path, "r", encoding="utf-8") as fh:
+        raw = fh.read()
+    out: List[str] = []
+    has_site = False
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if stripped.lower() in ("#import site", "import site"):
+            has_site = True
+            out.append("import site")
+        else:
+            out.append(line.rstrip())
+    if not has_site:
+        out.append("import site")
+    if not any(ln.strip().lower().replace("/", "\\") == "lib\\site-packages" for ln in out):
+        out.append("Lib\\site-packages")
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(out) + "\n")
+    return {"ok": True, "detail": path, "entries": out}
+
+
+def _extract_pip(pip_wheel: str, site_packages: str) -> Dict[str, Any]:
+    """把 pip wheel 解到 site-packages（embeddable 没有 ensurepip，只能这么装 pip）"""
+    import zipfile
+
+    try:
+        os.makedirs(site_packages, exist_ok=True)
+        with zipfile.ZipFile(pip_wheel) as zf:
+            zf.extractall(site_packages)
+    except (OSError, zipfile.BadZipFile) as exc:
+        return {"ok": False, "detail": "解压 pip wheel 失败（%s）" % type(exc).__name__}
+    return {"ok": True, "detail": site_packages}
+
+
+def _bundle_runtime(dest: str, *, version: str, local_zip: str, pip_wheel: str,
+                    allow_network: bool,
+                    urls: Sequence[str] | None = None) -> Dict[str, Any]:
+    """把 CPython embeddable + pip 打进 runtime/python（目标机零预装 Python）"""
+    import zipfile
+
+    runtime_dir = os.path.join(dest, "runtime")
+    py_dir = os.path.join(runtime_dir, "python")
+    os.makedirs(runtime_dir, exist_ok=True)
+    zip_path = str(local_zip or "").strip()
+    if not zip_path:
+        if not allow_network:
+            return {"ok": False,
+                    "detail": "--skip-download 下要么给 --python-runtime-zip，要么允许联网下载"}
+        zip_path = os.path.join(runtime_dir, "python-%s-embed-amd64.zip" % version)
+        candidates = [u.format(version=version) for u in (urls or DEFAULT_RUNTIME_URLS)]
+        detail = ""
+        got = {"ok": False, "detail": "没有可用 URL"}
+        for url in candidates:
+            got = _download_file(url, zip_path)
+            if got.get("ok"):
+                break
+            detail = "%s（%s）" % (url, got.get("detail"))
+        if not got.get("ok"):
+            return {"ok": False,
+                    "detail": "下载 CPython embeddable 全部失败：%s；也可用 --python-runtime-zip 直接给本地 zip"
+                              % (detail or "未知原因")}
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            zf.extractall(py_dir)
+    except (OSError, zipfile.BadZipFile) as exc:
+        return {"ok": False, "detail": "解压内置运行时失败（%s）" % type(exc).__name__}
+    patched = _patch_pth(py_dir)
+    if not patched["ok"]:
+        return patched
+    site = os.path.join(py_dir, "Lib", "site-packages")
+    wheel = str(pip_wheel or "").strip()
+    if not wheel:
+        if not allow_network:
+            return {"ok": False,
+                    "detail": "--skip-download 下要么给 --pip-wheel，要么允许联网下载 pip"}
+        wheels_dir = os.path.join(runtime_dir, "wheels")
+        os.makedirs(wheels_dir, exist_ok=True)
+        proc = subprocess.run([sys.executable, "-m", "pip", "download", "pip", "--no-deps",
+                               "--dest", wheels_dir], capture_output=True, text=True)
+        if proc.returncode != 0:
+            return {"ok": False, "detail": "下载 pip wheel 失败（rc=%s）" % proc.returncode}
+        cands = sorted(e for e in os.listdir(wheels_dir)
+                       if e.lower().startswith("pip-") and e.lower().endswith(".whl"))
+        if not cands:
+            return {"ok": False, "detail": "pip wheel 没下到"}
+        wheel = os.path.join(wheels_dir, cands[-1])
+    extracted = _extract_pip(wheel, site)
+    if not extracted["ok"]:
+        return extracted
+    exe = os.path.join(py_dir, "python.exe")
+    if not os.path.isfile(exe):
+        return {"ok": False, "detail": "解压后没有 python.exe（这个 zip 不是 Windows embeddable）"}
+    return {"ok": True, "detail": "",
+            "info": {"python": version, "embedded": True, "platform": "win_amd64",
+                     "dir": "runtime/python", "pip": os.path.basename(wheel)}}
+
+
 def _write_pack_manifest(dest: str, *, name: str, target: Mapping[str, str],
                          artifacts: Mapping[str, Any], lock_lines: Sequence[str],
                          declared: Sequence[str], missing: Sequence[str],
-                         verify: Mapping[str, Any]) -> Dict[str, Any]:
-    """写包清单（格式版本 + 目标 + 校验和 + 覆盖度 + 自证）"""
+                         verify: Mapping[str, Any],
+                         runtime: Mapping[str, Any] | None = None) -> Dict[str, Any]:
+    """写包清单（格式版本 + 目标 + 校验和 + 覆盖度 + 自证 + 可选内嵌运行时）"""
     declared_list = list(declared)
     missing_list = list(missing)
     doc: Dict[str, Any] = {
@@ -362,6 +530,7 @@ def _write_pack_manifest(dest: str, *, name: str, target: Mapping[str, str],
             "count": int(artifacts.get("count") or 0),
         },
         "verify": dict(verify),
+        "runtime": dict(runtime or {}),
         "installers": list(INSTALLERS),
         "secrets": "包内只有环境变量引用名，无任何密钥值",
     }
@@ -457,12 +626,34 @@ def main(argv=None) -> int:
     else:
         verify = _verify_offline(wheelhouse, os.path.join(args.dest, "requirements.lock"))
 
+    # ── 可选：把 CPython embeddable + pip 打进包（目标机零预装） ──
+    runtime_info: Dict[str, Any] = {}
+    if args.bundle_python:
+        if not str(target.get("platform") or "").startswith("win"):
+            print("--bundle-python 只支持 Windows 目标（当前 %s）：其它平台请用目标机自带解释器"
+                  % (target.get("platform") or "?"), file=sys.stderr)
+            return 2
+        bundled = _bundle_runtime(args.dest,
+                                  version=str(args.python_runtime_version or "3.12.10"),
+                                  local_zip=args.python_runtime_zip,
+                                  pip_wheel=args.pip_wheel,
+                                  allow_network=not args.skip_download,
+                                  urls=[u.strip() for u in str(args.python_runtime_url or "").split(",")
+                                        if u.strip()] or None)
+        if not bundled.get("ok"):
+            print("内嵌运行时打包失败：%s" % bundled.get("detail"), file=sys.stderr)
+            return 2
+        runtime_info = dict(bundled.get("info") or {})
+        print("[offline-pack] 已内嵌 CPython %s + pip（目标机无需预装 Python）"
+              % runtime_info.get("python"))
+
     name = str((packed.get("identity") or {}).get("name") or "").strip()
-    _write_installers(args.dest, target)
+    _write_installers(args.dest, target, embedded=bool(runtime_info))
     _write_readme(args.dest, name, target, declared, missing, verify)
     manifest = _write_pack_manifest(args.dest, name=name, target=target,
                                     artifacts=artifacts, lock_lines=lock_lines,
-                                    declared=declared, missing=missing, verify=verify)
+                                    declared=declared, missing=missing, verify=verify,
+                                    runtime=runtime_info)
 
     env_out = packed.get("environment") or {}
     print("[offline-pack] wheels=%d bytes=%s offline_ready=%s（声明 %d 条 / 已覆盖 %d / 缺 %d）"

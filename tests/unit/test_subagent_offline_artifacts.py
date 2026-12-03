@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -261,7 +262,8 @@ class TestA5OfflineInstallable:
             [sys.executable, str(_REPO_ROOT / "scripts" / "build_offline_pack.py"),
              "--bundle", str(bundle_path), "--dest", str(dest), "--skip-download",
              "--pack-dir", str(packs), *extra_args],
-            capture_output=True, text=True, timeout=300)
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=300)
         return proc, dest, packs
 
     def test_包内自带锁定清单安装脚本与包清单(self, tmp_path):
@@ -425,3 +427,120 @@ class TestA6VerifyPack:
         result = op.verify_pack_archive(bad)
         assert result["ok"] is False
         assert result["code"] == "E_PACK_BAD_ARCHIVE"
+
+
+class TestA7EmbeddedRuntime:
+    """2026-12-03：随包带 CPython 运行时（目标机零预装）—— 用假 zip/假 pip wheel，不联网"""
+
+    def _fake_zip(self, tmp_path):
+        import zipfile
+
+        path = tmp_path / "runtime.zip"
+        with zipfile.ZipFile(path, "w") as zf:
+            zf.writestr("python.exe", b"MZ-fake")
+            zf.writestr("python312._pth", "python312.zip" + "\n" + "." + "\n#import site" + "\n")
+        return path
+
+    def _fake_pip(self, tmp_path):
+        import zipfile
+
+        path = tmp_path / "pip-24.0-py3-none-any.whl"
+        with zipfile.ZipFile(path, "w") as zf:
+            zf.writestr("pip/__init__.py", "__version__ = '24.0'" + "\n")
+        return path
+
+    def _build(self, tmp_path, extra_args=()):
+        env = _env([{"name": "numpy", "specifier": ""}], {"numpy": "1.0.0"})
+        bundle_path = tmp_path / "bundle.json"
+        bundle_path.write_text(bundle_to_json(_bundle(tmp_path, env)), encoding="utf-8")
+        dest = tmp_path / "out_pack"
+        wh = dest / "wheelhouse"
+        wh.mkdir(parents=True, exist_ok=True)
+        (wh / "numpy-1.0.0-py3-none-any.whl").write_bytes(b"dummy-wheel")
+        # 【编码必须钉死】子进程的中文输出按 UTF-8 写、父进程若按本地码页（cp936）解码会
+        #   UnicodeDecodeError，读者线程崩掉 ⇒ proc.stderr 直接变 None（2026-12-03 实测）。
+        proc = subprocess.run(
+            [sys.executable, str(_REPO_ROOT / "scripts" / "build_offline_pack.py"),
+             "--bundle", str(bundle_path), "--dest", str(dest), "--skip-download",
+             *extra_args],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=300)
+        return proc, dest
+
+    def test_带运行时_改pth装pip且安装脚本用它(self, tmp_path):
+        from agent.subagent import offline_pack as op
+
+        proc, dest = self._build(tmp_path, extra_args=(
+            "--bundle-python",
+            "--python-runtime-zip", str(self._fake_zip(tmp_path)),
+            "--pip-wheel", str(self._fake_pip(tmp_path))))
+        assert proc.returncode == 0, proc.stderr[-1500:]
+        py_dir = dest / "runtime" / "python"
+        assert (py_dir / "python.exe").is_file()
+        pth = list(py_dir.glob("*._pth"))[0].read_text(encoding="utf-8")
+        assert "import site" in pth                      # 打开 site（否则装好的依赖 import 不到）
+        assert "lib\\site-packages" in pth.lower()      # 把 site-packages 放进 sys.path
+        assert (py_dir / "Lib" / "site-packages" / "pip" / "__init__.py").is_file()
+        man = json.loads((dest / "pack_manifest.json").read_text(encoding="utf-8"))
+        assert man["runtime"]["embedded"] is True
+        assert man["runtime"]["python"]
+        ps1 = (dest / "install_offline.ps1").read_text(encoding="utf-8")
+        assert "runtime" in ps1 and "python.exe" in ps1   # 安装脚本优先用包内解释器
+        result = op.verify_pack_dir(str(dest))
+        assert result["ok"] is True
+        assert result["runtime"]["embedded"] is True
+
+    def test_运行时被删_自检报损坏(self, tmp_path):
+        from agent.subagent import offline_pack as op
+
+        proc, dest = self._build(tmp_path, extra_args=(
+            "--bundle-python",
+            "--python-runtime-zip", str(self._fake_zip(tmp_path)),
+            "--pip-wheel", str(self._fake_pip(tmp_path))))
+        assert proc.returncode == 0, proc.stderr[-1500:]
+        (dest / "runtime" / "python" / "python.exe").unlink()
+        result = op.verify_pack_dir(str(dest))
+        assert result["ok"] is False
+        assert result["code"] == "E_PACK_INTEGRITY"
+        assert any("runtime" in item for item in result["corrupt"])
+
+    def test_非_windows_目标拒绝带运行时(self, tmp_path):
+        proc, _dest = self._build(tmp_path, extra_args=(
+            "--target-platform", "manylinux2014_x86_64", "--bundle-python",
+            "--python-runtime-zip", str(self._fake_zip(tmp_path)),
+            "--pip-wheel", str(self._fake_pip(tmp_path))))
+        assert proc.returncode == 2
+        assert "只支持 Windows" in proc.stderr
+
+    def test_离线且不给_zip时如实拒绝(self, tmp_path):
+        proc, _dest = self._build(tmp_path, extra_args=("--bundle-python",))
+        assert proc.returncode == 2
+        assert "--python-runtime-zip" in proc.stderr
+
+
+def test_allow_sdist_改为在构建机构建_wheel():
+    """2026-12-03：--allow-sdist 不再是"把 sdist 塞进包"（目标机还得编译），而是 pip wheel 现场构建。
+    判据：argv 走 pip wheel + --wheel-dir，且不再带 --only-binary。"""
+    mod = _load_script("build_offline_pack.py")
+    captured = {}
+
+    class _P:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def runner(argv, **kw):
+        captured["argv"] = list(argv)
+        return _P()
+
+    out = mod._download(["pyautogui>=0.9.53"], "wh", allow_sdist=True, runner=runner)
+    assert out["returncode"] == 0
+    argv = captured["argv"]
+    assert argv[1:3] == ["-m", "pip"] and "wheel" in argv[:5]
+    assert "--wheel-dir" in argv
+    assert "--only-binary" not in argv
+    # 默认（不 allow-sdist）仍是 download + only-binary
+    captured.clear()
+    mod._download(["numpy"], "wh", allow_sdist=False, runner=runner)
+    argv2 = captured["argv"]
+    assert "download" in argv2[:5] and "--only-binary" in argv2

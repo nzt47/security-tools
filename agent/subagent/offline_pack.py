@@ -268,6 +268,7 @@ def verify_pack_dir(pack_dir: Any, *, python_version: Optional[str] = None,
     result: Dict[str, Any] = {
         "ok": False, "code": "", "detail": "", "version": "", "built_at": "",
         "name": "", "format": 0, "target": {}, "target_match": None, "wheels": 0, "bytes": 0,
+        "runtime": {},
         "declared": 0, "covered": 0, "missing": [], "corrupt": [],
         "warnings": [], "verified_offline": "",
     }
@@ -289,6 +290,12 @@ def verify_pack_dir(pack_dir: Any, *, python_version: Optional[str] = None,
     result["target"] = dict(target)
     verify = manifest.get("verify") if isinstance(manifest.get("verify"), Mapping) else {}
     result["verified_offline"] = str(verify.get("status") or "unknown")
+    # 内嵌运行时（2026-12-03）：清单说带了，就必须真有 python.exe，否则是半包（装了也起不来）
+    runtime = manifest.get("runtime") if isinstance(manifest.get("runtime"), Mapping) else {}
+    result["runtime"] = dict(runtime)
+    if runtime.get("embedded") and not os.path.isfile(
+            os.path.join(root, "runtime", "python", "python.exe")):
+        result["corrupt"].append("runtime/python/python.exe")
 
     # ① 关键文件存在 + 校验和（构建时写的 sha256，逐字节比）
     checksums = manifest.get("checksums") if isinstance(manifest.get("checksums"), Mapping) else {}
