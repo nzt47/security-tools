@@ -149,6 +149,9 @@ const RULES = {
 // 【为什么 blocked 里不用 YunshuServiceDown】告警规则表里已经有同名规则；同名两处会让
 // 既有用例的 getByText 命中多个节点（这次就撞了）。用一个规则表里没有、只在覆盖读数里出现的名字。
 
+// 顶部摘要行（2026-12-03）：只用到 summary 计数
+const UNITS = { summary: { ok: 17, warn: 1, error: 0, never: 0, total: 18 }, units: [], health_score: 97.8 }
+
 // ── fetch 打桩 ────────────────────────────────────────────────
 const fetchMock = vi.fn()
 
@@ -176,6 +179,9 @@ function installRoutesPassThrough(url: string) {
   // 2026-11-11：告警 Tab 顶部的「监控覆盖」两条只读端点（/api/alarms/* 走裸 fetch + 信封）
   if (url === '/api/alarms/coverage') return fakeResponse(COVERAGE, true)
   if (url === '/api/alarms/rules') return fakeResponse(RULES, true)
+  // 2026-12-03：顶部摘要行的两条读数（单位快照裸 JSON；工具列表带信封）
+  if (url.startsWith('/api/system/units')) return fakeResponse(UNITS, false)
+  if (url === '/api/tools/config') return fakeResponse([{ name: 'read_file', enabled: true }, { name: 'shell', enabled: false }], true)
   throw new Error('unexpected url: ' + url)
 }
 
@@ -325,6 +331,18 @@ describe('L3/L4 同名指标卡合并进维度卡', () => {
 //  页面渲染
 // ═══════════════════════════════════════════════════════════════
 describe('PanoramaHealth 渲染', () => {
+  it('顶部摘要行给出一屏三计数（单位 ok/warn/error · 工具启用 · 调度启用）', async () => {
+    render(<PanoramaHealth />)
+    const units = await screen.findByTestId('health-summary-units')
+    await waitFor(() => expect(units.textContent).toContain('17 ok'))
+    expect(units.textContent).toContain('1 warn')
+    const tools = screen.getByTestId('health-summary-tools')
+    expect(tools.textContent).toContain('启用 1')
+    expect(tools.textContent).toContain('共 2')
+    const sched = screen.getByTestId('health-summary-scheduler')
+    expect(sched.textContent).toContain('启用 0')
+  })
+
   it('状态条：心跳状态 / 上次更新时间 / 历史条数 / API 响应', async () => {
     render(<PanoramaHealth />)
     const bar = await screen.findByTestId('health-realtime-bar')

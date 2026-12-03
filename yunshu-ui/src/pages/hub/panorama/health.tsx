@@ -44,7 +44,7 @@
  * 任何数据源失败都上屏（顶栏数据源故障卡 + 各分区内联错误），不用空数组静默吞掉。
  */
 import ModeCard from './ModeCard'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -81,6 +81,8 @@ import {
   OBSERVABILITY_ALERTS,
   SCHEDULER_HISTORY,
   SCHEDULER_OVERVIEW,
+  SYSTEM_UNITS,
+  TOOLS_CONFIG,
 } from '@/api/endpoints'
 
 // ═══════════════════════════════════════════════════════════════
@@ -389,6 +391,11 @@ export function downsample<T>(rows: T[], cap = 240): T[] {
   return out
 }
 
+/** 顶部摘要行（2026-12-03）：只取计数，不搬明细 —— 明细在各自 Tab / 叶子 */
+export interface UnitsSummary { ok?: number; warn?: number; error?: number; never?: number; total?: number }
+export interface UnitsResp { ok?: boolean; error?: string; summary?: UnitsSummary; health_score?: number | null }
+export interface ToolLite { name?: string; enabled?: boolean }
+
 // ═══════════════════════════════════════════════════════════════
 //  数据源登记（失败必须上屏）
 // ═══════════════════════════════════════════════════════════════
@@ -397,6 +404,9 @@ export type SourceKey =
   | 'metrics' | 'alerts' | 'schedulerTasks' | 'schedulerHistory'
   // 2026-11-11（alarms-coverage-in-ui）：监控覆盖 / 规则覆盖率进「告警」Tab
   | 'alarmCoverage' | 'alarmRules'
+  // 2026-12-03 Owner：顶部摘要行要「一屏三计数」（单位 / 工具 / 调度），与 Tab 无关，
+  //   所以和心跳一样进主刷新队列；任一失败只降级成 MISSING + 上屏错误，不挡其它读数。
+  | 'systemUnits' | 'toolsConfig'
 
 // 展示用标签**引用端点常量**，不重复写路径字面量：
 //   ① 路径只有一处真值（改后端路径时不会漏改标签）；
@@ -413,6 +423,8 @@ export const SOURCE_LABELS: Record<SourceKey, string> = {
   schedulerHistory: SCHEDULER_HISTORY,
   alarmCoverage: ALARMS_COVERAGE,
   alarmRules: ALARMS_RULES,
+  systemUnits: SYSTEM_UNITS,
+  toolsConfig: TOOLS_CONFIG,
 }
 
 function errText(reason: unknown): string {
@@ -844,6 +856,10 @@ export default function PanoramaHealth() {
         },
       },
       { key: 'schedulerHistory', run: () => hubGet<SchedulerHistory>(SCHEDULER_HISTORY + '?limit=20') },
+      // 【2026-12-03 Owner】顶部摘要行的"一屏三计数"：单位 ok/warn/error、工具启用数、调度启用数。
+      //   单位快照 /api/system/units 是裸 JSON（与 unit-status.tsx 同口径）；工具列表带统一信封。
+      { key: 'systemUnits', run: () => hubGet<UnitsResp>(SYSTEM_UNITS) },
+      { key: 'toolsConfig', run: () => getEnvelope<ToolLite[]>(TOOLS_CONFIG) },
       // 【2026-11-11】告警 Tab 顶部的「监控覆盖」：两个只读端点各管一段 ——
       //   · /api/alarms/coverage：事件源清单 + 上一轮采集（哪个源本轮读不到）+ 可选 Prometheus
       //   · /api/alarms/rules   ：逐条规则状态/原因 + 覆盖率 + 采样环点数
@@ -885,6 +901,17 @@ export default function PanoramaHealth() {
     return () => clearInterval(timer)
   }, [load])
 
+  // 【2026-12-03 Owner】切 Tab 必须回到顶部：内容区是**父容器**在滚（不是每个 Tab 各自滚），
+  //   不重置就会"点了像没反应"—— 还停在原来的滚动位置，新 Tab 更短时只剩一片空白。
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    // jsdom / 老环境没有 scrollTo（用例里会 TypeError），退回 scrollTop —— 两者等价
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0 })
+    else el.scrollTop = 0
+  }, [tab])
+
   const hb = data.heartbeat as HeartbeatData | undefined
   const hbStatus = data.heartbeatStatus as HeartbeatStatus | undefined
   const hbHistory = data.heartbeatHistory as HeartbeatHistory | undefined
@@ -892,6 +919,12 @@ export default function PanoramaHealth() {
   const metrics = data.metrics as MetricsData | undefined
   const alerts = data.alerts as AlertsData | undefined
   const schedulerTasks = data.schedulerTasks as SchedulerTasks | undefined
+  // 顶部摘要行的三个读数（2026-12-03）：与 Tab 无关，任何 Tab 都该一眼看到"有没有东西在报红"
+  const unitSummary = (data.systemUnits as UnitsResp | undefined)?.summary
+  const toolList = (data.toolsConfig as ToolLite[] | undefined) ?? []
+  const toolsEnabled = toolList.filter((t) => t.enabled).length
+  const schedList = (schedulerTasks?.tasks ?? []) as { enabled?: boolean }[]
+  const schedEnabled = schedList.filter((t) => t.enabled).length
   const schedulerHistory = data.schedulerHistory as SchedulerHistory | undefined
   const alarmCoverage = data.alarmCoverage as AlarmCoverage | undefined
   const alarmRules = data.alarmRules as AlarmRulesPayload | undefined
@@ -1049,7 +1082,7 @@ export default function PanoramaHealth() {
         )}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
 
       {/* ── 顶部系统状态条（老页 .realtime-bar）── */}
       <div
@@ -1068,6 +1101,36 @@ export default function PanoramaHealth() {
           <span>API 响应: <span data-testid="health-api-latency" className="text-slate-300">{apiLatencyMs == null ? '-' : apiLatencyMs + 'ms'}</span></span>
           <span>历史数据: <span data-testid="health-history-count" className="text-slate-300">{hbStatus?.total_checks == null ? MISSING : hbStatus.total_checks}</span> 条</span>
         </div>
+      </div>
+
+      {/* ── 顶部摘要行（2026-12-03 Owner）：单位 ok/warn/error · 工具启用 · 调度启用 ──
+          原「平台能力」叶子唯一的独有价值就是"一屏三计数"（§11.58 删叶子时的结论），
+          按当时建议落在系统总览顶部；明细仍在各自 Tab / 叶子，这里只给计数。 */}
+      <div
+        data-testid="health-summary-strip"
+        className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1.5 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-2 text-xs text-slate-400"
+      >
+        <span data-testid="health-summary-units">
+          功能单位：
+          {unitSummary ? (
+            <>
+              <span className="text-emerald-400">{unitSummary.ok ?? 0} ok</span>
+              {' / '}
+              <span className={unitSummary.warn ? 'text-amber-400' : 'text-slate-300'}>{unitSummary.warn ?? 0} warn</span>
+              {' / '}
+              <span className={unitSummary.error ? 'text-red-400' : 'text-slate-300'}>{unitSummary.error ?? 0} error</span>
+              <span className="text-slate-500">{'（共 ' + (unitSummary.total ?? 0) + '）'}</span>
+            </>
+          ) : MISSING}
+        </span>
+        <span data-testid="health-summary-tools">
+          工具：启用 <span className="text-slate-200">{errors.toolsConfig ? MISSING : toolsEnabled}</span>
+          {' / 共 '}<span className="text-slate-300">{errors.toolsConfig ? MISSING : toolList.length}</span>
+        </span>
+        <span data-testid="health-summary-scheduler">
+          调度：启用 <span className="text-slate-200">{errors.schedulerTasks ? MISSING : schedEnabled}</span>
+          {' / 共 '}<span className="text-slate-300">{errors.schedulerTasks ? MISSING : schedList.length}</span>
+        </span>
       </div>
 
       {/* 数据源故障必须上屏 */}
