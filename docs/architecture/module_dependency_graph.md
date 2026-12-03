@@ -2922,8 +2922,8 @@ flowchart LR
     agent_subagent_memory_quota -.-> agent_memory_quota
     agent_subagent_observability -.-> agent_logging_utils
     agent_subagent_observability -.-> agent_monitoring_business_metrics
-    agent_subagent_offline_pack_build --> agent_subagent_offline_pack
     agent_subagent_offline_pack_build -.-> agent_utils
+    agent_subagent_offline_pack_build --> agent_subagent_offline_pack
     agent_subagent_peer_local_handler --> agent_subagent_local_inference
     agent_subagent_peer_local_handler --> agent_subagent_tool_loop
     agent_subagent_peers --> agent_subagent_callback_outbox
