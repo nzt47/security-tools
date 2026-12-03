@@ -52,4 +52,19 @@ describe('SubagentRowActions', () => {
     render(<SubagentRowActions name="alice" />)
     expect(screen.queryByRole('button', { name: /执行/ })).toBeNull()
   })
+  it('一键构建：POST 提交，再点一次只查状态不重复提交', async () => {
+    api.hubPost.mockResolvedValue({ ok: true, started: true, pid: 1 })
+    api.hubGet.mockResolvedValue({ build: { status: 'running', detail: 'pip 下载中' }, pack: { available: false } })
+    render(<SubagentRowActions name="alice" />)
+    fireEvent.click(screen.getByRole('button', { name: '构建离线包 alice' }))
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith(
+      '/api/subagent/alice/offline_pack/build', { bundle_python: false }))
+    expect((await screen.findByTestId('offline-pack-build-msg')).textContent).toContain('已提交')
+
+    api.hubPost.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: '构建离线包 alice' }))
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/subagent/alice/offline_pack/build'))
+    expect(api.hubPost).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByTestId('offline-pack-build-msg').textContent).toContain('构建中'))
+  })
 })

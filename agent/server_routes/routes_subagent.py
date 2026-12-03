@@ -881,6 +881,98 @@ def register_routes(app, state):
                          download_name="%s-offline-pack.tar.gz" % name,
                          mimetype="application/gzip")
 
+    # ═══════════════════════════════════════════════════
+    #  离线包「一键构建」（2026-12-03）：产品面不再只能跑 CLI
+    # ═══════════════════════════════════════════════════
+
+    def _export_bundle_for(name: str):
+        """按分身名导出 bundle（与 GET /bundle 同口径；不落任何密钥值）"""
+        from agent.subagent.bundle import build_bundle, secret_refs_from_env
+        from agent.subagent.dependencies import build_dependency_manifest
+        from agent.subagent.llm_factory import resolve_subagent_llm
+
+        mgr = getattr(Yunshu, "_subagent_mgr", None)
+        container = mgr.get(name) if callable(getattr(mgr, "get", None)) else None
+        if container is None:
+            raise KeyError(name)
+        cfg = getattr(container, "config", None)
+        if cfg is None:
+            raise RuntimeError("subagent has no config")
+        line_id = _active_line_id()
+        resolution = resolve_subagent_llm(
+            getattr(cfg, "model_id", ""),
+            parent_llm=getattr(Yunshu, "_llm", None),
+            temperature=getattr(cfg, "llm_temperature", None))
+        return build_bundle(
+            cfg, line_id=line_id, llm_resolution=resolution,
+            assembly=_bundle_assembly(line_id),
+            secret_refs=secret_refs_from_env(),
+            environment=build_dependency_manifest())
+
+    @app.route("/api/subagent/<name>/offline_pack/build", methods=["POST"])
+    @trace_route("Subagent")
+    @require_token
+    @log_request(show_response=False)
+    def api_subagent_offline_pack_build(name):
+        """在服务侧**后台构建**离线包（立即返回，状态用 GET 同路径查）
+
+        【为什么后台】pip download 是分钟级联网长任务，挂在请求上会超时、还会占死 worker
+        （GET 下载路由的注释同理）。这里只做「导出 bundle → 交给构建脚本」，不接受任意命令，
+        也不在请求里拼 pip 参数 —— 接口不能被用成远程执行。
+        【单飞】同名分身已有构建在跑 ⇒ 409 + E_PACK_BUILD_RUNNING（两个 pip 写同一个
+        wheelhouse 会互相踩）。
+        """
+        from agent.subagent.offline_pack import OfflinePackError, offline_pack_dir
+        from agent.subagent.offline_pack_build import (
+            E_PACK_BUILD_RUNNING, start as start_build)
+
+        body = request.get_json(silent=True) or {}
+        bundle_python = bool(body.get("bundle_python"))
+        pack_dir = offline_pack_dir()
+        if not pack_dir:
+            return _biz_fail("E_OFFLINE_PACK_NOT_CONFIGURED", 409)
+        try:
+            bundle = _export_bundle_for(name)
+        except KeyError:
+            return jsonify({"ok": False, "error_code": "E_SUBAGENT_NOT_FOUND",
+                            "error": "分身不存在: %s" % name}), 404
+        except ManifestSecretLeak as e:  # noqa: F821 由上层 import
+            logger.error("[SubagentAPI] 离线包构建被密钥闸拦下 name=%s: %s", name, e)
+            return _biz_fail("E_MANIFEST_SECRET_LEAK", 409)
+        except Exception as e:  # noqa: BLE001
+            return _fail(e)
+        try:
+            started = start_build(name, bundle, pack_dir=pack_dir,
+                                  bundle_python=bundle_python)
+        except OfflinePackError as e:
+            status = 409 if e.code in ("E_PACK_BUILD_RUNNING",) else 400
+            logger.info("[SubagentAPI] 离线包构建被拒 name=%s code=%s", name, e.code)
+            return jsonify({"ok": False, "error_code": e.code, "error": str(e)}), status
+        except Exception as e:  # noqa: BLE001
+            return _fail(e)
+        logger.info("[SubagentAPI] 离线包构建已提交 name=%s pid=%s bundle_python=%s",
+                    name, started.get("pid"), bundle_python)
+        return jsonify({"ok": True, "started": True, "pid": started.get("pid"),
+                        "status": "running",
+                        "detail": "已提交后台构建；用 GET 同路径查进度，完成后下载「离线包」"}), 202
+
+    @app.route("/api/subagent/<name>/offline_pack/build", methods=["GET"])
+    @require_token
+    def api_subagent_offline_pack_build_status(name):
+        """构建状态（running / done / failed / idle）+ 当前可下载性
+
+        【如实】进程死了但没有成功标记 ⇒ failed，不沿用 running；包不存在 ⇒ available=false。
+        """
+        from agent.subagent.offline_pack import offline_pack_dir, pack_status
+        from agent.subagent.offline_pack_build import read_status
+
+        build = read_status(name)
+        try:
+            pack = pack_status(name, pack_dir=offline_pack_dir())
+        except Exception as e:  # noqa: BLE001 读面不该 500
+            pack = {"available": False, "code": "", "reason": str(e)}
+        return jsonify({"ok": True, "build": build, "pack": pack})
+
     @app.route("/api/subagent/import", methods=["POST"])
     @trace_route("Subagent")
     @require_token

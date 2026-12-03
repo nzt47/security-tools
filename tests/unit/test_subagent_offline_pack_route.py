@@ -126,3 +126,34 @@ class TestP2Route:
         rules = {str(r.rule) for r in app.url_map.iter_rules()}
         assert "/api/subagent/<name>/offline_pack" in rules
 
+
+
+class TestP4BuildRoute:
+    """2026-12-03：产品面「一键构建」的两个读/写面（后台构建，不在请求里跑 pip）"""
+
+    def test_未配置交付目录时_POST_409(self, monkeypatch, tmp_path):
+        client, _app = _make_client(monkeypatch, tmp_path)
+        monkeypatch.delenv(ENV_OFFLINE_PACK_DIR, raising=False)
+        r = client.post("/api/subagent/sa-1/offline_pack/build", json={})
+        assert r.status_code == 409
+        assert r.get_json()["error_code"] == "E_OFFLINE_PACK_NOT_CONFIGURED"
+
+    def test_配置了目录但分身不存在即_404(self, monkeypatch, tmp_path):
+        client, _app = _make_client(monkeypatch, tmp_path)
+        monkeypatch.setenv(ENV_OFFLINE_PACK_DIR, str(tmp_path))
+        r = client.post("/api/subagent/sa-1/offline_pack/build", json={})
+        assert r.status_code == 404
+        assert r.get_json()["error_code"] == "E_SUBAGENT_NOT_FOUND"
+
+    def test_状态读面回_idle_与可下载性(self, monkeypatch, tmp_path):
+        from agent.subagent import offline_pack_build as build_mod
+
+        monkeypatch.setattr(build_mod, "build_root", lambda: str(tmp_path / "builds"))
+        client, _app = _make_client(monkeypatch, tmp_path)
+        monkeypatch.setenv(ENV_OFFLINE_PACK_DIR, str(tmp_path / "packs"))
+        r = client.get("/api/subagent/sa-1/offline_pack/build")
+        assert r.status_code == 200
+        body = r.get_json()
+        assert body["ok"] is True
+        assert body["build"]["status"] == "idle"
+        assert body["pack"]["available"] is False

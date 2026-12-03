@@ -685,6 +685,9 @@ export const SUBAGENT_CAPABILITIES = '/api/subagent/capabilities';
 export const subagentByName = (name: string) => `/api/subagent/${encodeURIComponent(name)}`;
 export const subagentReload = (name: string) => `/api/subagent/${encodeURIComponent(name)}/reload`;
 export const subagentOfflinePack = (name: string) => `/api/subagent/${encodeURIComponent(name)}/offline_pack`;
+// 离线包「一键构建」：POST 提交后台构建、GET 查状态（同一个路径；2026-12-03）
+export const subagentOfflinePackBuild = (name: string) =>
+  `/api/subagent/${encodeURIComponent(name)}/offline_pack/build`;
 export const subagentDelegateByName = (name: string) => `/api/subagent/${encodeURIComponent(name)}/delegate`;
 export const subagentDestroyByName = (name: string) => `/api/subagent/${encodeURIComponent(name)}/destroy`;
 // 可带走 bundle（S5）：GET 导出一个分身的包 / POST 从包导入（见 agent/subagent/bundle.py）

@@ -12,10 +12,10 @@
  * 真执行入口是「委派」（delegate），已在组装台里接线。
  */
 import { useState } from 'react'
-import { Download, Info, Loader2, PenLine, RefreshCw } from 'lucide-react'
+import { Download, Info, Loader2, PackagePlus, PenLine, RefreshCw } from 'lucide-react'
 import { Button, CodeBlock, hubGet, hubPost, Notice } from '../components/ui'
 import SubagentRoleEditor, { type RoleEditorCatalog, type RoleEditorRole } from '@/components/SubagentRoleEditor'
-import { subagentByName, subagentOfflinePack, subagentReload } from '@/api/endpoints'
+import { subagentByName, subagentOfflinePack, subagentOfflinePackBuild, subagentReload } from '@/api/endpoints'
 
 const BTN = 'inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-micro text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -36,6 +36,9 @@ export default function SubagentRowActions({
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null)
   const [confirmReload, setConfirmReload] = useState(false)
   const [roleOpen, setRoleOpen] = useState(false)
+  // 离线包一键构建（2026-12-03）：POST 提交后台构建，再点一次查状态
+  const [buildState, setBuildState] = useState<'idle' | 'running' | 'done' | 'failed'>('idle')
+  const [buildMsg, setBuildMsg] = useState('')
 
   const fail = (label: string, e: unknown) => setErr(label + '：' + (e instanceof Error ? e.message : String(e)))
 
@@ -55,6 +58,25 @@ export default function SubagentRowActions({
       setMsg('已热更新：' + name + (r?.message ? '（' + r.message + '）' : ''))
       setConfirmReload(false)
     } catch (e) { fail('热更新失败', e) } finally { setBusy('') }
+  }
+
+  /** 提交构建；已在构建中时改为「查状态」（同名单飞，后端会 409） */
+  const buildPack = async () => {
+    setBusy('build'); setErr(''); setBuildMsg('')
+    try {
+      if (buildState === 'running') {
+        const s = await hubGet<{ build?: { status?: string; detail?: string } }>(subagentOfflinePackBuild(name))
+        const st = s?.build?.status || 'unknown'
+        if (st === 'done') { setBuildState('done'); setBuildMsg('离线包已生成，点「离线包」下载') ; return }
+        if (st === 'failed') { setBuildState('failed'); setErr('构建失败：' + (s?.build?.detail || '详见 build.log')); return }
+        setBuildMsg('构建中…' + (s?.build?.detail ? '（' + s.build.detail + '）' : ''))
+        return
+      }
+      const r = await hubPost<{ ok?: boolean; error?: string }>(subagentOfflinePackBuild(name), { bundle_python: false })
+      if (r?.ok === false) { setErr('构建未提交：' + (r.error || 'ok=false')); return }
+      setBuildState('running')
+      setBuildMsg('已提交后台构建（几分钟）；完成后再点「构建中」查状态')
+    } catch (e) { fail('构建离线包失败', e) } finally { setBusy('') }
   }
 
   const loading = busy !== ''
@@ -88,7 +110,21 @@ export default function SubagentRowActions({
         <a href={subagentOfflinePack(name)} download className={BTN} aria-label={'下载离线包 ' + name}>
           <Download size={10} /> 离线包
         </a>
+        {/* 一键构建（2026-12-03）：服务侧后台跑 scripts/build_offline_pack.py，不在请求里构建 */}
+        <Button
+          type="button" variant="default" size="xs"
+          onClick={() => void buildPack()}
+          disabled={loading}
+          aria-label={'构建离线包 ' + name}
+          data-testid={'subagent-build-pack-' + name}
+          title="在服务后台构建离线包（联网下载依赖，几分钟）"
+        >
+          {busy === 'build' ? <Loader2 size={10} className="animate-spin" /> : <PackagePlus size={10} />}
+          {buildState === 'running' ? '构建中' : '构建'}
+        </Button>
       </div>
+
+      {buildMsg && <div className="text-micro text-slate-400" data-testid="offline-pack-build-msg">{buildMsg}</div>}
 
       {confirmReload && (
         <div className="flex flex-wrap items-center justify-end gap-1 rounded-sm border border-amber-900/50 bg-amber-500/5 px-1.5 py-1">
