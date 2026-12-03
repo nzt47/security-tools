@@ -735,6 +735,7 @@ flowchart LR
         agent_subagent_memory_quota["agent.subagent.memory_quota"]
         agent_subagent_observability["agent.subagent.observability"]
         agent_subagent_offline_pack["agent.subagent.offline_pack"]:::crosslayer
+        agent_subagent_offline_pack_build["agent.subagent.offline_pack_build"]:::crosslayer
         agent_subagent_peer_local_handler["agent.subagent.peer_local_handler"]
         agent_subagent_peers["agent.subagent.peers"]:::crosslayer
         agent_subagent_persistence["agent.subagent.persistence"]
@@ -2550,6 +2551,13 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_tools_subagent_tools
     agent_server_routes_routes_subagent -.-> agent_subagent_fork_context
     agent_server_routes_routes_subagent -.-> agent_subagent_bundle
+    agent_server_routes_routes_subagent -.-> agent_subagent_dependencies
+    agent_server_routes_routes_subagent -.-> agent_subagent_llm_factory
+    agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack
+    agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack_build
+    agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack
+    agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack_build
+    agent_server_routes_routes_subagent -.-> agent_subagent_bundle
     agent_server_routes_routes_subagent -.-> agent_subagent_callback_channel
     agent_server_routes_routes_subagent -.-> agent_subagent_runs
     agent_server_routes_routes_subagent -.-> agent_subagent_runs
@@ -2914,6 +2922,8 @@ flowchart LR
     agent_subagent_memory_quota -.-> agent_memory_quota
     agent_subagent_observability -.-> agent_logging_utils
     agent_subagent_observability -.-> agent_monitoring_business_metrics
+    agent_subagent_offline_pack_build --> agent_subagent_offline_pack
+    agent_subagent_offline_pack_build -.-> agent_utils
     agent_subagent_peer_local_handler --> agent_subagent_local_inference
     agent_subagent_peer_local_handler --> agent_subagent_tool_loop
     agent_subagent_peers --> agent_subagent_callback_outbox
@@ -3342,9 +3352,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 850
-- 模块节点数: 733
-- 依赖边数: 2471
-- 跨层调用数: 1564
+- 扫描文件数: 851
+- 模块节点数: 734
+- 依赖边数: 2480
+- 跨层调用数: 1572
 - 违规调用数: 0
 - 动态 import 数: 1
