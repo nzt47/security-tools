@@ -123,6 +123,57 @@ def test_gap_summary_fresh_vs_stale(tmp_path):
     assert "阈值" in stale["detail"]
 
 
+def test_sync_once_failure_records_reason_and_keeps_last_success(tmp_path):
+    """失败要落在读面上：synced_at/runs 不动，只多 last_error + last_attempt_at。"""
+    out = tmp_path / "status.json"
+    first = cs.sync_once(out_path=out, runner=_runner(GH_ROWS))
+    assert first["status"] == "written"
+    before = json.loads(out.read_text(encoding="utf-8"))
+
+    second = cs.sync_once(out_path=out, runner=_runner([], code=4, stderr="not logged in"))
+    assert second["status"] == "unavailable"
+    after = json.loads(out.read_text(encoding="utf-8"))
+    assert after["synced_at"] == before["synced_at"]      # 年龄仍指"上次成功"
+    assert len(after["runs"]) == 1                        # 上次成功的读数不被抹掉
+    assert "exit=4" in after["last_error"]
+    assert after["last_attempt_at"]
+
+
+def test_sync_once_failure_never_creates_status_file(tmp_path):
+    """从未成功过 ⇒ 不造文件（单位看板按 never 不计分，不伪装成"有数据但过期"）。"""
+    out = tmp_path / "status.json"
+    result = cs.sync_once(out_path=out, runner=_runner([], code=4, stderr="not logged in"))
+    assert result["status"] == "unavailable"
+    assert not out.exists()
+
+
+def test_stale_read_surfaces_last_error(tmp_path):
+    """过期时 detail / 看板 issue 都要带失败原因（2026-12-03 gh 未认证事故的判据）。"""
+    path = tmp_path / "status.json"
+    path.write_text(json.dumps({
+        "synced_at": _iso(3.0), "runs": [],
+        "last_attempt_at": _iso(0.1),
+        "last_error": "gh 失败（exit=4）：not logged in",
+    }), encoding="utf-8")
+    gap = cs.gap_summary(out_path=path)
+    assert gap["stale"] is True
+    assert gap["last_error"].startswith("gh 失败")
+    assert "最近一次失败" in gap["detail"]
+    probe = cs.unit_probe(out_path=path)
+    assert probe["status"] == "warn"
+    assert any("exit=4" in i for i in probe["issues"])
+
+
+def test_fresh_read_has_no_issues(tmp_path):
+    """未过期时看板不许残留"已过期"文案（2026-12-03 自查发现的回归）。"""
+    path = tmp_path / "status.json"
+    path.write_text(json.dumps({"synced_at": _iso(0.2), "runs": [],
+                                "last_error": "上一轮失败过"}), encoding="utf-8")
+    probe = cs.unit_probe(out_path=path)
+    assert probe["status"] == "ok"
+    assert probe["issues"] == []
+
+
 def test_register_disabled_by_env(monkeypatch):
     monkeypatch.setenv(cs.ENV_ENABLED, "0")
     assert cs.register_ci_sync_scheduler(_Scheduler())["status"] == "disabled"

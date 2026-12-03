@@ -170,6 +170,33 @@ def build_payload(runs: List[Dict[str, Any]], *, repo: str = "") -> Dict[str, An
     }
 
 
+def _now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _record_failure(reason: str, path: Path) -> None:
+    """把"这一轮没同步成"如实登记到**已有**状态文件（不造文件、不动 synced_at）。
+
+    【为什么要它】2026-12-03 实测：后端被 SYSTEM 看护拉起后 `gh` 没有用户凭据
+    （exit=4 未认证），同步连续失败 3 小时；单位看板只说"已过期"，**原因只在服务日志里**，
+    排查要先翻日志才知道是认证问题。失败原因必须落在读面上。
+    【为什么不造文件】从未成功过 = 状态源没有数据（单位看板按 never 不计分）；
+    写个空骨架会把它伪装成"曾经有过数据"，与既有"失败不写假文件"契约冲突。
+    【为什么不动 synced_at】年龄永远表示"上次**成功**同步是几点"，失败不能让过期判定变新鲜。
+    """
+    payload = read_status(path)
+    if payload is None:
+        return
+    payload["last_attempt_at"] = _now_iso()
+    payload["last_error"] = str(reason or "")[:300]
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001 登记失败只记日志（不影响本轮返回值）
+        logger.warning("[CISync] 失败登记写入失败（%s）", type(exc).__name__)
+
+
 def sync_once(*, limit: int = DEFAULT_LIMIT, out_path: Optional[Path] = None,
               runner: Optional[Runner] = None,
               repo: Optional[str] = None) -> Dict[str, Any]:
@@ -182,6 +209,7 @@ def sync_once(*, limit: int = DEFAULT_LIMIT, out_path: Optional[Path] = None,
     runs, reason = _run_gh(max(1, int(limit)), runner=runner)
     if runs is None:
         logger.warning("[CISync] 本轮同步未完成：%s", reason)
+        _record_failure(reason, _out_path(out_path))
         return {"status": "unavailable", "reason": reason, "path": str(_out_path(out_path))}
     payload = build_payload(runs, repo=repo if repo is not None else _repo_slug(runner))
     path = _out_path(out_path)
@@ -243,6 +271,8 @@ def gap_summary(*, out_path: Optional[Path] = None,
     synced_at = payload.get("synced_at")
     age = _age_seconds(synced_at, ts)
     runs = payload.get("runs") if isinstance(payload.get("runs"), list) else []
+    last_error = payload.get("last_error")
+    last_attempt_at = payload.get("last_attempt_at")
     stale = age is None or age > STALE_MAX_AGE_SECONDS
     if age is None:
         detail = "状态文件里没有可解析的 synced_at ⇒ 视为过期"
@@ -252,15 +282,31 @@ def gap_summary(*, out_path: Optional[Path] = None,
     else:
         detail = "最后同步 %.0f 分钟前（阈值 %.0f 小时）" % (
             age / 60.0, STALE_MAX_AGE_SECONDS / 3600.0)
+    # 【2026-12-03】过期时把"最近一次失败原因"并进 detail：读面上直接给原因，不用翻日志。
+    if stale and last_error:
+        detail = "%s；最近一次失败：%s" % (detail, str(last_error)[:200])
     return {
         "available": True,
         "last_sync_at": synced_at,
+        "last_attempt_at": last_attempt_at,
+        "last_error": last_error,
         "age_seconds": age,
         "stale": stale,
         "max_age_seconds": STALE_MAX_AGE_SECONDS,
         "runs": len(runs),
         "detail": detail,
     }
+
+
+def _stale_issues(gap: Dict[str, Any]) -> List[str]:
+    """过期时的看板 issue：既有口径一条 + 失败原因（有就如实给出）。未过期 ⇒ 空。"""
+    if not gap.get("stale"):
+        return []
+    issues = ["CI 状态已过期：采集层按不可用处理（既不报警也不判恢复）"]
+    err = gap.get("last_error")
+    if err:
+        issues.append("最近一次同步失败：%s" % str(err)[:200])
+    return issues
 
 
 def unit_probe(*, out_path: Optional[Path] = None,
@@ -280,7 +326,7 @@ def unit_probe(*, out_path: Optional[Path] = None,
             else round(float(gap["age_seconds"]), 1),
             "max_age_seconds": STALE_MAX_AGE_SECONDS,
         },
-        "issues": ["CI 状态已过期：采集层按不可用处理（既不报警也不判恢复）"] if stale else [],
+        "issues": _stale_issues(gap),
         "last_activity": gap.get("last_sync_at"),
     }
 

@@ -3,6 +3,14 @@
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
+   "id": "ops-service-identity-gh",
+   "status": "open",
+   "priority": "P1",
+   "title": "后端运行身份：SYSTEM 看护拉起后没有用户凭据（gh exit=4 ⇒ CI 状态同步退化）",
+   "criteria": "2026-12-03 12:0x 实测：计划任务 YunshuWorkbench（scripts/service_run.py，UserId=SYSTEM，每 ~5 分钟探端口）在部署停后端的窗口里抢先拉起 SYSTEM 实例；SYSTEM 读不到交互用户 keyring ⇒ gh exit=4，data/ci/status.json 停 08:50（3.2h），ops.ci_sync 是唯一 warn。commit/bundle 三处读数仍一致，身份错了看不出来。",
+   "next": "已恢复到可恢复：停 SYSTEM 实例、以交互用户重启（pid 45428）⇒ 12:07:52 同步成功；ci_status 已把 last_error/last_attempt_at 做进读面（13 passed / 相关 107 passed）。待决：根治需 GH_TOKEN（有 PAT 才做，禁止硬编码）或改运行身份；在此之前部署必须 先 Disable-ScheduledTask YunshuWorkbench → 部署 → Enable，并核对后端 owner 是交互用户。"
+  },
+  {
    "id": "session-index-recency",
    "status": "done",
    "priority": "P2",
