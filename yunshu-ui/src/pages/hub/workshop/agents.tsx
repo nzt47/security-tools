@@ -172,9 +172,9 @@ export interface WorkshopViewDef {
 
 /** 五个视图：顺序 = 「先有分身 → 再装一个 → 装好带走 → 再看它拿到什么 → 再看四个面」 */
 export const WORKSHOP_VIEWS: WorkshopViewDef[] = [
-  { id: 'agents', label: '分身', icon: Users, hint: '存活分身列表与销毁（生效模型 / 角色来源见表中徽章）' },
+  { id: 'agents', label: '分身', icon: Users, hint: '存活分身列表与销毁（生效模型 / 角色来源见表中徽章；行操作里可「构建」离线包）' },
   { id: 'assembly', label: '组装台', icon: Hammer, hint: '六步拼装一个主权分身：主权清单（三态）+ 装配预览（真实请求体）' },
-  { id: 'replicate', label: '带走 / 自复制', icon: Package, hint: '把一个分身打包导出 bundle，或从包导入（真实端点，过密钥闸）' },
+  { id: 'replicate', label: '带走 / 自复制', icon: Package, hint: '导出/导入 bundle；离线包在「分身」视图的行操作里「构建」（服务端后台打包，完成后同行下载）' },
   { id: 'lines', label: '主线档案', icon: Route, hint: '能力平面档案（权重 / 核心工具 / 效果上限 / 技能包 / 提示词）与实时装配预览' },
   { id: 'line-assembly', label: '主线 × 四面', icon: Layers, hint: '一条主线在工具 / 技能 / 提示词 / 分身四个面上的横向对比' },
 ]
