@@ -11,10 +11,8 @@
  */
 import { useState } from 'react'
 import { Download, Loader2, RotateCcw, Trash2 } from 'lucide-react'
-import { Button, Checkbox, CodeBlock, hubDelete, hubPost, Input, Notice } from '../components/ui'
+import { Button, Checkbox, CodeBlock, hubDelete, hubDownload, hubPost, Input, Notice } from '../components/ui'
 import { ASSETS_EXPORT, ASSETS_RESTORE, assetBackupById } from '@/api/endpoints'
-
-const BTN = 'inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-caption text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50'
 
 
 export default function AssetsMigration() {
@@ -49,6 +47,18 @@ export default function AssetsMigration() {
     } catch (e) { fail('删除备份失败（不存在时后端 404）', e) } finally { setBusy('') }
   }
 
+  /**
+   * 导出必须带令牌取回：受保护路由是 Authorization 头鉴权，<a href download> 不带令牌 ⇒ 401。
+   * 文件名优先取响应头 Content-Disposition（后端是 assets_export_<ts>.json），取不到用兜底名。
+   */
+  const exportAssets = async () => {
+    setBusy('export'); setErr(''); setMsg(''); setDetail(null)
+    try {
+      await hubDownload(ASSETS_EXPORT, 'assets_export.json')
+      setMsg('资产导出已开始下载')
+    } catch (e) { fail('导出失败', e) } finally { setBusy('') }
+  }
+
   const loading = busy !== ''
 
   return (
@@ -58,9 +68,10 @@ export default function AssetsMigration() {
         <h3 className="text-body font-semibold text-slate-200">备份与迁移</h3>
         <span className="text-micro text-slate-500">导出全部资产 / 从备份恢复 / 删除指定备份</span>
         <div className="ml-auto">
-          <a href={ASSETS_EXPORT} download className={BTN} aria-label="导出全部资产">
-            <Download size={11} /> 导出 JSON
-          </a>
+          <Button type="button" variant="default" size="xs" onClick={() => void exportAssets()}
+            disabled={loading} loading={busy === 'export'} aria-label="导出全部资产">
+            {busy === 'export' ? null : <Download size={11} />} 导出 JSON
+          </Button>
         </div>
       </div>
 

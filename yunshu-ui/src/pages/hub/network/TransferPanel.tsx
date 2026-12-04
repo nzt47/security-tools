@@ -13,8 +13,7 @@ import { useCallback, useState } from 'react'
 import { Download, Loader2, Upload } from 'lucide-react'
 import { Button, Checkbox, CodeBlock, hubGet, hubPost, Notice, Textarea } from '../components/ui'
 import { NETWORK_CONFIG_EXPORT, NETWORK_CONFIG_IMPORT } from '@/api/endpoints'
-
-const BTN = 'inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-caption text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50'
+import { downloadFile } from '@/utils/system'
 
 
 export default function NetworkTransfer() {
@@ -57,6 +56,21 @@ export default function NetworkTransfer() {
     } catch (e) { fail('导入失败', e) } finally { setBusy('') }
   }
 
+  /**
+   * 落盘导出（2026-12-04 修 401）：该路由返回的是 JSON 信封 {ok, config_json}，不是附件
+   * ⇒ 不能直接用 hubDownload（会把信封存成文件）。这里用带令牌的 hubGet 取回，
+   * 只把 config_json 写成文件。旧实现是 <a href download>：不带 Authorization ⇒ 401。
+   */
+  const downloadConfig = async () => {
+    setBusy('download'); setErr(''); setMsg('')
+    try {
+      const r = await hubGet<{ config_json?: string; error?: string }>(NETWORK_CONFIG_EXPORT)
+      if ((r as { error?: string })?.error) { setErr('下载失败：' + r.error); return }
+      downloadFile('network-config.json', [r?.config_json ?? '{}'], 'application/json')
+      setMsg('网络配置已开始下载（api_key 已脱敏）')
+    } catch (e) { fail('下载失败', e) } finally { setBusy('') }
+  }
+
   const loading = busy !== ''
 
   return (
@@ -66,9 +80,10 @@ export default function NetworkTransfer() {
         <h3 className="text-body font-semibold text-slate-200">配置迁移</h3>
         <span className="text-micro text-amber-400">导出是脱敏的（api_key 只剩尾号）；导入是整体替换</span>
         <div className="ml-auto flex items-center gap-1.5">
-          <a href={NETWORK_CONFIG_EXPORT} download className={BTN} aria-label="下载网络配置">
-            <Download size={11} /> 下载
-          </a>
+          <Button type="button" variant="default" size="xs" onClick={() => void downloadConfig()}
+            disabled={loading} loading={busy === 'download'} aria-label="下载网络配置">
+            {busy === 'download' ? null : <Download size={11} />} 下载
+          </Button>
           <Button type="button" variant="default" size="xs" onClick={() => void pullExport()} disabled={loading} aria-label="载入当前配置">
             {busy === 'export' ? <Loader2 size={11} className="animate-spin" /> : null} 载入当前配置
           </Button>

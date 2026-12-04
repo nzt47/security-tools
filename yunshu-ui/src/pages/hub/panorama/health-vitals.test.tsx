@@ -7,12 +7,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPut: vi.fn(), hubDelete: vi.fn() }))
+const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPut: vi.fn(), hubDelete: vi.fn(), hubDownload: vi.fn() }))
 vi.mock('../components/ui', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   hubGet: api.hubGet,
   hubPut: api.hubPut,
   hubDelete: api.hubDelete,
+  hubDownload: api.hubDownload,
 }))
 
 import HealthVitals from './health-vitals'
@@ -23,6 +24,7 @@ afterEach(() => {
   api.hubGet.mockReset()
   api.hubPut.mockReset()
   api.hubDelete.mockReset()
+  api.hubDownload.mockReset()
 })
 
 function healthGets() {
@@ -51,6 +53,17 @@ describe('HealthVitals', () => {
     await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/health/history?limit=5'))
     expect(await screen.findByText('availability')).toBeTruthy()
     expect(screen.getByText(/YunshuHealthScoreCritical/)).toBeTruthy()
+  })
+
+  it('导出报告走带令牌的 hubDownload（<a href download> 会 401）', async () => {
+    healthGets()
+    api.hubDownload.mockResolvedValue(undefined)
+    render(<HealthVitals />)
+    await screen.findByText('availability')
+
+    fireEvent.click(screen.getByRole('button', { name: '导出健康度报告' }))
+    await waitFor(() => expect(api.hubDownload).toHaveBeenCalledWith('/api/health/export', 'health-report.json'))
+    expect(await screen.findByText(/已开始下载/)).toBeTruthy()
   })
 
   it('快速体检走 GET quick-check 并显示耗时', async () => {

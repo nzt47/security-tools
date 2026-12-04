@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   Activity, AlertTriangle, Download, Gauge, Loader2, RefreshCw, Save, ShieldCheck, Zap,
 } from 'lucide-react'
-import { Button, Checkbox, ErrorBox, hubGet, hubPut, Notice, Textarea } from '../components/ui'
+import { Button, Checkbox, ErrorBox, hubDownload, hubGet, hubPut, Notice, Textarea } from '../components/ui'
 import {
   HEALTH_ALERTS,
   HEALTH_EXPORT,
@@ -25,8 +25,6 @@ import {
   HEALTH_TREND,
   HEALTH_WEIGHTS,
 } from '@/api/endpoints'
-
-const BTN = 'inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-caption text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50'
 
 interface Dimension { score?: number; weight?: number; indicators?: Record<string, number>; issues?: unknown[] }
 interface ScoreResp {
@@ -116,6 +114,18 @@ export default function HealthVitals() {
     } catch (e) { fail('保存权重失败', e) } finally { setBusy('') }
   }
 
+  /**
+   * 导出报告：GET /api/health/export（默认 JSON，?format=csv 才回附件）。
+   * 受保护路由带 Authorization 头才能取到 ⇒ 必须走 hubDownload，<a href download> 会 401。
+   */
+  const exportReport = async () => {
+    setBusy('export'); setErr(''); setMsg('')
+    try {
+      await hubDownload(HEALTH_EXPORT, 'health-report.json')
+      setMsg('健康度报告已开始下载')
+    } catch (e) { fail('导出报告失败', e) } finally { setBusy('') }
+  }
+
   useEffect(() => { void loadAll() }, [loadAll])
 
   const loading = busy !== ''
@@ -130,10 +140,11 @@ export default function HealthVitals() {
           分维度得分 / 趋势 / 历史 / 告警 / 权重 / 一次毫秒级快速体检
         </span>
         <div className="ml-auto flex items-center gap-1.5">
-          {/* 导出走浏览器下载（GET 返回文件），不经过 hubGet 的 JSON 解析 */}
-          <a href={HEALTH_EXPORT} download className={BTN} aria-label="导出健康度报告">
-            <Download size={11} /> 导出报告
-          </a>
+          {/* 导出走 hubDownload：受保护路由要令牌，浏览器直连 <a href> 会 401 */}
+          <Button type="button" variant="default" size="xs" onClick={() => void exportReport()}
+            disabled={loading} loading={busy === 'export'} aria-label="导出健康度报告">
+            {busy === 'export' ? null : <Download size={11} />} 导出报告
+          </Button>
           <Button type="button" variant="accent" size="xs" onClick={() => void runQuick()} disabled={loading} aria-label="快速体检">
             {busy === 'quick' ? <Loader2 size={11} className="animate-spin" /> : <Zap size={11} />} 快速体检
           </Button>

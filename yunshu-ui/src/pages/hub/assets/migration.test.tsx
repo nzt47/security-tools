@@ -1,17 +1,21 @@
 /**
  * 资产迁移 + 网络迁移 —— 5 条端点
- * 锁：导出是下载链接（不走 JSON 请求）；恢复/删除/导入都必须先勾确认。
+ * 锁：导出走带令牌的 hubDownload（<a href download> 在受保护路由上会 401）；
+ *     恢复/删除/导入都必须先勾确认。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPost: vi.fn(), hubDelete: vi.fn() }))
+const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPost: vi.fn(), hubDelete: vi.fn(), hubDownload: vi.fn() }))
+const sys = vi.hoisted(() => ({ downloadFile: vi.fn() }))
 vi.mock('../components/ui', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   hubGet: api.hubGet,
   hubPost: api.hubPost,
   hubDelete: api.hubDelete,
+  hubDownload: api.hubDownload,
 }))
+vi.mock('@/utils/system', () => sys)
 
 import AssetsMigration from '../assets/MigrationPanel'
 import NetworkTransfer from '../network/TransferPanel'
@@ -21,6 +25,8 @@ afterEach(() => {
   api.hubGet.mockReset()
   api.hubPost.mockReset()
   api.hubDelete.mockReset()
+  api.hubDownload.mockReset()
+  sys.downloadFile.mockReset()
 })
 
 describe('AssetsMigration', () => {
@@ -29,8 +35,9 @@ describe('AssetsMigration', () => {
     api.hubDelete.mockResolvedValue({ ok: true })
     render(<AssetsMigration />)
 
-    const link = screen.getByRole('link', { name: '导出全部资产' }) as HTMLAnchorElement
-    expect(link.getAttribute('href')).toBe('/api/assets/export')
+    // 导出按钮不再是 <a href download>（不带 Authorization ⇒ 401），走 hubDownload
+    fireEvent.click(screen.getByRole('button', { name: '导出全部资产' }))
+    await waitFor(() => expect(api.hubDownload).toHaveBeenCalledWith('/api/assets/export', 'assets_export.json'))
 
     const restore = screen.getByRole('button', { name: '恢复资产' }) as HTMLButtonElement
     expect(restore.disabled).toBe(true)
@@ -65,6 +72,20 @@ describe('NetworkTransfer', () => {
     await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith('/api/network-config/import', {
       config_json: '{"llm":{"enabled":true}}',
     }))
+  })
+
+  it('下载走带令牌的 hubGet + downloadFile，只落盘 config_json（不是信封）', async () => {
+    api.hubGet.mockResolvedValue({ ok: true, config_json: '{"llm":{"enabled":true}}' })
+    render(<NetworkTransfer />)
+
+    fireEvent.click(screen.getByRole('button', { name: '下载网络配置' }))
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/network-config/export'))
+    await waitFor(() => expect(sys.downloadFile).toHaveBeenCalled())
+    const [name, parts, mime] = sys.downloadFile.mock.calls[0] as [string, string[], string]
+    expect(name).toBe('network-config.json')
+    expect(String(parts[0])).toContain('"llm"')
+    expect(String(parts[0])).not.toContain('config_json')
+    expect(mime).toBe('application/json')
   })
 
   it('坏 JSON 不发请求', async () => {
