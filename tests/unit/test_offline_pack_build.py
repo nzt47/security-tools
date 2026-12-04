@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -117,3 +118,92 @@ def test_非法名字拒绝(bad, root):
 
 def test_从未构建即_idle(root):
     assert b.read_status("sa-2")["status"] == "idle"
+
+
+# ── 2026-12-04：阶段提示 / 包版本读面 / 按 pid 取消 ──────────────────────────
+
+def test_阶段从日志尾部推断_取最后出现的标记():
+    assert b.infer_stage("") == "下载依赖"
+    assert b.infer_stage("Collecting foo\nDownloading foo.whl") == "下载依赖"
+    assert b.infer_stage("[offline-pack] wheel 已下载到 x（3 个）") == "打包"
+    assert b.infer_stage("[offline-pack] wheel 已下载到 x\n[offline-pack] 离线可装自证: ok") == "自检"
+    assert b.infer_stage("[offline-pack] 离线可装自证: ok\n[offline-pack] 已打包: y.tar.gz") == "打包"
+    assert b.infer_stage("[offline-pack] 已打包: y\n[offline-pack] 已交付到下载目录: z") == "已交付"
+
+
+def test_在跑时状态带阶段(tmp_path, root, monkeypatch):
+    _start(tmp_path)
+    monkeypatch.setattr(b, "pid_alive", lambda pid: True)
+    paths = b.build_paths("sa-1")
+    with open(paths["log"], "a", encoding="utf-8") as fh:
+        fh.write("[offline-pack] 离线可装自证: ok\n")
+    assert b.read_status("sa-1")["stage"] == "自检"
+
+
+def test_清单摘要_读构建目录里的pack_manifest(tmp_path, root):
+    _start(tmp_path)
+    paths = b.build_paths("sa-1")
+    os.makedirs(paths["dest"], exist_ok=True)
+    manifest = {
+        "format": 1, "version": "1", "built_at": "2026-12-04T10:00:00+08:00",
+        "counts": {"wheels": 7, "bytes": 1024},
+        "coverage": {"declared": 9, "covered": 7, "missing": ["a", "b"]},
+        "verify": {"status": "ok"}, "runtime": {"embedded": True},
+    }
+    with open(os.path.join(paths["dest"], "pack_manifest.json"), "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh)
+    summary = b.read_manifest("sa-1")
+    assert summary["version"] == "1"
+    assert summary["wheels"] == 7 and summary["covered"] == 7
+    assert summary["missing"] == ["a", "b"]
+    assert summary["verify_status"] == "ok"
+    assert summary["runtime_embedded"] is True
+
+
+def test_清单不存在即空摘要(root):
+    assert b.read_manifest("sa-9") == {}
+
+
+def test_取消_没有在跑的构建即拒绝(root):
+    with pytest.raises(OfflinePackError) as ei:
+        b.cancel("sa-1")
+    assert ei.value.code == b.E_PACK_BUILD_NOT_RUNNING
+
+
+def test_取消_按pid杀并写成cancelled而不是failed(tmp_path, root, monkeypatch):
+    _start(tmp_path)
+    monkeypatch.setattr(b, "pid_alive", lambda pid: True)
+    killed = []
+
+    def killer(pid):
+        killed.append(pid)
+
+    res = b.cancel("sa-1", killer=killer, alive=lambda pid: False)
+    assert killed == [4321]
+    assert res["status"] == "cancelled"
+    # 取消成功后读面必须显示 cancelled（进程没了但没有成功标记，不能判成 failed）
+    assert b.read_status("sa-1")["status"] == "cancelled"
+
+
+def test_取消_pid太老拒绝且不杀(tmp_path, root, monkeypatch):
+    _start(tmp_path)
+    monkeypatch.setattr(b, "pid_alive", lambda pid: True)
+    paths = b.build_paths("sa-1")
+    doc = json.loads(open(paths["status"], encoding="utf-8").read())
+    doc["started_at"] = "2020-01-01T00:00:00+08:00"
+    with open(paths["status"], "w", encoding="utf-8") as fh:
+        json.dump(doc, fh)
+    killed = []
+    with pytest.raises(OfflinePackError) as ei:
+        b.cancel("sa-1", killer=lambda pid: killed.append(pid))
+    assert ei.value.code == b.E_PACK_BUILD_STALE
+    assert killed == []
+
+
+def test_取消_杀了还在跑即如实失败(tmp_path, root, monkeypatch):
+    _start(tmp_path)
+    monkeypatch.setattr(b, "pid_alive", lambda pid: True)
+    with pytest.raises(OfflinePackError) as ei:
+        b.cancel("sa-1", killer=lambda pid: None, alive=lambda pid: True,
+                 wait_seconds=0)
+    assert ei.value.code == b.E_PACK_BUILD_CANCEL_FAILED

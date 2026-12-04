@@ -73,4 +73,46 @@ describe('SubagentRowActions', () => {
     expect(api.hubPost).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.getByTestId('offline-pack-build-msg').textContent).toContain('构建中'))
   })
+
+  it('构建前勾选「随包带运行时」⇒ bundle_python=true（不再固定 false）', async () => {
+    api.hubPost.mockResolvedValue({ ok: true, started: true, pid: 2 })
+    render(<SubagentRowActions name="alice" />)
+    fireEvent.click(screen.getByLabelText('随包带运行时 alice'))
+    fireEvent.click(screen.getByRole('button', { name: '构建离线包 alice' }))
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith(
+      '/api/subagent/alice/offline_pack/build', { bundle_python: true }))
+  })
+
+  it('构建中显示阶段；取消走 cancel 端点并回到可重提', async () => {
+    api.hubPost.mockResolvedValueOnce({ ok: true, started: true, pid: 3 })
+    api.hubGet.mockResolvedValue({ build: { status: 'running', stage: '打包' }, pack: { available: false } })
+    render(<SubagentRowActions name="alice" />)
+    fireEvent.click(screen.getByRole('button', { name: '构建离线包 alice' }))
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalled())
+    // 再点一次「构建中」只想查状态，不重复提交
+    fireEvent.click(screen.getByRole('button', { name: '构建离线包 alice' }))
+    await waitFor(() => expect(screen.getByTestId('offline-pack-build-msg').textContent).toContain('打包'))
+
+    api.hubPost.mockResolvedValueOnce({ ok: true, build: { status: 'cancelled' } })
+    fireEvent.click(screen.getByRole('button', { name: '取消构建 alice' }))
+    await waitFor(() => expect(api.hubPost).toHaveBeenLastCalledWith(
+      '/api/subagent/alice/offline_pack/build/cancel', {}))
+    expect((await screen.findByTestId('offline-pack-build-msg')).textContent).toContain('已取消')
+    expect(screen.queryByRole('button', { name: '取消构建 alice' })).toBeNull()
+  })
+
+  it('完成后把包清单摘要（版本/wheels/自检）上屏', async () => {
+    api.hubPost.mockResolvedValueOnce({ ok: true, started: true, pid: 4 })
+    api.hubGet.mockResolvedValue({
+      build: { status: 'done', manifest: { version: '1', wheels: 7, verify_status: 'ok', missing: [] } },
+      pack: { available: true },
+    })
+    render(<SubagentRowActions name="alice" />)
+    fireEvent.click(screen.getByRole('button', { name: '构建离线包 alice' }))
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: '构建离线包 alice' }))
+    await waitFor(() => expect(screen.getByTestId('offline-pack-build-msg').textContent).toContain('已生成'))
+    expect(screen.getByTestId('offline-pack-version').textContent).toContain('v1')
+    expect(screen.getByTestId('offline-pack-version').textContent).toContain('7 wheels')
+  })
 })

@@ -13,11 +13,22 @@
  */
 import { useState } from 'react'
 import { Download, Info, Loader2, PackagePlus, PenLine, RefreshCw } from 'lucide-react'
-import { Button, CodeBlock, hubDownload, hubGet, hubPost, Notice } from '../components/ui'
+import { Button, Checkbox, CodeBlock, hubDownload, hubGet, hubPost, Notice } from '../components/ui'
 import SubagentRoleEditor, { type RoleEditorCatalog, type RoleEditorRole } from '@/components/SubagentRoleEditor'
-import { subagentByName, subagentOfflinePack, subagentOfflinePackBuild, subagentReload } from '@/api/endpoints'
+import {
+  subagentByName, subagentOfflinePack, subagentOfflinePackBuild,
+  subagentOfflinePackBuildCancel, subagentReload,
+} from '@/api/endpoints'
 
-const BTN = 'inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-micro text-slate-300 transition-colors hover:bg-slate-800 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50'
+/** 包清单摘要 → 人话（版本 / wheel 数 / 自检结论 / 缺件数）；没有清单就不显示 */
+function packVersionText(m?: { version?: string; wheels?: number; verify_status?: string; missing?: string[] } | null): string {
+  if (!m || !m.version) return ''
+  const parts = ['v' + m.version]
+  if (typeof m.wheels === 'number') parts.push(m.wheels + ' wheels')
+  if (m.verify_status) parts.push('自检 ' + m.verify_status)
+  if (m.missing?.length) parts.push('缺 ' + m.missing.length + ' 项')
+  return '（' + parts.join(' · ') + '）'
+}
 
 export default function SubagentRowActions({
   name, role, catalog, onChanged,
@@ -39,6 +50,10 @@ export default function SubagentRowActions({
   // 离线包一键构建（2026-12-03）：POST 提交后台构建，再点一次查状态
   const [buildState, setBuildState] = useState<'idle' | 'running' | 'done' | 'failed'>('idle')
   const [buildMsg, setBuildMsg] = useState('')
+  // 是否随包带 CPython 运行时（2026-12-04：构建前由用户勾选，不再固定 false）
+  const [bundlePython, setBundlePython] = useState(false)
+  // 上一次构建的包清单摘要（版本/覆盖度/自检；完成或查状态后上屏）
+  const [manifest, setManifest] = useState<{ version?: string; wheels?: number; verify_status?: string; missing?: string[] } | null>(null)
 
   const fail = (label: string, e: unknown) => setErr(label + '：' + (e instanceof Error ? e.message : String(e)))
 
@@ -74,18 +89,39 @@ export default function SubagentRowActions({
     setBusy('build'); setErr(''); setBuildMsg('')
     try {
       if (buildState === 'running') {
-        const s = await hubGet<{ build?: { status?: string; detail?: string } }>(subagentOfflinePackBuild(name))
+        const s = await hubGet<{
+          build?: { status?: string; detail?: string; stage?: string; manifest?: typeof manifest }
+        }>(subagentOfflinePackBuild(name))
         const st = s?.build?.status || 'unknown'
-        if (st === 'done') { setBuildState('done'); setBuildMsg('离线包已生成，点「离线包」下载') ; return }
+        if (s?.build?.manifest && Object.keys(s.build.manifest).length) setManifest(s.build.manifest)
+        if (st === 'done') {
+          setBuildState('done')
+          setBuildMsg('离线包已生成，点「离线包」下载' + packVersionText(s?.build?.manifest))
+          return
+        }
         if (st === 'failed') { setBuildState('failed'); setErr('构建失败：' + (s?.build?.detail || '详见 build.log')); return }
-        setBuildMsg('构建中…' + (s?.build?.detail ? '（' + s.build.detail + '）' : ''))
+        if (st === 'cancelled') { setBuildState('idle'); setBuildMsg('构建已取消（可重新提交）'); return }
+        // 阶段只做提示：日志尾行推断，不参与成败判定
+        setBuildMsg('构建中…' + (s?.build?.stage ? '（' + s.build.stage + '）' : ''))
         return
       }
-      const r = await hubPost<{ ok?: boolean; error?: string }>(subagentOfflinePackBuild(name), { bundle_python: false })
+      const r = await hubPost<{ ok?: boolean; error?: string }>(subagentOfflinePackBuild(name), { bundle_python: bundlePython })
       if (r?.ok === false) { setErr('构建未提交：' + (r.error || 'ok=false')); return }
       setBuildState('running')
-      setBuildMsg('已提交后台构建（几分钟）；完成后再点「构建中」查状态')
+      setBuildMsg('已提交后台构建（几分钟，' + (bundlePython ? '随包带运行时' : '不带运行时') + '）；完成后再点「构建中」查状态')
     } catch (e) { fail('构建离线包失败', e) } finally { setBusy('') }
+  }
+
+  /** 取消构建：按 pid 树 kill（成功记 cancelled，不会显示成失败） */
+  const cancelBuild = async () => {
+    setBusy('cancel'); setErr(''); setBuildMsg('')
+    try {
+      const r = await hubPost<{ ok?: boolean; error?: string; build?: { status?: string } }>(
+        subagentOfflinePackBuildCancel(name), {})
+      if (r?.ok === false) { setErr('取消失败：' + (r.error || 'ok=false')); return }
+      setBuildState('idle')
+      setBuildMsg('已取消构建（可重新提交）')
+    } catch (e) { fail('取消构建失败', e) } finally { setBusy('') }
   }
 
   const loading = busy !== ''
@@ -125,6 +161,14 @@ export default function SubagentRowActions({
         >
           {busy === 'download' ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />} 离线包
         </Button>
+        {/* 随包带运行时（2026-12-04）：构建前勾选；只在 Windows 目标有意义（后端会如实拒绝） */}
+        <Checkbox
+          checked={bundlePython}
+          onChange={(e) => setBundlePython(e.target.checked)}
+          disabled={loading || buildState === 'running'}
+          label="随包带运行时"
+          aria-label={'随包带运行时 ' + name}
+        />
         {/* 一键构建（2026-12-03）：服务侧后台跑 scripts/build_offline_pack.py，不在请求里构建 */}
         <Button
           type="button" variant="default" size="xs"
@@ -137,9 +181,25 @@ export default function SubagentRowActions({
           {busy === 'build' ? <Loader2 size={10} className="animate-spin" /> : <PackagePlus size={10} />}
           {buildState === 'running' ? '构建中' : '构建'}
         </Button>
+        {/* 取消（2026-12-04）：构建是 detached 进程，只能按 pid 树 kill */}
+        {buildState === 'running' && (
+          <Button
+            type="button" variant="danger-outline" size="xs"
+            onClick={() => void cancelBuild()}
+            disabled={loading}
+            aria-label={'取消构建 ' + name}
+          >
+            {busy === 'cancel' ? <Loader2 size={10} className="animate-spin" /> : null} 取消
+          </Button>
+        )}
       </div>
 
       {buildMsg && <div className="text-micro text-slate-400" data-testid="offline-pack-build-msg">{buildMsg}</div>}
+      {manifest?.version && (
+        <div className="text-micro text-slate-500" data-testid="offline-pack-version">
+          上次构建{packVersionText(manifest)}
+        </div>
+      )}
 
       {confirmReload && (
         <div className="flex flex-wrap items-center justify-end gap-1 rounded-sm border border-amber-900/50 bg-amber-500/5 px-1.5 py-1">

@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
@@ -33,8 +35,13 @@ from agent.subagent.offline_pack import OfflinePackError, safe_pack_name
 
 __all__ = [
     "E_PACK_BUILD_RUNNING",
+    "E_PACK_BUILD_NOT_RUNNING",
+    "E_PACK_BUILD_STALE",
     "build_root",
     "build_paths",
+    "cancel",
+    "infer_stage",
+    "read_manifest",
     "read_status",
     "start",
     "pid_alive",
@@ -46,6 +53,22 @@ E_PACK_BUILD_RUNNING = "E_PACK_BUILD_RUNNING"
 DONE_MARKER = "已交付到下载目录"
 #: 日志里出现这些 ⇒ 明确失败（比「没看到成功标记」更可读）
 FAIL_MARKERS = ("pip download 失败", "pip wheel 失败", "生成包不合法", "内嵌运行时打包失败")
+#: 取消时当前没有在跑的构建
+E_PACK_BUILD_NOT_RUNNING = "E_PACK_BUILD_NOT_RUNNING"
+#: 状态文件记录的 pid 太老（可能已被系统复用）⇒ 拒绝按 pid 杀
+E_PACK_BUILD_STALE = "E_PACK_BUILD_STALE"
+#: 杀了但进程仍活着（权限/子进程脱离进程组）
+E_PACK_BUILD_CANCEL_FAILED = "E_PACK_BUILD_CANCEL_FAILED"
+#: pid 复用的保险丝：超过这个时长的状态文件不再按 pid 杀
+CANCEL_MAX_AGE_SECONDS = 6 * 3600
+#: 阶段标记（构建脚本的输出）→ 人话；取日志尾部**最后出现**的那个
+STAGE_MARKERS = (
+    (DONE_MARKER, "已交付"),
+    ("[offline-pack] 已打包:", "打包"),
+    ("[offline-pack] 离线可装自证:", "自检"),
+    ("[offline-pack] 已内嵌 CPython", "打包运行时"),
+    ("[offline-pack] wheel 已下载到", "打包"),
+)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -111,6 +134,48 @@ def _read_tail(path: str, limit: int = 4000) -> str:
         return ""
 
 
+def infer_stage(tail: str) -> str:
+    """从构建日志尾部推断阶段（只做**提示**，不参与成败判定）"""
+    best_index, best_stage = -1, ""
+    for marker, stage in STAGE_MARKERS:
+        index = tail.rfind(marker)
+        if index > best_index:
+            best_index, best_stage = index, stage
+    return best_stage or "下载依赖"
+
+
+def read_manifest(name: Any) -> Dict[str, Any]:
+    """上次构建的包清单摘要（版本/时间/覆盖度/自检）；读不到 ⇒ {}（不抛）
+
+    【为什么读构建目录而不是下载目录】交付的是 tar.gz，清单在包内；解包只为读数太重。
+    构建目录里的 pack/pack_manifest.json 就是打进包里的那一份（同一次构建）。
+    """
+    try:
+        paths = build_paths(name)
+    except OfflinePackError:
+        return {}
+    doc = _read_json(os.path.join(paths["dest"], "pack_manifest.json"))
+    if not doc:
+        return {}
+    coverage = doc.get("coverage") if isinstance(doc.get("coverage"), Mapping) else {}
+    counts = doc.get("counts") if isinstance(doc.get("counts"), Mapping) else {}
+    verify = doc.get("verify") if isinstance(doc.get("verify"), Mapping) else {}
+    runtime = doc.get("runtime") if isinstance(doc.get("runtime"), Mapping) else {}
+    missing = coverage.get("missing") if isinstance(coverage.get("missing"), list) else []
+    return {
+        "version": str(doc.get("version") or ""),
+        "format": doc.get("format"),
+        "built_at": str(doc.get("built_at") or ""),
+        "wheels": int(counts.get("wheels") or 0),
+        "bytes": int(counts.get("bytes") or 0),
+        "declared": int(coverage.get("declared") or 0),
+        "covered": int(coverage.get("covered") or 0),
+        "missing": [str(x) for x in missing],
+        "verify_status": str(verify.get("status") or ""),
+        "runtime_embedded": bool(runtime.get("embedded")),
+    }
+
+
 def read_status(name: Any) -> Dict[str, Any]:
     """读一次构建状态（不抛；未知名字 ⇒ invalid/idle）"""
     try:
@@ -123,7 +188,8 @@ def read_status(name: Any) -> Dict[str, Any]:
     state = str(doc.get("status") or "unknown")
     pid = doc.get("pid")
     if state == "running" and pid_alive(pid):
-        return {**doc, "status": "running"}
+        return {**doc, "status": "running",
+                "stage": infer_stage(_read_tail(paths["log"]))}
     if state == "running":
         # 进程没了：用日志给出**可判定**的结论，而不是沿用 running
         tail = _read_tail(paths["log"])
@@ -203,3 +269,80 @@ def start(name: Any, bundle: Mapping[str, Any], *, pack_dir: str,
     with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)
     return doc
+
+
+def _proc_age_seconds(stamp: Any) -> float:
+    """状态文件里 started_at 到现在的秒数（解析不了 ⇒ inf = 当作"太老"）"""
+    try:
+        started = datetime.fromisoformat(str(stamp))
+    except (TypeError, ValueError):
+        return float("inf")
+    if started.tzinfo is None:
+        started = started.astimezone()
+    return max(0.0, (datetime.now().astimezone() - started).total_seconds())
+
+
+def _kill_tree(pid: int) -> None:
+    """按进程树杀（Windows: taskkill /T；POSIX: 构建用了 start_new_session ⇒ 杀进程组）"""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(int(pid))],
+                       capture_output=True, text=True, timeout=15,
+                       **_proc.hidden_kwargs())
+        return
+    try:
+        os.killpg(os.getpgid(int(pid)), signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        try:
+            os.kill(int(pid), signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+
+def cancel(name: Any, *, killer: Optional[Callable[[int], None]] = None,
+           alive: Optional[Callable[[Any], bool]] = None,
+           wait_seconds: float = 5.0) -> Dict[str, Any]:
+    """取消一次在跑的构建（按 pid 树 kill；成功后状态记 cancelled）
+
+    【为什么要保险丝】status.json 里的 pid 隔久了可能已被系统复用；只对**近 6 小时**
+    开始、且此刻仍在跑的构建按 pid 杀，否则如实拒绝（E_PACK_BUILD_STALE）。
+    【为什么写 cancelled】只是把进程杀掉的话，read_status 会判成 failed（没有成功标记）
+    —— 用户主动取消不该显示成"失败"，所以取消成功要落一个可判定的状态。
+    """
+    status = read_status(name)
+    if status.get("status") != "running":
+        raise OfflinePackError(
+            "当前没有在跑的构建（status=%s）" % status.get("status"),
+            code=E_PACK_BUILD_NOT_RUNNING)
+    paths = build_paths(name)
+    doc = _read_json(paths["status"])
+    try:
+        pid = int(doc.get("pid") or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    if pid <= 0:
+        raise OfflinePackError("状态文件里没有可用 pid，无法按 pid 取消",
+                               code=E_PACK_BUILD_STALE)
+    if _proc_age_seconds(doc.get("started_at")) > CANCEL_MAX_AGE_SECONDS:
+        raise OfflinePackError(
+            "构建开始时间过久，pid 可能已被系统复用：拒绝按 pid 杀（详见 build.log）",
+            code=E_PACK_BUILD_STALE)
+    (killer or _kill_tree)(pid)
+    checker = alive or pid_alive
+    deadline = time.time() + max(0.0, wait_seconds)
+    while checker(pid) and time.time() < deadline:
+        time.sleep(0.2)
+    if checker(pid):
+        raise OfflinePackError(
+            "取消失败：构建进程 %d 仍在运行（可能已脱离进程组）" % pid,
+            code=E_PACK_BUILD_CANCEL_FAILED)
+    cancelled = {
+        **doc,
+        "status": "cancelled",
+        "pid": pid,
+        "cancelled_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "detail": "已取消（pid=%d）" % pid,
+    }
+    with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(cancelled, fh, ensure_ascii=False, indent=1)
+    return {"status": "cancelled", "pid": pid, "detail": cancelled["detail"]}
+

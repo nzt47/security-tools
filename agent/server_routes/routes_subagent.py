@@ -265,6 +265,9 @@ _BIZ_TEXT = {
     "E_OFFLINE_PACK_NOT_BUILT": "离线包未预构建（先跑 scripts/build_offline_pack.py --pack-dir）",
     "E_OFFLINE_PACK": "离线包不可用（明细见服务日志）",
     "E_PACK_BUILD_RUNNING": "该分身已有离线包在构建（同名单飞，稍后再试）",
+    "E_PACK_BUILD_NOT_RUNNING": "当前没有在跑的离线包构建（无需取消）",
+    "E_PACK_BUILD_STALE": "构建状态过久或缺 pid，不能安全取消（详见 build.log）",
+    "E_PACK_BUILD_CANCEL_FAILED": "取消失败：构建进程仍在运行（可能已脱离进程组）",
     "E_PACK_NOT_A_DIR": "离线包构建产物不完整（明细见服务日志）",
     "E_PACK_INTEGRITY": "离线包校验失败：文件缺失或校验和不符",
     "E_BUNDLE_INVALID": "非法 bundle：结构/版本/必需键校验未通过（明细见服务日志）",
@@ -974,6 +977,30 @@ def register_routes(app, state):
         except Exception as e:  # noqa: BLE001 读面不该 500
             pack = {"available": False, "code": "", "reason": str(e)}
         return jsonify({"ok": True, "build": build, "pack": pack})
+
+    @app.route("/api/subagent/<name>/offline_pack/build/cancel", methods=["POST"])
+    @trace_route("Subagent")
+    @require_token
+    @log_request(show_response=False)
+    def api_subagent_offline_pack_build_cancel(name):
+        """取消在跑的构建（按 pid 树 kill；成功记 cancelled，**不显示成 failed**）
+
+        【为什么单独一个写面】构建是 detached 进程，取消只能按 pid 杀；接口不接受任意命令。
+        不是 running ⇒ 409 E_PACK_BUILD_NOT_RUNNING；pid 太老（可能被复用）⇒ 400 E_PACK_BUILD_STALE。
+        """
+        from agent.subagent.offline_pack import OfflinePackError
+        from agent.subagent.offline_pack_build import (
+            E_PACK_BUILD_NOT_RUNNING, cancel as cancel_build)
+
+        try:
+            result = cancel_build(name)
+        except OfflinePackError as e:
+            status = 409 if e.code == E_PACK_BUILD_NOT_RUNNING else 400
+            return _biz_fail(e.code, status, exc=e)
+        except Exception as e:  # noqa: BLE001
+            return _fail(e)
+        logger.info("[SubagentAPI] 离线包构建已取消 name=%s pid=%s", name, result.get("pid"))
+        return jsonify({"ok": True, "build": result})
 
     @app.route("/api/subagent/import", methods=["POST"])
     @trace_route("Subagent")

@@ -157,3 +157,37 @@ class TestP4BuildRoute:
         assert body["ok"] is True
         assert body["build"]["status"] == "idle"
         assert body["pack"]["available"] is False
+
+
+class TestP5CancelRoute:
+    """2026-12-04：取消在跑的构建（按 pid 树；不是 running ⇒ 409，成功 ⇒ 200 + cancelled）"""
+
+    def test_路由已注册(self, monkeypatch, tmp_path):
+        _client, app = _make_client(monkeypatch, tmp_path)
+        rules = {str(r.rule) for r in app.url_map.iter_rules()}
+        assert "/api/subagent/<name>/offline_pack/build/cancel" in rules
+
+    def test_没有在跑即_409_not_running(self, monkeypatch, tmp_path):
+        from agent.subagent import offline_pack_build as build_mod
+
+        def boom(name):
+            raise OfflinePackError("当前没有在跑的构建", code="E_PACK_BUILD_NOT_RUNNING")
+
+        monkeypatch.setattr(build_mod, "cancel", boom)
+        client, _app = _make_client(monkeypatch, tmp_path)
+        r = client.post("/api/subagent/sa-1/offline_pack/build/cancel")
+        assert r.status_code == 409
+        assert r.get_json()["error_code"] == "E_PACK_BUILD_NOT_RUNNING"
+
+    def test_取消成功_200_且只回状态不回路径(self, monkeypatch, tmp_path):
+        from agent.subagent import offline_pack_build as build_mod
+
+        monkeypatch.setattr(build_mod, "cancel", lambda name: {
+            "status": "cancelled", "pid": 4321, "detail": "已取消（pid=4321）"})
+        client, _app = _make_client(monkeypatch, tmp_path)
+        r = client.post("/api/subagent/sa-1/offline_pack/build/cancel")
+        assert r.status_code == 200
+        body = r.get_json()
+        assert body["ok"] is True
+        assert body["build"]["status"] == "cancelled"
+        assert str(tmp_path) not in str(body)

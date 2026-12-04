@@ -688,6 +688,9 @@ export const subagentOfflinePack = (name: string) => `/api/subagent/${encodeURIC
 // 离线包「一键构建」：POST 提交后台构建、GET 查状态（同一个路径；2026-12-03）
 export const subagentOfflinePackBuild = (name: string) =>
   `/api/subagent/${encodeURIComponent(name)}/offline_pack/build`;
+// 取消在跑的构建（按 pid 树 kill；不是 running ⇒ 409；2026-12-04）
+export const subagentOfflinePackBuildCancel = (name: string) =>
+  `/api/subagent/${encodeURIComponent(name)}/offline_pack/build/cancel`;
 export const subagentDelegateByName = (name: string) => `/api/subagent/${encodeURIComponent(name)}/delegate`;
 export const subagentDestroyByName = (name: string) => `/api/subagent/${encodeURIComponent(name)}/destroy`;
 // 可带走 bundle（S5）：GET 导出一个分身的包 / POST 从包导入（见 agent/subagent/bundle.py）
