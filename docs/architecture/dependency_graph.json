@@ -70,7 +70,7 @@
       "name": "server_auth",
       "layer": "core",
       "file_path": "",
-      "in_degree": 35,
+      "in_degree": 36,
       "out_degree": 4
     },
     {
@@ -4687,7 +4687,7 @@
       "layer": "server_routes",
       "file_path": "agent/server_routes/routes_session_insight.py",
       "in_degree": 0,
-      "out_degree": 4
+      "out_degree": 5
     },
     {
       "path": "agent.server_routes.routes_session_search",
@@ -26690,20 +26690,20 @@
     },
     {
       "source": "agent.server_routes.routes_session_insight",
-      "target": "agent.server_routes.tracing_decorator",
+      "target": "agent.server_auth",
       "source_layer": "server_routes",
-      "target_layer": "server_routes",
+      "target_layer": "core",
       "import_type": "from_import",
       "line": 19,
       "source_file": "agent/server_routes/routes_session_insight.py",
-      "is_cross_layer": false,
+      "is_cross_layer": true,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
     },
     {
       "source": "agent.server_routes.routes_session_insight",
-      "target": "agent.server_routes._errors",
+      "target": "agent.server_routes.tracing_decorator",
       "source_layer": "server_routes",
       "target_layer": "server_routes",
       "import_type": "from_import",
@@ -26716,11 +26716,24 @@
     },
     {
       "source": "agent.server_routes.routes_session_insight",
+      "target": "agent.server_routes._errors",
+      "source_layer": "server_routes",
+      "target_layer": "server_routes",
+      "import_type": "from_import",
+      "line": 21,
+      "source_file": "agent/server_routes/routes_session_insight.py",
+      "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_session_insight",
       "target": "agent.context",
       "source_layer": "server_routes",
       "target_layer": "context",
       "import_type": "from_import",
-      "line": 36,
+      "line": 37,
       "source_file": "agent/server_routes/routes_session_insight.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -26733,7 +26746,7 @@
       "source_layer": "server_routes",
       "target_layer": "context",
       "import_type": "from_import",
-      "line": 37,
+      "line": 38,
       "source_file": "agent/server_routes/routes_session_insight.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -38145,8 +38158,8 @@
   "stats": {
     "total_files": 851,
     "total_nodes": 734,
-    "total_edges": 2482,
-    "cross_layer_edges": 1574,
+    "total_edges": 2483,
+    "cross_layer_edges": 1575,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
