@@ -4,7 +4,7 @@
  * 另：**不提供"执行"按钮**（后端是占位骨架，真执行走 delegate）。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPost: vi.fn(), hubDownload: vi.fn() }))
 vi.mock('../components/ui', async (importOriginal) => ({
@@ -81,6 +81,18 @@ describe('SubagentRowActions', () => {
     fireEvent.click(screen.getByRole('button', { name: '构建离线包 alice' }))
     await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith(
       '/api/subagent/alice/offline_pack/build', { bundle_python: true }))
+  })
+
+  it('「随包带运行时」：标签自带说明，悬停气泡给出代价与适用平台', () => {
+    vi.useFakeTimers()
+    render(<SubagentRowActions name="alice" />)
+    expect(screen.getByText('随包带运行时（目标机免装 Python）')).toBeTruthy()
+    fireEvent.mouseEnter(screen.getByText('随包带运行时（目标机免装 Python）').closest('label') as HTMLElement)
+    act(() => { vi.advanceTimersByTime(250) })
+    const tip = screen.getByRole('tooltip').textContent ?? ''
+    expect(tip).toContain('12 MB')
+    expect(tip).toContain('Windows x64')
+    vi.useRealTimers()
   })
 
   it('构建中显示阶段；取消走 cancel 端点并回到可重提', async () => {
