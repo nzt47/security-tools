@@ -466,9 +466,9 @@ export function unwrap<T>(resp: Record<string, unknown>): T {
 }
 
 /**
- * 【K4 收口 · 2026-10-05 · P1-front 第七批】pickList / pickObj 两个**启发式**已删除。
+ * 【K4 收口 · 2026-10-05 · P1-front 第七批】两个**启发式** helper（按候选键猜载荷的那对，已删除）。
  *
- * 它们做的是「在若干候选键里猜哪个是业务载荷」（pickList 找数组、pickObj 取 data 或整体），
+ * 它们做的是「在若干候选键里猜哪个是业务载荷」（一个找数组、一个取 data 或整体），
  * 那不是契约：后端换一种包法，前端会**静默读错**而不是报错（本仓对此有多次记录）。
  * 随着 X-Envelope 铺开到全部被消费端点，调用点已逐个换成显式解析：
  *   · 自己发请求的页面 → src/api/envelope.ts 的 getEnvelope / postEnvelope；
