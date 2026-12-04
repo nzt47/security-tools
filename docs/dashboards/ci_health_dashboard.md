@@ -257,6 +257,7 @@
 | 2026-12-04 | `3178c1f` | 100.0% (10/10) | 0 | 0 | 54.01 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-04 | `6450d17` | 100.0% (10/10) | 0 | 0 | 55.30 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-04 | `f9f97bb` | 100.0% (10/10) | 0 | 0 | 78.25 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-04 | `ed9b1ab` | 100.0% (10/10) | 0 | 0 | 55.77 | — | 0 | ↑ | test(ui): 按钮提示守卫（启用态禁止静态 title）+ 清掉最后一处重复 title |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
