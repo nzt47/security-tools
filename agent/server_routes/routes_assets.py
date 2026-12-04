@@ -494,7 +494,11 @@ def register_routes(app, state):
             logger.error("[AssetsAPI] restore 失败: %s", e)
             return jsonify({"ok": False, "error": _internal_error(e)}), 500
 
+    # 【2026-12-05】导出含全部资产账本 ⇒ 与同文件写路由同档鉴权。
+    #   装饰器顺序按 rounds/11.36.md 的结论：require_token 必须**最外层**，
+    #   否则 trace_route 的 wrapper（不用 functools.wraps）会把 REQUIRES_TOKEN_ATTR 丢掉。
     @app.route("/api/assets/export")
+    @require_token
     @trace_route("Assets")
     def api_assets_export():
         """导出所有资产为 JSON 文件"""

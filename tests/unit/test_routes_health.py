@@ -307,6 +307,20 @@ class TestHealthExport:
         resp = client.get("/api/health/export")
         assert resp.status_code == 500
 
+    def test_export_requires_token(self, client, mock_calc, monkeypatch):
+        """【2026-12-05】JSON/CSV 两种形态都必须带令牌（无令牌 401，带令牌 200）"""
+        token = "export-token-" + "z" * 40
+        monkeypatch.setenv("FLASK_API_TOKEN", token)
+        assert client.get("/api/health/export").status_code == 401
+        assert client.get("/api/health/export?format=csv").status_code == 401
+        ok = client.get("/api/health/export",
+                        headers={"Authorization": "Bearer " + token})
+        assert ok.status_code == 200
+        assert ok.get_json()["count"] >= 1
+        from agent.server_auth import REQUIRES_TOKEN_ATTR
+        view = client.application.view_functions["api_health_export"]
+        assert getattr(view, REQUIRES_TOKEN_ATTR, False) is True
+
 
 # ═══════════════════════════════════════════════════════════════
 # _collect_system_metrics

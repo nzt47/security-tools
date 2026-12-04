@@ -491,3 +491,21 @@ class TestExport:
         resp = client.get("/api/assets/export")
         assert resp.status_code == 500
         assert resp.get_json()["ok"] is False
+
+    def test_export_requires_token(self, client, monkeypatch):
+        """【2026-12-05】导出是受保护路由：无令牌 401，带令牌 200
+
+        回归背景：修下载 401 时发现资产/健康度两处导出**没挂** @require_token
+        （无令牌也 200），与 network-config 导出不一致。此处用**真配令牌**的环境钉住，
+        防止"以为受保护、其实裸奔"再次发生。
+        """
+        token = "export-token-" + "z" * 40
+        monkeypatch.setenv("FLASK_API_TOKEN", token)
+        assert client.get("/api/assets/export").status_code == 401
+        ok = client.get("/api/assets/export",
+                        headers={"Authorization": "Bearer " + token})
+        assert ok.status_code == 200
+        # 标记必须留在 Flask 最终持有的视图函数上（静态鉴权守卫靠它判"受保护"）
+        from agent.server_auth import REQUIRES_TOKEN_ATTR
+        view = client.application.view_functions["api_assets_export"]
+        assert getattr(view, REQUIRES_TOKEN_ATTR, False) is True

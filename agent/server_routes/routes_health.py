@@ -428,7 +428,10 @@ def register_routes(app, state):
     #  导出报告
     # ═══════════════════════════════════════════════════════════════
 
+    # 【2026-12-05】导出健康度历史 ⇒ 与同文件写路由同档鉴权。
+    #   require_token 必须**最外层**（trace_route 的 wrapper 不用 functools.wraps，会丢标记）。
     @app.route("/api/health/export")
+    @require_token
     @trace_route("HealthScore")
     @log_request(show_response=False)
     def api_health_export():

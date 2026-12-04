@@ -21,7 +21,8 @@
 1. 先看上方备份列表，拿到 `backup_id`（形如 `bk_20261204_...`）。
 2. 恢复：粘贴 id → 勾确认 → 点「恢复」；成功后下方会显示 `result`（恢复了哪些类别）。
 3. 删除：粘贴 id → 勾另一个确认 → 点「删除备份」。两个确认是**分开的**，避免"点错就删"。
-4. 导出：直接点「导出 JSON」，不需要先勾确认（只读）。
+4. 导出：直接点「导出 JSON」，不需要先勾确认（只读）。导出走 `hubDownload`（带令牌取回再落盘）；
+   接口已挂 `@require_token` ⇒ 用浏览器地址栏或无令牌脚本直接访问会 401。
 
 ## 边界与注意
 - 恢复是**整体覆盖**，不会逐条合并；恢复前先导出当前资产留底。
@@ -30,5 +31,5 @@
 
 ## 相关
 - 前端：`yunshu-ui/src/pages/hub/assets/MigrationPanel.tsx`
-- 接口：`GET /api/assets/export`、`POST /api/assets/restore`、`DELETE /api/assets/backup/<id>`
+- 接口：`GET /api/assets/export`（受令牌保护）、`POST /api/assets/restore`、`DELETE /api/assets/backup/<id>`
 - 用例：`yunshu-ui/src/pages/hub/assets/migration.test.tsx`
