@@ -94,13 +94,17 @@ def _set_enabled_records(skill_id):
             if e.subject == subject]
 
 
-def _wait_set_enabled(skill_id, want, *, timeout: float = 3.0, interval: float = 0.05):
+def _wait_set_enabled(skill_id, want, *, timeout: float = 15.0, interval: float = 0.05):
     """有界轮询到"恰好 want 条"启停记录，返回最后一次读到的列表。
 
     【为什么要轮询（2026-11-11 CI 实测）】审计链读路径有"刚提交却被读成空"的窗口
     （chain.entries 的注释里记着同一类空窗）：失败基线闸的全量顺序跑里，
     test_undo_produces_no_enable_audit_record 的 after 偶发读到 0 条（assert 0 == 1），
     而同一断言在分片跑/单跑恒绿。判据不变：超时后仍必须恰好 want 条（真丢记录照样红）。
+
+    【2026-12-04 再观测】windows 分片 2 上同一用例的 `before` 也读到 0 条（重跑即绿）——
+    负载高的 runner 上审计落库到可读 > 3s。窗口放到 15s（仍是有界轮询：
+    真丢记录超时后照样红，不会把 bug 等成 pass）。
     """
     import time as _time
     deadline = _time.monotonic() + timeout

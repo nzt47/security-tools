@@ -2,9 +2,6 @@
   "missing": [
     "Export",
     "Login",
-    "hub-experience",
-    "hub-local",
-    "hub-plugins",
     "live",
     "prompt-lab"
   ]
