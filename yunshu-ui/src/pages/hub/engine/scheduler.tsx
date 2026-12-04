@@ -237,6 +237,8 @@ export default function EngineScheduler() {
             data={sched}
             keyField="name"
             sortable
+            filterable
+            filterPlaceholder="按任务 / 说明筛选"
             columns={[
               { key: 'name', title: '任务', render: (r) => <span className="text-slate-200">{r.name}</span> },
               {

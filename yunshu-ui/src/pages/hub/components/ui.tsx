@@ -85,6 +85,7 @@ export function DataTable<T extends object>({
   columns, data, keyField, empty = '暂无数据', rowProps,
   resizable = false, colStore = 'yunshu.table.cols.v1', colWidths, minWidth,
   sortable = false, pageSize = 0, defaultSort, onPageChange,
+  filterable = false, filterPlaceholder,
 }: {
   columns: {
     key: string
@@ -96,6 +97,8 @@ export function DataTable<T extends object>({
     sortable?: boolean
     /** 排序取值（缺省取 row[key]） */
     sortValue?: (row: T) => string | number | null | undefined
+    /** 筛选取值（缺省取 row[key]；渲染文案与数据不一致时对齐用） */
+    filterValue?: (row: T) => string | number | null | undefined
   }[]
   data: T[]
   keyField: string
@@ -119,6 +122,9 @@ export function DataTable<T extends object>({
   pageSize?: number
   defaultSort?: { key: string; dir: 'asc' | 'desc' }
   onPageChange?: (page: number) => void
+  /** 客户端关键字筛选（默认关） */
+  filterable?: boolean
+  filterPlaceholder?: string
 }) {
   return (
     <Table<T>
@@ -130,6 +136,7 @@ export function DataTable<T extends object>({
         hint: c.hint,
         sortable: c.sortable,
         sortValue: c.sortValue,
+        filterValue: c.filterValue,
       }))}
       dataSource={data}
       rowKey={(row) => String((row as Record<string, unknown>)[keyField])}
@@ -143,6 +150,8 @@ export function DataTable<T extends object>({
       pageSize={pageSize}
       defaultSort={defaultSort}
       onPageChange={onPageChange}
+      filterable={filterable}
+      filterPlaceholder={filterPlaceholder}
     />
   )
 }

@@ -100,6 +100,12 @@ describe('规范守卫页', () => {
     // 翻页：第二页仍是 50 行
     fireEvent.click(screen.getByRole('button', { name: '下一页' }))
     expect(screen.getAllByText(/pages\/hub\/f\d{3}\.tsx/).length).toBe(50)
+
+    // 关键字筛选：先筛后排再分页（筛到 1 条时不再出分页条）
+    fireEvent.change(screen.getByLabelText('筛选表格'), { target: { value: 'f119' } })
+    expect(screen.getByText('筛选后 1 / 120')).toBeInTheDocument()
+    expect(screen.getAllByText(/pages\/hub\/f\d{3}\.tsx/).length).toBe(1)
+    expect(screen.queryByText(/共 \d+ 条/)).toBeNull()
   })
 
   it('自动修复：先 dry_run，预览后可确认落盘（confirm=true）', async () => {

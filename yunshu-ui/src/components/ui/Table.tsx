@@ -21,6 +21,7 @@ import Loading from './Loading'
 import Pagination from './Pagination'
 import { Tooltip } from './Tooltip'
 import Button from './Button'
+import Input from './Input'
 
 export interface TableColumn<T> {
   /** 列唯一标识（同时作为缺省取值键） */
@@ -39,8 +40,10 @@ export interface TableColumn<T> {
   sortable?: boolean
   /** 排序取值；缺省取 `record[key]`。返回 null/undefined 的排在最后 */
   sortValue?: (record: T) => string | number | null | undefined
-  /** 表头提示气泡：列名意思不显然时写一句（例："这里的"可调用"指模型能自己发起"） */
+  /** 表头提示气泡：列名意思不显然时写一句（例：这里的「可调用」指模型能自己发起） */
   hint?: string
+  /** 该列的筛选取值（缺省取 record[key]）；渲染文案与数据不一致时用它对齐 */
+  filterValue?: (record: T) => string | number | null | undefined
 }
 
 export interface TableSort {
@@ -84,6 +87,14 @@ export interface TableProps<T> {
   pageSize?: number
   /** 翻页回调（可选：外部想同步页码/埋点时用） */
   onPageChange?: (page: number) => void
+  /**
+   * 打开**客户端关键字筛选**（默认关闭）。对所有列的文本值做不区分大小写的包含匹配，
+   * 列可用 `filterValue` 指定文案（如把枚举显示成中文）。只筛"已拉回来的数据"；
+   * 服务端分页/服务端查询的大表请把条件带进请求参数。
+   */
+  filterable?: boolean
+  /** 筛选框占位文案（默认「筛选…」） */
+  filterPlaceholder?: string
 }
 
 /** 首列默认宽度（px）：名字/标题列总是最需要宽的那个 */
@@ -121,10 +132,13 @@ export default function Table<T>({
   defaultSort,
   pageSize = 0,
   onPageChange,
+  filterable = false,
+  filterPlaceholder,
 }: TableProps<T>) {
   const colSpan = columns.length
   const [sort, setSort] = useState<TableSort | null>(defaultSort ?? null)
   const [page, setPage] = useState(1)
+  const [query, setQuery] = useState('')
 
   const sorted = useMemo(() => {
     if (!sortable || !sort) return dataSource
@@ -144,9 +158,20 @@ export default function Table<T>({
     })
   }, [columns, dataSource, sort, sortable])
 
-  const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(sorted.length / pageSize)) : 1
-  useEffect(() => { setPage(1) }, [sort, dataSource.length, pageSize])
-  const visible = pageSize > 0 ? sorted.slice((page - 1) * pageSize, page * pageSize) : sorted
+  // 客户端关键字筛选：所有列的文本值拼起来做包含匹配（列可用 filterValue 对齐显示文案）
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    if (!filterable || !needle) return sorted
+    return sorted.filter((record) => columns.some((col) => {
+      const raw = col.filterValue
+        ? col.filterValue(record)
+        : (record[col.key as keyof T] as unknown as string | number | null | undefined)
+      return raw != null && String(raw).toLowerCase().includes(needle)
+    }))
+  }, [columns, filterable, query, sorted])
+
+  useEffect(() => { setPage(1) }, [sort, dataSource.length, pageSize, query])
+  const visible = pageSize > 0 ? filtered.slice((page - 1) * pageSize, page * pageSize) : filtered
 
   const toggleSort = (key: string) => {
     setSort((prev) => {
@@ -168,6 +193,23 @@ export default function Table<T>({
         className,
       )}
     >
+      {filterable && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+          <Input
+            size="sm"
+            className="w-64"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={filterPlaceholder ?? '筛选…'}
+            aria-label="筛选表格"
+          />
+          {query.trim() !== '' && (
+            <span className="text-caption text-muted-foreground">
+              筛选后 {filtered.length} / {dataSource.length}
+            </span>
+          )}
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table
           className={cn('w-full text-sm', resizable && 'table-fixed')}
@@ -221,10 +263,10 @@ export default function Table<T>({
                   <Loading />
                 </td>
               </tr>
-            ) : dataSource.length === 0 ? (
+            ) : visible.length === 0 ? (
               <tr>
                 <td colSpan={colSpan}>
-                  <Empty description={emptyText} />
+                  <Empty description={query.trim() !== '' ? '没有匹配的行（清空筛选试试）' : emptyText} />
                 </td>
               </tr>
             ) : (
@@ -248,12 +290,12 @@ export default function Table<T>({
           </tbody>
         </table>
       </div>
-      {pageSize > 0 && sorted.length > pageSize && (
+      {pageSize > 0 && filtered.length > pageSize && (
         <div className="px-4">
           <Pagination
             page={page}
             pageSize={pageSize}
-            total={sorted.length}
+            total={filtered.length}
             onChange={(next) => { setPage(next); onPageChange?.(next) }}
           />
         </div>

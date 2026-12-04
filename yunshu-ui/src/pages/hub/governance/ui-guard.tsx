@@ -312,12 +312,16 @@ export default function UiGuardPage() {
                   <DataTable
                     data={findings.map((f, i) => ({ ...f, key: f.file + ':' + f.line + ':' + f.rule + ':' + i }))}
                     keyField="key"
-                    // 一次最多 500 条 ⇒ 客户端排序 + 每页 50（排序按可见文案走，见 Table.sortable）
+                    // 一次最多 500 条 ⇒ 客户端排序 + 每页 50 + 关键字筛选（先筛后排再分页）
                     sortable
                     pageSize={50}
+                    filterable
+                    filterPlaceholder="按文件 / 规则 / 说明筛选"
                     columns={[
                       { key: 'severity', title: '级别', render: (f) => <Badge color={TONE[f.severity] ?? 'slate'}>{f.severity}</Badge> },
-                      { key: 'rule', title: '规则', render: (f) => RULE_LABEL[f.rule] ?? f.rule },
+                      { key: 'rule', title: '规则', render: (f) => RULE_LABEL[f.rule] ?? f.rule,
+                        // 筛选按中文规则名匹配（输入"对齐"能命中 button.alignment）
+                        filterValue: (f) => (RULE_LABEL[f.rule] ?? f.rule) + ' ' + f.rule },
                       { key: 'file', title: '位置', render: (f) => <span className="font-mono text-caption">{f.file}:{f.line}</span> },
                       { key: 'message', title: '说明', render: (f) => <span className="text-caption text-slate-300">{f.message}</span> },
                       { key: 'fix_hint', title: '修复建议', render: (f) => <span className="text-caption text-slate-400">{f.fix_hint}</span> },

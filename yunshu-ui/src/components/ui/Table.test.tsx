@@ -207,3 +207,58 @@ describe('Table · 排序与分页（2026-12-04）', () => {
   })
 })
 
+describe('Table · 关键字筛选（2026-12-05）', () => {
+  const rows: Row[] = [
+    { name: '张三', age: 30, role: 'admin' },
+    { name: '李四', age: 25, role: 'viewer' },
+    { name: '王五', age: 35, role: 'admin' },
+  ]
+  const cols: TableColumn<Row>[] = [
+    { key: 'name', header: '名称' },
+    { key: 'age', header: '年龄' },
+    { key: 'role', header: '角色' },
+  ]
+
+  it('输入关键字只留命中行，并显示「筛选后 x / 总数」；清空恢复', () => {
+    render(<Table columns={cols} dataSource={rows} rowKey={(r) => r.name} filterable />)
+    const input = screen.getByLabelText('筛选表格')
+    fireEvent.change(input, { target: { value: '李' } })
+    expect(screen.getByText('李四')).toBeInTheDocument()
+    expect(screen.queryByText('张三')).toBeNull()
+    expect(screen.getByText('筛选后 1 / 3')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: '' } })
+    expect(screen.getByText('张三')).toBeInTheDocument()
+    expect(screen.queryByText(/筛选后/)).toBeNull()
+  })
+
+  it('无命中时给可操作的空态（不是骗人的"暂无数据"）', () => {
+    render(<Table columns={cols} dataSource={rows} rowKey={(r) => r.name} filterable />)
+    fireEvent.change(screen.getByLabelText('筛选表格'), { target: { value: '不存在' } })
+    expect(screen.getByText('没有匹配的行（清空筛选试试）')).toBeInTheDocument()
+  })
+
+  it('column.filterValue 可让筛选取值对齐显示文案（而不是原始枚举）', () => {
+    const cols2: TableColumn<Row>[] = [
+      { key: 'name', header: '名称' },
+      { key: 'role', header: '角色', filterValue: (r) => (r.role === 'admin' ? '管理员' : '只读') },
+    ]
+    render(<Table columns={cols2} dataSource={rows} rowKey={(r) => r.name} filterable />)
+    fireEvent.change(screen.getByLabelText('筛选表格'), { target: { value: '管理员' } })
+    expect(screen.getByText('张三')).toBeInTheDocument()
+    expect(screen.getByText('王五')).toBeInTheDocument()
+    expect(screen.queryByText('李四')).toBeNull()
+  })
+
+  it('筛选与分页叠加：总数按筛选后算', () => {
+    render(
+      <Table columns={cols} dataSource={rows} rowKey={(r) => r.name}
+        filterable pageSize={1} />,
+    )
+    fireEvent.change(screen.getByLabelText('筛选表格'), { target: { value: 'admin' } })
+    expect(screen.getByText('共 2 条')).toBeInTheDocument()
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+  })
+})
+
+
