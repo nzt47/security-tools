@@ -1,14 +1,14 @@
 {
- "updated_at": "2026-12-04T12:05:00+08:00",
+ "updated_at": "2026-12-04T18:20:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
    "id": "ui-anchor-download-401",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "另外三处「<a href download>」导出同样会在受保护路由上 401（需改 hubDownload）",
    "criteria": "2026-12-04 修离线包下载时发现：受保护路由是 token 头鉴权，浏览器点 <a href> 不带 Authorization ⇒ 401「未登录或登录已过期」（用户看到『需要权限』）。同形态还剩三处：TransferPanel 的 /api/network/config/export、MigrationPanel 的 /api/assets/export、health-vitals 的 health export。",
-   "next": "改成 components/ui.tsx 的 hubDownload(url, fallbackName)（已在本轮为离线包落地），并同步改三处 vitest（现在断言 role=link，要改成断言 hubDownload 被调用）。判据：点按钮能落盘且不再出现 401。"
+   "next": "2026-12-04 落地 3a5359041 并部署（52854846d / index-JQg0iZB5.js / pid 13268）。资产/健康度走 hubDownload；网络配置返回 {ok,config_json} 信封 ⇒ hubGet 取回只落盘 config_json。三处 <a href download> 清零、自拼 BTN 样式删除。用例 migration 4 passed（新增网络落盘断言：不含 config_json 键）+ health-vitals 7 passed；ui:check exit 0（raw_button 0 / raw_heading 74）。真机：三条带令牌 200；不带令牌只有 network-config 401（另两处本就没挂 require_token，服务 bind 127.0.0.1；本轮未改鉴权）。"
   },
   {
    "id": "offline-pack-ui-polish",
@@ -20,11 +20,11 @@
   },
   {
    "id": "ops-service-run-double-spawn",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "看护 service_run 只看端口 ⇒ 后端启动窗口内会被再拉起一个（双开）",
    "criteria": "2026-12-03 实测：连续两次触发计划任务 YunshuWorkbench（相隔 ~70s）出现两个 app_server，端口被先到者占住，后到者仍在跑（占内存、可能与 SQLite/审计并发写入打架）。根因：service_run.is_listening() 只探端口，而后端启动到 bind 要 ~60s。",
-   "next": "修法：spawn 前再加一层『已有 app_server 进程即跳过』（tasklist/pgrep 匹配 app_server.py），或写一个 pending 标志文件（spawn 后 90s 内不重复拉起）。改完补一条单测 + 真机验证只存在一个实例。"
+   "next": "2026-12-04 落地 c83280c17 并部署。find_backend_pids()（psutil 扫命令行，跨平台；装不上退回端口）+ main 判据顺序 进程→端口，堵住 spawn→bind 约 60s 的窗口双开。test_service_run.py 5 passed（+3）。真机：python scripts/service_run.py 回「已有 app_server 进程 pid=13268，跳过」。"
   },
   {
    "id": "ops-service-identity-gh",
