@@ -2557,6 +2557,8 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack_build
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack_build
+    agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack
+    agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack_build
     agent_server_routes_routes_subagent -.-> agent_subagent_bundle
     agent_server_routes_routes_subagent -.-> agent_subagent_callback_channel
     agent_server_routes_routes_subagent -.-> agent_subagent_runs
@@ -3354,7 +3356,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 851
 - 模块节点数: 734
-- 依赖边数: 2480
-- 跨层调用数: 1572
+- 依赖边数: 2482
+- 跨层调用数: 1574
 - 违规调用数: 0
 - 动态 import 数: 1
