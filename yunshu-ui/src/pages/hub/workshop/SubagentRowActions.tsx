@@ -13,7 +13,7 @@
  */
 import { useState } from 'react'
 import { Download, Info, Loader2, PackagePlus, PenLine, RefreshCw } from 'lucide-react'
-import { Button, CodeBlock, hubGet, hubPost, Notice } from '../components/ui'
+import { Button, CodeBlock, hubDownload, hubGet, hubPost, Notice } from '../components/ui'
 import SubagentRoleEditor, { type RoleEditorCatalog, type RoleEditorRole } from '@/components/SubagentRoleEditor'
 import { subagentByName, subagentOfflinePack, subagentOfflinePackBuild, subagentReload } from '@/api/endpoints'
 
@@ -58,6 +58,15 @@ export default function SubagentRowActions({
       setMsg('已热更新：' + name + (r?.message ? '（' + r.message + '）' : ''))
       setConfirmReload(false)
     } catch (e) { fail('热更新失败', e) } finally { setBusy('') }
+  }
+
+  /** 下载离线包：必须走带鉴权的 fetch（<a href> 不带 Authorization ⇒ 401「需要权限」） */
+  const downloadPack = async () => {
+    setBusy('download'); setErr(''); setMsg('')
+    try {
+      await hubDownload(subagentOfflinePack(name), name + '.tar.gz')
+      setMsg('已开始下载：' + name + '.tar.gz')
+    } catch (e) { fail('下载离线包失败', e) } finally { setBusy('') }
   }
 
   /** 提交构建；已在构建中时改为「查状态」（同名单飞，后端会 409） */
@@ -106,10 +115,16 @@ export default function SubagentRowActions({
         >
           <PenLine size={10} /> 编辑角色
         </Button>
-        {/* 离线包是文件下载：直连端点，不经 hubGet 的 JSON 解析 */}
-        <a href={subagentOfflinePack(name)} download className={BTN} aria-label={'下载离线包 ' + name}>
-          <Download size={10} /> 离线包
-        </a>
+        {/* 离线包下载：**不能**用 <a href>（浏览器不带 Authorization ⇒ 401「需要权限」），
+            走 hubDownload：带 token 取回二进制再落盘 */}
+        <Button
+          type="button" variant="default" size="xs"
+          onClick={() => void downloadPack()}
+          disabled={loading}
+          aria-label={'下载离线包 ' + name}
+        >
+          {busy === 'download' ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />} 离线包
+        </Button>
         {/* 一键构建（2026-12-03）：服务侧后台跑 scripts/build_offline_pack.py，不在请求里构建 */}
         <Button
           type="button" variant="default" size="xs"

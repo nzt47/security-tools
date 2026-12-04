@@ -6,11 +6,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPost: vi.fn() }))
+const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPost: vi.fn(), hubDownload: vi.fn() }))
 vi.mock('../components/ui', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   hubGet: api.hubGet,
   hubPost: api.hubPost,
+  hubDownload: api.hubDownload,
 }))
 
 import SubagentRowActions from './SubagentRowActions'
@@ -19,6 +20,7 @@ afterEach(() => {
   cleanup()
   api.hubGet.mockReset()
   api.hubPost.mockReset()
+  api.hubDownload.mockReset()
 })
 
 describe('SubagentRowActions', () => {
@@ -41,10 +43,14 @@ describe('SubagentRowActions', () => {
     await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith('/api/subagent/alice/reload', {}))
   })
 
-  it('离线包是下载链接，不走 JSON 请求', () => {
+  it('离线包下载走带鉴权的 hubDownload（不是 <a href>：浏览器不带 Authorization 会 401）', async () => {
+    api.hubDownload.mockResolvedValue(undefined)
     render(<SubagentRowActions name="alice" />)
-    const link = screen.getByRole('link', { name: '下载离线包 alice' }) as HTMLAnchorElement
-    expect(link.getAttribute('href')).toBe('/api/subagent/alice/offline_pack')
+    // 不许再出现裸链接（那种点法在受保护路由上必然 401「需要权限」）
+    expect(screen.queryByRole('link', { name: '下载离线包 alice' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '下载离线包 alice' }))
+    await waitFor(() => expect(api.hubDownload).toHaveBeenCalledWith(
+      '/api/subagent/alice/offline_pack', 'alice.tar.gz'))
     expect(api.hubGet).not.toHaveBeenCalled()
   })
 

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui'
 import { Loader2, AlertTriangle } from 'lucide-react'
 import { getApiToken } from '../../../lib/apiToken'
+import { downloadFile } from '../../../utils/system'
 import Table from '@/components/ui/Table'
 import {
   callabilityColor,
@@ -344,6 +345,27 @@ async function _hubError(res: Response): Promise<Error> {
   } catch { /* 非 JSON 响应（HTML 错误页等）：保留状态码 */ }
   // 保留 "HTTP <code>" 作为子串：既有调用方/用例按它判读，不能改口径
   return new Error(detail ? detail + '（HTTP ' + res.status + '）' : 'HTTP ' + res.status)
+}
+
+/**
+ * 需要鉴权的**文件下载**（2026-12-04 实伤）
+ *
+ * 【为什么不能用 <a href download>】受保护路由是 token 鉴权（Authorization 头），而浏览器
+ * 点链接**不会**带这个头 ⇒ 接口回 401「未登录或登录已过期」，用户看到的是"需要权限"。
+ * 这里用 fetch 带 token 取回二进制，再交给系统级 downloadFile 落盘（文件名优先取
+ * Content-Disposition，取不到用调用方给的名字）。
+ */
+export async function hubDownload(url: string, fallbackName: string): Promise<void> {
+  const headers: Record<string, string> = {}
+  const auth = getApiToken()
+  if (auth) headers.Authorization = `Bearer ${auth}`
+  const res = await fetch(url, { headers })
+  if (!res.ok) throw await _hubError(res)
+  const blob = await res.blob()
+  const disposition = res.headers.get('Content-Disposition') || ''
+  const matched = /filename="?([^";]+)"?/i.exec(disposition)
+  downloadFile(matched ? matched[1] : fallbackName, [blob],
+    blob.type || 'application/octet-stream')
 }
 
 /** 通用请求 hook：GET JSON，返回 {data, loading, error, reload} */
