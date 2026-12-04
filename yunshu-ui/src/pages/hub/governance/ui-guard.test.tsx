@@ -69,6 +69,39 @@ describe('规范守卫页', () => {
     expect(screen.getByText('加 justify-start')).toBeTruthy()
   })
 
+  it('明细超过 50 条：客户端分页（共 N 条）+ 表头可排序', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({
+      rule: 'button.alignment', severity: 'error',
+      file: 'pages/hub/f' + String(i).padStart(3, '0') + '.tsx', line: i + 1,
+      message: '满宽 Button 未显式声明对齐', fix_hint: '加 justify-start', fixable: true,
+    }))
+    api.hubGet.mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/ui-guard/check')) {
+        return { ok: true, report: { ...REPORT, findings: many, findings_total: 120,
+          counts: { total: 120, error: 120, warning: 0, info: 0 } } }
+      }
+      if (url.startsWith('/api/ui-guard/rules')) return { ok: true, rules: [] }
+      if (url.startsWith('/api/ui-guard/history')) return { ok: true, limit: 12, items: [] }
+      return { ok: false }
+    })
+    render(<UiGuardPage />)
+    await screen.findByRole('heading', { level: 1, name: '规范守卫' })
+    fireEvent.click(screen.getByRole('tab', { name: /违规明细/ }))
+
+    expect(await screen.findByText('共 120 条')).toBeTruthy()
+    expect(screen.getAllByText(/pages\/hub\/f\d{3}\.tsx/).length).toBe(50)
+
+    // 表头排序：点两次「位置」→ 降序，第一行是最大文件名 f119
+    fireEvent.click(screen.getByRole('button', { name: /位置/ }))
+    fireEvent.click(screen.getByRole('button', { name: /位置/ }))
+    expect(document.querySelector('th[aria-sort="descending"]')).not.toBeNull()
+    expect(screen.getAllByRole('row')[1].textContent).toContain('f119.tsx')
+
+    // 翻页：第二页仍是 50 行
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }))
+    expect(screen.getAllByText(/pages\/hub\/f\d{3}\.tsx/).length).toBe(50)
+  })
+
   it('自动修复：先 dry_run，预览后可确认落盘（confirm=true）', async () => {
     gets()
     api.hubPost.mockResolvedValue({ ok: true, result: {

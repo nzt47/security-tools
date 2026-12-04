@@ -194,6 +194,7 @@ export default function EngineScheduler() {
           <DataTable
             data={tasks}
             keyField="id"
+            sortable
             columns={[
               { key: 'name', title: '任务', render: (r) => <span className="text-slate-200">{String(r.name)}</span> },
               { key: 'action', title: '动作', render: (r) => (r.action ? <span className="font-mono text-xs text-cyan-400">{String(r.action)}</span> : '-') },
@@ -207,7 +208,7 @@ export default function EngineScheduler() {
               },
               { key: 'enabled', title: '状态', render: (r) => <Badge color={r.enabled ? 'green' : 'slate'}>{r.enabled ? '运行中' : '已暂停'}</Badge> },
               {
-                key: 'actions', title: '操作',
+                key: 'actions', title: '操作', sortable: false,
                 render: (r) => (
                   <div className="flex gap-2">
                     <Button onClick={() => (r.enabled ? pause(String(r.id)) : resume(String(r.id)))} variant="default" size="xs">
@@ -235,6 +236,7 @@ export default function EngineScheduler() {
           <DataTable
             data={sched}
             keyField="name"
+            sortable
             columns={[
               { key: 'name', title: '任务', render: (r) => <span className="text-slate-200">{r.name}</span> },
               {
@@ -266,7 +268,7 @@ export default function EngineScheduler() {
               },
               { key: 'enabled', title: '状态', render: (r) => <Badge color={r.enabled ? 'green' : 'slate'}>{r.enabled ? '运行中' : '已暂停'}</Badge> },
               {
-                key: 'actions', title: '操作',
+                key: 'actions', title: '操作', sortable: false,
                 render: (r) => (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Button onClick={() => toggleSched(r)} variant="default" size="xs">

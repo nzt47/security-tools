@@ -312,6 +312,9 @@ export default function UiGuardPage() {
                   <DataTable
                     data={findings.map((f, i) => ({ ...f, key: f.file + ':' + f.line + ':' + f.rule + ':' + i }))}
                     keyField="key"
+                    // 一次最多 500 条 ⇒ 客户端排序 + 每页 50（排序按可见文案走，见 Table.sortable）
+                    sortable
+                    pageSize={50}
                     columns={[
                       { key: 'severity', title: '级别', render: (f) => <Badge color={TONE[f.severity] ?? 'slate'}>{f.severity}</Badge> },
                       { key: 'rule', title: '规则', render: (f) => RULE_LABEL[f.rule] ?? f.rule },

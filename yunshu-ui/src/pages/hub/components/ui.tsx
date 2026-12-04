@@ -84,8 +84,19 @@ export function StatCard({
 export function DataTable<T extends object>({
   columns, data, keyField, empty = '暂无数据', rowProps,
   resizable = false, colStore = 'yunshu.table.cols.v1', colWidths, minWidth,
+  sortable = false, pageSize = 0, defaultSort, onPageChange,
 }: {
-  columns: { key: string; title: string; render?: (row: T) => ReactNode }[]
+  columns: {
+    key: string
+    title: string
+    render?: (row: T) => ReactNode
+    /** 列名有歧义时给表头一句话（气泡） */
+    hint?: string
+    /** 这一列不参与排序（如"操作"列） */
+    sortable?: boolean
+    /** 排序取值（缺省取 row[key]） */
+    sortValue?: (row: T) => string | number | null | undefined
+  }[]
   data: T[]
   keyField: string
   empty?: string
@@ -102,6 +113,12 @@ export function DataTable<T extends object>({
   colWidths?: Record<string, number>
   /** 表格最小宽度（px）：窄屏时横向滚动，而不是把列挤成不可读 */
   minWidth?: number
+  /** 表头排序（2026-12-04，透传 ui/Table 的 opt-in 能力）：点表头 升序→降序→取消 */
+  sortable?: boolean
+  /** 客户端分页（0 = 不分页）；只在"一次性拉回来的中小列表"上用 */
+  pageSize?: number
+  defaultSort?: { key: string; dir: 'asc' | 'desc' }
+  onPageChange?: (page: number) => void
 }) {
   return (
     <Table<T>
@@ -110,6 +127,9 @@ export function DataTable<T extends object>({
         key: c.key,
         title: c.title,
         render: c.render ?? ((row: T) => String((row as Record<string, unknown>)[c.key] ?? '')),
+        hint: c.hint,
+        sortable: c.sortable,
+        sortValue: c.sortValue,
       }))}
       dataSource={data}
       rowKey={(row) => String((row as Record<string, unknown>)[keyField])}
@@ -119,6 +139,10 @@ export function DataTable<T extends object>({
       colStore={colStore}
       colWidths={colWidths}
       minWidth={minWidth}
+      sortable={sortable}
+      pageSize={pageSize}
+      defaultSort={defaultSort}
+      onPageChange={onPageChange}
     />
   )
 }

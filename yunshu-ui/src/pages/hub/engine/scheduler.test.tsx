@@ -9,7 +9,7 @@
  * 判据说明走 title 悬浮，不塞进表格正文（列宽固定）。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({
   getEnvelope: vi.fn(),
@@ -34,6 +34,20 @@ const TASKS = [
 ]
 
 describe('引擎 · 定时任务「零 token」三态', () => {
+  it('表头可排序：状态升序把已暂停排在前面，aria-sort 同步', async () => {
+    mocks.getEnvelope.mockImplementation(async (url: string) => {
+      if (String(url).includes('scheduler/overview')) return { tasks: TASKS }
+      return { tasks: [], total: 0 }
+    })
+    render(<EngineScheduler />)
+    await screen.findByText('维护·健康快照')
+    // 页面上有两张带「状态」列的表 ⇒ 按包含目标任务的那张表作用域点击/断言
+    const table = screen.getByText('维护·健康快照').closest('table') as HTMLElement
+    fireEvent.click(within(table).getByRole('button', { name: /状态/ }))
+    expect(table.querySelector('th[aria-sort="ascending"]')).not.toBeNull()
+    expect(within(table).getAllByRole('row')[1].textContent).toContain('未声明任务')
+  })
+
   afterEach(cleanup)
 
   it('四种状态都有明确落点，且不再出现「未标注」字样', async () => {
