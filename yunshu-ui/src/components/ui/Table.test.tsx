@@ -3,7 +3,7 @@
  * - 列头 / 单元格渲染（缺省取值 + 自定义 render）
  * - loading 显示加载态；空数据显示空态
  */
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import Table, { type TableColumn } from './Table'
 import { COL_RESIZER_LABEL } from '../ColResizer'
@@ -12,7 +12,8 @@ afterEach(cleanup)
 
 interface Row {
   name: string
-  age: number
+  /** 可选：空值排序用例要造"没有这一列"的行 */
+  age?: number
   role?: string
 }
 
@@ -136,3 +137,73 @@ describe('Table', () => {
     localStorage.removeItem('t.cols.drag')
   })
 })
+
+describe('Table · 排序与分页（2026-12-04）', () => {
+  const rows: Row[] = [
+    { name: '张三', age: 30 },
+    { name: '李四', age: 25 },
+    { name: '王五', age: 35 },
+  ]
+  const sortCols: TableColumn<Row>[] = [
+    { key: 'name', header: '名称' },
+    { key: 'age', header: '年龄' },
+  ]
+  const bodyRows = () => screen.getAllByRole('row').slice(1).map((r) => r.textContent ?? '')
+
+  it('默认不排序：表头不是按钮，也没有排序指示（既有页面行为不变）', () => {
+    render(<Table columns={sortCols} dataSource={rows} rowKey={(r) => r.name} />)
+    expect(screen.queryByRole('button', { name: '名称' })).toBeNull()
+    expect(document.querySelector('th[aria-sort]')).toBeNull()
+  })
+
+  it('打开排序：点表头 升序 → 降序 → 取消，aria-sort 同步', () => {
+    render(<Table columns={sortCols} dataSource={rows} rowKey={(r) => r.name} sortable />)
+    const ageHeader = screen.getByRole('button', { name: /年龄/ })
+    // 行文本是「名称 + 年龄」，按年龄升序后名字顺序应为 李四(25) / 张三(30) / 王五(35)
+    fireEvent.click(ageHeader)
+    expect(bodyRows().map((t) => t.slice(0, 2))).toEqual(['李四', '张三', '王五'])
+    expect(document.querySelector('th[aria-sort="ascending"]')).not.toBeNull()
+
+    fireEvent.click(ageHeader)
+    expect(bodyRows().map((t) => t.slice(0, 2))).toEqual(['王五', '张三', '李四'])
+    expect(document.querySelector('th[aria-sort="descending"]')).not.toBeNull()
+
+    fireEvent.click(ageHeader)
+    expect(bodyRows().map((t) => t.slice(0, 2))).toEqual(['张三', '李四', '王五'])
+    expect(document.querySelector('th[aria-sort="ascending"]')).toBeNull()
+  })
+
+  it('空值恒排最后（升/降序都不把 — 顶到前面）', () => {
+    const withNull: Row[] = [...rows, { name: '赵六' }]
+    render(<Table columns={sortCols} dataSource={withNull} rowKey={(r) => r.name} sortable />)
+    const ageHeader = screen.getByRole('button', { name: /年龄/ })
+    fireEvent.click(ageHeader)
+    expect(bodyRows().at(-1)).toContain('赵六')
+    fireEvent.click(ageHeader)
+    expect(bodyRows().at(-1)).toContain('赵六')
+  })
+
+  it('pageSize：只渲染当前页，Pagination 显示总数并回传页码', () => {
+    const onPageChange = vi.fn()
+    render(
+      <Table
+        columns={sortCols}
+        dataSource={rows}
+        rowKey={(r) => r.name}
+        pageSize={2}
+        onPageChange={onPageChange}
+      />,
+    )
+    expect(bodyRows()).toHaveLength(2)
+    expect(screen.getByText('共 3 条')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }))
+    expect(bodyRows()).toHaveLength(1)
+    expect(onPageChange).toHaveBeenCalledWith(2)
+  })
+
+  it('pageSize 大于总数时不出分页条', () => {
+    render(<Table columns={sortCols} dataSource={rows} rowKey={(r) => r.name} pageSize={10} />)
+    expect(screen.queryByText(/共 \d+ 条/)).toBeNull()
+  })
+})
+

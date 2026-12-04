@@ -166,7 +166,8 @@ export default function SubagentRowActions({
           checked={bundlePython}
           onChange={(e) => setBundlePython(e.target.checked)}
           disabled={loading || buildState === 'running'}
-          label="随包带运行时"
+          label="随包带运行时（目标机免装 Python）"
+          hint={'勾上会把 CPython 3.12 + pip 一起打进离线包：目标机没装 Python 也能装（包大约多 12 MB）。不勾则目标机要自备 Python 3.12（64 位）；依赖仍然离线装、不联网。只在目标是 Windows x64 时有意义（Linux 目标请用目标机自带解释器）。'}
           aria-label={'随包带运行时 ' + name}
         />
         {/* 一键构建（2026-12-03）：服务侧后台跑 scripts/build_offline_pack.py，不在请求里构建 */}

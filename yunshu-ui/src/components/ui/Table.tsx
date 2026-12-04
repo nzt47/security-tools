@@ -12,12 +12,15 @@
  * - `columns.title`：DataTable 的旧字段名，与 `header` 等价（兼容层，新代码用 header）；
  * - `bordered={false}`：外层不画卡片边框（嵌在已有 Card 里时用，避免双层框）。
  */
-import type { ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import ColResizer from '@/components/ColResizer'
 import { useResizableColumns } from '@/lib/tableCols'
 import Empty from './Empty'
 import Loading from './Loading'
+import Pagination from './Pagination'
+import { Tooltip } from './Tooltip'
+import Button from './Button'
 
 export interface TableColumn<T> {
   /** 列唯一标识（同时作为缺省取值键） */
@@ -32,6 +35,17 @@ export interface TableColumn<T> {
   align?: 'left' | 'center' | 'right'
   /** 列宽（Tailwind 宽度类），可选 */
   width?: string
+  /** 该列是否可排序（需 Table 传 `sortable`；只对有意义的列打开） */
+  sortable?: boolean
+  /** 排序取值；缺省取 `record[key]`。返回 null/undefined 的排在最后 */
+  sortValue?: (record: T) => string | number | null | undefined
+  /** 表头提示气泡：列名意思不显然时写一句（例："这里的"可调用"指模型能自己发起"） */
+  hint?: string
+}
+
+export interface TableSort {
+  key: string
+  dir: 'asc' | 'desc'
 }
 
 export interface TableProps<T> {
@@ -56,6 +70,20 @@ export interface TableProps<T> {
   minWidth?: number
   /** 是否画外层卡片边框，默认 true；嵌在已有 Card 里时传 false */
   bordered?: boolean
+  /**
+   * 打开表头排序（默认关闭，保持既有页面行为不变）。点表头循环：升序 → 降序 → 取消。
+   * 只排**当前 dataSource**（客户端排序）；服务端分页的大表请把排序放在查询参数里。
+   */
+  sortable?: boolean
+  /** 初始排序（受控与否都可：这里只做初始值） */
+  defaultSort?: TableSort
+  /**
+   * 每页条数（0/不传 = 不分页）。分页在**客户端切片**，只用于"一次性拉回来的中小列表"；
+   * 审计/日志这类服务端分页的表不要用它。
+   */
+  pageSize?: number
+  /** 翻页回调（可选：外部想同步页码/埋点时用） */
+  onPageChange?: (page: number) => void
 }
 
 /** 首列默认宽度（px）：名字/标题列总是最需要宽的那个 */
@@ -89,8 +117,44 @@ export default function Table<T>({
   colWidths,
   minWidth,
   bordered = true,
+  sortable = false,
+  defaultSort,
+  pageSize = 0,
+  onPageChange,
 }: TableProps<T>) {
   const colSpan = columns.length
+  const [sort, setSort] = useState<TableSort | null>(defaultSort ?? null)
+  const [page, setPage] = useState(1)
+
+  const sorted = useMemo(() => {
+    if (!sortable || !sort) return dataSource
+    const column = columns.find((c) => c.key === sort.key)
+    if (!column) return dataSource
+    const valueOf = (record: T): string | number | null | undefined =>
+      column.sortValue ? column.sortValue(record) : (record[column.key as keyof T] as unknown as string | number)
+    const factor = sort.dir === 'asc' ? 1 : -1
+    return [...dataSource].sort((a, b) => {
+      const av = valueOf(a); const bv = valueOf(b)
+      // 空值恒排最后（不因升降序翻到前面）
+      if (av == null && bv == null) return 0
+      if (av == null) return 1
+      if (bv == null) return -1
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * factor
+      return String(av).localeCompare(String(bv), 'zh-Hans-CN') * factor
+    })
+  }, [columns, dataSource, sort, sortable])
+
+  const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(sorted.length / pageSize)) : 1
+  useEffect(() => { setPage(1) }, [sort, dataSource.length, pageSize])
+  const visible = pageSize > 0 ? sorted.slice((page - 1) * pageSize, page * pageSize) : sorted
+
+  const toggleSort = (key: string) => {
+    setSort((prev) => {
+      if (!prev || prev.key !== key) return { key, dir: 'asc' }
+      if (prev.dir === 'asc') return { key, dir: 'desc' }
+      return null
+    })
+  }
   const { cols, startDrag, reset } = useResizableColumns(
     defaultColWidths(columns.map((c) => c.key), colWidths),
     colStore,
@@ -124,8 +188,27 @@ export default function Table<T>({
                     ALIGN_CLASS[col.align ?? 'left'],
                   )}
                   style={col.width ? { width: col.width } : undefined}
+                  aria-sort={sortable && col.sortable !== false && sort?.key === col.key
+                    ? (sort.dir === 'asc' ? 'ascending' : 'descending')
+                    : (sortable && col.sortable !== false ? 'none' : undefined)}
                 >
-                  {col.header ?? col.title}
+                  {sortable && col.sortable !== false ? (
+                    <Button
+                      type="button"
+                      variant="plain"
+                      size="bare"
+                      onClick={() => toggleSort(col.key)}
+                      hint={'点击排序：升序 → 降序 → 取消' + (col.hint ? '\n' + col.hint : '')}
+                      className="items-center gap-1 uppercase tracking-wide hover:text-foreground"
+                    >
+                      {col.header ?? col.title}
+                      <span aria-hidden className="text-[10px]">{sort?.key === col.key ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
+                    </Button>
+                  ) : (
+                    <>
+                      {col.hint ? <Tooltip content={col.hint}>{col.header ?? col.title}</Tooltip> : (col.header ?? col.title)}
+                    </>
+                  )}
                   {resizable && <ColResizer onStart={startDrag(col.key)} onReset={() => reset(col.key)} />}
                 </th>
               ))}
@@ -145,7 +228,7 @@ export default function Table<T>({
                 </td>
               </tr>
             ) : (
-              dataSource.map((record, index) => (
+              visible.map((record, index) => (
                 <tr
                   key={rowKey(record, index)}
                   className="border-b border-border/60 last:border-0 hover:bg-muted/30"
@@ -165,6 +248,16 @@ export default function Table<T>({
           </tbody>
         </table>
       </div>
+      {pageSize > 0 && sorted.length > pageSize && (
+        <div className="px-4">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={sorted.length}
+            onChange={(next) => { setPage(next); onPageChange?.(next) }}
+          />
+        </div>
+      )}
     </div>
   )
 }

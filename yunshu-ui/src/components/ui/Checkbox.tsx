@@ -12,6 +12,7 @@
  */
 import { forwardRef, useId } from 'react'
 import { cn } from '@/lib/cn'
+import { useTooltip } from './Tooltip'
 
 export type CheckboxSize = 'sm' | 'md'
 
@@ -21,6 +22,11 @@ export interface CheckboxProps
   label?: React.ReactNode
   /** 尺寸档，默认 md（16px） */
   size?: CheckboxSize
+  /**
+   * 提示气泡（2026-12-04）：说明"勾上会发生什么 / 不勾会怎样"。
+   * 只给**不显然**的复选框写（如「随包带运行时」）；"我确认覆盖…"这类标签已经自带解释，不必重复。
+   */
+  hint?: string
 }
 
 const BOX: Record<CheckboxSize, string> = {
@@ -29,12 +35,13 @@ const BOX: Record<CheckboxSize, string> = {
 }
 
 const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox(
-  { className, label, size = 'md', id, disabled, ...props },
+  { className, label, size = 'md', id, disabled, hint, ...props },
   ref,
 ) {
   const autoId = useId()
   const inputId = id ?? autoId
-  const box = (
+  const tip = useTooltip(hint)
+  const input = (
     <input
       ref={ref}
       id={inputId}
@@ -47,20 +54,44 @@ const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox(
         label == null ? className : undefined,
       )}
       {...props}
+      aria-describedby={tip.open ? tip.describedBy : props['aria-describedby']}
     />
   )
-  if (label == null) return box
+  if (label == null) {
+    return (
+      <>
+        {<input
+          ref={ref}
+          id={inputId}
+          type="checkbox"
+          disabled={disabled}
+          className={cn(
+            'shrink-0 cursor-pointer rounded-sm border-border accent-primary',
+            'disabled:cursor-not-allowed disabled:opacity-60',
+            BOX[size],
+            className,
+          )}
+          {...props}
+          {...tip.handlers}
+          aria-describedby={tip.open ? tip.describedBy : props['aria-describedby']}
+        />}
+        {tip.node}
+      </>
+    )
+  }
   return (
     <label
       htmlFor={inputId}
+      {...tip.handlers}
       className={cn(
         'inline-flex cursor-pointer items-center gap-1.5 text-caption text-foreground',
         disabled && 'cursor-not-allowed opacity-60',
         className,
       )}
     >
-      {box}
+      {input}
       <span>{label}</span>
+      {tip.node}
     </label>
   )
 })

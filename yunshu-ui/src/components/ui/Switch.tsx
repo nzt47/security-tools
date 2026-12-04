@@ -12,6 +12,7 @@
  */
 import { forwardRef, useId } from 'react'
 import { cn } from '@/lib/cn'
+import { useTooltip } from './Tooltip'
 
 export type SwitchSize = 'sm' | 'md'
 
@@ -25,6 +26,11 @@ export interface SwitchProps
   label: string
   /** 受控/非受控都可：传了 checked 就是受控 */
   loading?: boolean
+  /**
+   * 提示气泡（2026-12-04）：默认用 `label`（它就是给读屏的名字，通常也够解释）。
+   * 语义不显然时传 `hint` 说清"开了会怎样 / 关了会怎样"。
+   */
+  hint?: string
 }
 
 const TRACK: Record<SwitchSize, string> = { sm: 'h-4 w-8', md: 'h-[18px] w-[34px]' }
@@ -32,10 +38,12 @@ const THUMB: Record<SwitchSize, string> = { sm: 'h-3 w-3', md: 'h-3.5 w-3.5' }
 const SHIFT: Record<SwitchSize, string> = { sm: 'translate-x-4', md: 'translate-x-[16px]' }
 
 const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch(
-  { checked, onCheckedChange, size = 'md', label, className, disabled, loading, ...props },
+  { checked, onCheckedChange, size = 'md', label, className, disabled, loading, hint, ...props },
   ref,
 ) {
   const id = useId()
+  // 气泡统一走自定义（不再用原生 title，避免和按钮其它地方两套样式）
+  const tip = useTooltip(hint ?? label)
   return (
     <button
       ref={ref}
@@ -44,8 +52,10 @@ const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch(
       id={id}
       aria-checked={checked}
       aria-label={label}
-      title={label}
       disabled={disabled || loading}
+      {...props}
+      {...tip.handlers}
+      aria-describedby={tip.open ? tip.describedBy : props['aria-describedby']}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
         // 轨道：胶囊形（与标签/徽章的圆角矩形区分）
@@ -59,7 +69,6 @@ const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch(
           : 'border-border bg-muted',
         className,
       )}
-      {...props}
     >
       <span
         aria-hidden
@@ -70,6 +79,7 @@ const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch(
           checked ? cn('bg-primary-foreground', SHIFT[size]) : 'bg-muted-foreground/70',
         )}
       />
+      {tip.node}
     </button>
   )
 })

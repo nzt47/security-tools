@@ -51,4 +51,18 @@ describe('ui/Switch', () => {
     fireEvent.click(sw)
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('默认用 label 当提示气泡（无可见文字也能悬停看说明）', () => {
+    render(<Switch checked={false} onCheckedChange={() => {}} label="联网搜索" />)
+    fireEvent.focus(screen.getByRole('switch'))
+    expect(screen.getByRole('tooltip').textContent).toBe('联网搜索')
+  })
+
+  it('hint 覆盖 label：说清"开了会怎样"，且不再用原生 title', () => {
+    render(<Switch checked={false} onCheckedChange={() => {}} label="联网搜索" hint="开启后回答会先联网检索，再生成" />)
+    const sw = screen.getByRole('switch')
+    expect(sw.getAttribute('title')).toBeNull()
+    fireEvent.focus(sw)
+    expect(screen.getByRole('tooltip').textContent).toContain('开启后回答会先联网检索')
+  })
 })

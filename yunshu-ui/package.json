@@ -14,7 +14,7 @@
     "preview": "vite preview",
     "check": "tsc -b --noEmit",
     "ui:guard": "vitest run guard",
-    "ui:audit": "python ../scripts/audit/ui_primitive_convergence.py --check",
+    "ui:audit": "python ../scripts/audit/ui_primitive_convergence.py --check && python ../scripts/audit/page_docs_coverage.py --check",
     "ui:check": "npm run check && eslint src --quiet && npm run ui:guard && npm run ui:audit",
     "smoke:kb": "node ../scripts/dev/kb_workbench_smoke.mjs",
     "smoke:wb": "node ../scripts/dev/workbench_acceptance_smoke.mjs",

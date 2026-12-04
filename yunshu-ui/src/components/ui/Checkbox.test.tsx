@@ -7,7 +7,7 @@
  * 3. 与 Switch 的语义分工：Checkbox 是「一次性确认」，不承担状态列（口径 Owner）。
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
 import Checkbox from './Checkbox'
 
 afterEach(cleanup)
@@ -50,5 +50,21 @@ describe('ui/Checkbox', () => {
     const { container } = render(<Checkbox aria-label="裸框" />)
     expect(container.querySelector('label')).toBeNull()
     expect(screen.getByLabelText('裸框')).toBeInTheDocument()
+  })
+
+  it('hint：悬停整块可点区域出提示气泡（说明勾上会发生什么）', () => {
+    vi.useFakeTimers()
+    render(<Checkbox label="随包带运行时" hint="目标机没装 Python 也能装；包会大一些" />)
+    // 气泡挂在整块 label 上（悬停文字/方框都算），所以对 label 发 mouseenter；悬停走 180ms 延迟
+    fireEvent.mouseEnter(screen.getByText('随包带运行时').closest('label') as HTMLElement)
+    act(() => { vi.advanceTimersByTime(250) })
+    expect(screen.getByRole('tooltip').textContent).toContain('目标机没装 Python')
+    vi.useRealTimers()
+  })
+
+  it('没有 hint 就不弹（标签已自解释的确认框不加噪音）', () => {
+    render(<Checkbox label="我确认覆盖现有摘要" />)
+    fireEvent.mouseEnter(screen.getByText('我确认覆盖现有摘要').closest('label') as HTMLElement)
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 })
