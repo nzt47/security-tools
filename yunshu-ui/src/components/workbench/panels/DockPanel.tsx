@@ -182,7 +182,6 @@ function DocsPane() {
           variant="default"
           size="xs"
           onClick={() => void loadDir(path.replace(/\/[^/]+$/, '') || DOC_ROOT)}
-          title="上一级"
         >
           上一级
         </Button>
