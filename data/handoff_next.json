@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-04T18:30:00+08:00",
+ "updated_at": "2026-12-05T03:50:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -8,7 +8,7 @@
    "priority": "P2",
    "title": "另外三处「<a href download>」导出同样会在受保护路由上 401（需改 hubDownload）",
    "criteria": "2026-12-04 修离线包下载时发现：受保护路由是 token 头鉴权，浏览器点 <a href> 不带 Authorization ⇒ 401「未登录或登录已过期」（用户看到『需要权限』）。同形态还剩三处：TransferPanel 的 /api/network/config/export、MigrationPanel 的 /api/assets/export、health-vitals 的 health export。",
-   "next": "2026-12-04 落地 3a5359041 并部署（52854846d / index-JQg0iZB5.js / pid 13268）。资产/健康度走 hubDownload；网络配置返回 {ok,config_json} 信封 ⇒ hubGet 取回只落盘 config_json。三处 <a href download> 清零、自拼 BTN 样式删除。用例 migration 4 passed（新增网络落盘断言：不含 config_json 键）+ health-vitals 7 passed；ui:check exit 0（raw_button 0 / raw_heading 74）。真机：三条带令牌 200；不带令牌只有 network-config 401（另两处本就没挂 require_token，服务 bind 127.0.0.1；本轮未改鉴权）。"
+   "next": "2026-12-04 落地 3a5359041 并部署（52854846d / index-JQg0iZB5.js / pid 13268）。资产/健康度走 hubDownload；网络配置返回 {ok,config_json} 信封 ⇒ hubGet 取回只落盘 config_json。三处 <a href download> 清零、自拼 BTN 样式删除。用例 migration 4 passed（新增网络落盘断言：不含 config_json 键）+ health-vitals 7 passed；ui:check exit 0（raw_button 0 / raw_heading 74）。真机：三条带令牌 200；不带令牌只有 network-config 401（另两处本就没挂 require_token，服务 bind 127.0.0.1；本轮未改鉴权）。 **2026-12-05 补齐鉴权**：资产/健康度/会话三处导出都挂上 @require_token（d9e69bed1 / c33a5581b），真机无令牌 401、带令牌 200；前端本来就是带令牌取数，零改动。"
   },
   {
    "id": "offline-pack-ui-polish",
@@ -1516,7 +1516,7 @@
    "priority": "P1",
    "title": "DSH 能力对齐总程序：DSH 有而云枢缺/弱的全部补齐，云枢更强的保留",
    "criteria": "Owner 2026-11-24 决定：所有欠缺与不如 DSH 的能力都要做；强项（审计链/知识库/摄入/单位看板/UI 守卫/插件签名+AppContainer/中文多引擎/角色审批/技能双轨/调度）保留。总规划见 docs/plan/2026-11-24-dsh-parity-roadmap.md（19 项差距、6 个 Phase、E0-1 到 E5-2 共 20 个 Epic）。",
-   "next": "Phase 0 四项 + **Phase 1 全部**（E1-1 计划模式 / E1-2 目标 / E1-3 提问·交付卡·变更卡 / E1-4 会话智能 a-d）均已交付并部署（2026-11-26，代码到 00a377f1f）。下一步 **Phase 2 多代理**：先出设计页（E2-1 子代理控制：send_message / interrupt / list_agents / 收件箱；E2-2 Agent Team 任务板；E2-3 fork 子代理；E2-4 Ralph 循环），再按片交付。"
+   "next": "Phase 0/1/2 全部交付（2026-11-26，E2-1 运行中控制 / E2-2 Team 任务板 / E2-3 fork / E2-4 Ralph；设计页 docs/plan/2026-11-26-e2-multiagent-design.md），**本轮复核确认无需重做**。此后已继续交付 Phase 3（PTY/Office）、Phase 4（编排）、Phase 5 影子链路。当前真正未完成：① P5 时间锁（7/30 天，满 30 天跑重建演练→D1 名单→单会话灰度 7 天）；② 预算 shadow 稳定到 12-07 后置 0；③ 表格后续（服务端排序参数化 / ≥1000 行虚拟滚动）；④ 动态 title 63 处逐处迁移（见 b5-button-hint-unify 的边界）。"
   },
   {
    "id": "dsh-parity-p0-foundation",
@@ -1725,6 +1725,14 @@
    "title": "审批收件箱补历史读面（原先只有 pending_review，已裁决记录界面不可见）",
    "criteria": "Owner 问历史审批件怎么看。诊断：approval_inbox 写死 flow.list({'state':'pending_review'})，/api/cp/approvals/inbox 无状态参数；记录在 data/approval_records.jsonl，界面/API 均无读面。",
    "next": "已落地（953979a63，§11.59）：approval_inbox 支持 state（pending_review 默认 / approved / rejected / merged / archived / history / all），非法值 400；item 带 state/updated_at/decision_reason/merged_at；pending_total 改为真实待审数 + listed_total；前端状态下拉 + 历史只读（无批驳按钮、显示裁决时间与理由）。用例：后端 14+2、前端 31。 【数据面】.env 的 APPROVAL_RECORDS_PATH 是相对路径 agent/data/approval_records.jsonl（98 条：61 approved/37 rejected）；data/approval_records.jsonl 是旧副本（34 条，含 8 条 11 月 pending），界面看不到它 —— 不要手改 .env 指过去。"
+  },
+  {
+   "id": "b5-button-hint-unify",
+   "status": "done",
+   "priority": "P2",
+   "title": "B5 按钮提示统一：静态 title → hint + 纯图标补 aria-label + 守卫",
+   "criteria": "2026-12-05 交付（2f4cb3613 + ed9b1ab84）：100 个静态 title 迁 hint；66 处禁用态保留 title（自定义气泡在 disabled 元素上不触发）；63 处动态 title={表达式} 未动；纯图标按钮补 aria-label；新增 buttonTitle.guard.test.ts（启用态静态 title ⇒ 红）；14 处 getByTitle 改 getByRole。读数：tsc 0 / ui:check exit 0 / 前端 236 files 1829 tests；真机 aria-label + role=tooltip 验证。",
+   "next": "已完成。后续若要继续收口：63 处动态 title 逐处迁（按 docs/ui/封装规范.md §3·壹 三条判据：禁用态保留、重复文案不加、图标必须补 aria-label）。"
   }
  ]
 }
