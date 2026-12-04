@@ -3,6 +3,8 @@
  */
 export { default as Button } from './Button'
 export type { ButtonProps, ButtonVariant, ButtonSize } from './Button'
+export { default as Tooltip, useTooltip } from './Tooltip'
+export type { TooltipHandlers, TooltipState } from './Tooltip'
 export { default as Input } from './Input'
 export type { InputProps, InputSize } from './Input'
 export { default as Textarea } from './Textarea'

@@ -9,6 +9,8 @@
 import { forwardRef } from 'react'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { buttonLabel, resolveButtonHint } from '@/lib/buttonHints'
+import { useTooltip } from './Tooltip'
 
 /**
  * accent / danger-outline 是 2026-11-17 补的两个**描边**变体：
@@ -61,6 +63,16 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   active?: boolean
   /** 加载态：禁用按钮并显示 spinner */
   loading?: boolean
+  /**
+   * 提示气泡文案（2026-12-04）。不传时按**可见文案**查词典（`src/lib/buttonHints.ts`），
+   * 查不到用「点击「文案」执行该操作」兜底，所以每个按钮默认都有提示。
+   *
+   * 三种来源只出一种，不叠两层：
+   *   · 传 `hint` ⇒ 自定义气泡（并**移除**原生 title）；
+   *   · 只传 `title`（历史写法）⇒ 保留原生气泡，不再叠自定义；
+   *   · 都没传 ⇒ 按文案查词典，出自定义气泡。
+   */
+  hint?: string
 }
 
 /** 浅色表面（白底）下的变体：边框/文字用 slate 明色，主色仍是 --color-primary */
@@ -100,9 +112,13 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 }
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { className, variant = 'default', size = 'md', surface = 'dark', active = false, loading = false, disabled, children, ...props },
+  { className, variant = 'default', size = 'md', surface = 'dark', active = false, loading = false, disabled, children, hint, title, ...props },
   ref,
 ) {
+  // 每个按钮都有提示：hint ⇒ 自定义气泡；只有 title ⇒ 原生气泡（不叠）；都没有 ⇒ 词典兜底
+  const tip = useTooltip(
+    hint ? hint : title ? undefined : resolveButtonHint(buttonLabel(children), props['aria-label']),
+  )
   return (
     <button
       ref={ref}
@@ -123,9 +139,18 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         className,
       )}
       {...props}
+      title={hint ? undefined : title}
+      // 气泡与调用方自己的事件处理器合并：先跑调用方的，再跑气泡的
+      onMouseEnter={(event) => { props.onMouseEnter?.(event); tip.handlers.onMouseEnter(event) }}
+      onMouseLeave={(event) => { props.onMouseLeave?.(event); tip.handlers.onMouseLeave(event) }}
+      onFocus={(event) => { props.onFocus?.(event); tip.handlers.onFocus(event) }}
+      onBlur={(event) => { props.onBlur?.(event); tip.handlers.onBlur(event) }}
+      onKeyDown={(event) => { props.onKeyDown?.(event); tip.handlers.onKeyDown(event) }}
+      aria-describedby={tip.open ? tip.describedBy : props['aria-describedby']}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
       {children}
+      {tip.node}
     </button>
   )
 })

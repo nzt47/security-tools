@@ -64,4 +64,54 @@ describe('ui/Button', () => {
     render(<Button variant="primary" active>提交</Button>)
     expect(screen.getByRole('button', { name: '提交' }).className).toContain('bg-primary ')
   })
+
+  // ── 提示气泡（2026-12-04：每个按钮都要能说清"点了会发生什么"）────────────────
+
+  it('默认按可见文案查词典：保存 → 说清行为而不是复述按钮名', () => {
+    render(<Button>保存</Button>)
+    fireEvent.focus(screen.getByRole('button', { name: '保存' }))
+    const bubble = screen.getByRole('tooltip')
+    expect(bubble.textContent).toContain('保存当前修改')
+    expect(bubble.textContent).not.toBe('保存')
+  })
+
+  it('显式 hint 优先于词典', () => {
+    render(<Button hint="只改当前这一条，不动其它">保存</Button>)
+    fireEvent.focus(screen.getByRole('button', { name: '保存' }))
+    expect(screen.getByRole('tooltip').textContent).toBe('只改当前这一条，不动其它')
+  })
+
+  it('历史写法 title 保留原生气泡，但不再叠自定义气泡（避免两层）', () => {
+    render(<Button title="旧写法的提示">动作</Button>)
+    const b = screen.getByRole('button', { name: '动作' })
+    expect(b.getAttribute('title')).toBe('旧写法的提示')
+    fireEvent.focus(b)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('显式 hint 会顶掉原生 title（一个按钮只出一种气泡）', () => {
+    render(<Button hint="新气泡" title="旧原生">动作</Button>)
+    const b = screen.getByRole('button', { name: '动作' })
+    expect(b.getAttribute('title')).toBeNull()
+    fireEvent.focus(b)
+    expect(screen.getByRole('tooltip').textContent).toBe('新气泡')
+  })
+
+  it('词典没有的自定义文案也兜底出提示（不会出现"点了不知道会怎样"的按钮）', () => {
+    render(<Button>把三份周报合成一份</Button>)
+    fireEvent.focus(screen.getByRole('button', { name: '把三份周报合成一份' }))
+    expect(screen.getByRole('tooltip').textContent).toContain('把三份周报合成一份')
+  })
+
+  it('图标按钮（无可见文案）用 aria-label 当提示', () => {
+    render(<Button aria-label="导出全部资产">→</Button>)
+    fireEvent.focus(screen.getByRole('button', { name: '导出全部资产' }))
+    expect(screen.getByRole('tooltip').textContent).toContain('导出全部资产')
+  })
+
+  it('禁用按钮同样有提示（能解释为什么点不了）', () => {
+    render(<Button disabled>删除</Button>)
+    fireEvent.focus(screen.getByRole('button', { name: '删除' }))
+    expect(screen.getByRole('tooltip').textContent).toContain('不可撤销')
+  })
 })
