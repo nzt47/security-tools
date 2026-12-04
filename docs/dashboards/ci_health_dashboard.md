@@ -249,6 +249,7 @@
 | 2026-12-03 | `2a7b4f7` | 100.0% (13/13) | 0 | 0 | 79.28 | — | 0 | ↑ | fix(subagent): 离线包构建守卫合规（hidden_kwargs 形态 + 路由错误文案走常量表） |
 | 2026-12-03 | `81a028b` | 100.0% (13/13) | 0 | 0 | 54.53 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-04 | `504be68` | 100.0% (13/13) | 0 | 0 | 67.91 | — | 0 | ↑ | fix(ui): 消掉 ui.tsx 历史注释里的 pickObj/pickList 字样（K4 守卫在 Windows CI 上会命中） |
+| 2026-12-04 | `bcbd3f2` | 100.0% (13/13) | 0 | 0 | 78.97 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
