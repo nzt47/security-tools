@@ -188,7 +188,7 @@ export function MessageItem({
             size="bare"
             className="wb-fold-chip"
             aria-expanded={false}
-            title="展开这一轮的过程"
+            hint="展开这一轮的过程"
             onClick={() => setProcessOpenOverride(true)}
           >
             <ChevronRight size={11} />
@@ -245,7 +245,7 @@ export function MessageItem({
             size="bare"
             className="wb-fold-chip"
             aria-expanded
-            title="收起这一轮的过程"
+            hint="收起这一轮的过程"
             onClick={() => setProcessOpenOverride(false)}
           >
             <ChevronDown size={11} />
@@ -261,7 +261,7 @@ export function MessageItem({
             size="bare"
             className="wb-hidden-chip"
             onClick={() => setDisplay('thinking', true)}
-            title="点击重新显示思考过程"
+            hint="点击重新显示思考过程"
           >
             <EyeOff size={10} /> 思考过程已隐藏（{thoughtSteps.length} 步）· 点击显示
           </Button>
@@ -273,7 +273,7 @@ export function MessageItem({
             size="bare"
             className="wb-hidden-chip"
             onClick={() => setDisplay('toolcalls', true)}
-            title="点击重新显示工具调用步骤"
+            hint="点击重新显示工具调用步骤"
           >
             <EyeOff size={10} /> 工具调用已隐藏（{toolSteps.length} 步）· 点击显示
           </Button>
@@ -287,7 +287,7 @@ export function MessageItem({
             variant="plain"
             size="bare"
             className="wb-quoted-ref"
-            title="跳到被引用的消息"
+            hint="跳到被引用的消息"
             aria-label="跳到被引用的消息"
             onClick={jumpToQuoted}
           >
@@ -317,7 +317,7 @@ export function MessageItem({
               variant="plain"
               size="bare"
               className="wb-vote wb-quote-btn"
-              title="引用这条消息"
+              hint="引用这条消息"
               aria-label="引用这条消息"
               onClick={() => onQuote(message.content)}
             >

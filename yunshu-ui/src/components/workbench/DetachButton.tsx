@@ -43,7 +43,7 @@ export function DetachButton({
       variant="plain"
       size="bare"
       className={className}
-      title="弹出到独立窗口"
+      hint="弹出到独立窗口"
       aria-label={ariaLabel}
       onClick={() => void handleDetach()}
     >

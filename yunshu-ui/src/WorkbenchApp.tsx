@@ -341,7 +341,7 @@ export default function WorkbenchApp() {
               aria-pressed={navVisible}
               aria-label="导航"
               onClick={() => togglePanel(PANEL.NAV)}
-              title="显示 / 隐藏左侧导航（关掉后仍可从这里打开）"
+              hint="显示 / 隐藏左侧导航（关掉后仍可从这里打开）"
             >
               <PanelLeft size={14} />
             </Button>
@@ -356,7 +356,7 @@ export default function WorkbenchApp() {
                 if (dockVisible) hidePanel(PANEL.CODE);
                 else showPanel(PANEL.CODE, dockPercent());
               }}
-              title="显示 / 隐藏右栏（打开后是独立一列：主内容收缩，拖分割条可改宽度）"
+              hint="显示 / 隐藏右栏（打开后是独立一列：主内容收缩，拖分割条可改宽度）"
             >
               <PanelRight size={14} />
             </Button>
@@ -368,7 +368,7 @@ export default function WorkbenchApp() {
                 aria-pressed={false}
                 aria-label="主内容"
                 onClick={() => togglePanel(PANEL.CHAT)}
-                title="主内容面板已被关掉：点这里恢复"
+                hint="主内容面板已被关掉：点这里恢复"
               >
                 <MessageSquare size={14} />
               </Button>
@@ -386,7 +386,7 @@ export default function WorkbenchApp() {
             variant="ghost"
             size="icon"
             aria-label="通用设置"
-            title="通用设置（Ctrl+,）"
+            hint="通用设置（Ctrl+,）"
             onClick={() => openSettings('shortcuts')}
           >
             <Settings size={14} />
@@ -394,7 +394,7 @@ export default function WorkbenchApp() {
           {/* 报警器：系统运行期问题的汇报入口（读 /api/alarms，与消息中心同一张台账）。
               「查看全部」由这里注入导航动作 —— 组件本身不认识路由。 */}
           <AlarmBell onOpenAll={() => useWorkbenchNav.getState().setActiveKey('admin/notifications')} />
-          <Button type="button" variant="default" size="sm" onClick={resetLayout} title="恢复默认布局">
+          <Button type="button" variant="default" size="sm" onClick={resetLayout} hint="恢复默认布局">
             <RotateCcw size={13} />
             重置布局
           </Button>

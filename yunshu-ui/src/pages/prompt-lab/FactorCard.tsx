@@ -22,7 +22,7 @@ export default function FactorCard({ def, value, onChange, onRemove }: FactorCar
       <div className="pl-factor-head">
         <span className="pl-factor-name">{def.name}</span>
         {def.custom && (
-          <Button type="button" variant="plain" size="bare" className="pl-icon-btn" onClick={() => onRemove?.(def.id)} title="删除此自定义因素">
+          <Button aria-label="删除此自定义因素" type="button" variant="plain" size="bare" className="pl-icon-btn" onClick={() => onRemove?.(def.id)} hint="删除此自定义因素">
             <Trash2 size={13} />
           </Button>
         )}

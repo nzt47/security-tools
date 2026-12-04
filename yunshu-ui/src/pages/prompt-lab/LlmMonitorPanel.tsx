@@ -341,7 +341,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
       </div>
 
       <div className="pl-monitor-toolbar">
-        <Button type="button" variant="default" size="sm" onClick={() => void load()} title="立即刷新">
+        <Button type="button" variant="default" size="sm" onClick={() => void load()} hint="立即刷新">
           <RefreshCw size={12} /> 刷新
         </Button>
         <Button type="button" variant="default" size="sm" onClick={() => void clear()} disabled={busy} title="清空全部记录（含已落盘的会话快照）">

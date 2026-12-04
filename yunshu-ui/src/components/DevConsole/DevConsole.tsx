@@ -242,7 +242,7 @@ const DevConsole: React.FC<DevConsoleProps> = ({
                   type="button"
                   variant="default" size="xs"
                   onClick={() => setOpen(false)}
-                  title="收起"
+                  aria-label="收起" hint="收起"
                 >
                   ✕
                 </Button>

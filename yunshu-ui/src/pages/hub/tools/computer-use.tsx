@@ -136,7 +136,7 @@ export default function ToolsComputerUse() {
             <Button onClick={screenshot} disabled={busyShot} title="GET /api/browser/screenshot" className="flex-1 justify-center" variant="default" size="xs">
               {busyShot ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />} 截取页面
             </Button>
-            <Button onClick={closeBrowser} title="POST /api/browser/close" className="flex-1 justify-center" variant="default" size="xs">
+            <Button onClick={closeBrowser} hint="POST /api/browser/close" className="flex-1 justify-center" variant="default" size="xs">
               <X size={12} /> 关闭浏览器
             </Button>
           </div>

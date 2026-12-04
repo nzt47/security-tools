@@ -56,7 +56,7 @@ describe('DevConsole 组件', () => {
 
   it('点击收起按钮关闭面板', () => {
     render(<DevConsole defaultOpen />);
-    fireEvent.click(screen.getByTitle('收起'));
+    fireEvent.click(screen.getByRole('button', { name: '收起' }));
     expect(screen.queryByText('网络')).toBeNull();
   });
 

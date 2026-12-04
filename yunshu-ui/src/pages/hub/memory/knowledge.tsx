@@ -400,10 +400,10 @@ export default function MemoryKnowledge() {
                         title: '操作',
                         render: (r) => (
                           <div className="flex items-center gap-1">
-                            <Button type="button" title="编辑" onClick={() => { setEditing(r); setFormError(''); setFormOpen(true) }} variant="default" size="xs">
+                            <Button type="button" hint="编辑" onClick={() => { setEditing(r); setFormError(''); setFormOpen(true) }} variant="default" size="xs">
                               ✏️
                             </Button>
-                            <Button type="button" title="删除" onClick={() => handleDelete(r.slug)} variant="danger-outline" size="xs">
+                            <Button type="button" aria-label="删除" hint="删除" onClick={() => handleDelete(r.slug)} variant="danger-outline" size="xs">
                               🗑
                             </Button>
                           </div>

@@ -151,7 +151,7 @@ export function BackgroundTasksMenu() {
         active={open}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title="后台任务：查看/管理系统中后台运行的任务"
+        hint="后台任务：查看/管理系统中后台运行的任务"
       >
         <Zap size={11} />
         后台任务
@@ -238,7 +238,8 @@ export function BackgroundTasksMenu() {
                         type="button"
                         onClick={() => setExpanded(shown ? null : t.id)}
                         className="flex min-w-0 flex-1 items-center justify-start gap-2 text-left"
-                        title="展开/收起任务详情"
+                        aria-label="展开/收起任务详情"
+                        hint="展开/收起任务详情"
                       >
                         <ChevronRight size={11} className={`shrink-0 text-slate-500 transition-transform ${shown ? 'rotate-90' : ''}`} />
                         <span className="min-w-0 flex-1">
@@ -253,7 +254,7 @@ export function BackgroundTasksMenu() {
                         </span>
                       </Button>
                       {isActive(t) && (
-                        <Button type="button" onClick={() => void cancel(t.id)} title="取消该后台任务（仅排队/运行中可取消）" className="shrink-0" variant="default" size="xs">
+                        <Button type="button" onClick={() => void cancel(t.id)} hint="取消该后台任务（仅排队/运行中可取消）" className="shrink-0" variant="default" size="xs">
                           <Ban size={10} /> 取消
                         </Button>
                       )}

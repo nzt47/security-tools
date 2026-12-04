@@ -415,7 +415,7 @@ export function ChatPanel() {
             data-testid="turn-history-toggle"
             onClick={() => useLayoutStore.getState().setTurnHistoryOpen(true)}
             aria-haspopup="dialog"
-            title="轮次与历史问话（当前会话）：按轮跳转 / 搜索 / 复制 / 删除；也能看大纲、统计与导出"
+            hint="轮次与历史问话（当前会话）：按轮跳转 / 搜索 / 复制 / 删除；也能看大纲、统计与导出"
             size="xs"
             variant="default"
           >

@@ -200,7 +200,7 @@ export default function MemoryWorkflowVisual() {
               >
                 <div className="flex items-center justify-between px-2 pb-1.5 pt-1">
                   <span className="text-caption uppercase tracking-wider text-slate-500">后端已保存草稿</span>
-                  <Button type="button" onClick={() => void refresh()} title="刷新列表" variant="accent" size="xs">
+                  <Button type="button" onClick={() => void refresh()} hint="刷新列表" variant="accent" size="xs">
                     刷新
                   </Button>
                 </div>
@@ -232,7 +232,7 @@ export default function MemoryWorkflowVisual() {
                             {d.node_count ?? 0} 节点 / {d.edge_count ?? 0} 连线 · {d.updated_at ?? d.id}
                           </span>
                         </Button>
-                        <Button type="button" className="shrink-0" onClick={() => void handleDelete(d.id)} title="从后端删除" data-testid={`ve-delete-${d.id}`} variant="ghost" size="icon-sm">
+                        <Button aria-label="从后端删除" type="button" className="shrink-0" onClick={() => void handleDelete(d.id)} hint="从后端删除" data-testid={`ve-delete-${d.id}`} variant="ghost" size="icon-sm">
                           <Trash2 size={12} />
                         </Button>
                       </li>
@@ -243,7 +243,7 @@ export default function MemoryWorkflowVisual() {
             )}
           </div>
 
-          <Button type="button" onClick={handleNew} title="清空画布并新建" data-testid="ve-new-btn" variant="default" size="xs">
+          <Button type="button" onClick={handleNew} hint="清空画布并新建" data-testid="ve-new-btn" variant="default" size="xs">
             <Plus size={12} /> 新建
           </Button>
         </div>

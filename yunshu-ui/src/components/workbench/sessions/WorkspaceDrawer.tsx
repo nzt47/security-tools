@@ -269,7 +269,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
               variant="ghost"
               size="icon"
               onClick={onClose}
-              title="关闭 (Esc)"
+              hint="关闭 (Esc)"
               aria-label="关闭"
             >
               <X size={14} />
@@ -312,7 +312,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
                   {customBound ? '切换工作区' : '添加工作区'}
                 </Button>
                 {customBound && (
-                  <Button type="button" onClick={() => void resetDefault()} title="解除绑定，恢复为会话默认工作空间" variant="default" size="xs">
+                  <Button type="button" onClick={() => void resetDefault()} hint="解除绑定，恢复为会话默认工作空间" variant="default" size="xs">
                     <RotateCcw size={11} />
                     恢复默认工作空间
                   </Button>
@@ -391,7 +391,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
               <span className="font-mono text-micro uppercase tracking-[0.14em] text-slate-600">
                 会话工作空间
               </span>
-              <Button type="button" onClick={() => void handleReveal()} title="在系统文件管理器中打开该目录" variant="accent" size="xs">
+              <Button type="button" onClick={() => void handleReveal()} hint="在系统文件管理器中打开该目录" variant="accent" size="xs">
                 <ExternalLink size={11} />
                 在文件夹中打开
               </Button>

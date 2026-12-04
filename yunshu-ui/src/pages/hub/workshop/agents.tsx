@@ -519,7 +519,7 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
           size="xs"
           variant="default"
           data-testid="board-help"
-          title="任务板使用手册：它是什么、四个按钮怎么用、什么时候能点"
+          hint="任务板使用手册：它是什么、四个按钮怎么用、什么时候能点"
           onClick={() => setHelpOpen(true)}
         >
           <BookOpen size={11} /> 帮助
@@ -543,7 +543,7 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
             size="xs"
             variant="default"
             data-testid="board-help"
-            title="任务板使用手册：设计目的、四个按钮的条件与效果、三个常见流程"
+            hint="任务板使用手册：设计目的、四个按钮的条件与效果、三个常见流程"
             onClick={() => setHelpOpen(true)}
           >
             <BookOpen size={11} /> 帮助
@@ -741,7 +741,7 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                           <Button
                             size="xs"
                             variant="danger-outline"
-                            title="标记已处理 = 人已看过这条失败：只把它移出「待介入」视图，不改状态/成绩；下一次真实执行会写新行，标记自然消失"
+                            hint="标记已处理 = 人已看过这条失败：只把它移出「待介入」视图，不改状态/成绩；下一次真实执行会写新行，标记自然消失"
                             aria-label="标记已处理：只移出待介入视图，不改执行结果"
                             data-testid={'board-ack-' + r.task_id}
                             onClick={() => act(subagentBoardAck, { task_id: r.task_id, owner: me }, r.task_id)}

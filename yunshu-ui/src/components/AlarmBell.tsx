@@ -213,7 +213,7 @@ export default function AlarmBell({ onOpenAll }: AlarmBellProps) {
                       <Button type="button" onClick={() => void handleSilence(item)} className="ml-auto" title={'静默 1 小时（不删除、到期自动恢复提醒）'} variant="default" size="xs">
                         <Clock size={9} /> 静默
                       </Button>
-                      <Button type="button" onClick={() => void handleAck(item)} title="确认已知悉（记谁在何时确认）" variant="default" size="xs">
+                      <Button type="button" onClick={() => void handleAck(item)} hint="确认已知悉（记谁在何时确认）" variant="default" size="xs">
                         确认
                       </Button>
                       {!item.read && (

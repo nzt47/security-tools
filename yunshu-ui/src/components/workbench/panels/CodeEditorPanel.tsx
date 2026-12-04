@@ -170,7 +170,7 @@ export function CodeEditorPanel() {
             size="xs"
             className="wb-chip"
             onClick={clearAll}
-            title="清空内容"
+            aria-label="清空内容" hint="清空内容"
           >
             <Eraser size={11} />
             清空

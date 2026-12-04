@@ -74,7 +74,7 @@ export function ChatStyleMenu() {
         active={open}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title="对话外观（输出格式 / 主题 / 气泡样式 / 字号）"
+        hint="对话外观（输出格式 / 主题 / 气泡样式 / 字号）"
       >
         <Palette size={11} />
         外观

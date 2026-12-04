@@ -1186,7 +1186,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
               aria-pressed={onlyOverride}
               data-cp-override-filter="true"
               className="rounded-full"
-              title="按『存在 ui_override（生效，或存在但被更高优先级来源覆盖）』筛选；数字为 payload.counts.overridden"
+              hint="按『存在 ui_override（生效，或存在但被更高优先级来源覆盖）』筛选；数字为 payload.counts.overridden"
             >
               只看已覆盖
               {counts?.overridden !== undefined && (
@@ -1201,7 +1201,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
               aria-pressed={onlyEditable}
               data-cp-editable-filter="true"
               className="rounded-full"
-              title="只看当前真的能改的项（灰项 = C 级 / .env 锁定 / 动态族）"
+              hint="只看当前真的能改的项（灰项 = C 级 / .env 锁定 / 动态族）"
             >
               只看可改
             </Button>

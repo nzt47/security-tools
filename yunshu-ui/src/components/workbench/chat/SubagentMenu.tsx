@@ -316,7 +316,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
         active={open}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title="子代理：展示并选择当前任务委托的子代理"
+        hint="子代理：展示并选择当前任务委托的子代理"
       >
         <Bot size={11} />
         子代理
@@ -548,7 +548,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
                   ? `（显示最近 ${records.length} 条）`
                   : ''}
               </span>
-              <Button type="button" onClick={() => void loadHistory()} title="刷新委派记录" variant="ghost" size="icon-xs">
+              <Button aria-label="刷新委派记录" type="button" onClick={() => void loadHistory()} hint="刷新委派记录" variant="ghost" size="icon-xs">
                 <RefreshCw size={10} />
               </Button>
             </div>
@@ -595,7 +595,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
                       {r.tier && <span>tier={r.tier}</span>}
                       {!!r.artifact_count && <span>产物 {r.artifact_count} 件</span>}
                       {r.goal && (
-                        <Button type="button" onClick={() => setTask(r.goal || '')} title="把这条记录的目标回填到输入框" className="ml-auto shrink-0" variant="default" size="xs">
+                        <Button type="button" onClick={() => setTask(r.goal || '')} hint="把这条记录的目标回填到输入框" className="ml-auto shrink-0" variant="default" size="xs">
                           复用目标
                         </Button>
                       )}

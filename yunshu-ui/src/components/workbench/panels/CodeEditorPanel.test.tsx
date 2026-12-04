@@ -116,7 +116,7 @@ describe('CodeEditorPanel 独立窗口同步（localStorage 隐式共享）', ()
     storage.setItem(STORAGE_KEY, JSON.stringify({ lang: 'typescript', content: 'toBeCleared' }));
     renderEditor();
 
-    fireEvent.click(screen.getByTitle('清空内容'));
+    fireEvent.click(screen.getByRole('button', { name: '清空内容' }));
     flushDebounce();
 
     expect(JSON.parse(storage.getItem(STORAGE_KEY)!).content).toBe('');

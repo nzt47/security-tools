@@ -78,7 +78,7 @@ export function DetachedChatApp({ panelId }: { panelId: PanelId }) {
             variant="default"
             size="sm"
             onClick={() => window.close()}
-            title="关闭独立窗口"
+            hint="关闭独立窗口"
           >
             <X size={13} />
             关闭窗口

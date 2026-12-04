@@ -62,7 +62,7 @@ export function MessageInput({ value, onChange, onSend, disabled, quoted, onClea
             variant="plain"
             size="bare"
             aria-label="取消引用"
-            title="取消引用"
+            hint="取消引用"
             onClick={onClearQuote}
           >
             <X size={12} />

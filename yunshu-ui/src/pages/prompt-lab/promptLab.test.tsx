@@ -104,7 +104,7 @@ describe('FactorCard', () => {
       custom: true,
     }
     render(<FactorCard def={def} value="" onChange={vi.fn()} onRemove={onRemove} />)
-    fireEvent.click(screen.getByTitle('删除此自定义因素'))
+    fireEvent.click(screen.getByRole('button', { name: '删除此自定义因素' }))
     expect(onRemove).toHaveBeenCalledWith('c1')
   })
 })

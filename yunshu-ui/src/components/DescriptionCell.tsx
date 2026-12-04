@@ -43,7 +43,7 @@ export default function DescriptionCell({
         {body}
       </div>
       {onExpand && (
-        <Button type="button" onClick={onExpand} title="在弹窗里看完整说明（列宽不会被撑开）" variant="accent" size="xs">
+        <Button type="button" onClick={onExpand} hint="在弹窗里看完整说明（列宽不会被撑开）" variant="accent" size="xs">
           查看全文
         </Button>
       )}

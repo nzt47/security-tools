@@ -848,7 +848,7 @@ export default function SkillAssessManager() {
               「能力获取 → 直通」（文本 → 草稿 → 队列）或对话里让模型起草；
               手写只给「就要一条空白技能」的场景，所以样式从主色降到中性色。 */}
           <Button type="button" variant="default" size="xs" onClick={() => setCreateOpen(true)}
-            title="手写一条空白技能（少用）：批量/外来内容请走「能力获取 → 直通」，登记与启用走「能力获取 → 转化队列」">
+            hint="手写一条空白技能（少用）：批量/外来内容请走「能力获取 → 直通」，登记与启用走「能力获取 → 转化队列」">
             <Plus size={12} /> 新建（手写）
           </Button>
           <Button type="button" variant="accent" size="xs" onClick={() => void runAll()} disabled={busy !== ''}>
@@ -886,7 +886,7 @@ export default function SkillAssessManager() {
             {busy === '自动分类' ? <Loader2 size={12} className="animate-spin" /> : <Folder size={12} />}
             {uncCount > 0 ? `一键归类未分类(${uncCount})` : '重新自动分类'}
           </Button>
-          <Button type="button" variant="default" size="xs" onClick={() => setFeedOpen(true)} title="动态中心：评估事件 + 人工复核/发布审计（按数据源分 TAB，不再有第二个同名入口）">
+          <Button type="button" variant="default" size="xs" onClick={() => setFeedOpen(true)} hint="动态中心：评估事件 + 人工复核/发布审计（按数据源分 TAB，不再有第二个同名入口）">
             动态中心
           </Button>
           <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={busy !== ''}>
@@ -1029,17 +1029,17 @@ export default function SkillAssessManager() {
           <span className="text-micro text-slate-600">只显示最新 3 条 · 未读角标与浏览器通知（需授权）</span>
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
             {unread > 0 && (
-              <Button type="button" variant="default" size="xs" onClick={markEventsSeen} title="把当前全部事件标记为已读">
+              <Button type="button" variant="default" size="xs" onClick={markEventsSeen} hint="把当前全部事件标记为已读">
                 全部已读
               </Button>
             )}
-            <Button type="button" variant="default" size="xs" onClick={() => setFeedOpen(true)} title="打开完整时间线（评估 / 人工复核 TAB + 分页 + 按技能过滤）">
+            <Button type="button" variant="default" size="xs" onClick={() => setFeedOpen(true)} hint="打开完整时间线（评估 / 人工复核 TAB + 分页 + 按技能过滤）">
               打开动态中心
             </Button>
-            <Button type="button" variant="default" size="xs" onClick={() => void exportOverview()} title="导出审计(人工复核)+评估事件 合并 CSV">
+            <Button type="button" variant="default" size="xs" onClick={() => void exportOverview()} hint="导出审计(人工复核)+评估事件 合并 CSV">
               <Download size={11} /> 导出总览(审计+动态)
             </Button>
-            <Button type="button" variant="default" size="xs" onClick={() => void loadEvents()} title="刷新 评估事件">
+            <Button type="button" variant="default" size="xs" onClick={() => void loadEvents()} hint="刷新 评估事件">
               <RefreshCw size={11} /> 刷新
             </Button>
           </div>
@@ -1349,7 +1349,7 @@ function ReportPanel({ item, onClose, onMerge }: { item: SkillItem; onClose: () 
         </div>
         {onMerge && hasDupFinding && (
           <Button type="button" variant="default" size="xs" onClick={onMerge} data-testid="report-merge-btn"
-            title="重复/重叠类发现项：把相似的对方并进本技能（先写两侧快照，可凭 merge_id 撤销）">
+            hint="重复/重叠类发现项：把相似的对方并进本技能（先写两侧快照，可凭 merge_id 撤销）">
             <Copy size={11} /> 合并重复…
           </Button>
         )}
@@ -1776,11 +1776,11 @@ function FeedModal({ onClose, onPick }: { onClose: () => void; onPick?: (skillId
           onKeyDown={(e) => { if (e.key === 'Enter') applyFilter() }}
           placeholder="按技能 id 过滤（含匹配）"
         />
-        <Button type="button" variant="default" size="xs" onClick={applyFilter} title="按技能 id 过滤动态">
+        <Button type="button" variant="default" size="xs" onClick={applyFilter} hint="按技能 id 过滤动态">
           <Filter size={11} /> 过滤
         </Button>
         {filterId && (
-          <Button type="button" variant="default" size="xs" onClick={() => { setDraft(''); setFilterId('') }} title="清除过滤">
+          <Button type="button" variant="default" size="xs" onClick={() => { setDraft(''); setFilterId('') }} hint="清除过滤">
             <X size={11} /> 清除
           </Button>
         )}
@@ -1800,7 +1800,7 @@ function FeedModal({ onClose, onPick }: { onClose: () => void; onPick?: (skillId
             <li key={`${r.ts}-${i}`} className="flex items-start gap-2 rounded-md border border-slate-800 bg-slate-950/40 px-2 py-1.5 text-caption">
               {chip(r.kind === 'audit' ? '审计' : '评估', r.kind === 'audit' ? 'bg-amber-500/10 text-amber-400 border-amber-800/60' : 'bg-cyan-500/10 text-cyan-400 border-cyan-800/60')}
               {onPick && r.skill_id ? (
-                <Button type="button" onClick={() => onPick(r.skill_id ?? '')} className="shrink-0" title="在下方资产表中定位该技能（存在则展开报告并滚动定位）" variant="accent" size="xs">
+                <Button aria-label="在下方资产表中定位该技能（存在则展开报告并滚动定位）" type="button" onClick={() => onPick(r.skill_id ?? '')} className="shrink-0" hint="在下方资产表中定位该技能（存在则展开报告并滚动定位）" variant="accent" size="xs">
                   {r.skill_id}
                 </Button>
               ) : (

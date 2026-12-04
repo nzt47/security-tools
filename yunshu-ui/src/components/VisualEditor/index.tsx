@@ -68,10 +68,10 @@ export function VisualEditor() {
             ↷ 重做
           </Button>
           <span className="ve-toolbar-divider" />
-          <Button surface="light" variant="danger-outline" size="sm" onClick={clearCanvas} title="清空画布">
+          <Button surface="light" variant="danger-outline" size="sm" onClick={clearCanvas} hint="清空画布">
             清空
           </Button>
-          <Button surface="light" variant="primary" size="sm" onClick={handleExport} title="导出 YAML">
+          <Button surface="light" variant="primary" size="sm" onClick={handleExport} hint="导出 YAML">
             导出
           </Button>
         </div>

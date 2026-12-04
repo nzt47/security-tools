@@ -242,15 +242,15 @@ export function MemoryWorkflowTable() {
                 key: 'actions', title: '操作',
                 render: (r) => (
                   <div className="flex flex-wrap items-center gap-1">
-                    <Button onClick={() => setDetail(r)} variant="default" size="xs" title="查看说明、触发词与步骤定义">
+                    <Button onClick={() => setDetail(r)} variant="default" size="xs" hint="查看说明、触发词与步骤定义">
                       <Eye size={11} /> 查看
                     </Button>
-                    <Button onClick={() => exec(r.id, String(r.source_user_input ?? r.name ?? r.id ?? ''))} variant="primary" size="xs" title="立即执行该工作流">
+                    <Button onClick={() => exec(r.id, String(r.source_user_input ?? r.name ?? r.id ?? ''))} variant="primary" size="xs" hint="立即执行该工作流">
                       <Play size={11} /> 执行
                     </Button>
                     <Button onClick={() => void remove(r)}
                       variant="danger-outline" size="xs"
-                      title="删除该工作流（不可恢复）；自动学习产生的同名重复项可用它清理">
+                      hint="删除该工作流（不可恢复）；自动学习产生的同名重复项可用它清理">
                       <Trash2 size={11} /> 删除
                     </Button>
                     <Button

@@ -107,7 +107,7 @@ export function LlmHealthMenu() {
         active={open}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title="LLM 自检：key 是否有效 / 模型名是否被识别 / 地址是否正确（无需命令行）"
+        hint="LLM 自检：key 是否有效 / 模型名是否被识别 / 地址是否正确（无需命令行）"
       >
         <Stethoscope size={11} />
         LLM 自检

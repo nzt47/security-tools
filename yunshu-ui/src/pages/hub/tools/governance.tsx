@@ -226,7 +226,7 @@ export default function ToolsGovernance() {
                       variant="ghost"
                       size="icon-xs"
                       className="text-danger hover:text-danger"
-                      title="删除该关键词"
+                      hint="删除该关键词"
                       onClick={() => void removeKeyword(k, w)}
                       aria-label={'删除关键词 ' + w}
                     >

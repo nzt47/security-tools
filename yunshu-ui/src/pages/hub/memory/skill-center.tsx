@@ -46,12 +46,12 @@ export default function SkillCenter() {
         tabs={null}
         actions={(
           <>
-          <Button type="button" onClick={() => setCardsOpen(true)} title="按能力卡（L1）列出现在到底有哪些能力：触发 / 步骤 / 参数 / 示例 / 约束" className="shrink-0" variant="accent" size="xs">
+          <Button type="button" onClick={() => setCardsOpen(true)} hint="按能力卡（L1）列出现在到底有哪些能力：触发 / 步骤 / 参数 / 示例 / 约束" className="shrink-0" variant="accent" size="xs">
             <BookOpen size={12} /> 能力卡
           </Button>
           {/* 入轨入口只在真有「未入轨」技能时出现（46/46 已入轨时它是个空转弹窗）。 */}
           {pendingIntake !== null && pendingIntake > 0 && (
-            <Button type="button" onClick={() => setIntakeOpen(true)} title="把未入轨的技能提交进 git（只处理未入轨项）" className="shrink-0" variant="default" size="xs">
+            <Button type="button" onClick={() => setIntakeOpen(true)} hint="把未入轨的技能提交进 git（只处理未入轨项）" className="shrink-0" variant="default" size="xs">
               <GitBranch size={12} /> 入轨助手 · {pendingIntake}
             </Button>
           )}

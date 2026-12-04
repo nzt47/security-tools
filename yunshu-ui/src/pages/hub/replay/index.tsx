@@ -250,10 +250,10 @@ export default function ReplayCenter() {
         description="会话回放：排障时唯一的现场 —— 数据可能很大，清理前必须先预览"
         actions={
           <>
-            <Button type="button" variant="default" size="xs" onClick={() => setHelpOpen(true)} aria-label="回放中心帮助" title="回放中心使用手册：它是什么、怎么读、怎么清理">
+            <Button type="button" variant="default" size="xs" onClick={() => setHelpOpen(true)} aria-label="回放中心帮助" hint="回放中心使用手册：它是什么、怎么读、怎么清理">
               <BookOpen size={11} /> 帮助
             </Button>
-            <Button type="button" variant="default" size="xs" onClick={() => { setCleanupOpen(true); setPreview(null); setConfirmCleanup(false); setMsg('') }} aria-label="打开清理过期回放" title="清理过期回放（先预览，再确认执行）">
+            <Button type="button" variant="default" size="xs" onClick={() => { setCleanupOpen(true); setPreview(null); setConfirmCleanup(false); setMsg('') }} aria-label="打开清理过期回放" hint="清理过期回放（先预览，再确认执行）">
               <Trash2 size={11} /> 清理
             </Button>
             <Select

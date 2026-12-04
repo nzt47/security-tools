@@ -119,7 +119,7 @@ export function AttachmentPicker({
             variant="plain"
             size="bare"
             aria-label={'移除附件 ' + a.name}
-            title="移除"
+            hint="移除"
             onClick={() => onChange(value.filter((x) => x.path !== a.path))}
           >
             <X size={11} />

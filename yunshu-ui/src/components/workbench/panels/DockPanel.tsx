@@ -175,7 +175,7 @@ function DocsPane() {
         只读浏览 <code className="text-slate-400">docs/zh</code>；点目录进入、点 .md 查看正文。
       </Hint>
       <div className="flex shrink-0 items-center gap-1 border-b border-slate-800/60 px-2 py-1">
-        <Button variant="default" size="xs" onClick={() => void loadDir(DOC_ROOT)} title="回到 docs/zh">
+        <Button variant="default" size="xs" onClick={() => void loadDir(DOC_ROOT)} hint="回到 docs/zh">
           根目录
         </Button>
         <Button

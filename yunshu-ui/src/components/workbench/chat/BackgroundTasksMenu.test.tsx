@@ -120,7 +120,7 @@ describe('BackgroundTasksMenu · 运行时数据链路', () => {
     await waitFor(() => expect(screen.getByText('批量导出')).toBeInTheDocument())
 
     // 第二行 = 已完成那个（列表顺序取自接口返回顺序）
-    fireEvent.click(screen.getAllByTitle('展开/收起任务详情')[1])
+    fireEvent.click(screen.getAllByRole('button', { name: '展开/收起任务详情' })[1])
     await waitFor(() => expect(screen.getByText(/创建：09-21 09:00:00/)).toBeInTheDocument())
     expect(screen.getByText(/完成：09-21 09:02:00/)).toBeInTheDocument()
     expect(screen.getByText(/已有结果/)).toBeInTheDocument()

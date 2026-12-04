@@ -139,7 +139,7 @@ export default function ServiceHealthPill({
           size="sm"
           onClick={retry}
           className="text-warning"
-          title="探测 GET /api/health 失败；点一下立即重试"
+          hint="探测 GET /api/health 失败；点一下立即重试"
         >
           <AlertTriangle size={13} />
           服务不可达 · 重试
@@ -151,7 +151,7 @@ export default function ServiceHealthPill({
   if (status === 'checking') {
     return (
       <span role="status" aria-live="polite">
-        <Button type="button" variant="ghost" size="sm" loading title="正在重新探测服务健康">
+        <Button type="button" variant="ghost" size="sm" loading hint="正在重新探测服务健康">
           <RefreshCw size={13} />
           重新连接中…
         </Button>

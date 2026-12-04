@@ -357,7 +357,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
               variant="ghost"
               size="icon"
               onClick={onClose}
-              title="关闭 (Esc)"
+              hint="关闭 (Esc)"
               aria-label="关闭"
             >
               <X size={14} />
@@ -372,7 +372,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             aria-pressed={insight === 'outline'}
             data-testid="session-outline-toggle"
             onClick={() => void toggleInsight('outline')}
-            title="按轮查看：用户说了什么 / 调了哪些工具 / 结论一句"
+            hint="按轮查看：用户说了什么 / 调了哪些工具 / 结论一句"
           >
             大纲
           </Button>
@@ -381,7 +381,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             aria-pressed={insight === 'stats'}
             data-testid="session-stats-toggle"
             onClick={() => void toggleInsight('stats')}
-            title="每轮 tokens / 工具数 / 汇总"
+            hint="每轮 tokens / 工具数 / 汇总"
           >
             统计
           </Button>
@@ -390,7 +390,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             aria-pressed={insight === 'trajectory'}
             data-testid="session-trajectory-toggle"
             onClick={() => void toggleInsight('trajectory')}
-            title="消息与步骤的只读轨迹（E4-5 Inspector，默认关）"
+            hint="消息与步骤的只读轨迹（E4-5 Inspector，默认关）"
           >
             轨迹
           </Button>
@@ -575,7 +575,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             leading={<Search size={12} className="text-slate-500" />}
             trailing={
               search ? (
-                <Button type="button" onClick={() => setSearch('')} title="清空搜索" aria-label="清空搜索" variant="ghost" size="icon-xs">
+                <Button type="button" onClick={() => setSearch('')} hint="清空搜索" aria-label="清空搜索" variant="ghost" size="icon-xs">
                   <X size={11} />
                 </Button>
               ) : undefined

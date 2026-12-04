@@ -519,9 +519,9 @@ export default function TransformQueueDialog({ open, onClose, embedded = false }
                       <span className="text-slate-500">{j.form} → {j.target.kind}:{j.target.id}</span>
                     )}
                     {['candidate', 'normalized', 'reviewed'].includes(j.status) && (
-                      <Button type="button"
+                      <Button aria-label="把这条草稿登记进仓库（只登记、不启用）" type="button"
                         onClick={() => { setJobPanel(j); setRegisterJob(j); setEnableJob(null); setNotice('') }}
-                        title="把这条草稿登记进仓库（只登记、不启用）" variant="success-outline" size="xs">
+                        hint="把这条草稿登记进仓库（只登记、不启用）" variant="success-outline" size="xs">
                         {j.form === 'tool' ? '登记为工具' : j.form === 'workflow' ? '登记为工作流' : '登记为技能'}
                       </Button>
                     )}
@@ -535,7 +535,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false }
                     ) : (
                       <Button type="button"
                         onClick={() => { setJobPanel(j); setEnableJob(j); setRegisterJob(null); setNotice('') }}
-                        title="启用这条已登记的技能（文件轨 + 主轨双写）" variant="accent" size="xs">
+                        hint="启用这条已登记的技能（文件轨 + 主轨双写）" variant="accent" size="xs">
                         启用
                       </Button>
                     ))}

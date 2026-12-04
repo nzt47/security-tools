@@ -133,7 +133,7 @@ afterEach(() => {
 })
 
 const expand = () => {
-  const toggle = document.querySelector('button[title="点击展开/折叠上下文监视器"]')
+  const toggle = document.querySelector('button[aria-label="点击展开/折叠上下文监视器"]')
   expect(toggle).toBeTruthy()
   fireEvent.click(toggle as HTMLElement)
 }
@@ -193,7 +193,7 @@ describe('ContextManagerBar · DSH 三组读数', () => {
   it('状态条显示三组读数：会话 / Token / 上下文（明细仍在悬浮说明）', async () => {
     render(<ContextManagerBar />)
     const strip = document.querySelector(
-      'button[title="点击展开/折叠上下文监视器"]',
+      'button[aria-label="点击展开/折叠上下文监视器"]',
     ) as HTMLElement
     expect(strip).toBeTruthy()
     // ① 会话：10 轮 45 步 · 42.5 tok/s（TPS 来自按会话取数的 llm-monitor）
@@ -229,7 +229,7 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     hubGetMock.mockResolvedValue({ total: 0 })
     render(<ContextManagerBar />)
     const strip = document.querySelector(
-      'button[title="点击展开/折叠上下文监视器"]',
+      'button[aria-label="点击展开/折叠上下文监视器"]',
     ) as HTMLElement
     await waitFor(() => expect(strip.textContent).toContain('10 轮 45 步'))
     expect(strip.textContent).toContain('— tok/s')
@@ -270,7 +270,7 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     })
     render(<ContextManagerBar />)
     // 收起时状态条只显示 —（不给别人的数）；展开后才看得到具体原因
-    const strip = document.querySelector('button[title="点击展开/折叠上下文监视器"]') as HTMLElement
+    const strip = document.querySelector('button[aria-label="点击展开/折叠上下文监视器"]') as HTMLElement
     await waitFor(() => expect(strip.textContent).toContain('—%'))
     expand()
     expect(await screen.findByText(/该会话在后端还不存在/)).toBeTruthy()

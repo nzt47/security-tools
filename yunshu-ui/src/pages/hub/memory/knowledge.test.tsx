@@ -237,7 +237,7 @@ describe('工作台知识库页（MemoryKnowledge）', () => {
     await waitFor(() => {
       expect(screen.getByText('测试概念卡')).toBeTruthy();
     });
-    fireEvent.click(screen.getByTitle('删除'));
+    fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]);
     await waitFor(() => {
       expect(alertSpy).toHaveBeenCalled();
     });

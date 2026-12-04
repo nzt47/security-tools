@@ -59,14 +59,14 @@ export function PresentCard({ files, note }: { files: PresentedFile[]; note?: st
             </span>
             <Button
               type="button" size="xs" variant="ghost" data-testid={`present-copy-${f.path}`}
-              onClick={() => copy(f.path)} title="复制路径"
+              onClick={() => copy(f.path)} hint="复制路径"
             >
               {copied === f.path ? <Check size={11} /> : <Copy size={11} />}
               复制
             </Button>
             <Button
               type="button" size="xs" variant="ghost" data-testid={`present-reveal-${f.path}`}
-              onClick={() => revealWorkspace()} title="在文件管理器中显示会话工作区"
+              onClick={() => revealWorkspace()} hint="在文件管理器中显示会话工作区"
             >
               <FolderOpen size={11} />
               显示

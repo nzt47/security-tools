@@ -253,7 +253,7 @@ export default function LlmGateControl() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={'删除第 ' + (index + 1) + ' 条时段'}
-                    title="删除该时段"
+                    hint="删除该时段"
                     onClick={() => removeWindow(index)}
                   >
                     <Trash2 size={14} />

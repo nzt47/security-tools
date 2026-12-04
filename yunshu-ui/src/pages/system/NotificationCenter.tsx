@@ -281,7 +281,7 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
                       variant="default"
                       size="sm"
                       onClick={() => void handleAck(item)}
-                      title="确认 = 人已知悉这一条；不改执行结果，也不等于已修复"
+                      hint="确认 = 人已知悉这一条；不改执行结果，也不等于已修复"
                     >
                       确认
                     </Button>

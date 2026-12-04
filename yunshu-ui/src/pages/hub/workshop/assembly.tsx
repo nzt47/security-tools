@@ -270,8 +270,8 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
           <Button key={t.key} type="button" onClick={() => applyTemplate(t)} title={t.hint} data-testid={'assembly-template-' + t.key} variant="default" size="xs">{t.label}</Button>
         ))}
         <span className="ml-auto flex items-center gap-1">
-          <Button type="button" onClick={expandAll} variant="default" size="xs" data-testid="assembly-expand-all" title="展开全部六步">全部展开</Button>
-          <Button type="button" onClick={collapseAll} variant="default" size="xs" data-testid="assembly-collapse-all" title="全部收起成只显示标题的细条">全部收起</Button>
+          <Button type="button" onClick={expandAll} variant="default" size="xs" data-testid="assembly-expand-all" hint="展开全部六步">全部展开</Button>
+          <Button type="button" onClick={collapseAll} variant="default" size="xs" data-testid="assembly-collapse-all" hint="全部收起成只显示标题的细条">全部收起</Button>
           <Button type="button" onClick={onShowAgents} data-testid="assembly-go-agents" variant="default" size="xs"><Users size={11} /> 去分身列表</Button>
         </span>
       </div>

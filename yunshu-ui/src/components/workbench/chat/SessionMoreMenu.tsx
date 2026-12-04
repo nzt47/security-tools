@@ -43,7 +43,7 @@ export function SessionMoreMenu({
         onClick={menu.toggle}
         aria-haspopup="menu"
         aria-expanded={menu.open}
-        title="更多：工作空间 / 技能要求 / 交接文档（低频入口，收在这里）"
+        hint="更多：工作空间 / 技能要求 / 交接文档（低频入口，收在这里）"
         data-testid="session-more-toggle"
       >
         <ChevronDown size={11} />

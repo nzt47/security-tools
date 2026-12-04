@@ -48,7 +48,7 @@ function CodeBlock({
     <div className="wb-codeblock">
       <div className="wb-codeblock-bar">
         <span className="wb-codeblock-lang">{language}</span>
-        <Button variant="plain" size="bare" className="wb-codeblock-copy" type="button" onClick={copy} title="复制代码">
+        <Button aria-label="复制代码" variant="plain" size="bare" className="wb-codeblock-copy" type="button" onClick={copy} hint="复制代码">
           {copied ? <Check size={12} /> : <Copy size={12} />}
           {copied ? '已复制' : '复制'}
         </Button>

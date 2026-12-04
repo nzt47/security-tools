@@ -457,7 +457,7 @@ export function SessionRail({
                 ? 'text-primary opacity-100'
                 : 'text-muted-foreground opacity-0 group-hover/sess:opacity-100 focus-visible:opacity-100'
             }`}
-            title="会话操作（工作空间 / 分组 / 重命名 / 删除）"
+            hint="会话操作（工作空间 / 分组 / 重命名 / 删除）"
             aria-label="会话操作"
             aria-haspopup="menu"
             aria-expanded={menuFor === s.id}
@@ -630,7 +630,7 @@ export function SessionRail({
                 variant="ghost"
                 size="xs"
                 className="w-6 px-0 text-muted-foreground hover:text-foreground"
-                title="重命名分组"
+                hint="重命名分组"
                 aria-label="重命名分组"
                 onClick={() => startGroupRename(g)}
               >
@@ -696,7 +696,7 @@ export function SessionRail({
             variant="ghost"
             size="icon"
             onClick={() => setImportOpen(true)}
-            title="导入会话（外部导出：先只读预览，确认后才写入）"
+            hint="导入会话（外部导出：先只读预览，确认后才写入）"
             aria-label="导入会话"
             data-testid="session-import-open"
           >
@@ -707,7 +707,7 @@ export function SessionRail({
             variant="primary"
             size="icon"
             onClick={onCreate}
-            title="新建会话（每个会话 = 一个任务，自动拥有独立工作空间）"
+            hint="新建会话（每个会话 = 一个任务，自动拥有独立工作空间）"
             aria-label="新建会话"
           >
             <Plus size={14} />
@@ -735,7 +735,7 @@ export function SessionRail({
             variant="ghost"
             size="icon"
             onClick={openProjectModal}
-            title="新建项目（项目名 + 工作空间绝对路径；可自动创建目录）"
+            hint="新建项目（项目名 + 工作空间绝对路径；可自动创建目录）"
             aria-label="新建项目"
           >
             <FolderPlus size={13} />
@@ -763,7 +763,7 @@ export function SessionRail({
                 size="xs"
                 className="h-5 w-5 px-0 text-muted-foreground hover:text-foreground"
                 onClick={() => setQuery('')}
-                title="清空搜索"
+                hint="清空搜索"
                 aria-label="清空搜索"
               >
                 <X size={11} />
@@ -820,7 +820,7 @@ export function SessionRail({
             variant="ghost"
             size="xs"
             className="w-6 px-0 text-muted-foreground"
-            title="新建分组（把多个会话归到一个项目/用途下）"
+            hint="新建分组（把多个会话归到一个项目/用途下）"
             aria-label="新建分组"
             onClick={() => {
               setCreatingGroup(true);

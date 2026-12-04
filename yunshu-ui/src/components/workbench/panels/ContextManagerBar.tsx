@@ -618,7 +618,8 @@ export function ContextManagerBar() {
       <Button
         onClick={() => persistExpanded(!expanded)}
         className="w-full justify-start gap-2"
-        title="点击展开/折叠上下文监视器"
+        aria-label="点击展开/折叠上下文监视器"
+        hint="点击展开/折叠上下文监视器"
         variant="default"
         size="xs"
       >
@@ -685,7 +686,7 @@ export function ContextManagerBar() {
                       variant="ghost"
                       onClick={openVersions}
                       data-testid="summary-versions-open"
-                      title="摘要版本历史：每次摘要落盘留一份快照（最多 20 个），可回看每一版的全文"
+                      hint="摘要版本历史：每次摘要落盘留一份快照（最多 20 个），可回看每一版的全文"
                     >
                       <History size={11} /> 版本历史
                     </Button>
@@ -938,7 +939,7 @@ export function ContextManagerBar() {
                     active={infoTab === 'mechanism'}
                     onClick={() => setInfoTab((v) => (v === 'mechanism' ? null : 'mechanism'))}
                     aria-expanded={infoTab === 'mechanism'}
-                    title="自动压缩 / 三级水位 / 摘要退化 / System Prompt 预算 / 主动丢弃 —— 这套机制怎么运作"
+                    hint="自动压缩 / 三级水位 / 摘要退化 / System Prompt 预算 / 主动丢弃 —— 这套机制怎么运作"
                   >
                     <Info size={11} /> 上下文管理说明
                   </Button>
@@ -949,7 +950,7 @@ export function ContextManagerBar() {
                     onClick={() => setInfoTab((v) => (v === 'window' ? null : 'window'))}
                     aria-expanded={infoTab === 'window'}
                     aria-label="窗口取值参考"
-                    title="窗口该开多大：按任务类型的建议值 + 本机的真实约束（全局一个窗口；分身不各带窗口）"
+                    hint="窗口该开多大：按任务类型的建议值 + 本机的真实约束（全局一个窗口；分身不各带窗口）"
                   >
                     <Info size={11} /> 窗口取值参考
                   </Button>

@@ -580,12 +580,12 @@ export default function IngestionPage() {
                       <div className="ml-auto flex flex-wrap items-center gap-1.5">
                         <Button type="button" variant="default" size="xs"
                           onClick={() => { setForm(plan.recommendation.form as IngestForm); setConfirmed(false) }}
-                          title="采用后只生成骨架草稿：不注册、不启用，步骤需人工绑定工具">
+                          hint="采用后只生成骨架草稿：不注册、不启用，步骤需人工绑定工具">
                           采用（生成骨架草稿）
                         </Button>
                         <Button type="button" variant="success-outline" size="sm"
                           onClick={() => { setForm('skill'); setConfirmed(false) }}
-                          title="按技能形态生成草稿（仍不注册、不启用）">
+                          hint="按技能形态生成草稿（仍不注册、不启用）">
                           改为按技能草稿
                         </Button>
                       </div>

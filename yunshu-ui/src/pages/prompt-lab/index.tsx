@@ -282,7 +282,7 @@ export default function PromptLab() {
                 <Plus size={12} />
                 添加因素
               </Button>
-              <Button type="button" variant="default" size="xs" onClick={resetValues} title="所有因素恢复默认值">
+              <Button type="button" variant="default" size="xs" onClick={resetValues} hint="所有因素恢复默认值">
                 <RotateCcw size={12} />
                 重置
               </Button>
