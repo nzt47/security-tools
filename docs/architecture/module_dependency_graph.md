@@ -2465,6 +2465,7 @@ flowchart LR
     agent_server_routes_routes_session_import --> agent
     agent_server_routes_routes_session_import -.-> agent_server_auth
     agent_server_routes_routes_session_import --> agent_server_routes_tracing_decorator
+    agent_server_routes_routes_session_insight -.-> agent_server_auth
     agent_server_routes_routes_session_insight --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_session_insight --> agent_server_routes__errors
     agent_server_routes_routes_session_insight -.-> agent_context
@@ -3356,7 +3357,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 851
 - 模块节点数: 734
-- 依赖边数: 2482
-- 跨层调用数: 1574
+- 依赖边数: 2483
+- 跨层调用数: 1575
 - 违规调用数: 0
 - 动态 import 数: 1
