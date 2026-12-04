@@ -16,6 +16,7 @@ import os
 
 from flask import Response, jsonify, request
 
+from agent.server_auth import require_token
 from agent.server_routes.tracing_decorator import trace_route
 from agent.server_routes._errors import safe_error as _safe
 
@@ -100,7 +101,10 @@ def register_routes(app, state=None):
         return jsonify({"ok": True, "session_id": session_id,
                         "title": meta.get("title", ""), **doc})
 
+    # 【2026-12-05】导出一整段会话（md/zip）是本页最敏感的读面，与资产/健康度导出同档：
+    #   require_token 放最外层（trace_route 的 wrapper 不用 functools.wraps，会丢标记）。
     @app.route("/api/sessions/<session_id>/export", methods=["GET"])
+    @require_token
     @trace_route("SessionExport")
     def api_session_export(session_id):
         """导出会话（md 文本 / zip 包；文件名 sha256 派生）"""

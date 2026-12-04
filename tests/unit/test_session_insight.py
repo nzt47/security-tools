@@ -162,6 +162,19 @@ def test_路由_export_zip(monkeypatch):
         assert "transcript.md" in zf.namelist()
 
 
+def test_路由_export_需要令牌(monkeypatch):
+    """【2026-12-05】导出一整段会话受令牌保护：无令牌 401、带令牌 200"""
+    monkeypatch.setenv("FLASK_API_TOKEN", "session-export-token-" + "q" * 40)
+    client = _client(monkeypatch, {"id": "s1"}, MSGS)
+    assert client.get("/api/sessions/s1/export?format=md").status_code == 401
+    ok = client.get("/api/sessions/s1/export?format=md",
+                    headers={"Authorization": "Bearer " + "session-export-token-" + "q" * 40})
+    assert ok.status_code == 200
+    from agent.server_auth import REQUIRES_TOKEN_ATTR
+    assert getattr(client.application.view_functions["api_session_export"],
+                   REQUIRES_TOKEN_ATTR, False) is True
+
+
 def test_路由_export_非法格式_400(monkeypatch):
     client = _client(monkeypatch, {"id": "s1"}, MSGS)
     assert client.get("/api/sessions/s1/export?format=pdf").status_code == 400
