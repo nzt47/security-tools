@@ -274,6 +274,10 @@ class TestA5OfflineInstallable:
         # ② 安装脚本：只走 --no-index（严格不出网），且不含任何密钥值
         ps1 = (dest / "install_offline.ps1").read_text(encoding="utf-8")
         sh = (dest / "install_offline.sh").read_text(encoding="utf-8")
+        # 【2026-12-04 真机】Windows PowerShell 5.1 按 ANSI 读无 BOM 的 UTF-8 脚本 ⇒ 中文把引号/大括号
+        # 解析错位，一条命令安装 ParserError。ps1 必须带 BOM；.sh 绝不能带（会破坏 shebang）。
+        assert (dest / "install_offline.ps1").read_bytes().startswith(b"\xef\xbb\xbf"), "ps1 必须 UTF-8 BOM"
+        assert not (dest / "install_offline.sh").read_bytes().startswith(b"\xef\xbb\xbf"), "sh 不能带 BOM"
         for text in (ps1, sh):
             assert "--no-index" in text and "wheelhouse" in text
             assert "API_KEY" not in text and "SECRET" not in text

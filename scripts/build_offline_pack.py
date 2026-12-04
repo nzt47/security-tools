@@ -275,7 +275,11 @@ def _write_installers(dest: str, target: Mapping[str, str], *,
                       embedded: bool = False) -> List[str]:
     ps1 = os.path.join(dest, "install_offline.ps1")
     sh = os.path.join(dest, "install_offline.sh")
-    with open(ps1, "w", encoding="utf-8", newline="\n") as fh:
+    # 【必须 utf-8-sig（带 BOM）】Windows PowerShell 5.1（新机默认）按 ANSI 读无 BOM 的 UTF-8 脚本，
+    # 脚本里的中文会把引号/大括号解析错位 ⇒ 一条命令安装当场 ParserError（2026-12-04 真机实测：
+    # pwsh 7 正常、powershell 5.1 报 "Unexpected token '}'"）。BOM 是 5.1 识别 UTF-8 的唯一可靠标记。
+    # .sh 不能带 BOM（会破坏 shebang），保持 utf-8。
+    with open(ps1, "w", encoding="utf-8-sig", newline="\n") as fh:
         fh.write(_installer_ps1(target, embedded=embedded))
     with open(sh, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(_installer_sh(target))
