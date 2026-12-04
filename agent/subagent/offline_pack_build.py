@@ -39,7 +39,7 @@ __all__ = [
     "E_PACK_BUILD_STALE",
     "build_root",
     "build_paths",
-    "cancel",
+    "cancel_build",
     "infer_stage",
     "read_manifest",
     "read_status",
@@ -298,7 +298,7 @@ def _kill_tree(pid: int) -> None:
             pass
 
 
-def cancel(name: Any, *, killer: Optional[Callable[[int], None]] = None,
+def cancel_build(name: Any, *, killer: Optional[Callable[[int], None]] = None,
            alive: Optional[Callable[[Any], bool]] = None,
            wait_seconds: float = 5.0) -> Dict[str, Any]:
     """取消一次在跑的构建（按 pid 树 kill；成功后状态记 cancelled）

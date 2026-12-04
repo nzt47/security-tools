@@ -166,7 +166,7 @@ def test_清单不存在即空摘要(root):
 
 def test_取消_没有在跑的构建即拒绝(root):
     with pytest.raises(OfflinePackError) as ei:
-        b.cancel("sa-1")
+        b.cancel_build("sa-1")
     assert ei.value.code == b.E_PACK_BUILD_NOT_RUNNING
 
 
@@ -178,7 +178,7 @@ def test_取消_按pid杀并写成cancelled而不是failed(tmp_path, root, monke
     def killer(pid):
         killed.append(pid)
 
-    res = b.cancel("sa-1", killer=killer, alive=lambda pid: False)
+    res = b.cancel_build("sa-1", killer=killer, alive=lambda pid: False)
     assert killed == [4321]
     assert res["status"] == "cancelled"
     # 取消成功后读面必须显示 cancelled（进程没了但没有成功标记，不能判成 failed）
@@ -195,7 +195,7 @@ def test_取消_pid太老拒绝且不杀(tmp_path, root, monkeypatch):
         json.dump(doc, fh)
     killed = []
     with pytest.raises(OfflinePackError) as ei:
-        b.cancel("sa-1", killer=lambda pid: killed.append(pid))
+        b.cancel_build("sa-1", killer=lambda pid: killed.append(pid))
     assert ei.value.code == b.E_PACK_BUILD_STALE
     assert killed == []
 
@@ -204,6 +204,6 @@ def test_取消_杀了还在跑即如实失败(tmp_path, root, monkeypatch):
     _start(tmp_path)
     monkeypatch.setattr(b, "pid_alive", lambda pid: True)
     with pytest.raises(OfflinePackError) as ei:
-        b.cancel("sa-1", killer=lambda pid: None, alive=lambda pid: True,
+        b.cancel_build("sa-1", killer=lambda pid: None, alive=lambda pid: True,
                  wait_seconds=0)
     assert ei.value.code == b.E_PACK_BUILD_CANCEL_FAILED

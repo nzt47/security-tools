@@ -173,7 +173,7 @@ class TestP5CancelRoute:
         def boom(name):
             raise OfflinePackError("当前没有在跑的构建", code="E_PACK_BUILD_NOT_RUNNING")
 
-        monkeypatch.setattr(build_mod, "cancel", boom)
+        monkeypatch.setattr(build_mod, "cancel_build", boom)
         client, _app = _make_client(monkeypatch, tmp_path)
         r = client.post("/api/subagent/sa-1/offline_pack/build/cancel")
         assert r.status_code == 409
@@ -182,7 +182,7 @@ class TestP5CancelRoute:
     def test_取消成功_200_且只回状态不回路径(self, monkeypatch, tmp_path):
         from agent.subagent import offline_pack_build as build_mod
 
-        monkeypatch.setattr(build_mod, "cancel", lambda name: {
+        monkeypatch.setattr(build_mod, "cancel_build", lambda name: {
             "status": "cancelled", "pid": 4321, "detail": "已取消（pid=4321）"})
         client, _app = _make_client(monkeypatch, tmp_path)
         r = client.post("/api/subagent/sa-1/offline_pack/build/cancel")

@@ -990,7 +990,7 @@ def register_routes(app, state):
         """
         from agent.subagent.offline_pack import OfflinePackError
         from agent.subagent.offline_pack_build import (
-            E_PACK_BUILD_NOT_RUNNING, cancel as cancel_build)
+            E_PACK_BUILD_NOT_RUNNING, cancel_build)
 
         try:
             result = cancel_build(name)
