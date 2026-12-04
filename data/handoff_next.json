@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-04T18:20:00+08:00",
+ "updated_at": "2026-12-04T18:30:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -12,11 +12,11 @@
   },
   {
    "id": "offline-pack-ui-polish",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "离线包一键构建的 UI 打磨：bundle_python 勾选 / 进度 / 取消 / 包版本读面",
    "criteria": "2026-12-03 落地的『构建』按钮固定 bundle_python=false（要不要随包带运行时用户没法选）；状态只有 running/done/failed/idle，没有百分比；不支持取消（独立进程，需按 PID 处理）；产品面没有『包版本 / 覆盖度』读面（只有下载）。",
-   "next": "① 构建前弹一个勾选框（随包带 CPython 运行时 / Windows 目标）；② 状态里加阶段（下载/打包/校验，从日志尾行推断即可）；③ 取消按 pid 树 kill；④ 包版本读面要动 route + 前端 + 重派生 route_ui_coverage（可复用 GET /offline_pack/build 的 pack 段加 version/coverage）。"
+   "next": "2026-12-04 落地 9592fcbad 并部署（1822c5a4b / index-BTib3Hyx.js / pid 3752）。四件全做：①构建前勾选随包带运行时（POST body 如实透传）②阶段进度（read_status 按 build.log 尾标记推断：下载依赖/打包运行时/自检/打包/已交付，仅提示）③按 pid 取消（POST .../build/cancel，pid 树 kill + 6h 防复用保险丝，成功记 cancelled 不显示 failed）④包版本读面（read_manifest 读 pack/pack_manifest.json，GET 带 build.manifest，UI 显示「上次构建（v1 · N wheels · 自检 ok）」）。用例 22+25+8 passed；ui:check 0；route_ui_coverage 干净 worktree 重派生 561→562 / ui 501→502，--check 一致。真机：GET 状态 200 idle、取消未在跑回 409 E_PACK_BUILD_NOT_RUNNING。边界：未跑真实构建端到端（本机无分身）、阶段是推断、取消只按 pid 树。"
   },
   {
    "id": "ops-service-run-double-spawn",
