@@ -381,6 +381,32 @@ class Test装配层裁剪:
         assert res.token_shadow_pruned, "必须算出「若启用会裁谁」"
         assert res.token_shadow_used > 0
 
+
+class TestShadowVerdict:
+    """`shadow_verdict`：把「会裁谁」与「本轮真用了谁」对拍（2026-12-05）。
+
+    shadow 的放行判据是"被裁的永远是这一轮用不到的工具"。此前只能眼看
+    `would_drop`，没有「本轮用了什么」的对拍 ⇒ 判据不可执行。这三条钉住：
+    安全 / 反例 / 空输入（裁决不得把"没数据"说成"安全"以外的任何东西）。
+    """
+
+    def test_无交集判安全(self):
+        v = P.shadow_verdict(["compress", "read_spill"], ["read_file", "grep"])
+        assert v == {"used_tools": ["grep", "read_file"],
+                     "used_dropped": [], "verdict": "safe"}
+
+    def test_用了会被裁的工具判反例(self):
+        v = P.shadow_verdict(["xlsx_read", "compress", "submit_task"], ["xlsx_read"])
+        assert v["used_dropped"] == ["xlsx_read"]
+        assert v["verdict"] == "counterexample"
+
+    def test_空输入与脏值(self):
+        assert P.shadow_verdict(None, None) == {
+            "used_tools": [], "used_dropped": [], "verdict": "safe"}
+        # 前后空白按同名处理（台账/工具名里出现过带空白的脏值）
+        v = P.shadow_verdict([" compress ", ""], ["compress", " "])
+        assert v["used_dropped"] == ["compress"] and v["verdict"] == "counterexample"
+
     def test_装配层超预算_高危零误伤_低危被裁(self, meta):
         """装配结果的 token 预算裁剪：受保护工具零误伤"""
         names = sorted(meta.keys())

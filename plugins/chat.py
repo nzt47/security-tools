@@ -2740,6 +2740,9 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     _ttft_ms = None
     _last_finish_reason = ""
     _saw_tool_calls = False
+    #: 本轮**真实执行过**的工具名（2026-12-05：与预算 shadow 的 would_drop 对拍，
+    #: 让"被裁的永远用不到"从人眼观察变成可判读的裁决字段）。
+    _used_tools: set[str] = set()
     _saw_any_payload = ""
     _stream_error = False
     #: 本轮墙钟预算（秒）：到点即不再发起新的工具轮，转为收束。
@@ -2924,6 +2927,7 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
             for _ti, (tname, targs_json, reasoning) in enumerate(collected_tools):
                 seq += 1
                 emitted = True
+                _used_tools.add(str(tname))
                 yield _sse({"type": "thinking", "id": f"tool-real-{tname}", "title": f"工具调用：{tname}",
                             "detail": f"参数: {targs_json[:120]}", "status": "running"})
                 # 解析参数并执行
@@ -3095,6 +3099,19 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
             "used_tokens": int(_shadow_plan.get("used_tokens") or 0),
             "applied": False,
         }
+        # 【2026-12-05】判据机器化：把「会裁谁」与「本轮真用了谁」对拍。
+        #   交集非空 ⇒ 这一轮就是反例（置 SHADOW=0 会让该轮直接失去能力）。
+        try:
+            from agent.capregistry.pruning import shadow_verdict as _shadow_verdict
+            _verdict = _shadow_verdict(_would_drop, _used_tools)
+            _tools_budget_shadow.update(_verdict)
+            if _verdict["verdict"] == "counterexample":
+                logger.warning(
+                    "[workbench][SSE] 预算 shadow **反例**：本轮用了会被裁的工具 %s"
+                    "（预算 %d，would_drop=%s）—— 置 SHADOW=0 前必须先保护它们",
+                    _verdict["used_dropped"], _tools_budget_shadow["budget"], _would_drop)
+        except Exception as _sv_e:  # noqa: BLE001 裁决失败不影响对话
+            logger.debug("[workbench][SSE] shadow 裁决失败: %s", _sv_e)
     try:
         from agent.context_stats import record_turn as _record_turn
         _record_turn(

@@ -74,6 +74,8 @@ __all__ = [
     "plan_token_budget",
     "prune_tool_defs_for_budget",
     "tool_def_name",
+    "shadow_enabled",
+    "shadow_verdict",
 ]
 
 
@@ -118,6 +120,35 @@ CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW: bool = _env_bool(
 def shadow_enabled() -> bool:
     """token 预算是否处于 shadow（只看不裁）"""
     return bool(CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW)
+
+
+def shadow_verdict(would_drop: Iterable[Any] = (),
+                   used_tools: Iterable[Any] = ()) -> Dict[str, Any]:
+    """把「若按预算会裁谁」与「本轮**真的调用了**谁」对拍成一条可判读的裁决。
+
+    【为什么需要它（2026-12-05）】shadow 的放行判据是"被裁的永远是这一轮用不到的
+    工具"，但此前只能靠人眼看 `context_breakdown.tools_budget_shadow.would_drop`——
+    没人知道这一轮到底用了哪些工具，判据因此不可执行、也留不下证据。
+    本函数是纯函数：交集非空 ⇒ `counterexample`（这一轮真的用了会被裁的工具，
+    此时置 `SHADOW=0` 会让该轮直接失去能力）；交集为空 ⇒ `safe`。
+
+    Args:
+        would_drop: 预算裁剪**若启用**会移除的工具名（shadow 账目里的 `dropped`）
+        used_tools: 本轮真实执行过的工具名（来自对话工具循环）
+
+    Returns:
+        `{"used_tools": [...], "used_dropped": [...], "verdict": "safe"|"counterexample"}`
+        —— 两个列表都排序，便于日志对拍与用例断言。
+    """
+    drop_set = {str(x).strip() for x in (would_drop or ()) if str(x).strip()}
+    used_set = {str(x).strip() for x in (used_tools or ()) if str(x).strip()}
+    hit = sorted(drop_set & used_set)
+    return {
+        "used_tools": sorted(used_set),
+        "used_dropped": hit,
+        "verdict": "counterexample" if hit else "safe",
+    }
+
 
 
 def protect_enabled() -> bool:
