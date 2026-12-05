@@ -39,6 +39,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from agent.utils import proc as _proc
+
 __all__ = [
     "PROFILES",
     "PROFILE_LABELS",
@@ -193,8 +195,9 @@ def _tracked_files(root: str) -> List[str]:
     """
     try:
         import subprocess
+        # 父进程无控制台时，不加 CREATE_NO_WINDOW 的子进程会在 Windows 上弹黑窗（守卫要求字面出现）
         proc = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True,
-                              timeout=60)
+                              timeout=60, **_proc.hidden_kwargs())
         if proc.returncode == 0:
             raw = proc.stdout.decode("utf-8", "replace")
             return [_norm(x) for x in raw.split("\0") if x.strip()]

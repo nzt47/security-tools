@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -132,7 +131,10 @@ class TestArtifact:
         paths = _write_status(env, "full", {"status": "idle"})
         old = _touch_artifact(paths, "old.tar.gz")
         new = _touch_artifact(paths, "new.tar.gz")
-        os.utime(old, (time.time() - 100, time.time() - 100))
+        # 基准取**文件系统时钟**（另一个文件的真实 mtime），不混入 datetime.now()/time.time()
+        # —— 后者不被日期平移，"旧文件/过期"判据会被守卫判成盲区（2026-12-05 实伤）。
+        base = os.path.getmtime(new)
+        os.utime(old, (base - 100, base - 100))
         found = B.artifact("full", environ=env)
         assert found["artifact_name"] == "new.tar.gz"
 
