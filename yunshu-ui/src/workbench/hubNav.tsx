@@ -128,7 +128,9 @@ export const HUB_NAV: HubNavItem[] = [
       // workshop/replicate 移除 ⇒ 旧深链经 LEGACY_NAV_KEY_MAP 落到本页（禁止双入口）。
       // 【2026-10-31 IA 改名】侧栏被截断的「分身创建与组装」→「分身」；页内 5 个视图
       // （分身 / 组装台 / 带走·自复制 / 主线档案 / 主线×四面）自己会说明分工。key 不变。
-      { key: 'workshop/agents', label: '分身', icon: Users, component: WorkshopAgents },
+      // 【2026-12-06 Owner 提问】叶子里的第 3 个视图是「带走 / 自复制」，只叫「分身」会让人
+      // 以为带走/离线包在别处 ⇒ 改名「分身与带走」。key 不变 ⇒ 深链 ?panel=workshop/agents 照旧。
+      { key: 'workshop/agents', label: '分身与带走', icon: Users, component: WorkshopAgents },
       // 2026-10-24：吞噬前移到技能中心之前 —— 获取（获取外来能力）在前、管理（技能中心/工作流）在后，
       // 与「单一获取入口」的口径一致：先拿到东西，再谈管理与编排。
       // 【2026-11-15 Owner 改名】叶子「提示词实验室」→「提示词」：侧栏这一列本来就窄，

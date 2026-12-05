@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T01:30:00+08:00",
+ "updated_at": "2026-12-06T01:45:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1815,6 +1815,22 @@
    "title": "表格 ≥1000 行虚拟滚动（ui/Table opt-in，真 DOM 表格）",
    "criteria": "2026-12-05 交付（a3ac985b6）：virtualize / virtualizeThreshold(1000) / rowHeight(41) / virtualizeHeight(560)；上下占位行 + sticky 表头 + 窗口化渲染；只在 pageSize=0 且过阈值时生效；透传 hub DataTable；用例 5 条（默认不虚拟化 / 999 不触发 / 2000 行只渲染 <40 行 / 滚到底 / 占位行与语义保留）。当前无 ≥1000 行页面，默认关闭。",
    "next": "已完成（opt-in）。出现 ≥1000 行的客户端表时加一行 virtualize；行高必须固定（会换行的行别开）。"
+  },
+  {
+   "id": "takeaway-offline-runtime",
+   "status": "open",
+   "priority": "P2",
+   "title": "把分身离线包的能力并进带走包（wheelhouse/CPython/按分身选 bundle），之后才能下线两个按钮",
+   "criteria": "Owner 2026-12-06 问「离线包/随包带运行时/构建 是不是都转到带走了、能不能删」。结论：没有全转移 —— 带走包 UI 构建不带 wheelhouse、不带 CPython，也不按分身选 bundle；三个按钮仍在分身行操作。只有把这三件事并进目录/构建参数，才能下线。",
+   "next": "① 目录加 offline_wheelhouse（wheelhouse + requirements.lock）与 offline_runtime（CPython，仅 Windows x64；自检缺 python.exe 要报半包）；② build 请求加 offline_pack_dir（UI 选已构建离线包或现构建），复用 scripts/build_offline_pack.py 的产物；③ bundle 从「仓库根有就带」改成「选一个分身」（GET /api/subagent 列表 + 传 bundle 名）；④ 用例：目录默认不带（体积不变）、带 runtime 时清单声明 runtime.embedded 且自检能发现半包；⑤ 完成后分身行操作只留详情/热更新/编辑角色，接口保留兼容。"
+  },
+  {
+   "id": "takeaway-full-backup-items",
+   "status": "open",
+   "priority": "P2",
+   "title": "完整备份还缺的 11 组状态条目（提示词/人格、治理策略、调度任务、会话索引、事件溯源、子代理台账、学习、上传、插件、UI 基线）",
+   "criteria": "2026-12-06 盘点 data/ 与 24 条目录的差集（本机实测）：prompt_persona(<1MB)、governance(~1MB)、scheduled_tasks(~0.2MB)、session_index(~2.5MB)、event_sourcing(~6.3MB)、subagent_ledger(~1.7MB)、learning(~1.8MB)、uploads(~0.1MB)、extensions(<0.1MB)、ui_layout(<0.1MB)、knowledge_reports(0.2MB)。前四组是「丢了会疼」，后七组可选。等 Owner 选。",
+   "next": "按 Owner 勾选把条目加进 agent/subagent/takeaway_catalog.py（分组 settings/history/ops 各归位）：每组一个 id、globs 指向文件/目录、default_full 默认 true（可选组 false）、notes 写清「不带会怎样」；用例锁「条目覆盖白名单、默认集变化要有意」；文档 docs/ui/带走与自复制说明.md §九 同步勾选结果。"
   }
  ]
 }
