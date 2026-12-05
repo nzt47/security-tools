@@ -214,7 +214,10 @@ export default function TakeawayPacks() {
                     {st.artifact_name}（{human(st.size_bytes)}）
                   </span>
                 )}
-                {!running && st.detail && <span className="text-slate-500">{st.detail}</span>}
+                {/* idle 的 detail 与状态文案同义（"尚未构建"），别重复显示两遍 */}
+                {!running && st.detail && st.detail !== (STATUS_TEXT[st.status || 'idle'] || '') && (
+                  <span className="text-slate-500">{st.detail}</span>
+                )}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Button

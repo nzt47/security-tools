@@ -334,11 +334,19 @@
   },
   {
    "id": "takeaway-pack-ui",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "带走包 UI 入口：母体完整迁移 / 独立分身两张卡（构建/进度/下载）",
    "criteria": "后端已具备 scripts/build_takeaway_pack.py（--profile full|clone，实测 full 248.6MB→tar 63.4MB、clone 58MB→15.9MB）；但产品面仍是旧的 bundle 导出/导入 TAB，用户无法从界面构建/下载拿走包。",
-   "next": "把 pages/hub/workshop/replicate.tsx 改成两张卡：① 母体完整迁移 ② 独立分身；每张卡做构建（detached + 状态文件 + 单飞 + 可取消，复用 agent/subagent/offline_pack_build.py 的模式）、进度、下载。后端加 /api/subagent/takeaway/<profile>/build|status|download + CP_TAKEAWAY_PACK_DIR（登记 settings/registry.py）。同批：clone 的运行时 ui_profile=clone 隐藏导航观测/治理；安装后首跑自检。"
+   "next": "2026-12-05 落地 dccf3374e+40d301f15：components/TakeawayPacks.tsx 两张卡（构建/状态/阶段/取消/下载，下载走 hubDownload）；后端 agent/subagent/takeaway_build.py + routes_takeaway.py（detached/单飞/状态按 pid+日志+产物判定，全部 require_token）；env CP_TAKEAWAY_PACK_DIR；旧 bundle 面改名「种子」。用例：test_takeaway_build 12 + TakeawayPacks.test 3 + 路由功能区/覆盖产物重派生。剩余：clone 的运行时 ui_profile=clone（隐藏观测/治理）+ 安装后首跑自检。"
+  },
+  {
+   "id": "takeaway-clone-profile",
+   "status": "open",
+   "priority": "P3",
+   "title": "独立分身的运行时 profile：隐藏导航里的观测/治理 + 安装后首跑自检",
+   "criteria": "Owner 2026-12-05：独立分身「可以不包括导航栏及导航栏里观测治理功能」。现在 clone 包与 full 用同一套前端产物，导航一视同仁；安装脚本也没有首跑自检。",
+   "next": "① 后端下发 ui_profile（env CP_UI_PROFILE=clone 或包内配置），前端 hubNav 过滤掉「观测（只读）」与「治理与运营」分组（保留会话/分身/技能/工具/记忆/资产）；② install 后跑 GET /api/health + 一个 smoke 任务，失败在安装脚本里直接报错；③ 同批给 TakeawayPacks 加一个「clone 精简」说明与测试。"
   },
   {
    "id": "toolset-budget-shadow-gate",
