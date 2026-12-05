@@ -333,6 +333,14 @@
    "next": "要改真 total 需要给 JSONL 读面加全量计数（扫描成本），收益低；等哪天真有页面要显示这两处的总数再开。改时按 §21：COUNT 与列表共用同一份条件，前端显式读信封 total。"
   },
   {
+   "id": "toolset-budget-shadow-gate",
+   "status": "open",
+   "priority": "P0",
+   "title": "工具 schema token 预算 shadow（7000/1）：12-07 置 SHADOW=0 前必须先过「反例闸」",
+   "criteria": "放行判据原为「被裁的永远是这一轮用不到的工具」，但此前只有 would_drop、没有本轮用量对拍 ⇒ 不可验证。2026-12-05 真机：tool_count=39 / tools_tokens=9538 / would_drop=[submit_task, ui_guard_check, xlsx_read, compress, read_spill]；read_file 轮 verdict=safe，xlsx_read 轮 verdict=counterexample（used_dropped=['xlsx_read']）⇒ 判据不成立。",
+   "next": "2026-12-05 22ae884f2 已把判据机器化（shadow_verdict + used_tools/used_dropped/verdict + 反例 WARNING）。12-07 三个选项：① 继续 shadow 再累计一周（推荐）；② 先把 xlsx_read（及要保留的 compress/read_spill/submit_task）加进 ALWAYS_KEEP 或提高预算，再置 0（省下的 token 会只剩几百）；③ 接受裁剪并写明能力缺失（不建议）。近 30 天用量：xlsx_read 1 次，其余 4 个 0 次。"
+  },
+  {
    "id": "local-env-noise",
    "title": "本机红但不是回归：未跟踪运行时 YAML/技能目录带来的派生面测试红（+ test_network_config_test_floor / test_tool_pruning 历史项）",
    "status": "frozen",
