@@ -1132,7 +1132,9 @@ def _filter_extra(entries: List[AuditEntry], *, start_seq: Optional[int] = None,
 def _where_sql(*, start_seq: Optional[int] = None, end_seq: Optional[int] = None,
                source: Optional[str] = None, action: Optional[str] = None,
                actor: Optional[str] = None, day: Optional[str] = None,
-               trace_id: Optional[str] = None) -> Tuple[str, List[Any]]:
+               trace_id: Optional[str] = None,
+               action_like: Optional[str] = None, actor_like: Optional[str] = None,
+               keyword: Optional[str] = None) -> Tuple[str, List[Any]]:
     """读路径过滤条件的 **唯一** SQL 片段构造器（`_query_rows` / 计数快路径共用）
 
     【为什么抽成模块级函数】`_query_rows`（取行）与 `_count_rows`（计数）必须用
@@ -1162,6 +1164,19 @@ def _where_sql(*, start_seq: Optional[int] = None, end_seq: Optional[int] = None
     if trace_id:
         where.append("trace_id = ?")
         params.append(str(trace_id))
+    # 【2026-12-05】三种**模糊**过滤（管理后台的「操作人/类型/关键字」都是模糊语义）：
+    #   链上 action 是 "settings.update" 这类点名串，UI 的类型枚举是 update ⇒ 只能 LIKE；
+    #   三者与精确过滤共用同一份 WHERE，计数与取行才不会分叉。
+    if action_like:
+        where.append("action LIKE ?")
+        params.append(str(action_like))
+    if actor_like:
+        where.append("actor LIKE ?")
+        params.append(str(actor_like))
+    if keyword:
+        like = f"%{keyword}%"
+        where.append("(action LIKE ? OR subject LIKE ? OR trace_id LIKE ?)")
+        params.extend([like, like, like])
     return ((" WHERE " + " AND ".join(where)) if where else ""), params
 
 
@@ -2713,6 +2728,8 @@ class AuditChain:
                     end_seq: Optional[int] = None, source: Optional[str] = None,
                     action: Optional[str] = None, actor: Optional[str] = None,
                     day: Optional[str] = None, trace_id: Optional[str] = None,
+                    action_like: Optional[str] = None, actor_like: Optional[str] = None,
+                    keyword: Optional[str] = None,
                     limit: Optional[int] = None, offset: int = 0,
                     order_desc: bool = False,
                     refresh: bool = True) -> List[sqlite3.Row]:
@@ -2722,7 +2739,8 @@ class AuditChain:
             self.flush(timeout=FLUSH_TIMEOUT)
         clause, params = _where_sql(
             start_seq=start_seq, end_seq=end_seq, source=source, action=action,
-            actor=actor, day=day, trace_id=trace_id)
+            actor=actor, day=day, trace_id=trace_id,
+            action_like=action_like, actor_like=actor_like, keyword=keyword)
         sql = "SELECT * FROM audit_chain" + clause
         sql += " ORDER BY seq DESC" if order_desc else " ORDER BY seq ASC"
         if limit is not None:
@@ -2854,6 +2872,34 @@ class AuditChain:
             if limit is not None:
                 out = out[:limit]
         return out
+
+    def page_entries(self, *, offset: int = 0, limit: int = 50,
+                     order_desc: bool = True, **filters: Any) -> Tuple[List[AuditEntry], int]:
+        """服务端分页读（seq 序）→ (本页条目, 命中总数)
+
+        【为什么需要】审计列表页要「第 N 页 + 共 M 条」。在它之前只有两条路：
+        entries(limit=None) 是 O(N) 全表（93k 行实测 >1s），tail_entries() 只有第一页。
+        这里把 LIMIT/OFFSET 下推 SQL、计数走 _count_rows 的 COUNT(*)，
+        两者共用 _where_sql ⇒ 过滤口径不会分叉（「共 M 条」与翻页结果永远自洽）。
+
+        【顺序】order_desc=True 时 SQL 取最新一页，返回前反转成 **seq 升序**
+        （与 entries() / tail_entries() 的既有语义一致；展示顺序由调用方决定）。
+
+        Args:
+            offset: 跳过条数（>=0）。
+            limit: 本页条数（<=0 返回空页，但 total 仍为真实命中数）。
+            order_desc: True = 从最新一条开始分页。
+            **filters: 与 entries() 相同（含 action_like / actor_like / keyword）。
+        """
+        page_limit = int(limit)
+        rows = self._query_rows(offset=max(int(offset), 0), limit=max(page_limit, 0),
+                                order_desc=bool(order_desc), **filters)
+        # 先取行（会 flush writer），再计数：刚写的记录不会被漏计
+        total = self._count_rows(**{k: v for k, v in filters.items() if v})
+        # 注意：_query_rows(order_desc=True) 已把行反转成 seq 升序，这里**不能再反转一次**
+        # （2026-12-05 实测：二次反转会把"最新一页"倒回去 ⇒ 首页显示最旧的两条）
+        entries = [AuditEntry.from_row(r) for r in rows]
+        return entries, int(total)
 
     def tail_entries(self, limit: int = 50, **filters: Any) -> List[AuditEntry]:
         """最近 ``limit`` 条（**seq 升序**，即最新的一条在末尾）

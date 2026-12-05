@@ -816,6 +816,53 @@ def api_config_logs():
         return _fail(e)
 
 
+
+# ── 审计列表：链式台账（真源）优先 ─────────────────────────────
+# 【2026-12-05 实伤】/api/audit/logs 原先只读**旧 JSONL 轨**（AuditLogger.query()），
+# 而生产审计面早已迁到链式台账（audit_chain.db；本机 93k 行），旧轨只剩历史残留的几十行
+# ⇒「操作审计」页实际只看得到一小撮旧记录，且 total=len(本页) 永远等于一页条数。
+# 现在：链可用 ⇒ 链上分页 + COUNT(*)（排序/过滤都在 SQL 层）；链不可用 ⇒ 回落旧轨，行为不变。
+_AUDIT_ACTION_KEYWORDS = (
+    ("login", "login"), ("logout", "other"),
+    ("delete", "delete"), ("remove", "delete"),
+    ("export", "export"), ("download", "export"),
+    ("create", "create"), ("add_", "create"), ("append", "create"), ("register", "create"),
+    ("update", "update"), ("set_", "update"), ("enable", "update"), ("disable", "update"),
+)
+
+
+def _audit_action_of(raw: str) -> str:
+    """链上的点名 action（如 settings.update）→ 管理后台的类型枚举"""
+    text = str(raw or "").lower()
+    for needle, mapped in _AUDIT_ACTION_KEYWORDS:
+        if needle in text:
+            return mapped
+    return "other"
+
+
+def _audit_item_from_entry(entry) -> dict:
+    """链式条目 → 管理后台表格契约
+
+    如实两条：链上没记来源 IP ⇒ ip 留空；没记成败 ⇒ 按 payload.result/status 推断，缺省 success
+    （写入即成功；不编一个看起来像真的值）。action 原文与 subject 一起进 detail，方便排查。
+    """
+    payload = getattr(entry, "payload", None) or {}
+    status = str(payload.get("result") or payload.get("status") or "success").lower()
+    subject = str(getattr(entry, "subject", "") or "")
+    raw_action = str(getattr(entry, "action", "") or "")
+    return {
+        "id": int(getattr(entry, "id", 0) or getattr(entry, "seq", 0) or 0),
+        "traceId": str(getattr(entry, "trace_id", "") or ""),
+        "operator": str(getattr(entry, "actor", "") or ""),
+        "action": _audit_action_of(raw_action),
+        "target": subject,
+        "result": "success" if status in ("success", "ok", "done", "true") else "fail",
+        "ip": "",
+        "detail": raw_action + ((" · " + subject) if subject else ""),
+        "createdAt": str(getattr(entry, "ts", "") or ""),
+        "source": str(getattr(entry, "source", "") or ""),
+    }
+
 # ── 审计日志查询 API（只读，T8.4 第二批灰度开放；无 require_token） ──
 
 @bp.route("/api/audit/logs", methods=["GET"])
@@ -838,11 +885,43 @@ def api_audit_logs():
         action = request.args.get("action", "")
         page = max(int(request.args.get("page", 1)), 1)
         page_size = min(max(int(request.args.get("pageSize", 10)), 1), 200)
+        operator = request.args.get("operator", "").strip()
         keyword = request.args.get("keyword", "").strip().lower()
         # 兼容旧调用方：limit 参数存在时视作单页大小（非管理后台前端）
         if "limit" in request.args:
             page_size = min(max(int(request.args.get("limit", 20)), 1), 200)
 
+        # ① 链式台账优先（真源）：分页/过滤/计数都在 SQL 层，93k 行只读一页
+        chain = getattr(audit_logger, "chain", None)
+        if chain is not None:
+            try:
+                filters = {}
+                if action:
+                    filters["action_like"] = f"%{action}%"
+                if operator:
+                    filters["actor_like"] = f"%{operator}%"
+                if keyword:
+                    filters["keyword"] = keyword
+                if trace_id:
+                    filters["trace_id"] = trace_id
+                entries, total = chain.page_entries(
+                    offset=(page - 1) * page_size, limit=page_size, **filters)
+                # page_entries 返回 seq 升序（最新在末尾）⇒ 展示按最新在前
+                items = [_audit_item_from_entry(e) for e in reversed(entries)]
+                return jsonify({
+                    "code": 200,
+                    "data": {"list": items, "total": total},
+                    "message": "success",
+                    "ok": True,
+                    "logs": items,
+                    "count": len(items),
+                    "source": "audit_chain",
+                })
+            except Exception as exc:  # noqa: BLE001 链读失败 ⇒ 回落旧轨（不 500）
+                logger.warning("[审计] 链式台账分页读取失败，回落旧 JSONL 轨: %s",
+                               type(exc).__name__)
+
+        # ② 回落：旧 JSONL 轨（历史残留；无链时保持既有行为）
         logs = audit_logger.query(trace_id=trace_id, action=action, limit=page * page_size)
 
         # T8.4 数据隔离：经网关认证时按租户过滤（metadata.tenant_id 精确匹配）
