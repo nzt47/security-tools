@@ -181,6 +181,19 @@ class TestEntryMapping:
         assert item["detail"].startswith("skills.create")
         assert item["createdAt"] and item["traceId"] == ""
 
+    def test_status_code_and_masked_ip_are_used(self, chain):
+        """UI 写路由记的是 HTTP 码 + 脱敏 IP：401 ⇒ 失败，ip 取 actor_ip_masked"""
+        entry = _FakeEntry(9, "ui.chat.post", "ui:127.0.0.1", "ui:/api/x",
+                           "2026-12-05T00:49:35+00:00",
+                           {"status": "rejected", "status_code": 401,
+                            "actor_ip_masked": "127.0.xxx.xxx"})
+        item = _audit_item_from_entry(entry)
+        assert item["result"] == "fail"
+        assert item["ip"] == "127.0.xxx.xxx"
+        ok_item = _audit_item_from_entry(_FakeEntry(10, "ui.chat.post", "a", "b", "t",
+                                                   {"status_code": 200, "actor_ip_masked": "1.2.3.xxx"}))
+        assert ok_item["result"] == "success"
+
     def test_failed_payload_maps_to_fail(self, chain):
         _seed(chain)
         entries, total = chain.page_entries(offset=0, limit=10, keyword="login")

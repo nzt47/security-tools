@@ -843,11 +843,23 @@ def _audit_action_of(raw: str) -> str:
 def _audit_item_from_entry(entry) -> dict:
     """链式条目 → 管理后台表格契约
 
-    如实两条：链上没记来源 IP ⇒ ip 留空；没记成败 ⇒ 按 payload.result/status 推断，缺省 success
-    （写入即成功；不编一个看起来像真的值）。action 原文与 subject 一起进 detail，方便排查。
+    字段来源（都取自链上真实值，不编）：
+    · ip   = payload.actor_ip_masked（链上只记脱敏值；没有就留空）
+    · 成败 = payload.status_code（2xx/3xx 成功）优先，其次 payload.status/result，都没有按成功
+    · detail = action 原文 + subject，便于按点名动作排查
     """
     payload = getattr(entry, "payload", None) or {}
-    status = str(payload.get("result") or payload.get("status") or "success").lower()
+    status = str(payload.get("status") or payload.get("result") or "").strip().lower()
+    code = payload.get("status_code")
+    if isinstance(code, int) and not isinstance(code, bool):
+        # UI 写路由记的是 HTTP 码（2xx/3xx 算成功，401/4xx/5xx 算失败）
+        ok = 200 <= code < 400
+    elif status:
+        ok = status in ("success", "ok", "done", "true", "accepted")
+    else:
+        ok = True   # 链上没记成败：写入即成功，不编一个"失败"
+    # 链上只记**脱敏后**的来源 IP（actor_ip_masked，如 127.0.xxx.xxx）；没有就如实留空
+    ip = str(payload.get("actor_ip_masked") or "")
     subject = str(getattr(entry, "subject", "") or "")
     raw_action = str(getattr(entry, "action", "") or "")
     return {
@@ -856,8 +868,8 @@ def _audit_item_from_entry(entry) -> dict:
         "operator": str(getattr(entry, "actor", "") or ""),
         "action": _audit_action_of(raw_action),
         "target": subject,
-        "result": "success" if status in ("success", "ok", "done", "true") else "fail",
-        "ip": "",
+        "result": "success" if ok else "fail",
+        "ip": ip,
         "detail": raw_action + ((" · " + subject) if subject else ""),
         "createdAt": str(getattr(entry, "ts", "") or ""),
         "source": str(getattr(entry, "source", "") or ""),
