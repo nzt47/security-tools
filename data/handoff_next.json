@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-05T12:10:00+08:00",
+ "updated_at": "2026-12-05T13:45:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1740,7 +1740,23 @@
    "priority": "P3",
    "title": "表格后续：服务端排序参数化（日志中心）+ 操作审计改读链式真源 + 真总数",
    "criteria": "2026-12-05 交付（9d381e578 / 0ded7417c / efa801871）：① /logs/api/query 支持 sort/order（ORDERABLE_COLUMNS 白名单，非法值回落 timestamp）、真 total=COUNT(*)、修 level/q 静默失效；前端查询 Tab 表头可点排序 + aria-sort + 「共 N 条」。② /api/audit/logs 改读 audit_chain.db（93k+ 行）；chain.page_entries(offset,limit,order_desc) 把 LIMIT/OFFSET 下推、COUNT(*) 与取行共用 WHERE；action_like/actor_like/keyword 过滤；映射 ip=actor_ip_masked、result 用 status_code；链不可用回落旧轨。读数：py 22 + 12 条新用例；真机审计 93,416 条、翻页 59ms/8.9ms、keyword 首次 861ms/热点 80ms。",
-   "next": "已完成。跟进项：① keyword 是 LIKE 扫全表（93k 行 0.9s），要更快需 FTS5 索引；② 审计页 ip 是链上脱敏值（设计如此，别回填原文）；③ ≥1000 行客户端表再上虚拟滚动。"
+   "next": "已完成。跟进项：① keyword 是 LIKE 扫全表（93k 行 0.9s），要更快需 FTS5 索引；② 审计页 ip 是链上脱敏值（设计如此，别回填原文）；③ ≥1000 行客户端表再上虚拟滚动。 2026-12-05 追补：表格虚拟滚动已做成 opt-in（ui/Table virtualize，阈值 1000，占位行 + sticky 表头，真 <table>；当前无 ≥1000 行页面，默认关）；审计 keyword 改 FTS5（热点 ~12ms，含自检探针与 LIKE 回落）。"
+  },
+  {
+   "id": "audit-fts-keyword",
+   "status": "done",
+   "priority": "P3",
+   "title": "审计 keyword 走 FTS5（含退化索引自检与 LIKE 回落）",
+   "criteria": "2026-12-05 交付（a3ac985b6 + e3dec890a）：audit_chain 建 external-content FTS5（action/subject/trace_id）+ 三触发器；page_entries 把 keyword 翻成安全 MATCH；writer-only 建索引；_fts_probe 自检（行数对但词表空 ⇒ 重建，仍不过回落 LIKE）。真机实伤：首次部署 keyword 返回 0（FTS 93,451 行但词表仅 7 词/1 行）；重建后 202 条、首次 249.9ms / 热点 11.5ms（原 LIKE 861ms）。用例 15 条。",
+   "next": "已完成。跟进：无（如需更强再谈分词/权重，当前不需要）。"
+  },
+  {
+   "id": "table-virtual-scroll",
+   "status": "done",
+   "priority": "P3",
+   "title": "表格 ≥1000 行虚拟滚动（ui/Table opt-in，真 DOM 表格）",
+   "criteria": "2026-12-05 交付（a3ac985b6）：virtualize / virtualizeThreshold(1000) / rowHeight(41) / virtualizeHeight(560)；上下占位行 + sticky 表头 + 窗口化渲染；只在 pageSize=0 且过阈值时生效；透传 hub DataTable；用例 5 条（默认不虚拟化 / 999 不触发 / 2000 行只渲染 <40 行 / 滚到底 / 占位行与语义保留）。当前无 ≥1000 行页面，默认关闭。",
+   "next": "已完成（opt-in）。出现 ≥1000 行的客户端表时加一行 virtualize；行高必须固定（会换行的行别开）。"
   }
  ]
 }
