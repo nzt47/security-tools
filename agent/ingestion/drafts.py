@@ -317,21 +317,35 @@ def write_workflow_draft(skill: NormalizedSkill, plan: IngestPlan, *,
             "workflow": workflow}
 
 
+def _yaml_scalar(value: object) -> str:
+    """把值写成 YAML 双引号标量（转义 \\ 与 \"、折掉换行）
+
+    【为什么必须加引号（2026-12-05 实伤）】原先直写 `description: {文本}`：描述里出现
+    `": "`（如 `Use when: (1) ...`）时整段 front matter **非法** ⇒ 解析器报 ScannerError、
+    文件轨索引跳过该技能 ⇒ 双轨报「孤儿」、能力卡里也看不到它。
+    实例：data/skills_repo/self-improving-agent/skill.md。
+    """
+    text = str(value if value is not None else "")
+    text = (text.replace("\\", "\\\\").replace('"', '\\"')
+            .replace("\n", " ").replace("\r", " "))
+    return '"' + text + '"'
+
+
 def _skill_front_matter(skill: NormalizedSkill) -> str:
     """SKILL.md 的 front matter（9 个必填键齐全；status=draft / enabled=false）"""
     tags = ", ".join(str(t) for t in (skill.tags or []) if str(t).strip())
     return (
         "---\n"
-        f"id: {skill.id}\n"
-        f"name: {skill.name}\n"
-        f"description: {(skill.description or skill.name).replace(chr(10), ' ')[:200]}\n"
-        f"author: {skill.author or 'yunshu-ingestion'}\n"
-        f"category: {skill.category or 'custom'}\n"
-        f"source: {skill.source or 'ingestion'}\n"
+        f"id: {_yaml_scalar(skill.id)}\n"
+        f"name: {_yaml_scalar(skill.name)}\n"
+        f"description: {_yaml_scalar((skill.description or skill.name)[:200])}\n"
+        f"author: {_yaml_scalar(skill.author or 'yunshu-ingestion')}\n"
+        f"category: {_yaml_scalar(skill.category or 'custom')}\n"
+        f"source: {_yaml_scalar(skill.source or 'ingestion')}\n"
         f"tags: [{tags}]\n"
-        f"content_type: {skill.content_type or 'markdown'}\n"
+        f"content_type: {_yaml_scalar(skill.content_type or 'markdown')}\n"
         "enabled: false\n"
-        f"version: {skill.version or '0.1.0'}\n"
+        f"version: {_yaml_scalar(skill.version or '0.1.0')}\n"
         "status: draft\n"
         "---\n\n"
     )

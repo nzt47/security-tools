@@ -39,17 +39,30 @@ def _draft_id(skill_id: str, source_ref: str) -> str:
     return "learn_" + hashlib.sha256(seed).hexdigest()[:16]
 
 
+def _yaml_scalar(value: object) -> str:
+    """YAML 双引号标量（转义 \\ 与 \"、折掉换行）
+
+    【为什么（2026-12-05）】描述里带 `": "`（如 "Use when: (1) …"）时，裸写
+    `description: {文本}` 会让整段 front matter 非法（ScannerError）⇒ 文件轨索引跳过该技能，
+    双轨报孤儿。与 agent/ingestion/drafts.py 的 _yaml_scalar 同口径。
+    """
+    text = str(value if value is not None else "")
+    text = (text.replace("\\", "\\\\").replace('"', '\\"')
+            .replace("\n", " ").replace("\r", " "))
+    return '"' + text + '"'
+
+
 def _front_matter(*, skill_id: str, name: str, description: str,
                   tags: List[str], version: str, source: str) -> str:
     tag_text = ", ".join(t for t in tags if str(t).strip())
     return (
         "---\n"
-        f"id: {skill_id}\n"
-        f"name: {name}\n"
-        f"description: {(description or name).replace(chr(10), ' ')[:200]}\n"
+        f"id: {_yaml_scalar(skill_id)}\n"
+        f"name: {_yaml_scalar(name)}\n"
+        f"description: {_yaml_scalar((description or name)[:200])}\n"
         "author: yunshu-learning\n"
         "category: learned\n"
-        f"source: {source}\n"
+        f"source: {_yaml_scalar(source)}\n"
         f"tags: [{tag_text}]\n"
         "content_type: markdown\n"
         "enabled: false\n"
