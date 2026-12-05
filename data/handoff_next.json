@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-05T13:45:00+08:00",
+ "updated_at": "2026-12-06T00:32:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -342,11 +342,19 @@
   },
   {
    "id": "takeaway-content-catalog",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "带走包「内容目录表」：UI 列出全部条目 + 必须/可选 + full/clone 默认 + 体积，可勾选定制",
    "criteria": "Owner 2026-12-05 晚：在「带走 / 自复制」UI 列一张包含所有条目的表（能列则列、不要漏），标出必须项/可选项、母体完整迁移默认带哪些、独立分身默认带哪些，从而可灵活定制。现在只有 5 个布尔开关（include_env/with_audit/with_lifetrace/with_health/with_replays），80% 的条目在 UI 上不可见、也不可单独选择。",
-   "next": "把 agent/subagent/takeaway.py 的白名单升级成单一内容目录（id/label/group/globs/required/default_full/default_clone/risk/notes）；新增 GET /api/takeaway/catalog（目录 + 本机实测体积）；build 请求升级为 items/exclude，必选项前后端都不可排除，manifest 记录实际条目；UI 在两张卡下各渲染分组表格（条目/说明/体积/必须或可选/full 默认/clone 默认，含密钥标红，勾选实时累加体积）。用例：目录覆盖全部 glob 无孤儿、full/clone 默认与现产物逐项一致、必选不可排除、表格渲染 + 勾选传参。"
+   "next": "2026-12-05 晚落地 7cb35af9a + f16996941（派生 268c99162）：agent/subagent/takeaway_catalog.py 24 条单一真源（id/label/group/globs/required/default_full/default_clone/risk/notes）取代 5 组白名单常量；GET /api/takeaway/catalog 下发条目 + 本机实测体积（后台线程 + data/exports/takeaway/catalog_sizes.json 缓存，冷 76s/暖 28s，缺项 bytes=null + size_state=pending，前端轮询）；build 支持 items/exclude（Mapping=逐项覆盖 / 数组=完整选择），必选 6 条前后端都不可排除（409 E_TAKEAWAY_REQUIRED），未知条目 400 E_TAKEAWAY_BAD_ITEM；manifest 写 items.included/excluded（逐项原因）；UI 两张卡各一张 7 列目录表（勾选/条目/分组/体积/类型/full 默认/clone 默认），勾选累加体积、含 .env 明文标红、必须项禁用。用例：catalog 18 + build 14 + routes 6 + UI 6。剩余：安装脚本布局缺陷见新条目 takeaway-install-layout。"
+  },
+  {
+   "id": "takeaway-install-layout",
+   "status": "open",
+   "priority": "P1",
+   "title": "带走包安装后起不来：包内 app/ 成 target/app/、start 不 cd、knowledge/ 落到 data/ 下",
+   "criteria": "2026-12-05 交付内容目录表时复核包内布局发现（此前没跑过安装，所以一直没暴露）：① pack 根是 app/app_server.py，install.ps1 用 Copy-Item $src $target -Recurse 把 app 目录整份拷进目标 ⇒ 得到 $target/app/app_server.py；start.ps1 不 Set-Location 就 & $py app_server.py ⇒ 直接找不到入口。② _copy_tree(repo, sel.data, pack, 'data', strip='data') 对 knowledge/、memory_data/（不在 data/ 下的白名单目录）也套了 data 前缀 ⇒ 落到 $target/data/knowledge/，而运行期读的是仓库根 knowledge/。上一轮验收只覆盖构建 + 下载。",
+   "next": "① install.ps1/.sh 把 app/ 的内容拷到 $target/（不是拷 app 目录本身），data/docs/static 保持整份；② start.ps1/.sh 先 Set-Location $target 再拉起 app_server；③ 构建脚本的数据桶按仓库相对路径落盘（knowledge/ 回根，data/* 保持 data/*）；④ 用例：临时目录装完后断言 Test-Path $target/app_server.py、$target/knowledge 存在、$target/app 不存在；再换端口 python app_server.py 探活；⑤ docs/ui/带走与自复制说明.md 的安装一节补一条「装完先看这两个路径」。"
   },
   {
    "id": "takeaway-clone-profile",
