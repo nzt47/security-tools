@@ -229,6 +229,9 @@ def takeaway_resolve_selection(repo_root: str, profile: str, *,
             sel.items[item.id] = _item_entry(item, [".env"] if present else [],
                                              _size(root, [".env"]) if present else 0)
             continue
+        # ── 离线包内容：仓库根通常没有 offline/；由构建脚本从选中的离线包复制后补条目 ──
+        if item.source == _cat.SOURCE_OFFLINE:
+            continue
         # ── 跟踪文件（代码 / 前端源码 / 文档）──
         if item.source == _cat.SOURCE_TRACKED:
             rels = docs_assign.get(item.id, []) if item.group == "docs" \
@@ -305,6 +308,8 @@ def _not_selected_reason(profile: str, item: "_cat.CatalogItem") -> str:
     """没带这个条目的原因（写进 manifest.excluded，用户能看懂）"""
     if item.id == "env" and item.source == _cat.SOURCE_ENV:
         return "含 .env 明文：默认不带（勾选后才会打进包）"
+    if item.source == _cat.SOURCE_OFFLINE:
+        return "离线依赖：默认不带（勾选后要选一个已构建的离线包）"
     if profile == "clone" and item.default_full and not item.default_clone:
         return "clone 不带（只随母体迁移）"
     if item.risk == "large":
@@ -386,7 +391,13 @@ def takeaway_installer_ps1(profile: str) -> str:
 #         这样 target 根下就有 app_server.py；data/ docs/ static/ 仍按目录整份合并。
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$target = if ($args.Count -ge 1) { $args[0] } else { Join-Path (Get-Location) 'yunshu' }
+# 可选开关：-NoServiceTask（不注册 YunshuWorkbench 计划任务）
+$NoServiceTask = $false
+$posArgs = @()
+foreach ($a in $args) {
+  if ($a -eq '-NoServiceTask') { $NoServiceTask = $true } else { $posArgs += $a }
+}
+$target = if ($posArgs.Count -ge 1) { $posArgs[0] } else { Join-Path (Get-Location) 'yunshu' }
 Write-Host "[takeaway] profile=%s -> $target"
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 
@@ -440,6 +451,32 @@ if (-not (Test-Path (Join-Path $target 'app_server.py'))) {
   Write-Host '[takeaway] 安装后目标根没有 app_server.py：包不完整（如实失败）' -ForegroundColor Red
   exit 1
 }
+# ── 6) 随包运行时自检：清单声明 runtime.embedded 就必须真有解释器（半包不假装可用） ──
+$manifestPath = Join-Path $here 'pack_manifest.json'
+if (Test-Path $manifestPath) {
+  $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($manifest.runtime -and $manifest.runtime.embedded -eq $true) {
+    if (-not (Test-Path (Join-Path $here 'offline\runtime\python\python.exe'))) {
+      Write-Host '[takeaway] 清单声明随包 CPython，但包内没有 offline\runtime\python\python.exe：半包（如实失败）' -ForegroundColor Red
+      exit 1
+    }
+    Write-Host '[takeaway] 随包运行时自检通过'
+  }
+}
+# ── 7) 看护计划任务（需管理员；失败不影响本机启动，如实提示） ──
+if (-not $NoServiceTask) {
+  $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  if ($isAdmin) {
+    & $py (Join-Path $target 'scripts\service_install.py') --install --system
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host '[takeaway] 计划任务注册失败（不影响手动启动；可稍后重试）' -ForegroundColor Yellow
+    }
+  } else {
+    Write-Host '[takeaway] 当前不是管理员：跳过 YunshuWorkbench 计划任务注册。' -ForegroundColor Yellow
+    Write-Host '  要开机/崩溃自动拉起：以管理员重跑本脚本，或手动执行：'
+    Write-Host "  & '$py' (Join-Path '$target' 'scripts\service_install.py') --install --system"
+  }
+}
 Write-Host "[takeaway] 完成。启动：.\start.ps1 $target"
 """ % (label, profile)
 
@@ -481,6 +518,14 @@ fi
 if [ ! -f "$target/app_server.py" ]; then
   echo "[takeaway] 安装后目标根没有 app_server.py：包不完整（如实失败）" >&2
   exit 1
+fi
+# 随包运行时自检：清单声明 runtime.embedded 就必须真有解释器（半包不假装可用）
+if [ -f "$here/pack_manifest.json" ] && grep -q '"embedded": true' "$here/pack_manifest.json"; then
+  if [ ! -x "$here/offline/runtime/python/python.exe" ] && [ ! -x "$here/offline/runtime/bin/python3" ]; then
+    echo "[takeaway] 清单声明随包 CPython，但包内没有解释器：半包（如实失败）" >&2
+    exit 1
+  fi
+  echo "[takeaway] 随包运行时自检通过"
 fi
 echo "[takeaway] 完成。启动：sh start.sh $target"
 """ % (label, profile)

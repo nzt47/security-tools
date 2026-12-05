@@ -30,6 +30,8 @@ from agent.utils import proc as _proc
 __all__ = [
     "ENV_TAKEAWAY_PACK_DIR",
     "DONE_MARKER",
+    "offline_packs",
+    "offline_pack_path",
     "E_TAKEAWAY_RUNNING",
     "E_TAKEAWAY_NOT_RUNNING",
     "E_TAKEAWAY_STALE",
@@ -56,6 +58,13 @@ FAIL_MARKERS = ("复制失败", "生成包不合法", "[takeaway] 未知 profile
 E_TAKEAWAY_RUNNING = "E_TAKEAWAY_RUNNING"
 E_TAKEAWAY_NOT_RUNNING = "E_TAKEAWAY_NOT_RUNNING"
 E_TAKEAWAY_STALE = "E_TAKEAWAY_STALE"
+#: 勾了离线条目却没选离线包 / 选的包不存在 / 包里缺运行时（半包）
+E_TAKEAWAY_OFFLINE_REQUIRED = "E_TAKEAWAY_OFFLINE_REQUIRED"
+E_TAKEAWAY_OFFLINE_NOT_FOUND = "E_TAKEAWAY_OFFLINE_NOT_FOUND"
+#: 分身 bundle 不是合法 JSON 对象
+E_TAKEAWAY_BAD_BUNDLE = "E_TAKEAWAY_BAD_BUNDLE"
+OFFLINE_ITEM_IDS = ("offline_wheelhouse", "offline_runtime")
+OFFLINE_BUILD_DIR = ("data", "exports", "_offline_build")
 
 #: 旧的布尔开关 → 目录条目（只为兼容老调用方；新代码用 items/exclude）
 LEGACY_OPTION_ITEMS: Dict[str, str] = {
@@ -145,6 +154,60 @@ def pack_paths(profile: str, *, environ: Optional[Mapping[str, str]] = None) -> 
         "log": os.path.join(root, "build.log"),
         "dest": os.path.join(root, "out"),
     }
+
+
+def _offline_root() -> str:
+    return os.path.join(str(_REPO_ROOT), *OFFLINE_BUILD_DIR)
+
+
+def offline_pack_path(name: Any) -> str:
+    """某分身已构建离线包的 pack 目录（非法名/不存在 ⇒ ""）
+
+    只接受「一个名字」：拒绝路径分隔符、.. 与空名，避免把接口用成任意目录读取。
+    """
+    text = str(name or "").strip()
+    if not text or text in (".", "..") or "/" in text or "\\" in text:
+        return ""
+    if any(ord(ch) < 32 for ch in text):
+        return ""
+    pack = os.path.join(_offline_root(), text, "pack")
+    return pack if os.path.isdir(pack) else ""
+
+
+def offline_packs() -> List[Dict[str, Any]]:
+    """已构建的离线包清单（UI 选「复用哪个」用；只读文件系统）"""
+    root = _offline_root()
+    out: List[Dict[str, Any]] = []
+    if not os.path.isdir(root):
+        return out
+    for name in sorted(os.listdir(root)):
+        pack = os.path.join(root, name, "pack")
+        manifest = _read_json(os.path.join(pack, "pack_manifest.json"))
+        if not manifest:
+            continue
+        offline = os.path.join(pack, "offline")
+        runtime_py = os.path.join(offline, "runtime", "python", "python.exe")
+        wheelhouse = os.path.join(offline, "wheelhouse")
+        size = 0
+        for dirpath, _dirs, files in os.walk(pack):
+            for f in files:
+                try:
+                    size += os.path.getsize(os.path.join(dirpath, f))
+                except OSError:
+                    pass
+        runtime = manifest.get("runtime") if isinstance(manifest.get("runtime"), Mapping) else {}
+        out.append({
+            "name": name,
+            "path": pack,
+            "bytes": int(size),
+            "built_at": str(manifest.get("built_at") or ""),
+            "version": str(manifest.get("version") or ""),
+            "runtime_embedded": bool(runtime.get("embedded")) and os.path.isfile(runtime_py),
+            "wheelhouse_ready": os.path.isdir(wheelhouse) and os.path.isfile(
+                os.path.join(offline, "requirements.lock")),
+        })
+    out.sort(key=lambda x: str(x.get("built_at") or ""), reverse=True)
+    return out
 
 
 def pid_alive(pid: Any) -> bool:
@@ -287,11 +350,45 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
         if flag in raw:
             chosen[iid] = bool(raw[flag])
     selected = [iid for iid in _cat.ITEM_IDS if chosen.get(iid)]
+    # 离线依赖：勾了离线条目就必须选一个已构建的离线包（否则生成的是"半包"）
+    offline_ids = [iid for iid in OFFLINE_ITEM_IDS if chosen.get(iid)]
+    offline_pack = str(raw.get("offline_pack") or "").strip()
+    offline_dir = str(raw.get("offline_pack_dir") or "").strip()
+    if offline_pack and not offline_dir:
+        offline_dir = offline_pack_path(offline_pack)
+        if not offline_dir:
+            raise TakeawayBuildError("选中的离线包不存在（先构建或刷新列表）",
+                                     code=E_TAKEAWAY_OFFLINE_NOT_FOUND)
+    if offline_ids and not offline_dir:
+        raise TakeawayBuildError("勾选了离线依赖但没有选离线包",
+                                 code=E_TAKEAWAY_OFFLINE_REQUIRED)
+    if offline_dir and not os.path.isdir(offline_dir):
+        raise TakeawayBuildError("离线包目录不存在（先构建或刷新列表）",
+                                 code=E_TAKEAWAY_OFFLINE_NOT_FOUND)
     os.makedirs(paths["root"], exist_ok=True)
+    # 分身 bundle：服务端按「选中的分身」导出 JSON，落盘后交给构建脚本（脚本不 import Flask）
+    bundle_name = str(raw.get("bundle") or "").strip()
+    bundle_file = ""
+    if raw.get("bundle_text"):
+        try:
+            payload = json.loads(str(raw.get("bundle_text")))
+        except ValueError as exc:
+            raise TakeawayBuildError("分身 bundle 不是合法 JSON：%s" % exc,
+                                     code=E_TAKEAWAY_BAD_BUNDLE)
+        if not isinstance(payload, Mapping):
+            raise TakeawayBuildError("分身 bundle 不是 JSON 对象",
+                                     code=E_TAKEAWAY_BAD_BUNDLE)
+        bundle_file = os.path.join(paths["root"], "bundle.json")
+        with open(bundle_file, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=1)
     argv = [str(python_exe or sys.executable), str(_REPO_ROOT / "scripts" / "build_takeaway_pack.py"),
             "--profile", key, "--dest", paths["dest"],
             "--name", "%s-%s" % (key, datetime.now().strftime("%Y%m%d-%H%M%S")),
             "--items", ",".join(selected)]
+    if offline_dir:
+        argv += ["--offline-pack-dir", offline_dir]
+    if bundle_file:
+        argv += ["--bundle-json", bundle_file]
     env = dict(environ if environ is not None else os.environ)
     hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
     kwargs: Dict[str, Any] = {"cwd": str(_REPO_ROOT), "env": env,
@@ -316,7 +413,12 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
         "pid": pid,
         "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "dest": paths["dest"],
-        "options": {"items": selected, "selection_count": len(selected)},
+        "options": {"items": selected, "selection_count": len(selected),
+                    "offline_pack": offline_pack or (os.path.basename(os.path.dirname(offline_dir))
+                                                     if offline_dir else ""),
+                    "offline_items": offline_ids,
+                    "bundle": bundle_name,
+                    "bundle_source": "subagent" if bundle_file else ""},
     }
     with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)

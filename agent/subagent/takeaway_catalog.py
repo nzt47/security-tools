@@ -44,6 +44,7 @@ default_full / default_clone / risk / notes），三种消费者同源：
 """
 from __future__ import annotations
 
+import glob as _glob
 import json
 import os
 import threading
@@ -102,12 +103,16 @@ GROUPS: Tuple[Tuple[str, str], ...] = (
     ("settings", "设置与身份"),
     ("history", "会话与记忆"),
     ("ops", "审计与观测"),
+    ("offline", "离线与运行时"),
     ("env", "环境与密钥"),
 )
 
 SOURCE_TRACKED = "tracked"
 SOURCE_FS = "fs"
 SOURCE_ENV = "env"
+#: 离线包内容（wheelhouse / CPython）：构建时从**选中的已构建离线包**复制，
+#: 仓库根通常没有 offline/，所以既不能按 tracked 也不能按仓库内 fs 展开。
+SOURCE_OFFLINE = "offline"
 
 
 @dataclass(frozen=True)
@@ -262,6 +267,93 @@ ITEMS: Tuple[CatalogItem, ...] = (
         "replays", "回放现场（data/replays）", "ops", SOURCE_FS, ("data/replays",),
         notes="排障现场；一般不必带",
     ),
+    # ── 设置与身份（2026-12-06「完整备份」补齐：Owner 勾选全加进 full 默认）──
+    CatalogItem(
+        "prompt_persona", "提示词与人格（system_prompt / persona / prompts）", "settings",
+        SOURCE_FS, ("data/system_prompt_config.json", "data/system_prompt.txt",
+                    "data/personality.json", "data/persona", "data/prompts"),
+        default_full=True, default_clone=False,
+        notes="不带则新机器的提示词/人格回默认（用户会感到「不是同一个我」）",
+    ),
+    CatalogItem(
+        "governance", "治理策略与工具路由（权限 / 白名单 / 工具索引）", "settings",
+        SOURCE_FS, ("data/permission_policies.json", "data/process_whitelist_custom.json",
+                    "data/dangerous_commands.json", "data/skill_callability.yaml",
+                    "data/skills.json", "data/skills_classes.json",
+                    "data/tool_index.json", "data/tool_router*.json"),
+        default_full=True, default_clone=False,
+        notes="不带则权限策略/进程白名单/工具路由全部回默认（行为悄悄变了）",
+    ),
+    CatalogItem(
+        "scheduled_tasks", "调度任务（scheduled_tasks / schedules / 历史）", "settings",
+        SOURCE_FS, ("data/scheduled_tasks.json", "data/schedules.json",
+                    "data/schedule_history.jsonl"),
+        default_full=True, default_clone=False,
+        notes="不带则**定时任务全丢**（目前只带 scheduler_overrides 这个开关覆盖层）",
+    ),
+    CatalogItem(
+        "ui_layout", "界面布局与守卫基线（window_config / 基线 JSON）", "settings",
+        SOURCE_FS, ("data/window_config.json", "data/page_docs_baseline.json",
+                    "data/ui_primitive_baseline.json"),
+        default_full=True, default_clone=False,
+        notes="不带则窗口布局回默认；两个基线可重派生（但重派生要跑守卫）",
+    ),
+    CatalogItem(
+        "extensions", "已装插件包（data/extensions）", "settings", SOURCE_FS,
+        ("data/extensions",), default_full=True, default_clone=False,
+        notes="不带则扩展包要重新安装/导入",
+    ),
+    # ── 会话与记忆 ──
+    CatalogItem(
+        "session_index", "会话索引与摘要（sessions / summary / session_index）", "history",
+        SOURCE_FS, ("data/sessions", "data/summary*.txt", "data/summary_versions",
+                    "data/session_index.db"),
+        default_full=True, default_clone=False,
+        notes="消息在、索引没了 ⇒ 会话列表/分组/摘要看不到（要重建索引）",
+    ),
+    CatalogItem(
+        "learning", "学习与进化台账（learning / reflection / evolution）", "history",
+        SOURCE_FS, ("data/learning", "data/reflection", "data/evolution",
+                    "data/evolution*.jsonl"),
+        default_full=True, default_clone=False,
+        notes="不带则能跑，但「从零开始学」：反思/进化历史为空",
+    ),
+    CatalogItem(
+        "uploads", "用户上传的附件（data/uploads）", "history", SOURCE_FS,
+        ("data/uploads",), default_full=True, default_clone=False,
+        notes="不带则会话里引用的附件在原机之外打不开",
+    ),
+    CatalogItem(
+        "knowledge_reports", "知识健康报告（data/knowledge）", "history", SOURCE_FS,
+        ("data/knowledge",), default_full=True, default_clone=False,
+        notes="报告可重新生成；不带只是少了历史趋势",
+    ),
+    # ── 审计与观测 ──
+    CatalogItem(
+        "event_sourcing", "事件溯源（data/events / data/agent_lines）", "ops", SOURCE_FS,
+        ("data/events", "data/agent_lines"), default_full=True, default_clone=False,
+        notes="P5 事件溯源历史；不带则 Phase D 的灰度数据没了（对拍基数从零）",
+    ),
+    CatalogItem(
+        "subagent_ledger", "子代理台账（任务板 / 委派 / 计划 / goals）", "ops", SOURCE_FS,
+        ("data/subagent_task_board.jsonl", "data/subagent_delegations.jsonl",
+         "data/subagent_runs", "data/goals", "data/plans", "data/plan_mode"),
+        default_full=True, default_clone=False,
+        notes="不带则任务板、委派历史、计划模式记录全部丢",
+    ),
+    # ── 离线与运行时（默认不带：体积大、且取决于目标平台）──
+    CatalogItem(
+        "offline_wheelhouse", "离线依赖（wheelhouse + requirements.lock）", "offline",
+        SOURCE_OFFLINE, ("offline/wheelhouse", "offline/requirements.lock"),
+        default_full=False, default_clone=False,
+        notes="勾选后必须选一个已构建的离线包；目标机可 --no-index 装依赖、不联网",
+    ),
+    CatalogItem(
+        "offline_runtime", "随包 CPython（offline/runtime，仅 Windows x64）", "offline",
+        SOURCE_OFFLINE, ("offline/runtime",),
+        default_full=False, default_clone=False,
+        notes="勾选后目标机免装 Python；缺 python.exe 的包按「半包」报错，不假装可用",
+    ),
     # ── 环境与密钥 ──
     CatalogItem(
         "env", "环境变量（.env，明文密钥）", "env", SOURCE_ENV, (".env",),
@@ -318,13 +410,35 @@ def _walk_files(root: str, rel_dir: str, skip_dirs: Sequence[str] = ()) -> List[
     return out
 
 
+def _has_glob(rel: str) -> bool:
+    """路径里有没有通配符（* ? [...]）"""
+    return any(ch in str(rel or "") for ch in "*?[")
+
+
 def _exists(root: str, rel: str) -> bool:
-    return os.path.exists(os.path.join(root, _norm(rel)))
+    rel = _norm(rel)
+    if _has_glob(rel):
+        return bool(_glob.glob(os.path.join(root, rel)))
+    return os.path.exists(os.path.join(root, rel))
 
 
 def _expand(root: str, rel: str) -> List[str]:
-    """把「文件或目录」展开成文件清单（目录递归）"""
-    full = os.path.join(root, _norm(rel))
+    """把「文件或目录」展开成文件清单（目录递归；支持 * ? [...] 通配）
+
+    【为什么需要通配】会话摘要（data/summary*.txt）、进化台账（data/evolution*.jsonl）、
+    工具路由（data/tool_router*.json）文件名带随机后缀/版本，无法逐个写死；
+    目录条目只认精确路径时这些文件会**静默漏掉**（2026-12-06 补完整备份时发现）。
+    """
+    rel = _norm(rel)
+    if _has_glob(rel):
+        out: List[str] = []
+        for full in _glob.glob(os.path.join(root, rel)):
+            if os.path.isdir(full):
+                out.extend(_walk_files(root, _norm(os.path.relpath(full, root))))
+            elif os.path.isfile(full):
+                out.append(_norm(os.path.relpath(full, root)))
+        return sorted(set(out))
+    full = os.path.join(root, rel)
     if os.path.isdir(full):
         return _walk_files(root, _norm(rel))
     if os.path.isfile(full):
@@ -508,11 +622,61 @@ def assign_tracked(tracked: Sequence[str], *, section: str) -> Dict[str, List[st
 #  实测体积
 # ════════════════════════════════════════════════════════════════════
 
+def offline_pack_offline_dir(root: str) -> str:
+    """最近一次构建的离线包里的 offline/ 目录（没有 ⇒ ""）
+
+    离线包的产物在 data/exports/_offline_build/<分身>/pack/offline/。仓库根本身
+    通常没有 offline/，所以「离线依赖/随包运行时」两条的体积只能从这个目录量。
+    """
+    base = os.path.join(os.path.abspath(root), "data", "exports", "_offline_build")
+    if not os.path.isdir(base):
+        return ""
+    best: Optional[Tuple[float, str]] = None
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return ""
+    for name in names:
+        folder = os.path.join(base, name, "pack", "offline")
+        if not os.path.isdir(folder):
+            continue
+        try:
+            stamp = os.path.getmtime(folder)
+        except OSError:
+            continue
+        if best is None or stamp > best[0]:
+            best = (stamp, folder)
+    return best[1] if best else ""
+
+
+def _offline_files(root: str, item: CatalogItem) -> List[str]:
+    """离线条目 → 文件清单（绝对路径；从最近构建的离线包里量）"""
+    source = offline_pack_offline_dir(root)
+    if not source:
+        return []
+    out: List[str] = []
+    for raw in item.globs:
+        part = _norm(raw)
+        if part.startswith("offline/"):
+            part = part[len("offline/"):]
+        full = os.path.join(source, part)
+        if os.path.isdir(full):
+            for dirpath, dirnames, filenames in os.walk(full):
+                dirnames[:] = sorted(x for x in dirnames if x != "__pycache__")
+                for name in filenames:
+                    out.append(os.path.join(dirpath, name))
+        elif os.path.isfile(full):
+            out.append(full)
+    return sorted(set(out))
+
+
 def item_files(root: str, item: CatalogItem,
                tracked: Optional[Sequence[str]] = None) -> List[str]:
-    """条目 → 文件清单（相对路径；不含仓库外的东西）"""
+    """条目 → 文件清单（相对仓库的路径；离线条目返回绝对路径，见 _offline_files）"""
     if item.source == SOURCE_ENV:
         return [rel for rel in item.globs if _exists(root, rel)]
+    if item.source == SOURCE_OFFLINE:
+        return _offline_files(root, item)
     if item.source == SOURCE_FS:
         out: List[str] = []
         for rel in item.globs:

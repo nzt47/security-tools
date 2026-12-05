@@ -133,6 +133,49 @@ class TestStart:
                     spawn=lambda *a, **k: None)
         assert ei.value.code == "E_TAKEAWAY_BAD_ITEM"
 
+    def test_勾了离线条目必须选离线包(self, env):
+        called = []
+        with pytest.raises(B.TakeawayBuildError) as ei:
+            B.start("full", options={"items": ["offline_wheelhouse"]}, environ=env,
+                    spawn=lambda *a, **k: called.append(a))
+        assert ei.value.code == B.E_TAKEAWAY_OFFLINE_REQUIRED
+        assert not called, "缺离线包时不许拉起子进程（那是半包）"
+
+    def test_离线包目录与_bundle_透传给子进程(self, env, tmp_path):
+        captured = {}
+
+        class _Proc:
+            pid = 7
+
+        def _spawn(argv, **kwargs):
+            captured["argv"] = argv
+            return _Proc()
+
+        pack = tmp_path / "pack"
+        pack.mkdir()
+        B.start("full", options={"items": {"offline_wheelhouse": True},
+                                 "offline_pack_dir": str(pack),
+                                 "bundle_text": '{"identity": {"name": "alice"}}'},
+                environ=env, spawn=_spawn)
+        argv = captured["argv"]
+        assert argv[argv.index("--offline-pack-dir") + 1] == str(pack)
+        saved = Path(argv[argv.index("--bundle-json") + 1])
+        assert json.loads(saved.read_text(encoding="utf-8"))["identity"]["name"] == "alice"
+
+    def test_非法_bundle_文本拒绝(self, env):
+        with pytest.raises(B.TakeawayBuildError) as ei:
+            B.start("clone", options={"bundle_text": "["}, environ=env,
+                    spawn=lambda *a, **k: None)
+        assert ei.value.code == B.E_TAKEAWAY_BAD_BUNDLE
+        with pytest.raises(B.TakeawayBuildError) as ei2:
+            B.start("clone", options={"bundle_text": "[1, 2]"}, environ=env,
+                    spawn=lambda *a, **k: None)
+        assert ei2.value.code == B.E_TAKEAWAY_BAD_BUNDLE
+
+    def test_离线包名拒绝路径穿越(self):
+        for bad in ("", ".", "..", "../x", "a/b", "a\\b"):
+            assert B.offline_pack_path(bad) == "", bad
+
 
 class TestCancel:
     def test_不在跑时拒绝(self, env):

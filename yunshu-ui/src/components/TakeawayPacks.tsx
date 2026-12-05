@@ -25,9 +25,10 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Download, Loader2, Package, RefreshCw, Square, X } from 'lucide-react'
-import { Badge, Button, Card, Checkbox, Table } from './ui'
+import { Badge, Button, Card, Checkbox, Select, Table } from './ui'
 import type { TableColumn } from './ui'
 import { ErrorBox, hubDownload, hubGet, hubPost } from '@/pages/hub/components/ui'
+import TakeawayOfflineDeps, { type OfflinePackInfo } from './TakeawayOfflineDeps'
 import {
   TAKEAWAY_BUILD,
   TAKEAWAY_CANCEL,
@@ -92,6 +93,8 @@ interface CatalogDoc {
   items?: CatalogItem[]
   groups?: { id: string; label: string }[]
   profiles?: Record<string, CatalogProfile>
+  /** 后端顺带下发的可选资源：已构建离线包 + 可选分身（bundle 选择） */
+  resources?: { offline_packs?: OfflinePackInfo[]; bundles?: string[] }
   measuring?: boolean
   complete?: boolean
   error?: string
@@ -147,6 +150,9 @@ export default function TakeawayPacks() {
   const [statuses, setStatuses] = useState<Record<string, TakeawayStatus>>({})
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+  // 2026-12-06：离线依赖（从已构建离线包复制）+ 分身身份（按分身导出 bundle）
+  const [offlinePack, setOfflinePack] = useState('')
+  const [bundleName, setBundleName] = useState('')
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -212,6 +218,10 @@ export default function TakeawayPacks() {
   }, [catalog, loadCatalog])
 
   const items = useMemo(() => (catalog?.items || []), [catalog])
+  const offlinePacks = catalog?.resources?.offline_packs || []
+  const bundles = catalog?.resources?.bundles || []
+  const defaultCount = (profile: string): number =>
+    catalog?.profiles?.[profile]?.items?.length || 0
 
   const rows = useMemo(() => {
     const order = new Map<string, number>()
@@ -249,7 +259,11 @@ export default function TakeawayPacks() {
   const build = async (profile: string) => {
     setBusy(profile); setErr('')
     try {
-      await hubPost(TAKEAWAY_BUILD(profile), { items: selectionOf(profile) })
+      // 只带用户真选的东西：没选身份/离线包时不发这两个字段（CLI 兼容口径不变）
+      const body: Record<string, unknown> = { items: selectionOf(profile) }
+      if (bundleName) body.bundle = bundleName
+      if (offlinePack) body.offline_pack = offlinePack
+      await hubPost(TAKEAWAY_BUILD(profile), body)
       void refresh(profile)
     } catch (e) {
       setErr('提交构建失败：' + (e instanceof Error ? e.message : String(e)))
@@ -355,7 +369,7 @@ export default function TakeawayPacks() {
       header: <span className="whitespace-nowrap">母体完整迁移</span>,
       align: 'center',
       width: '132px',
-      hint: '母体完整迁移默认带 20 项；必须项不可取消',
+      hint: '母体完整迁移默认带 ' + defaultCount('full') + ' 项；必须项不可取消',
       render: (item) => pickCell(item, 'full'),
     },
     {
@@ -363,7 +377,7 @@ export default function TakeawayPacks() {
       header: <span className="whitespace-nowrap">独立分身</span>,
       align: 'center',
       width: '132px',
-      hint: '独立分身默认带 12 项（含轮换令牌的 .env）；必须项不可取消',
+      hint: '独立分身默认带 ' + defaultCount('clone') + ' 项（含轮换令牌的 .env）；必须项不可取消',
       render: (item) => pickCell(item, 'clone'),
     },
   ]
@@ -407,6 +421,41 @@ export default function TakeawayPacks() {
           rowProps={(item) => ({ 'data-testid': 'takeaway-row-' + item.id })}
           emptyText={catalog ? '目录为空' : '读取目录中…'}
           className="rounded-md border border-border"
+        />
+      </Card>
+
+      <Card className="mt-3 p-3" data-testid="takeaway-identity">
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <span className="text-ui font-medium text-slate-200">身份与离线依赖</span>
+          <span className="text-micro text-slate-500">
+            两种包共用：分身身份（写进包内 bundle.json）与离线依赖来源（复制 wheelhouse/运行时）。
+            勾了目录里的离线条目却没选离线包时，构建会被后端拒绝（400），不会生成半包。
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-caption text-slate-300">
+          <span>分身身份</span>
+          <Select
+            size="sm"
+            className="w-auto min-w-[16rem]"
+            value={bundleName}
+            onChange={setBundleName}
+            aria-label="选择带走包里的分身身份"
+            data-testid="takeaway-bundle-select"
+            options={[
+              { label: '仓库根 bundle.json（没有则由目标机自建）', value: '' },
+              ...bundles.map((b) => ({ value: b, label: b })),
+            ]}
+          />
+          <span className="text-micro text-slate-500">
+            选一个分身 ⇒ 构建时按它导出 bundle（含装配快照；密钥闸在导出侧）。
+          </span>
+        </div>
+        <TakeawayOfflineDeps
+          bundles={bundles}
+          packs={offlinePacks}
+          selectedPack={offlinePack}
+          onSelectPack={setOfflinePack}
+          onChanged={() => void loadCatalog()}
         />
       </Card>
 

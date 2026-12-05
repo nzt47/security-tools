@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 
@@ -31,6 +32,7 @@ from agent.subagent.takeaway_build import (
     TakeawayBuildError,
     artifact,
     cancel as cancel_build,
+    offline_packs,
     pack_paths,
     pack_root,
     profiles as profile_meta,
@@ -50,6 +52,10 @@ _TEXT = {
     "E_TAKEAWAY_IO": "产物不可读（详见服务日志）",
     "E_TAKEAWAY_BAD_ITEM": "未知的内容条目（刷新目录后重选）",
     "E_TAKEAWAY_REQUIRED": "必须项不能取消（代码骨架 / 前端产物 / 启动配置）",
+    "E_TAKEAWAY_OFFLINE_REQUIRED": "勾选了离线依赖但没有选离线包：先构建或用下拉框选一个",
+    "E_TAKEAWAY_OFFLINE_NOT_FOUND": "选中的离线包不存在：先构建或刷新列表",
+    "E_TAKEAWAY_BAD_BUNDLE": "分身 bundle 不可用：换一个分身，或先导出检查",
+    "E_TAKEAWAY_SECRET_LEAK": "导出被密钥闸拦下：bundle 含疑似长期密钥（明细见服务日志）",
 }
 
 #: 错误码 → HTTP 状态
@@ -62,6 +68,10 @@ _STATUS = {
     "E_TAKEAWAY_IO": 500,
     "E_TAKEAWAY_BAD_ITEM": 400,
     "E_TAKEAWAY_REQUIRED": 409,
+    "E_TAKEAWAY_OFFLINE_REQUIRED": 400,
+    "E_TAKEAWAY_OFFLINE_NOT_FOUND": 404,
+    "E_TAKEAWAY_BAD_BUNDLE": 400,
+    "E_TAKEAWAY_SECRET_LEAK": 409,
 }
 
 
@@ -72,7 +82,27 @@ def _fail(code: str, status: int = 0):
 
 
 def register_routes(app, state=None):
-    """注册带走包路由（state 只为与其它 routes_* 同签名；本模块不需要）"""
+    """注册带走包路由
+
+    state 里带 Yunshu 时，catalog 会顺带下发「可选分身列表」（bundle 选择），
+    构建时也能按分身导出 bundle；没有 state 时这部分为空（CLI/单测仍可用）。
+    """
+    Yunshu = getattr(state, "Yunshu", None) if state is not None else None
+
+    def _resources():
+        """UI 用资源：已构建的离线包 + 可选分身（名字）"""
+        try:
+            packs = offline_packs()
+        except Exception:  # noqa: BLE001 资源盘点失败不影响目录本身
+            packs = []
+        bundles = []
+        try:
+            if Yunshu is not None:
+                bundles = [str(sa.get("name")) for sa in (Yunshu.list_subagents() or [])
+                           if isinstance(sa, dict) and sa.get("name")]
+        except Exception:  # noqa: BLE001 分身列表不可用 ⇒ 只少一个下拉框
+            bundles = []
+        return {"offline_packs": packs, "bundles": bundles}
 
     def _build_error(exc: TakeawayBuildError):
         logger.warning(log_dict({"module_name": "routes_takeaway", "action": "build.error",
@@ -109,7 +139,7 @@ def register_routes(app, state=None):
         try:
             refresh = str(request.args.get("refresh") or "").lower() in ("1", "true", "yes")
             doc = _cat.catalog_payload(_cat.repo_root(), refresh=refresh)
-            return jsonify({"ok": True, **doc}), 200
+            return jsonify({"ok": True, **doc, "resources": _resources()}), 200
         except Exception as exc:  # noqa: BLE001
             logger.error(log_dict({"module_name": "routes_takeaway", "action": "catalog",
                                    "msg": _safe(exc, logger, "takeaway.catalog")}))
@@ -146,6 +176,29 @@ def register_routes(app, state=None):
             options["items"] = body.get("items")
         if "exclude" in body:
             options["exclude"] = body.get("exclude")
+        if "offline_pack" in body:
+            options["offline_pack"] = str(body.get("offline_pack") or "")
+        # 分身 bundle：按名字导出（密钥闸在导出处；失败不落到子进程）
+        bundle_name = str(body.get("bundle") or "").strip()
+        if bundle_name:
+            from agent.server_routes.routes_subagent import export_bundle_for
+            from agent.subagent.credentials import ManifestSecretLeak
+            try:
+                payload = export_bundle_for(Yunshu, bundle_name)
+            except KeyError:
+                return _fail("E_TAKEAWAY_BAD_BUNDLE", 404)
+            except ManifestSecretLeak as exc:
+                logger.warning(log_dict({"module_name": "routes_takeaway",
+                                         "action": "build.bundle_secret",
+                                         "msg": str(exc), "level": "WARNING"}))
+                return _fail("E_TAKEAWAY_SECRET_LEAK", 409)
+            except Exception as exc:  # noqa: BLE001
+                logger.error(log_dict({"module_name": "routes_takeaway",
+                                       "action": "build.bundle",
+                                       "msg": _safe(exc, logger, "takeaway.bundle")}))
+                return _fail("E_TAKEAWAY_BAD_BUNDLE", 400)
+            options["bundle"] = bundle_name
+            options["bundle_text"] = json.dumps(payload, ensure_ascii=False)
         try:
             doc = start_build(profile, options=options)
         except _cat.SelectionError as exc:

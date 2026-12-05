@@ -112,6 +112,80 @@ def test_未知条目翻成_400(client, monkeypatch):
     assert resp.get_json()["code"] == "E_TAKEAWAY_BAD_ITEM"
 
 
+def test_目录带可选资源_离线包与分身(client, monkeypatch):
+    monkeypatch.setattr(routes_takeaway._cat, "catalog_payload",
+                        lambda *a, **k: {"items": [], "profiles": {}})
+    monkeypatch.setattr(routes_takeaway, "offline_packs",
+                        lambda: [{"name": "alice", "bytes": 1}])
+    body = client.get("/api/takeaway/catalog").get_json()
+    assert body["resources"]["offline_packs"][0]["name"] == "alice"
+    # 单测注册时没有 state.Yunshu ⇒ 分身列表为空（不是报错）
+    assert body["resources"]["bundles"] == []
+
+
+def test_构建把离线包透传(client, monkeypatch):
+    seen = {}
+
+    def fake_start(profile, *, options=None, **kwargs):
+        seen.update(options or {})
+        return {"status": "running"}
+
+    monkeypatch.setattr(routes_takeaway, "start_build", fake_start)
+    resp = client.post("/api/takeaway/full/build",
+                       json={"offline_pack": "alice",
+                             "items": {"offline_wheelhouse": True}})
+    assert resp.status_code == 202
+    assert seen["offline_pack"] == "alice"
+
+
+def test_构建按分身导出_bundle(client, monkeypatch):
+    import agent.server_routes.routes_subagent as sub_routes
+
+    seen = {}
+    monkeypatch.setattr(sub_routes, "export_bundle_for",
+                        lambda yunshu, name: {"identity": {"name": name}})
+
+    def fake_start(profile, *, options=None, **kwargs):
+        seen.update(options or {})
+        return {"status": "running"}
+
+    monkeypatch.setattr(routes_takeaway, "start_build", fake_start)
+    resp = client.post("/api/takeaway/clone/build", json={"bundle": "alice"})
+    assert resp.status_code == 202
+    assert seen["bundle"] == "alice"
+    assert __import__("json").loads(seen["bundle_text"])["identity"]["name"] == "alice"
+
+
+def test_bundle_密钥闸翻成_409_且不回原文(client, monkeypatch):
+    import agent.server_routes.routes_subagent as sub_routes
+    from agent.subagent.credentials import ManifestSecretLeak
+
+    def boom(yunshu, name):
+        raise ManifestSecretLeak(["api_key"])
+
+    monkeypatch.setattr(sub_routes, "export_bundle_for", boom)
+    resp = client.post("/api/takeaway/clone/build", json={"bundle": "alice"})
+    assert resp.status_code == 409
+    body = resp.get_json()
+    assert body["code"] == "E_TAKEAWAY_SECRET_LEAK"
+    assert "api_key" not in body["error"], "文案不许回异常原文"
+
+
+def test_离线依赖缺包翻成_400(client, monkeypatch):
+    from agent.subagent.takeaway_build import E_TAKEAWAY_OFFLINE_REQUIRED, TakeawayBuildError
+
+    def boom(*a, **k):
+        raise TakeawayBuildError("缺离线包", code=E_TAKEAWAY_OFFLINE_REQUIRED)
+
+    monkeypatch.setattr(routes_takeaway, "start_build", boom)
+    resp = client.post("/api/takeaway/full/build",
+                       json={"items": {"offline_wheelhouse": True}})
+    assert resp.status_code == 400
+    body = resp.get_json()
+    assert body["code"] == E_TAKEAWAY_OFFLINE_REQUIRED
+    assert "勾选了离线依赖" in body["error"]
+
+
 def test_五条路由都挂了_require_token():
     from agent.server_auth import REQUIRES_TOKEN_ATTR
 

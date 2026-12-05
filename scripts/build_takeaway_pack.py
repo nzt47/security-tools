@@ -42,6 +42,7 @@ if str(_REPO_ROOT) not in sys.path:  # 允许从任意 cwd 运行
     sys.path.insert(0, str(_REPO_ROOT))
 
 from agent.subagent import takeaway as T  # noqa: E402
+from agent.subagent import takeaway_catalog as _cat  # noqa: E402
 
 DONE_MARKER = "已交付到下载目录"
 
@@ -68,6 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--with-replays", action="store_true", help="full：带回放数据")
     ap.add_argument("--offline-pack-dir", default="",
                     help="已构建离线包目录（含 wheelhouse/ runtime/ requirements.lock）")
+    ap.add_argument("--bundle-json", default="",
+                    help="分身 bundle 的 JSON 文件（服务端按「选中的分身」导出；写进包内 bundle.json）")
     ap.add_argument("--no-tar", action="store_true", help="只生成目录，不打 tar.gz")
     ap.add_argument("--dry-run", action="store_true", help="只打印将带什么，不写盘")
     ap.add_argument("--json", action="store_true", help="输出 JSON 摘要")
@@ -179,18 +182,29 @@ def _copy_data(root: str, rels: Sequence[str], dest_root: str) -> int:
     return n
 
 
-def _copy_offline(pack_dir: str, dest: str) -> Dict[str, object]:
+#: 离线条目 → 离线包里要复制的部件
+OFFLINE_PARTS: Dict[str, Sequence[str]] = {
+    "offline_wheelhouse": ("wheelhouse", "requirements.lock"),
+    "offline_runtime": ("runtime",),
+}
+
+
+def _copy_offline(pack_dir: str, dest: str, parts: Sequence[str]) -> Dict[str, object]:
+    """把离线包里的指定部件复制到 dest/offline/（只复制要求的部件）
+
+    【为什么按部件】目录现在把 wheelhouse 与 CPython 拆成两个条目：用户只要依赖时
+    不该把 12 MB 运行时也塞进去（反之亦然）。老 CLI 不传 --items 时按"全带"处理，保持兼容。
+    """
     info: Dict[str, object] = {"embedded": False, "source": pack_dir, "parts": []}
     if not pack_dir:
-        info["note"] = "未指定 --offline-pack-dir：包内没有运行时/依赖，目标机需联网装 requirements"
+        info["note"] = "未指定离线包：包内没有运行时/依赖，目标机需联网装 requirements"
         return info
     base = os.path.abspath(pack_dir)
     if not os.path.isdir(base):
-        info["note"] = "离线包目录不存在：%s" % pack_dir
-        return info
+        raise FileNotFoundError("离线包目录不存在：%s" % pack_dir)
     target = os.path.join(dest, "offline")
     os.makedirs(target, exist_ok=True)
-    for part in ("wheelhouse", "runtime", "requirements.lock", "pack_manifest.json"):
+    for part in parts:
         src = os.path.join(base, part)
         if not os.path.exists(src):
             continue
@@ -203,8 +217,36 @@ def _copy_offline(pack_dir: str, dest: str) -> Dict[str, object]:
     info["embedded"] = "runtime" in info["parts"]
     info["offline_ready"] = "wheelhouse" in info["parts"] and "requirements.lock" in info["parts"]
     if not info["offline_ready"]:
-        info["note"] = "离线包里缺 wheelhouse 或 requirements.lock：依赖不完整"
+        info["note"] = "离线包缺 wheelhouse 或 requirements.lock：依赖不完整"
     return info
+
+
+def _tree_stat(path: str) -> tuple:
+    """目录/文件 → (文件数, 字节数)；不存在返回 (0, 0)"""
+    files = 0
+    size = 0
+    if os.path.isfile(path):
+        try:
+            return 1, os.path.getsize(path)
+        except OSError:
+            return 0, 0
+    for dirpath, _dirs, names in os.walk(path):
+        for name in names:
+            files += 1
+            try:
+                size += os.path.getsize(os.path.join(dirpath, name))
+            except OSError:
+                pass
+    return files, size
+
+
+def _runtime_python(pack: str) -> str:
+    """包内 CPython 解释器路径（三种常见布局）；找不到返回 "" """
+    for rel in ("runtime/python/python.exe", "runtime/bin/python3", "runtime/python"):
+        full = os.path.join(pack, "offline", rel)
+        if os.path.isfile(full):
+            return rel
+    return ""
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -252,14 +294,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except OSError:
         return 3
 
-    # bundle：clone 必须至少有一个身份；full 有就带
+    # bundle：优先用服务端按「选中的分身」导出的 bundle；否则沿用仓库根 bundle.json（CLI 兼容）
     bundle_meta: Dict[str, object] = {"included": False}
-    for rel in sel.bundle:
-        src = os.path.join(repo, rel)
-        if os.path.isfile(src):
-            _copy(src, os.path.join(pack, "bundle.json"))
-            bundle_meta = {"included": True, "source": rel}
-            break
+    if args.bundle_json:
+        try:
+            with open(args.bundle_json, "r", encoding="utf-8") as fh:
+                payload = json.load(fh)
+            if not isinstance(payload, dict):
+                raise ValueError("bundle 不是 JSON 对象")
+        except (OSError, ValueError) as exc:
+            print("[takeaway] bundle 不可读：%s" % exc, file=sys.stderr)
+            return 2
+        _copy(args.bundle_json, os.path.join(pack, "bundle.json"))
+        bundle_meta = {"included": True, "source": "subagent"}
+    else:
+        for rel in sel.bundle:
+            src = os.path.join(repo, rel)
+            if os.path.isfile(src):
+                _copy(src, os.path.join(pack, "bundle.json"))
+                bundle_meta = {"included": True, "source": rel}
+                break
     if profile == "clone" and not bundle_meta["included"]:
         print("[takeaway] 警告：clone 包里没有 bundle.json（目标机需自行新建分身）", file=sys.stderr)
 
@@ -274,8 +328,42 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         with open(os.path.join(pack, "env", ".env"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
 
-    # 离线依赖/运行时
-    offline = _copy_offline(str(args.offline_pack_dir or ""), pack)
+    # 离线依赖/运行时：按目录里勾选的离线条目决定复制哪些部件（老 CLI 不传 --items 时全带）
+    offline_ids = [iid for iid in OFFLINE_PARTS if iid in sel.selection]
+    parts: List[str] = []
+    if offline_ids:
+        for iid in offline_ids:
+            parts.extend(OFFLINE_PARTS[iid])
+        if not args.offline_pack_dir:
+            print("[takeaway] 勾选了离线依赖但没有提供离线包：拒绝生成半包", file=sys.stderr)
+            return 2
+    elif args.offline_pack_dir:
+        parts = ["wheelhouse", "requirements.lock", "runtime"]
+    try:
+        offline = _copy_offline(str(args.offline_pack_dir or ""), pack, parts)
+    except OSError as exc:
+        print("[takeaway] 离线包复制失败：%s" % exc, file=sys.stderr)
+        return 2
+    if "runtime" in parts and not _runtime_python(pack):
+        print("[takeaway] 声明了随包运行时但缺 offline/runtime 解释器：按半包失败", file=sys.stderr)
+        return 2
+    if "wheelhouse" in parts and not all(
+            os.path.exists(os.path.join(pack, "offline", x))
+            for x in ("wheelhouse", "requirements.lock")):
+        print("[takeaway] 声明了离线依赖但缺 wheelhouse/requirements.lock：按半包失败", file=sys.stderr)
+        return 2
+    # manifest 按**实际复制的文件**给离线条目记账（勾选与产物逐项对得上）
+    for iid in offline_ids:
+        item = _cat.ITEM_BY_ID[iid]
+        nfiles = 0
+        nbytes = 0
+        for part in OFFLINE_PARTS[iid]:
+            a, b = _tree_stat(os.path.join(pack, "offline", part))
+            nfiles += a
+            nbytes += b
+        sel.items[iid] = {"id": iid, "label": item.label, "group": item.group,
+                          "files": nfiles, "bytes": int(nbytes),
+                          "required": False, "risk": item.risk}
 
     # 清单 + 安装/启动脚本 + README
     all_files: List[str] = []
@@ -288,6 +376,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                      dependencies={"offline": offline, "bundle": bundle_meta},
                      )
     doc["env"] = env_meta
+    offline_bytes = int(sum(int(sel.items[iid]["bytes"]) for iid in offline_ids))
+    doc["bytes"]["offline"] = offline_bytes
+    doc["bytes"]["total"] = int(sel.total_bytes) + offline_bytes
+    doc["runtime"] = {
+        "embedded": bool(offline.get("embedded")),
+        # 只有 Windows x64 的离线包会带 python.exe；其它平台如实标空
+        "target": "windows-x64" if offline.get("embedded") else "",
+        "python": _runtime_python(pack) if offline.get("embedded") else "",
+    }
     doc["source"] = _worktree_state(repo)
     if doc["source"].get("note"):
         print("[takeaway] 注意：%s" % doc["source"]["note"], file=sys.stderr)

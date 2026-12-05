@@ -100,6 +100,34 @@ def _active_line_id() -> str:
         return ""
 
 
+def export_bundle_for(Yunshu, name: str):
+    """按分身名导出 bundle（与 GET /bundle 同口径；不落任何密钥值）
+
+    供两处共用：① 分身路由的 bundle 导出/离线包构建；② 带走包「选一个分身当身份」。
+    """
+    from agent.subagent.bundle import build_bundle, secret_refs_from_env
+    from agent.subagent.dependencies import build_dependency_manifest
+    from agent.subagent.llm_factory import resolve_subagent_llm
+
+    mgr = getattr(Yunshu, "_subagent_mgr", None)
+    container = mgr.get(name) if callable(getattr(mgr, "get", None)) else None
+    if container is None:
+        raise KeyError(name)
+    cfg = getattr(container, "config", None)
+    if cfg is None:
+        raise RuntimeError("subagent has no config")
+    line_id = _active_line_id()
+    resolution = resolve_subagent_llm(
+        getattr(cfg, "model_id", ""),
+        parent_llm=getattr(Yunshu, "_llm", None),
+        temperature=getattr(cfg, "llm_temperature", None))
+    return build_bundle(
+        cfg, line_id=line_id, llm_resolution=resolution,
+        assembly=_bundle_assembly(line_id),
+        secret_refs=secret_refs_from_env(),
+        environment=build_dependency_manifest())
+
+
 def _bundle_assembly(line_id: str):
     """bundle 导出用的装配单快照（fail-soft：不可用则**如实**不带授权快照）
 
@@ -893,27 +921,7 @@ def register_routes(app, state):
 
     def _export_bundle_for(name: str):
         """按分身名导出 bundle（与 GET /bundle 同口径；不落任何密钥值）"""
-        from agent.subagent.bundle import build_bundle, secret_refs_from_env
-        from agent.subagent.dependencies import build_dependency_manifest
-        from agent.subagent.llm_factory import resolve_subagent_llm
-
-        mgr = getattr(Yunshu, "_subagent_mgr", None)
-        container = mgr.get(name) if callable(getattr(mgr, "get", None)) else None
-        if container is None:
-            raise KeyError(name)
-        cfg = getattr(container, "config", None)
-        if cfg is None:
-            raise RuntimeError("subagent has no config")
-        line_id = _active_line_id()
-        resolution = resolve_subagent_llm(
-            getattr(cfg, "model_id", ""),
-            parent_llm=getattr(Yunshu, "_llm", None),
-            temperature=getattr(cfg, "llm_temperature", None))
-        return build_bundle(
-            cfg, line_id=line_id, llm_resolution=resolution,
-            assembly=_bundle_assembly(line_id),
-            secret_refs=secret_refs_from_env(),
-            environment=build_dependency_manifest())
+        return export_bundle_for(Yunshu, name)
 
     @app.route("/api/subagent/<name>/offline_pack/build", methods=["POST"])
     @trace_route("Subagent")

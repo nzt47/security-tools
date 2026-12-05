@@ -25,12 +25,20 @@ if str(ROOT) not in sys.path:
 from agent.subagent import takeaway as T  # noqa: E402
 from agent.subagent import takeaway_catalog as C  # noqa: E402
 
-#: 升级前 full 的白名单并集（逐项锁定；改这一行 = 明确改带走范围）
+#: full 的白名单并集（逐项锁定；改这一行 = 明确改带走范围）
+#:
+#: 2026-12-06 Owner 勾选「完整备份补齐」：四个强烈建议（prompt_persona / governance /
+#: scheduled_tasks / session_index）+ 建议三组（event_sourcing / subagent_ledger / learning）
+#: + 可选四组（uploads / extensions / ui_layout / knowledge_reports）全部加进 full 默认。
+#: 离线两条（offline_wheelhouse / offline_runtime）**不进默认**（体积大且取决于目标平台）。
 FULL_DEFAULT = {
     "code_backend", "code_entry", "code_scripts", "code_ui_src", "static",
     "code_other", "docs_ui", "docs_handoff", "docs_all",
     "settings_ui", "settings_runtime", "tool_definitions", "skills_repo", "bundle",
     "sessions", "memory", "knowledge", "digestion", "feedback", "audit",
+    "prompt_persona", "governance", "scheduled_tasks", "ui_layout", "extensions",
+    "session_index", "learning", "uploads", "knowledge_reports",
+    "event_sourcing", "subagent_ledger",
 }
 #: 升级前 clone 的白名单并集
 CLONE_DEFAULT = {
@@ -115,7 +123,8 @@ class TestCatalogShape:
         assert len(ids) == len(set(ids)) == len(C.ITEM_IDS)
         for item in C.ITEMS:
             assert item.label and item.group in C.GROUP_LABELS
-            assert item.source in (C.SOURCE_TRACKED, C.SOURCE_FS, C.SOURCE_ENV)
+            assert item.source in (C.SOURCE_TRACKED, C.SOURCE_FS, C.SOURCE_ENV,
+                                   C.SOURCE_OFFLINE)
             assert item.globs, item.id
             if item.required:
                 assert item.default_full and item.default_clone, "必须项默认必须带"
@@ -134,6 +143,26 @@ class TestCatalogShape:
         for item in C.ITEMS:
             for glob in item.globs:
                 assert not C._is_excluded(glob, C.DATA_NEVER), (item.id, glob)
+
+    def test_离线两条默认都不带且来源是_offline(self):
+        for iid in ("offline_wheelhouse", "offline_runtime"):
+            item = C.ITEM_BY_ID[iid]
+            assert item.source == C.SOURCE_OFFLINE
+            assert not item.default_full and not item.default_clone
+            assert iid not in FULL_DEFAULT and iid not in CLONE_DEFAULT
+
+    def test_通配路径能展开(self, tmp_path):
+        # 会话摘要/进化台账/工具路由文件名带后缀，只能靠 * 匹配（漏了会静默不带）
+        for rel in ("data/summary_abc.txt", "data/summary_versions/v1.json",
+                    "data/evolution_2026.jsonl", "data/tool_router_x.json"):
+            p = tmp_path / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("x", encoding="utf-8")
+        assert C._expand(str(tmp_path), "data/summary*.txt") == ["data/summary_abc.txt"]
+        assert C._expand(str(tmp_path), "data/evolution*.jsonl") == ["data/evolution_2026.jsonl"]
+        assert C._expand(str(tmp_path), "data/tool_router*.json") == ["data/tool_router_x.json"]
+        assert C._exists(str(tmp_path), "data/summary*.txt") is True
+        assert C._exists(str(tmp_path), "data/nope*.txt") is False
 
 
 class TestCoverage:

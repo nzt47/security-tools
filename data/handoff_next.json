@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T01:45:00+08:00",
+ "updated_at": "2026-12-06T04:40:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -362,7 +362,7 @@
    "priority": "P3",
    "title": "独立分身的运行时 profile：隐藏导航里的观测/治理 + 安装后首跑自检",
    "criteria": "Owner 2026-12-05：独立分身「可以不包括导航栏及导航栏里观测治理功能」。现在 clone 包与 full 用同一套前端产物，导航一视同仁；安装脚本也没有首跑自检。",
-   "next": "① 后端下发 ui_profile（env CP_UI_PROFILE=clone 或包内配置），前端 hubNav 过滤掉「观测（只读）」与「治理与运营」分组（保留会话/分身/技能/工具/记忆/资产）；② install 后跑 GET /api/health + 一个 smoke 任务，失败在安装脚本里直接报错；③ 同批给 TakeawayPacks 加一个「clone 精简」说明与测试。"
+   "next": "① 后端下发 ui_profile（env CP_UI_PROFILE=clone 或包内配置），前端 hubNav 过滤掉「观测（只读）」与「治理与运营」分组（保留会话/分身/技能/工具/记忆/资产）；② install 后跑 GET /api/health + 一个 smoke 任务，失败在安装脚本里直接报错；③ 同批给 TakeawayPacks 加一个「clone 精简」说明与测试。 （2026-12-06：离线包/身份已并进带走包；本项只剩 clone 运行时 ui_profile + 首跑自检）"
   },
   {
    "id": "toolset-budget-shadow-gate",
@@ -1818,19 +1818,19 @@
   },
   {
    "id": "takeaway-offline-runtime",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "把分身离线包的能力并进带走包（wheelhouse/CPython/按分身选 bundle），之后才能下线两个按钮",
    "criteria": "Owner 2026-12-06 问「离线包/随包带运行时/构建 是不是都转到带走了、能不能删」。结论：没有全转移 —— 带走包 UI 构建不带 wheelhouse、不带 CPython，也不按分身选 bundle；三个按钮仍在分身行操作。只有把这三件事并进目录/构建参数，才能下线。",
-   "next": "① 目录加 offline_wheelhouse（wheelhouse + requirements.lock）与 offline_runtime（CPython，仅 Windows x64；自检缺 python.exe 要报半包）；② build 请求加 offline_pack_dir（UI 选已构建离线包或现构建），复用 scripts/build_offline_pack.py 的产物；③ bundle 从「仓库根有就带」改成「选一个分身」（GET /api/subagent 列表 + 传 bundle 名）；④ 用例：目录默认不带（体积不变）、带 runtime 时清单声明 runtime.embedded 且自检能发现半包；⑤ 完成后分身行操作只留详情/热更新/编辑角色，接口保留兼容。"
+   "next": "2026-12-06 Owner 选「并进并同批下线两个按钮」后落地（§11.88）：目录加 offline_wheelhouse / offline_runtime（默认不带）；build 支持 offline_pack / offline_pack_dir，缺包 400 E_TAKEAWAY_OFFLINE_REQUIRED；部件按勾选复制、半包（缺解释器/wheelhouse）exit 2；manifest 记 runtime.embedded 与 items；bundle 改「选一个分身」（export_bundle_for + --bundle-json）；UI 新组件 TakeawayOfflineDeps（构建/取消/下载/复用），分身行操作的离线包/构建/随包带运行时三控件已下线（接口保留）。"
   },
   {
    "id": "takeaway-full-backup-items",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "完整备份还缺的 11 组状态条目（提示词/人格、治理策略、调度任务、会话索引、事件溯源、子代理台账、学习、上传、插件、UI 基线）",
    "criteria": "2026-12-06 盘点 data/ 与 24 条目录的差集（本机实测）：prompt_persona(<1MB)、governance(~1MB)、scheduled_tasks(~0.2MB)、session_index(~2.5MB)、event_sourcing(~6.3MB)、subagent_ledger(~1.7MB)、learning(~1.8MB)、uploads(~0.1MB)、extensions(<0.1MB)、ui_layout(<0.1MB)、knowledge_reports(0.2MB)。前四组是「丢了会疼」，后七组可选。等 Owner 选。",
-   "next": "按 Owner 勾选把条目加进 agent/subagent/takeaway_catalog.py（分组 settings/history/ops 各归位）：每组一个 id、globs 指向文件/目录、default_full 默认 true（可选组 false）、notes 写清「不带会怎样」；用例锁「条目覆盖白名单、默认集变化要有意」；文档 docs/ui/带走与自复制说明.md §九 同步勾选结果。"
+   "next": "2026-12-06 Owner 勾选「全加」后落地（HEAD 见交接 §11.88）：目录 24 → 37 条，新增 prompt_persona / governance / scheduled_tasks / ui_layout / extensions / session_index / learning / uploads / knowledge_reports / event_sourcing / subagent_ledger（全部 default_full=True）；_expand 支持通配（summary*.txt / evolution*.jsonl / tool_router*.json）；FULL_DEFAULT 用例锁 31 项；docs §二/§三/§九 同步。实测 11 条约 13.1 MB（full 249 → 约 262 MB）。"
   }
  ]
 }

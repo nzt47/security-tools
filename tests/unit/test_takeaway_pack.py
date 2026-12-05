@@ -140,3 +140,72 @@ def test_cli_dry_run_and_build(tmp_path, capsys):
     manifest = json.loads((pack / "pack_manifest.json").read_text(encoding="utf-8"))
     assert manifest["profile"] == "clone"
     assert manifest["env"]["action"] == "rotate_token"
+
+
+def _make_offline_pack(tmp: Path, *, with_runtime: bool = True) -> Path:
+    src = tmp / "offline_src"
+    (src / "wheelhouse").mkdir(parents=True)
+    (src / "wheelhouse" / "a.whl").write_bytes(b"x" * 10)
+    (src / "requirements.lock").write_text("a==1\n", encoding="utf-8")
+    if with_runtime:
+        (src / "runtime" / "python").mkdir(parents=True)
+        (src / "runtime" / "python" / "python.exe").write_bytes(b"MZ")
+    return src
+
+
+def _cli():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_takeaway_pack as CLI  # noqa: PLC0415
+    return CLI
+
+
+def test_cli_离线部件按勾选复制并在清单记账(tmp_path):
+    repo = _make_repo(tmp_path)
+    src = _make_offline_pack(tmp_path)
+    dest = tmp_path / "out"
+    rc = _cli().main(["--profile", "full", "--repo", str(repo), "--dest", str(dest),
+                      "--no-tar", "--name", "d",
+                      "--items", "offline_wheelhouse,offline_runtime",
+                      "--offline-pack-dir", str(src)])
+    assert rc == 0
+    pack = dest / "d"
+    assert (pack / "offline" / "wheelhouse" / "a.whl").is_file()
+    assert (pack / "offline" / "runtime" / "python" / "python.exe").is_file()
+    man = json.loads((pack / "pack_manifest.json").read_text(encoding="utf-8"))
+    assert man["runtime"]["embedded"] is True
+    ids = {i["id"]: i for i in man["items"]["included"]}
+    assert ids["offline_wheelhouse"]["files"] >= 2
+    assert ids["offline_runtime"]["files"] >= 1
+    assert man["bytes"]["offline"] > 0
+    assert man["bytes"]["total"] >= man["bytes"]["offline"]
+
+
+def test_cli_声明运行时但半包必须失败(tmp_path, capsys):
+    repo = _make_repo(tmp_path)
+    src = _make_offline_pack(tmp_path, with_runtime=False)
+    dest = tmp_path / "out"
+    rc = _cli().main(["--profile", "full", "--repo", str(repo), "--dest", str(dest),
+                      "--no-tar", "--name", "d", "--items", "offline_runtime",
+                      "--offline-pack-dir", str(src)])
+    assert rc == 2, "声明随包运行时但包里没有解释器 ⇒ 按半包失败，不许假装成功"
+    assert "半包" in capsys.readouterr().err
+
+
+def test_cli_勾了离线条目但没给离线包必须失败(tmp_path, capsys):
+    repo = _make_repo(tmp_path)
+    rc = _cli().main(["--profile", "full", "--repo", str(repo), "--dest", str(tmp_path / "o"),
+                      "--no-tar", "--name", "d", "--items", "offline_wheelhouse"])
+    assert rc == 2
+    assert "离线包" in capsys.readouterr().err
+
+
+def test_cli_bundle_json_写进包(tmp_path):
+    repo = _make_repo(tmp_path)
+    bundle = tmp_path / "bundle.json"
+    bundle.write_text('{"identity": {"name": "alice"}}', encoding="utf-8")
+    dest = tmp_path / "out"
+    rc = _cli().main(["--profile", "clone", "--repo", str(repo), "--dest", str(dest),
+                      "--no-tar", "--name", "d", "--bundle-json", str(bundle)])
+    assert rc == 0
+    saved = json.loads((dest / "d" / "bundle.json").read_text(encoding="utf-8"))
+    assert saved["identity"]["name"] == "alice"

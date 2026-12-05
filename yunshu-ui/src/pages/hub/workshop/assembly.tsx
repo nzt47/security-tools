@@ -473,7 +473,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 <span className="text-caption text-slate-600">预览即真实请求体（同一序列化函数）</span>
               </div>
               <div className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-caption text-slate-500">
-                可带走（bundle 导出/导入 + 离线包下载）已接线；离线运行：local 推理已接线、container 需镜像内对端；
+                可带走（bundle 导出/导入）已接线；离线包构建/下载已搬到「带走 / 自复制」；离线运行：local 推理已接线、container 需镜像内对端；
                 离线依赖清单 <code>environment.offline_ready</code> 是**覆盖判定**（用
                 scripts/build_offline_pack.py 在联网机预构建 wheelhouse）—— 见「可带走 bundle」面。
               </div>

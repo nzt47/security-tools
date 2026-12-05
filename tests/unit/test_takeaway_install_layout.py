@@ -71,8 +71,9 @@ def _run(cmd, cwd, timeout=180):
 def _install(pack: Path, target: Path):
     """真的跑一次安装脚本（不是断言脚本文本）"""
     if sys.platform == "win32":
+        # -NoServiceTask：单测绝不注册真实计划任务（CI 机器上是管理员时会覆盖 YunshuWorkbench）
         return _run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                     "-File", str(pack / "install.ps1"), str(target)], cwd=pack)
+                     "-File", str(pack / "install.ps1"), "-NoServiceTask", str(target)], cwd=pack)
     return _run(["sh", str(pack / "install.sh"), str(target)], cwd=pack)
 
 
@@ -87,6 +88,15 @@ class TestPackLayout:
         assert (pack / "memory_data" / "md.json").is_file(), "memory_data/ 被塞进了 data/"
         assert not (pack / "data" / "knowledge").exists()
         assert not (pack / "data" / "memory_data").exists()
+
+    def test_安装脚本含计划任务注册与半包自检(self):
+        from agent.subagent import takeaway as T  # noqa: PLC0415
+
+        ps1 = T.takeaway_installer_ps1("full")
+        assert "service_install.py" in ps1 and "-NoServiceTask" in ps1
+        assert "runtime.embedded" in ps1 and "半包" in ps1
+        sh = T.takeaway_installer_sh("clone")
+        assert "半包" in sh
 
     def test_清单记录条目与密钥(self, tmp_path):
         repo = _make_repo(tmp_path / "repo")
