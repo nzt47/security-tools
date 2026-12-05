@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T00:32:00+08:00",
+ "updated_at": "2026-12-06T01:30:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -350,11 +350,11 @@
   },
   {
    "id": "takeaway-install-layout",
-   "status": "open",
+   "status": "done",
    "priority": "P1",
    "title": "带走包安装后起不来：包内 app/ 成 target/app/、start 不 cd、knowledge/ 落到 data/ 下",
    "criteria": "2026-12-05 交付内容目录表时复核包内布局发现（此前没跑过安装，所以一直没暴露）：① pack 根是 app/app_server.py，install.ps1 用 Copy-Item $src $target -Recurse 把 app 目录整份拷进目标 ⇒ 得到 $target/app/app_server.py；start.ps1 不 Set-Location 就 & $py app_server.py ⇒ 直接找不到入口。② _copy_tree(repo, sel.data, pack, 'data', strip='data') 对 knowledge/、memory_data/（不在 data/ 下的白名单目录）也套了 data 前缀 ⇒ 落到 $target/data/knowledge/，而运行期读的是仓库根 knowledge/。上一轮验收只覆盖构建 + 下载。",
-   "next": "① install.ps1/.sh 把 app/ 的内容拷到 $target/（不是拷 app 目录本身），data/docs/static 保持整份；② start.ps1/.sh 先 Set-Location $target 再拉起 app_server；③ 构建脚本的数据桶按仓库相对路径落盘（knowledge/ 回根，data/* 保持 data/*）；④ 用例：临时目录装完后断言 Test-Path $target/app_server.py、$target/knowledge 存在、$target/app 不存在；再换端口 python app_server.py 探活；⑤ docs/ui/带走与自复制说明.md 的安装一节补一条「装完先看这两个路径」。"
+   "next": "2026-12-06 收口（467498607 + 74126b918）：① install.ps1/.sh 把 app/ 的内容铺到目标根（PowerShell 用 Get-ChildItem -Force，星号通配漏 dotfile）；② start.ps1/.sh 先 Set-Location/cd 目标根，缺 app_server.py 直接报错；③ 构建脚本数据桶按仓库相对路径落盘（_copy_data；knowledge/、memory_data/ 留在根）；④ .ps1 改 utf-8-sig 写盘（PowerShell 5.1 对无 BOM 的 UTF-8 按 cp936 解码 ⇒ 中文吃掉引号、整脚本 ParserError，这是「修前」真机证据）；⑤ 安装脚本装完自检入口，缺了 exit 1。用例 tests/unit/test_takeaway_install_layout.py 5 条真跑安装（Win install.ps1 / POSIX install.sh）断言目录树；真机探针 data/_probe_takeaway_install.py 9 项 PASS。剩余：clone 运行时 profile（隐藏观测/治理 + 首跑自检）。"
   },
   {
    "id": "takeaway-clone-profile",
