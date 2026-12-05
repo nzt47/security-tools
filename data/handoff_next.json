@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T04:40:00+08:00",
+ "updated_at": "2026-12-06T05:10:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -362,7 +362,7 @@
    "priority": "P3",
    "title": "独立分身的运行时 profile：隐藏导航里的观测/治理 + 安装后首跑自检",
    "criteria": "Owner 2026-12-05：独立分身「可以不包括导航栏及导航栏里观测治理功能」。现在 clone 包与 full 用同一套前端产物，导航一视同仁；安装脚本也没有首跑自检。",
-   "next": "① 后端下发 ui_profile（env CP_UI_PROFILE=clone 或包内配置），前端 hubNav 过滤掉「观测（只读）」与「治理与运营」分组（保留会话/分身/技能/工具/记忆/资产）；② install 后跑 GET /api/health + 一个 smoke 任务，失败在安装脚本里直接报错；③ 同批给 TakeawayPacks 加一个「clone 精简」说明与测试。 （2026-12-06：离线包/身份已并进带走包；本项只剩 clone 运行时 ui_profile + 首跑自检）"
+   "next": "① clone 运行时 ui_profile：**用包内配置 data/ui_profile.json**（install 按 profile 写），plugins/version_info.py 在 /api/version 加 ui.profile；前端 NavPanel 取一次 version，clone 时隐藏顶桶 panorama（观测）与 governance（操作），深链不拦。② 首跑自检：start.ps1 后台起 server → 轮询 /api/health（带 .env 令牌）→ 打开浏览器 → Wait-Process；120s 未就绪杀进程 exit 1（sh 同形）。③ 用例：version payload / nav 过滤 vitest / start 脚本文本契约。（2026-12-06：离线包/身份已并进带走包，本项只剩这两件。）"
   },
   {
    "id": "toolset-budget-shadow-gate",
