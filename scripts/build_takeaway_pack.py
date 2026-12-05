@@ -159,6 +159,26 @@ def _copy_tree(root: str, rels: Sequence[str], dest_root: str, prefix: str,
     return n
 
 
+def _copy_data(root: str, rels: Sequence[str], dest_root: str) -> int:
+    """数据桶按**仓库相对路径**落盘（data/… → data/…，knowledge/ 与 memory_data/ 留在根）
+
+    【为什么不能一律 strip "data"】白名单里既有 data/… 也有仓库根的 knowledge/、memory_data/；
+    以前统一套 data 前缀 ⇒ 目标机得到 data/knowledge/，而运行期读的是仓库根 knowledge/
+    （2026-12-05 复核包内布局时发现的实伤，见 §11.84.7）。
+    """
+    n = 0
+    for rel in rels:
+        src = os.path.join(root, rel)
+        dst = os.path.join(dest_root, rel)
+        try:
+            _copy(src, dst)
+            n += 1
+        except OSError as exc:
+            print("[takeaway] 复制失败 %s: %s" % (rel, exc), file=sys.stderr)
+            raise
+    return n
+
+
 def _copy_offline(pack_dir: str, dest: str) -> Dict[str, object]:
     info: Dict[str, object] = {"embedded": False, "source": pack_dir, "parts": []}
     if not pack_dir:
@@ -227,7 +247,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         n_code = _copy_tree(repo, sel.code, pack, "app")
         n_docs = _copy_tree(repo, sel.docs, pack, "docs", strip="docs")
         n_static = _copy_tree(repo, sel.static, pack, "static", strip="static")
-        n_data = _copy_tree(repo, sel.data, pack, "data", strip="data")
+        n_data = _copy_data(repo, sel.data, pack)
         print("[takeaway] 已复制 code=%d docs=%d static=%d data=%d" % (n_code, n_docs, n_static, n_data))
     except OSError:
         return 3
@@ -279,7 +299,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         ("start.ps1", T.takeaway_start_ps1()),
                         ("start.sh", T.takeaway_start_sh()),
                         ("README.md", T.takeaway_readme_md(sel))):
-        with open(os.path.join(pack, fname), "w", encoding="utf-8", newline="\n") as fh:
+        # 【.ps1 必须带 BOM】Windows PowerShell 5.1 对无 BOM 的 UTF-8 按本地码页（cp936）解码：
+        # 中文提示会变成乱码并**吃掉引号** ⇒ 整个脚本 ParserError（2026-12-06 实伤，
+        # 第一次真跑 install.ps1 就炸）。utf-8-sig 对 pwsh 7 也无害。
+        enc = "utf-8-sig" if fname.endswith(".ps1") else "utf-8"
+        with open(os.path.join(pack, fname), "w", encoding=enc, newline="\n") as fh:
             fh.write(text)
 
     print("[takeaway] 目录已生成：%s（%d 个文件，%s）"

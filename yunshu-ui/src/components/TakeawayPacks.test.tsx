@@ -1,13 +1,14 @@
 /**
- * 带走包卡片 + 内容目录表契约（2026-12-05）
+ * 带走包：内容目录表（两种包合并成一张表）+ 构建/下载契约（2026-12-06）
  * ------------------------------------------------------------------
- * 锁死五件事：
- *   ① 两张卡来自后端 /api/takeaway/profiles，目录来自 /api/takeaway/catalog
- *      —— 前端**不手写清单**，行数/文案/体积都跟后端下发的一致；
- *   ② 表格按组渲染：条目 / 分组 / 体积 / 必须或可选 / full 默认 / clone 默认；
- *   ③ 必须项的复选框禁用（前端不可取消；后端还会 409）；
- *   ④ 勾选结果按 **完整 items 映射**提交（不是布尔开关），未勾的条目为 false；
- *   ⑤ 只有 done 才显示下载，且走 hubDownload（受保护路由，不能 <a href>）。
+ * 锁死六件事：
+ *   ① 目录只有**一张表**（24 行），不再按 profile 画两张 —— 两张表的条目完全一样，
+ *      差别只在"默认勾哪些"，重复渲染 48 行是噪音；
+ *   ② 表里两列勾选（母体完整迁移 / 独立分身），初始值来自后端 profiles[*].items；
+ *   ③ 必须项两列都禁用（前端不可取消；后端还会 409）；
+ *   ④ 勾选结果按**完整 items 映射**提交（每条都给布尔值），且与另一个 profile 互不影响；
+ *   ⑤ 与默认不同时行内标「已改」（让用户知道自己改过什么）；
+ *   ⑥ 只有 done 才显示下载，且走 hubDownload（受保护路由，不能 <a href>）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -21,7 +22,6 @@ vi.mock('@/pages/hub/components/ui', () => ({
   hubGet: hub.hubGet,
   hubPost: hub.hubPost,
   hubDownload: hub.hubDownload,
-  // ErrorBox 是 pages/hub 的薄封装；这里只要把 message 渲染出来即可（断言用）
   ErrorBox: ({ message }: { message: string }) => message,
 }))
 
@@ -91,60 +91,67 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe('TakeawayPacks 内容目录表', () => {
-  it('两张卡都在，目录表按后端下发的条目渲染（体积/必须/含密钥都上屏）', async () => {
+describe('TakeawayPacks 合并目录表', () => {
+  it('只有一张表（每条目一行），两列勾选按后端默认集初始化为勾/不勾', async () => {
     render(<TakeawayPacks />)
-    await waitFor(() => expect(screen.getByTestId('takeaway-card-full')).toBeInTheDocument())
-    expect(screen.getByTestId('takeaway-card-clone')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('takeaway-row-code_backend')).toBeInTheDocument())
 
-    // 后端下发的每个条目都有一行（两张卡各一份）
-    await waitFor(() => expect(screen.getByTestId('takeaway-row-full-code_backend')).toBeInTheDocument())
-    expect(screen.getByTestId('takeaway-row-full-sessions')).toBeInTheDocument()
-    expect(screen.getByTestId('takeaway-row-clone-env')).toBeInTheDocument()
+    // 一张表 = 4 行；不再有两张 24 行的表
+    expect(screen.getAllByTestId(/^takeaway-row-/).length).toBe(4)
+    const table = screen.getByTestId('takeaway-catalog')
+    const headers = [...table.querySelectorAll('th')].map((th) => th.textContent || '')
+    expect(headers.join('|')).toContain('母体完整迁移')
+    expect(headers.join('|')).toContain('独立分身')
 
-    // 体积是实测值上屏，不是"—"
-    expect(screen.getAllByText('103.5 MB').length).toBeGreaterThan(0)
-    // 必须项 / 含密钥 都有徽章
+    // full 默认：code_backend/sessions/audit 勾，env 不勾
+    expect(screen.getByTestId('takeaway-pick-full-code_backend')).toBeChecked()
+    expect(screen.getByTestId('takeaway-pick-full-sessions')).toBeChecked()
+    expect(screen.getByTestId('takeaway-pick-full-env')).not.toBeChecked()
+    // clone 默认：code_backend/env 勾，sessions/audit 不勾
+    expect(screen.getByTestId('takeaway-pick-clone-code_backend')).toBeChecked()
+    expect(screen.getByTestId('takeaway-pick-clone-env')).toBeChecked()
+    expect(screen.getByTestId('takeaway-pick-clone-sessions')).not.toBeChecked()
+
+    // 体积/徽章上屏；两个 profile 的合计各自独立
+    expect(screen.getByText('103.5 MB')).toBeInTheDocument()
     expect(screen.getAllByText('必须').length).toBeGreaterThan(0)
     expect(screen.getAllByText('含密钥').length).toBeGreaterThan(0)
-    // 已选合计（full 默认 3 项）与"含 .env 明文"（clone 默认带 env）
     expect(screen.getByTestId('takeaway-total-full')).toHaveTextContent('已选 3 项')
-    expect(screen.getAllByText('含 .env 明文').length).toBeGreaterThan(0)
+    expect(screen.getByTestId('takeaway-total-clone')).toHaveTextContent('已选 2 项')
   })
 
-  it('必须项的复选框禁用（前端不可取消）', async () => {
+  it('必须项两列都禁用（前端不可取消）', async () => {
     render(<TakeawayPacks />)
-    await waitFor(() => expect(screen.getByTestId('takeaway-row-full-code_backend')).toBeInTheDocument())
-    const fullCard = screen.getByTestId('takeaway-card-full')
-    const required = within(fullCard).getByRole('checkbox', { name: /后端与插件代码/ })
-    expect(required).toBeDisabled()
-    const optional = within(fullCard).getByRole('checkbox', { name: /会话历史/ })
-    expect(optional).not.toBeDisabled()
+    await waitFor(() => expect(screen.getByTestId('takeaway-row-code_backend')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-pick-full-code_backend')).toBeDisabled()
+    expect(screen.getByTestId('takeaway-pick-clone-code_backend')).toBeDisabled()
+    expect(screen.getByTestId('takeaway-pick-full-sessions')).not.toBeDisabled()
   })
 
-  it('勾选结果按完整 items 映射提交（未勾的条目为 false）', async () => {
+  it('取消 full 的一行只影响 full，并标「已改」；提交完整 items 映射', async () => {
     render(<TakeawayPacks />)
-    await waitFor(() => expect(screen.getByTestId('takeaway-row-full-sessions')).toBeInTheDocument())
-    // 取消「会话历史」
-    fireEvent.click(within(screen.getByTestId('takeaway-card-full'))
-      .getByRole('checkbox', { name: /会话历史/ }))
-    // 合计随勾选实时下降
+    await waitFor(() => expect(screen.getByTestId('takeaway-row-sessions')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('takeaway-pick-full-sessions'))
     await waitFor(() => expect(screen.getByTestId('takeaway-total-full')).toHaveTextContent('已选 2 项'))
+    // 只影响 full：clone 本来就不带它，仍不勾
+    expect(screen.getByTestId('takeaway-pick-clone-sessions')).not.toBeChecked()
+    // 改过的行标「已改」
+    const row = screen.getByTestId('takeaway-row-sessions')
+    expect(within(row).getAllByText('已改').length).toBe(1)
+
     fireEvent.click(screen.getByTestId('takeaway-build-full'))
     await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith(
       '/api/takeaway/full/build',
       { items: { code_backend: true, sessions: false, audit: true, env: false } },
     ))
-    // 提交后要刷新状态（不是等 5 秒轮询）
     await waitFor(() => expect(hub.hubGet).toHaveBeenCalledWith('/api/takeaway/full/status'))
   })
 
-  it('clone 默认带 .env（轮换令牌），与 full 的默认集不同', async () => {
+  it('clone 默认带 .env（轮换令牌），与 full 默认不同源', async () => {
     render(<TakeawayPacks />)
-    await waitFor(() => expect(screen.getByTestId('takeaway-row-clone-env')).toBeInTheDocument())
-    const cloneEnv = within(screen.getByTestId('takeaway-card-clone'))
-      .getByRole('checkbox', { name: /环境变量/ })
-    expect(cloneEnv).toBeChecked()
+    await waitFor(() => expect(screen.getByTestId('takeaway-row-env')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-pick-clone-env')).toBeChecked()
+    expect(screen.getByTestId('takeaway-pick-full-env')).not.toBeChecked()
     fireEvent.click(screen.getByTestId('takeaway-build-clone'))
     await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith(
       '/api/takeaway/clone/build',

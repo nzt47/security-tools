@@ -380,68 +380,95 @@ def takeaway_manifest(sel: TakeawaySelection, *, root: str = "",
 
 def takeaway_installer_ps1(profile: str) -> str:
     label = PROFILE_LABELS.get(profile, profile)
-    return """# 云枢「%s」安装脚本（由 scripts/build_takeaway_pack.py 生成）
+    return r"""# 云枢「%s」安装脚本（由 scripts/build_takeaway_pack.py 生成）
 # 口径：只覆盖同名文件、不删除目标机文件；先备份 data 与 .env。
+# 【布局】包内 app/ 是代码根：安装时把 app/ 的内容铺到**目标根目录**（不是 target/app/），
+#         这样 target 根下就有 app_server.py；data/ docs/ static/ 仍按目录整份合并。
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $target = if ($args.Count -ge 1) { $args[0] } else { Join-Path (Get-Location) 'yunshu' }
-Write-Host "[takeaway] profile=%s → $target"
+Write-Host "[takeaway] profile=%s -> $target"
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 
 # ── 1) 备份目标机已有的 data / .env（存在才备份） ──
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 if (Test-Path (Join-Path $target 'data')) {
   Copy-Item (Join-Path $target 'data') (Join-Path $target "data.bak-$stamp") -Recurse -Force
-  Write-Host "[takeaway] 已备份 data → data.bak-$stamp"
+  Write-Host "[takeaway] 已备份 data -> data.bak-$stamp"
 }
 if (Test-Path (Join-Path $target '.env')) {
   Copy-Item (Join-Path $target '.env') (Join-Path $target ".env.bak-$stamp") -Force
-  Write-Host "[takeaway] 已备份 .env → .env.bak-$stamp"
+  Write-Host "[takeaway] 已备份 .env -> .env.bak-$stamp"
 }
 
-# ── 2) 复制代码 / 文档 / 静态产物 / 数据（覆盖同名） ──
-foreach ($part in @('app', 'data', 'docs', 'static')) {
+# ── 2) 代码：app/ 的内容铺到目标根（Get-ChildItem -Force：星号通配会漏掉 dotfile） ──
+$appSrc = Join-Path $here 'app'
+if (Test-Path $appSrc) {
+  Get-ChildItem -LiteralPath $appSrc -Force | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $target -Recurse -Force
+  }
+  Write-Host "[takeaway] 已安装 app/ 内容 -> $target"
+}
+
+# ── 3) 数据 / 文档 / 前端产物：整份目录合并（覆盖同名，不删除） ──
+foreach ($part in @('data', 'docs', 'static')) {
   $src = Join-Path $here $part
   if (Test-Path $src) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $target $part) | Out-Null
     Copy-Item $src $target -Recurse -Force
     Write-Host "[takeaway] 已安装 $part"
   }
 }
-$envFile = Join-Path $here 'env\\.env'
+$envFile = Join-Path $here 'env\.env'
 if (Test-Path $envFile) {
   Copy-Item $envFile (Join-Path $target '.env') -Force
   Write-Host "[takeaway] 已安装 .env（密钥文件，注意保管）"
 }
 
-# ── 3) 依赖（有离线 wheelhouse 才装；没有就提示） ──
-$py = Join-Path $here 'offline\\runtime\\python\\python.exe'
+# ── 4) 依赖（有离线 wheelhouse 才装；没有就提示） ──
+$py = Join-Path $here 'offline\runtime\python\python.exe'
 if (-not (Test-Path $py)) { $py = 'python' }
-$lock = Join-Path $here 'offline\\requirements.lock'
+$lock = Join-Path $here 'offline\requirements.lock'
 if (Test-Path $lock) {
-  & $py -m pip install --no-index --find-links (Join-Path $here 'offline\\wheelhouse') -r $lock
+  & $py -m pip install --no-index --find-links (Join-Path $here 'offline\wheelhouse') -r $lock
 } else {
   Write-Host '[takeaway] 包里没有离线依赖（offline/ 缺失）：目标机需联网装 requirements.txt'
 }
 
-Write-Host "[takeaway] 完成。启动：.\\start.ps1 $target"
+# ── 5) 自检：入口必须落在目标根（否则如实失败） ──
+if (-not (Test-Path (Join-Path $target 'app_server.py'))) {
+  Write-Host '[takeaway] 安装后目标根没有 app_server.py：包不完整（如实失败）' -ForegroundColor Red
+  exit 1
+}
+Write-Host "[takeaway] 完成。启动：.\start.ps1 $target"
 """ % (label, profile)
 
 
 def takeaway_installer_sh(profile: str) -> str:
     label = PROFILE_LABELS.get(profile, profile)
-    return """#!/usr/bin/env sh
+    return r"""#!/usr/bin/env sh
 # 云枢「%s」安装脚本（由 scripts/build_takeaway_pack.py 生成）
 # 口径：只覆盖同名文件、不删除目标机文件；先备份 data 与 .env。
+# 【布局】包内 app/ 是代码根：安装时把 app/ 的内容铺到**目标根**（不是 target/app/），
+#         这样 target 根下就有 app_server.py；data/ docs/ static/ 仍按目录整份合并。
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-target=${1:-"$PWD/yunshu"}
+target="$1"
+[ -n "$target" ] || target="$PWD/yunshu"
 echo "[takeaway] profile=%s → $target"
 mkdir -p "$target"
 stamp=$(date +%%Y%%m%%d-%%H%%M%%S)
 [ -d "$target/data" ] && cp -a "$target/data" "$target/data.bak-$stamp" && echo "[takeaway] 已备份 data"
 [ -f "$target/.env" ] && cp -a "$target/.env" "$target/.env.bak-$stamp" && echo "[takeaway] 已备份 .env"
-for part in app data docs static; do
-  [ -e "$here/$part" ] && cp -a "$here/$part/." "$target/$part/" 2>/dev/null || true
+if [ -d "$here/app" ]; then
+  cp -a "$here/app/." "$target/"
+  echo "[takeaway] 已安装 app/ 内容 → $target"
+fi
+for part in data docs static; do
+  if [ -e "$here/$part" ]; then
+    mkdir -p "$target/$part"
+    cp -a "$here/$part/." "$target/$part/" 2>/dev/null || true
+  fi
 done
 [ -f "$here/env/.env" ] && cp -a "$here/env/.env" "$target/.env" && echo "[takeaway] 已安装 .env"
 py="$here/offline/runtime/python/python.exe"
@@ -451,28 +478,43 @@ if [ -f "$here/offline/requirements.lock" ]; then
 else
   echo "[takeaway] 包里没有离线依赖（offline/ 缺失）：目标机需联网装 requirements.txt"
 fi
-echo "[takeaway] 完成。启动：./start.sh $target"
+if [ ! -f "$target/app_server.py" ]; then
+  echo "[takeaway] 安装后目标根没有 app_server.py：包不完整（如实失败）" >&2
+  exit 1
+fi
+echo "[takeaway] 完成。启动：sh start.sh $target"
 """ % (label, profile)
 
 
 def takeaway_start_ps1() -> str:
-    return """# 云枢启动脚本（由 scripts/build_takeaway_pack.py 生成）
+    return r"""# 云枢启动脚本（由 scripts/build_takeaway_pack.py 生成）
+# 用法：.\start.ps1 D:\yunshu   （先跑 .\install.ps1 D:\yunshu）
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $target = if ($args.Count -ge 1) { $args[0] } else { Split-Path -Parent $here }
-$py = Join-Path $here 'offline\\runtime\\python\\python.exe'
+if (-not (Test-Path (Join-Path $target 'app_server.py'))) {
+  Write-Host "[takeaway] $target 里没有 app_server.py：先运行 .\install.ps1 $target" -ForegroundColor Red
+  exit 1
+}
+$py = Join-Path $here 'offline\runtime\python\python.exe'
 if (-not (Test-Path $py)) { $py = 'python' }
 Write-Host "[takeaway] 启动 $target（$py app_server.py）"
+Set-Location $target
 Start-Process -FilePath 'http://127.0.0.1:5678/chat'
 & $py app_server.py
 """
 
 
 def takeaway_start_sh() -> str:
-    return """#!/usr/bin/env sh
+    return r"""#!/usr/bin/env sh
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-target=${1:-"$(dirname "$here")"}
+target="$1"
+[ -n "$target" ] || target="$(dirname "$here")"
+if [ ! -f "$target/app_server.py" ]; then
+  echo "[takeaway] $target 里没有 app_server.py：先运行 sh install.sh $target" >&2
+  exit 1
+fi
 py="$here/offline/runtime/python/python.exe"
 [ -x "$py" ] || py=python3
 echo "[takeaway] 启动 $target（$py app_server.py）"
@@ -502,15 +544,17 @@ def takeaway_readme_md(sel: TakeawaySelection) -> str:
 
 ```
 app/          代码（agent / plugins / scripts / yunshu-ui 源 / config.yaml …）
+              ——安装时内容铺到目标根（target 根下就有 app_server.py），不是 target/app/
 static/       已构建的前端产物（工作台直接可用）
 docs/         设计记忆与页面说明
-data/         运行期状态（按 profile 白名单挑选）
+data/         运行期状态（按内容目录勾选挑选）
+knowledge/ memory_data/  只有勾了「知识库 / 记忆」时才有（保持在仓库根，不塞进 data/）
 env/.env      %s
 offline/      可选：CPython 运行时 + wheelhouse + requirements.lock（来自离线包）
 bundle.json   可选：一个分身 bundle（clone 必带）
 pack_manifest.json  清单：内容/排除项/校验和/密钥声明
-install.ps1 / install.sh   安装（先备份目标机 data 与 .env，再覆盖）
-start.ps1 / start.sh       启动（拉起 app_server 并打开工作台）
+install.ps1 / install.sh   安装（先备份目标机 data 与 .env，再把 app/ 内容铺到目标根）
+start.ps1 / start.sh       启动（先 Set-Location 到目标根，再拉起 app_server 并打开工作台）
 ```
 
 ## 安装（Windows）

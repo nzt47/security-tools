@@ -1,0 +1,155 @@
+"""带走包的**安装布局**单测（2026-12-06，修 §11.84.7 的实伤）。
+
+为什么单列一个文件：上一轮只验收了「构建 + 下载」，从没跑过安装，所以这两个缺陷一直没暴露：
+
+1. 包内是 app/app_server.py，旧安装脚本把 app 目录**整份**拷进 $target ⇒ 目标机得到
+   $target/app/app_server.py；启动脚本又不 cd 就 python app_server.py ⇒ 找不到入口。
+2. 数据桶被一律 strip 掉 data 前缀 ⇒ 仓库根的 knowledge/、memory_data/ 落到
+   $target/data/knowledge/，而运行期读的是根 knowledge/。
+
+本文件钉的是**布局契约**（不看代码、看装完的目录树），并且**真的跑一次安装脚本**
+（Windows 跑 install.ps1，POSIX 跑 install.sh）—— 不是断言脚本文本里有没有某句话。
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent.utils import proc as _proc  # noqa: E402
+
+FILES = {
+    "app_server.py": "print('server')\n",
+    "config.yaml": "app: yunshu\n",
+    "agent/core.py": "VALUE = 1\n",
+    "plugins/demo.py": "NAME = 'demo'\n",
+    "docs/ui/a.md": "# a\n",
+    "static/index.html": "<html></html>\n",
+    "static/assets/app.js": "console.log(1)\n",
+    "data/ui_settings.json": "{}",
+    "data/tool_definitions/x.yaml": "name: x\n",
+    "knowledge/k.md": "# k\n",
+    "memory_data/md.json": "{}",
+}
+
+
+def _make_repo(tmp: Path) -> Path:
+    for rel, text in FILES.items():
+        p = tmp / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    (tmp / ".env").write_text("FLASK_API_TOKEN=old\nMODEL=keep\n", encoding="utf-8")
+    return tmp
+
+
+def _build(repo: Path, dest: Path, profile: str = "full", include_env: bool = False) -> Path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_takeaway_pack as CLI  # noqa: PLC0415
+
+    argv = ["--profile", profile, "--repo", str(repo), "--dest", str(dest),
+            "--name", "demo", "--no-tar"]
+    if include_env:
+        argv.append("--include-env")
+    rc = CLI.main(argv)
+    assert rc == 0
+    return dest / "demo"
+
+
+def _run(cmd, cwd, timeout=180):
+    return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=timeout,
+                          **_proc.hidden_kwargs())
+
+
+def _install(pack: Path, target: Path):
+    """真的跑一次安装脚本（不是断言脚本文本）"""
+    if sys.platform == "win32":
+        return _run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                     "-File", str(pack / "install.ps1"), str(target)], cwd=pack)
+    return _run(["sh", str(pack / "install.sh"), str(target)], cwd=pack)
+
+
+class TestPackLayout:
+    def test_数据桶按仓库相对路径落盘(self, tmp_path):
+        repo = _make_repo(tmp_path / "repo")
+        pack = _build(repo, tmp_path / "out")
+        assert (pack / "app" / "app_server.py").is_file()
+        assert (pack / "data" / "ui_settings.json").is_file()
+        # knowledge/ 与 memory_data/ 必须留在**包根**（否则运行期读不到）
+        assert (pack / "knowledge" / "k.md").is_file(), "knowledge/ 被塞进了 data/"
+        assert (pack / "memory_data" / "md.json").is_file(), "memory_data/ 被塞进了 data/"
+        assert not (pack / "data" / "knowledge").exists()
+        assert not (pack / "data" / "memory_data").exists()
+
+    def test_清单记录条目与密钥(self, tmp_path):
+        repo = _make_repo(tmp_path / "repo")
+        pack = _build(repo, tmp_path / "out", profile="clone", include_env=True)
+        import json  # noqa: PLC0415
+
+        doc = json.loads((pack / "pack_manifest.json").read_text(encoding="utf-8"))
+        ids = [i.get("id") for i in (doc.get("items") or {}).get("included", [])]
+        assert "settings_ui" in ids and "app_server" not in ids
+        assert doc["env"]["action"] == "rotate_token"
+
+
+class TestInstallLayout:
+    def test_装完入口在目标根_且没有_target_app(self, tmp_path):
+        repo = _make_repo(tmp_path / "repo")
+        # full 才带 knowledge/ 与 memory_data/（clone 默认不带知识库/记忆）
+        pack = _build(repo, tmp_path / "out", profile="full", include_env=True)
+        target = tmp_path / "yunshu"
+        proc = _install(pack, target)
+        assert proc.returncode == 0, (proc.stdout or "")[-1500:] + (proc.stderr or "")[-1500:]
+        # 入口在根：start.ps1 直接 python app_server.py 才能跑起来
+        assert (target / "app_server.py").is_file(), "装完目标根没有 app_server.py"
+        assert (target / "agent" / "core.py").is_file()
+        assert not (target / "app").exists(), "app/ 被整份拷成了 target/app/"
+        # 其余桶照旧在各自目录
+        assert (target / "data" / "ui_settings.json").is_file()
+        assert (target / "static" / "index.html").is_file()
+        assert (target / "docs" / "ui" / "a.md").is_file()
+        assert (target / "knowledge" / "k.md").is_file(), "knowledge/ 没落在根"
+        assert (target / "memory_data" / "md.json").is_file()
+        assert (target / ".env").is_file()
+        # 备份语义：目标机原有 data 会被备份（再装一次也能看到 data.bak-*）
+        again = _install(pack, target)
+        assert again.returncode == 0
+        assert list(target.glob("data.bak-*")), "重复安装没有备份目标机 data"
+
+    def test_启动脚本会先切到目标根且缺入口时如实报错(self):
+        from agent.subagent import takeaway as T  # noqa: PLC0415
+
+        ps1 = T.takeaway_start_ps1()
+        assert "Set-Location $target" in ps1
+        assert "没有 app_server.py" in ps1
+        sh = T.takeaway_start_sh()
+        assert 'cd "$target"' in sh
+        assert "没有 app_server.py" in sh
+        # POSIX 脚本不能有 CRLF
+        assert "\r" not in T.takeaway_installer_sh("clone")
+        assert "\r" not in sh
+
+    def test_安装脚本自检缺入口时失败(self, tmp_path):
+        """包不完整（没有 app/）⇒ 安装脚本要**如实失败**，不能静默成功"""
+        from agent.subagent import takeaway as T  # noqa: PLC0415
+
+        pack = tmp_path / "broken"
+        pack.mkdir()
+        target = tmp_path / "target"
+        if sys.platform == "win32":
+            (pack / "install.ps1").write_text(T.takeaway_installer_ps1("clone"),
+                                              encoding="utf-8", newline="\n")
+            proc = _run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                         "-File", str(pack / "install.ps1"), str(target)], cwd=pack)
+        else:
+            (pack / "install.sh").write_text(T.takeaway_installer_sh("clone"),
+                                             encoding="utf-8", newline="\n")
+            proc = _run(["sh", str(pack / "install.sh"), str(target)], cwd=pack)
+        assert proc.returncode != 0, "缺 app/ 时安装脚本居然成功了"
