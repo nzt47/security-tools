@@ -1507,6 +1507,11 @@ class AuditChain:
         老库首建时行数不一致 ⇒ 一次性 rebuild（实测 93k 行约 0.3s，只在首建/漂移时发生）。
         """
         try:
+            # 【只有 writer 建表/重建】reader（调度/看护/只读实例）也可能走到 _init_db；
+            # 2026-12-05 实测线上出现过「表在、词表只有 1 行」的退化索引 —— 并发 rebuild 是可疑成因。
+            # reader 只做存在性/自检，不再动 DDL。
+            if self._role != "writer":
+                return self._fts_probe(conn)
             conn.execute(
                 "CREATE VIRTUAL TABLE IF NOT EXISTS audit_chain_fts USING fts5("
                 "action, subject, trace_id, content='audit_chain', content_rowid='id')")
@@ -1528,9 +1533,38 @@ class AuditChain:
             n_fts = int(conn.execute("SELECT count(*) FROM audit_chain_fts").fetchone()[0])
             if n_chain != n_fts:
                 conn.execute("INSERT INTO audit_chain_fts(audit_chain_fts) VALUES('rebuild')")
-            return True
+            if self._fts_probe(conn):
+                return True
+            # 行数对得上但词表退化（实测：只有 1 行有词）⇒ 重建一次再判；仍不过就走 LIKE
+            logger.warning("[AuditChain] FTS 索引自检不过（行数对但搜不到），重建一次")
+            conn.execute("INSERT INTO audit_chain_fts(audit_chain_fts) VALUES('rebuild')")
+            ok = self._fts_probe(conn)
+            if not ok:
+                logger.warning("[AuditChain] FTS 重建后仍搜不到，keyword 回落 LIKE")
+            return ok
         except Exception as exc:  # noqa: BLE001 无 FTS5 的 sqlite 也要能启动
             logger.warning("[AuditChain] FTS5 索引不可用，keyword 回落 LIKE: %s", exc)
+            return False
+
+    def _fts_probe(self, conn) -> bool:
+        """自检：取最新一条的 action 里的一个英文 token，MATCH 它必须命中
+
+        【为什么必须有（2026-12-05 实伤）】只看 FTS 行数会漏掉"退化的索引"：线上曾出现
+        行数 93,451 与主表一致、但词表只有 1 行内容的索引 ⇒ keyword 查询返回 0 条（**错答案**，
+        比慢更糟）。行数一致只证明行插过，不证明词进过倒排表。
+        空库/取不到 token（纯中文 action）时返回 True（没什么可校验的）。
+        """
+        try:
+            row = conn.execute("SELECT action FROM audit_chain ORDER BY id DESC LIMIT 1").fetchone()
+            if row is None:
+                return True
+            token = next((t for t in re.split(r"[^0-9A-Za-z]+", str(row[0] or "")) if len(t) >= 3), "")
+            if not token:
+                return True
+            n = conn.execute("SELECT count(*) FROM audit_chain_fts WHERE audit_chain_fts MATCH ?",
+                             ('"' + token + '"*',)).fetchone()[0]
+            return int(n) > 0
+        except Exception:  # noqa: BLE001 表不存在/语法不支持 ⇒ 不可用
             return False
 
     @staticmethod

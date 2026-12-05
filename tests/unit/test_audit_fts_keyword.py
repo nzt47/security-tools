@@ -94,6 +94,19 @@ class TestFtsKeyword:
         assert isinstance(chain._fts_match_query(raw), str)
 
 
+class TestDegenerateIndexSelfCheck:
+    def test_probe_detects_empty_index_and_rebuild_heals(self, chain):
+        """行数对得上但词表没了（线上实伤）⇒ 自检必须判红并重建"""
+        _seed(chain)
+        with chain._connect() as conn:
+            conn.execute("INSERT INTO audit_chain_fts(audit_chain_fts) VALUES('delete-all')")
+            assert chain._fts_probe(conn) is False, "空索引的行数仍是 N，只查 count 会漏判"
+            assert chain._init_fts(conn) is True
+            assert chain._fts_probe(conn) is True
+        entries, total = chain.page_entries(offset=0, limit=10, keyword="settings")
+        assert total == 1 and entries[0].action == "settings.update"
+
+
 class TestLikeFallback:
     def test_falls_back_when_fts_not_ready(self, chain, monkeypatch):
         _seed(chain)
