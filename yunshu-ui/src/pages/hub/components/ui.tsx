@@ -86,6 +86,7 @@ export function DataTable<T extends object>({
   resizable = false, colStore = 'yunshu.table.cols.v1', colWidths, minWidth,
   sortable = false, pageSize = 0, defaultSort, onPageChange,
   filterable = false, filterPlaceholder,
+  virtualize = false, virtualizeThreshold, rowHeight, virtualizeHeight,
 }: {
   columns: {
     key: string
@@ -125,6 +126,15 @@ export function DataTable<T extends object>({
   /** 客户端关键字筛选（默认关） */
   filterable?: boolean
   filterPlaceholder?: string
+  /**
+   * 虚拟滚动（2026-12-05，透传 ui/Table）：行数 ≥ virtualizeThreshold（默认 1000）时
+   * 只渲染可视窗口。**当前没有 ≥1000 行的客户端表**（规范守卫明细上限 500，审计/日志走服务端分页），
+   * 所以默认关闭；哪个列表真的过千行，加一行 prop 即可。
+   */
+  virtualize?: boolean
+  virtualizeThreshold?: number
+  rowHeight?: number
+  virtualizeHeight?: number
 }) {
   return (
     <Table<T>
@@ -152,6 +162,10 @@ export function DataTable<T extends object>({
       onPageChange={onPageChange}
       filterable={filterable}
       filterPlaceholder={filterPlaceholder}
+      virtualize={virtualize}
+      virtualizeThreshold={virtualizeThreshold}
+      rowHeight={rowHeight}
+      virtualizeHeight={virtualizeHeight}
     />
   )
 }

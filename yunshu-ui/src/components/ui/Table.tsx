@@ -12,7 +12,7 @@
  * - `columns.title`：DataTable 的旧字段名，与 `header` 等价（兼容层，新代码用 header）；
  * - `bordered={false}`：外层不画卡片边框（嵌在已有 Card 里时用，避免双层框）。
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import ColResizer from '@/components/ColResizer'
 import { useResizableColumns } from '@/lib/tableCols'
@@ -95,6 +95,19 @@ export interface TableProps<T> {
   filterable?: boolean
   /** 筛选框占位文案（默认「筛选…」） */
   filterPlaceholder?: string
+  /**
+   * 虚拟滚动（2026-12-05，opt-in）：行数 ≥ `virtualizeThreshold` 时只渲染可视窗口，
+   * 用上下两个**占位行**撑起滚动高度 —— 仍是真正的 `<table>`（可选中/可复制/Ctrl+F
+   * 命中已渲染行），不做 Canvas 重写（见 docs/ui/表格能力与演进评估.md）。
+   * 只对**客户端表**有意义：服务端分页的大表（审计/日志）靠 pageSize 已只渲染一页。
+   */
+  virtualize?: boolean
+  /** 触发虚拟滚动的行数阈值（默认 1000，低于它照常全量渲染） */
+  virtualizeThreshold?: number
+  /** 行高（px）：虚拟滚动按它算窗口；默认 41 = td py-3 + 正文行高 */
+  rowHeight?: number
+  /** 虚拟滚动视口高度（px），默认 560；表头 sticky 在顶部 */
+  virtualizeHeight?: number
 }
 
 /** 首列默认宽度（px）：名字/标题列总是最需要宽的那个 */
@@ -134,6 +147,10 @@ export default function Table<T>({
   onPageChange,
   filterable = false,
   filterPlaceholder,
+  virtualize = false,
+  virtualizeThreshold = 1000,
+  rowHeight = 41,
+  virtualizeHeight = 560,
 }: TableProps<T>) {
   const colSpan = columns.length
   const [sort, setSort] = useState<TableSort | null>(defaultSort ?? null)
@@ -173,6 +190,23 @@ export default function Table<T>({
   useEffect(() => { setPage(1) }, [sort, dataSource.length, pageSize, query])
   const visible = pageSize > 0 ? filtered.slice((page - 1) * pageSize, page * pageSize) : filtered
 
+  // ── 虚拟滚动（opt-in）──────────────────────────────────────────
+  // 只在"客户端表 + 行数过阈值"时生效：上下各渲染一个占位 <tr> 撑高度，中间只画窗口内行。
+  // 这样表格语义（<table>/<tr>/表头 aria-sort/Ctrl+F 命中已渲染行）都不变。
+  const useVirtual = virtualize && pageSize === 0 && visible.length >= virtualizeThreshold
+  const OVERSCAN = 8
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const [scrollTop, setScrollTop] = useState(0)
+  useEffect(() => {
+    // 数据/筛选/排序变了就回到顶部：否则窗口会停在旧索引上，看起来像"空白表"
+    setScrollTop(0)
+    if (viewportRef.current) viewportRef.current.scrollTop = 0
+  }, [dataSource.length, query, sort, page])
+  const windowStart = useVirtual ? Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN) : 0
+  const windowSize = useVirtual ? Math.ceil(virtualizeHeight / rowHeight) + OVERSCAN * 2 : visible.length
+  const windowEnd = useVirtual ? Math.min(visible.length, windowStart + windowSize) : visible.length
+  const windowRows = visible.slice(windowStart, windowEnd)
+
   const toggleSort = (key: string) => {
     setSort((prev) => {
       if (!prev || prev.key !== key) return { key, dir: 'asc' }
@@ -210,7 +244,13 @@ export default function Table<T>({
           )}
         </div>
       )}
-      <div className="overflow-x-auto">
+      <div
+        ref={viewportRef}
+        className={cn('overflow-x-auto', useVirtual && 'overflow-y-auto')}
+        style={useVirtual ? { maxHeight: virtualizeHeight } : undefined}
+        onScroll={useVirtual ? (event) => setScrollTop(event.currentTarget.scrollTop) : undefined}
+        data-testid={useVirtual ? 'table-virtual-viewport' : undefined}
+      >
         <table
           className={cn('w-full text-sm', resizable && 'table-fixed')}
           style={resizable && minWidth ? { minWidth } : undefined}
@@ -220,7 +260,7 @@ export default function Table<T>({
               {columns.map((col) => <col key={col.key} style={{ width: cols[col.key] }} />)}
             </colgroup>
           )}
-          <thead>
+          <thead className={useVirtual ? 'sticky top-0 z-10' : undefined}>
             <tr className="border-b border-border bg-muted/50">
               {columns.map((col) => (
                 <th
@@ -270,22 +310,38 @@ export default function Table<T>({
                 </td>
               </tr>
             ) : (
-              visible.map((record, index) => (
-                <tr
-                  key={rowKey(record, index)}
-                  className="border-b border-border/60 last:border-0 hover:bg-muted/30"
-                  {...(rowProps ? rowProps(record, index) : {})}
-                >
-                  {columns.map((col) => (
-                    <td
-                      key={col.key}
-                      className={cn('px-4 py-3 text-foreground', ALIGN_CLASS[col.align ?? 'left'])}
+              <>
+                {useVirtual && windowStart > 0 && (
+                  <tr aria-hidden style={{ height: windowStart * rowHeight }}>
+                    <td colSpan={colSpan} className="p-0" />
+                  </tr>
+                )}
+                {windowRows.map((record, index) => {
+                  // 虚拟滚动时 index 是窗口内偏移，行键/渲染要用**全量下标**
+                  const absIndex = windowStart + index
+                  return (
+                    <tr
+                      key={rowKey(record, absIndex)}
+                      className="border-b border-border/60 last:border-0 hover:bg-muted/30"
+                      {...(rowProps ? rowProps(record, absIndex) : {})}
                     >
-                      {col.render ? col.render(record, index) : String(record[col.key as keyof T])}
-                    </td>
-                  ))}
-                </tr>
-              ))
+                      {columns.map((col) => (
+                        <td
+                          key={col.key}
+                          className={cn('px-4 py-3 text-foreground', ALIGN_CLASS[col.align ?? 'left'])}
+                        >
+                          {col.render ? col.render(record, absIndex) : String(record[col.key as keyof T])}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+                {useVirtual && windowEnd < visible.length && (
+                  <tr aria-hidden style={{ height: (visible.length - windowEnd) * rowHeight }}>
+                    <td colSpan={colSpan} className="p-0" />
+                  </tr>
+                )}
+              </>
             )}
           </tbody>
         </table>

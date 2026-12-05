@@ -23,6 +23,46 @@ const columns: TableColumn<Row>[] = [
   { key: 'role', header: '角色', render: (r) => r.role ?? '—' },
 ]
 
+describe('Table · 虚拟滚动（opt-in，2026-12-05）', () => {
+  const rows = (n: number): Row[] =>
+    Array.from({ length: n }, (_, i) => ({ name: 'row-' + String(i).padStart(4, '0'), age: i % 90 }))
+
+  it('不传 virtualize 时 2000 行仍全部渲染（默认行为不变）', () => {
+    render(<Table columns={columns} dataSource={rows(2000)} rowKey={(r) => r.name} />)
+    expect(screen.getAllByRole('row')).toHaveLength(2001) // 1 表头 + 2000 行
+  })
+
+  it('低于阈值（999 行）不启用窗口化', () => {
+    render(<Table columns={columns} dataSource={rows(999)} rowKey={(r) => r.name} virtualize />)
+    expect(screen.getAllByRole('row')).toHaveLength(1000)
+  })
+
+  it('2000 行只渲染一个窗口，且首行可见', () => {
+    render(<Table columns={columns} dataSource={rows(2000)} rowKey={(r) => r.name} virtualize />)
+    const bodyRows = screen.getAllByRole('row').slice(1)
+    expect(bodyRows.length).toBeLessThan(40)
+    expect(screen.getByText('row-0000')).toBeInTheDocument()
+    expect(screen.queryByText('row-1999')).toBeNull()
+  })
+
+  it('滚动后窗口跟着移动，末行出现、首行消失', () => {
+    render(<Table columns={columns} dataSource={rows(2000)} rowKey={(r) => r.name} virtualize />)
+    const viewport = screen.getByTestId('table-virtual-viewport')
+    // 2000 行 × 41px，滚动到最底部
+    Object.defineProperty(viewport, 'scrollTop', { value: 2000 * 41, configurable: true })
+    fireEvent.scroll(viewport)
+    expect(screen.getByText('row-1999')).toBeInTheDocument()
+    expect(screen.queryByText('row-0000')).toBeNull()
+  })
+
+  it('占位行撑起滚动高度（虚拟表仍保留真实 <table> 语义）', () => {
+    render(<Table columns={columns} dataSource={rows(2000)} rowKey={(r) => r.name} virtualize />)
+    expect(document.querySelector('table')).not.toBeNull()
+    expect(document.querySelector('thead')?.className).toContain('sticky')
+    const spacers = document.querySelectorAll('tr[aria-hidden="true"]')
+    expect(spacers.length).toBeGreaterThan(0)
+  })
+})
 describe('Table', () => {
   it('渲染列头与数据行（缺省取值 + 自定义 render）', () => {
     render(

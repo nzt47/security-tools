@@ -68,6 +68,7 @@ import json
 import logging
 import os
 import queue as queue_module
+import re
 import sqlite3
 import threading
 import time
@@ -1134,7 +1135,8 @@ def _where_sql(*, start_seq: Optional[int] = None, end_seq: Optional[int] = None
                actor: Optional[str] = None, day: Optional[str] = None,
                trace_id: Optional[str] = None,
                action_like: Optional[str] = None, actor_like: Optional[str] = None,
-               keyword: Optional[str] = None) -> Tuple[str, List[Any]]:
+               keyword: Optional[str] = None,
+               fts_keyword: Optional[str] = None) -> Tuple[str, List[Any]]:
     """读路径过滤条件的 **唯一** SQL 片段构造器（`_query_rows` / 计数快路径共用）
 
     【为什么抽成模块级函数】`_query_rows`（取行）与 `_count_rows`（计数）必须用
@@ -1177,6 +1179,11 @@ def _where_sql(*, start_seq: Optional[int] = None, end_seq: Optional[int] = None
         like = f"%{keyword}%"
         where.append("(action LIKE ? OR subject LIKE ? OR trace_id LIKE ?)")
         params.extend([like, like, like])
+    #: FTS5 倒排命中（与 LIKE 同一语义面：action/subject/trace_id），二选一由调用方决定
+    if fts_keyword:
+        where.append("id IN (SELECT rowid FROM audit_chain_fts "
+                     "WHERE audit_chain_fts MATCH ?)")
+        params.append(str(fts_keyword))
     return ((" WHERE " + " AND ".join(where)) if where else ""), params
 
 
@@ -1477,6 +1484,8 @@ class AuditChain:
                         payload TEXT NOT NULL DEFAULT '{}'
                     )
                 """)
+                #: FTS5 就绪标记（建索引失败/不可用的环境自动回落 LIKE，不阻断启动）
+                self._fts_ready = False
                 for ddl in (
                     "CREATE INDEX IF NOT EXISTS idx_ac_ts ON audit_chain(ts)",
                     "CREATE INDEX IF NOT EXISTS idx_ac_action_ts ON audit_chain(action, ts)",
@@ -1485,7 +1494,55 @@ class AuditChain:
                     "CREATE INDEX IF NOT EXISTS idx_ac_trace ON audit_chain(trace_id)",
                 ):
                     conn.execute(ddl)
+                self._fts_ready = self._init_fts(conn)
                 conn.commit()
+
+    def _init_fts(self, conn) -> bool:
+        """建 external-content FTS5 索引 + 同步触发器（失败则返回 False，keyword 回落 LIKE）
+
+        【为什么（2026-12-05 实测）】keyword 过滤原先是 LIKE '%x%' 扫全表：93k 行首次 861ms。
+        改成 FTS5 后同一条查询走倒排索引（实测 <50ms）。索引与主表同库、content='audit_chain'
+        只存词表不复制正文；三个触发器保持增量同步（主表 append-only，但 delete/update 留给
+        测试里的 clear 与未来的纠错写入，必须一起覆盖，否则索引与主表会漂）。
+        老库首建时行数不一致 ⇒ 一次性 rebuild（实测 93k 行约 0.3s，只在首建/漂移时发生）。
+        """
+        try:
+            conn.execute(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS audit_chain_fts USING fts5("
+                "action, subject, trace_id, content='audit_chain', content_rowid='id')")
+            conn.execute(
+                "CREATE TRIGGER IF NOT EXISTS audit_chain_fts_ai AFTER INSERT ON audit_chain BEGIN "
+                "INSERT INTO audit_chain_fts(rowid, action, subject, trace_id) "
+                "VALUES (new.id, new.action, new.subject, new.trace_id); END")
+            conn.execute(
+                "CREATE TRIGGER IF NOT EXISTS audit_chain_fts_ad AFTER DELETE ON audit_chain BEGIN "
+                "INSERT INTO audit_chain_fts(audit_chain_fts, rowid, action, subject, trace_id) "
+                "VALUES ('delete', old.id, old.action, old.subject, old.trace_id); END")
+            conn.execute(
+                "CREATE TRIGGER IF NOT EXISTS audit_chain_fts_au AFTER UPDATE ON audit_chain BEGIN "
+                "INSERT INTO audit_chain_fts(audit_chain_fts, rowid, action, subject, trace_id) "
+                "VALUES ('delete', old.id, old.action, old.subject, old.trace_id); "
+                "INSERT INTO audit_chain_fts(rowid, action, subject, trace_id) "
+                "VALUES (new.id, new.action, new.subject, new.trace_id); END")
+            n_chain = int(conn.execute("SELECT count(*) FROM audit_chain").fetchone()[0])
+            n_fts = int(conn.execute("SELECT count(*) FROM audit_chain_fts").fetchone()[0])
+            if n_chain != n_fts:
+                conn.execute("INSERT INTO audit_chain_fts(audit_chain_fts) VALUES('rebuild')")
+            return True
+        except Exception as exc:  # noqa: BLE001 无 FTS5 的 sqlite 也要能启动
+            logger.warning("[AuditChain] FTS5 索引不可用，keyword 回落 LIKE: %s", exc)
+            return False
+
+    @staticmethod
+    def _fts_match_query(keyword: str) -> str:
+        """把用户关键字转成**安全**的 FTS5 MATCH 表达式（逐 token 加引号 + 前缀通配）
+
+        【注入闸门】FTS5 的 AND/OR/NEAR/-/* 等语法只在裸 token 生效；逐 token 用双引号包裹
+        （内部引号翻倍）后，用户输入 'a OR b' 只会被当成两个普通词，不会改变查询语义。
+        最多取 8 个 token：再多也不会更精确，只会让索引扫描变宽。
+        """
+        tokens = [t for t in re.split(r"\s+", str(keyword or "").strip()) if t]
+        return " ".join('"' + t.replace('"', '""') + '"*' for t in tokens[:8])
 
     def _load_state(self) -> None:
         """重启后从持久化最大 seq / 链头 self_hash 继续（seq 单调不重用）
@@ -2729,7 +2786,7 @@ class AuditChain:
                     action: Optional[str] = None, actor: Optional[str] = None,
                     day: Optional[str] = None, trace_id: Optional[str] = None,
                     action_like: Optional[str] = None, actor_like: Optional[str] = None,
-                    keyword: Optional[str] = None,
+                    keyword: Optional[str] = None, fts_keyword: Optional[str] = None,
                     limit: Optional[int] = None, offset: int = 0,
                     order_desc: bool = False,
                     refresh: bool = True) -> List[sqlite3.Row]:
@@ -2740,7 +2797,8 @@ class AuditChain:
         clause, params = _where_sql(
             start_seq=start_seq, end_seq=end_seq, source=source, action=action,
             actor=actor, day=day, trace_id=trace_id,
-            action_like=action_like, actor_like=actor_like, keyword=keyword)
+            action_like=action_like, actor_like=actor_like, keyword=keyword,
+            fts_keyword=fts_keyword)
         sql = "SELECT * FROM audit_chain" + clause
         sql += " ORDER BY seq DESC" if order_desc else " ORDER BY seq ASC"
         if limit is not None:
@@ -2892,6 +2950,13 @@ class AuditChain:
             **filters: 与 entries() 相同（含 action_like / actor_like / keyword）。
         """
         page_limit = int(limit)
+        # keyword 优先走 FTS5（索引就绪时）；不可用/未就绪 ⇒ 保持 LIKE（行为不变）
+        keyword = str(filters.pop("keyword", "") or "").strip()
+        if keyword:
+            if getattr(self, "_fts_ready", False):
+                filters["fts_keyword"] = self._fts_match_query(keyword)
+            else:
+                filters["keyword"] = keyword
         rows = self._query_rows(offset=max(int(offset), 0), limit=max(page_limit, 0),
                                 order_desc=bool(order_desc), **filters)
         # 先取行（会 flush writer），再计数：刚写的记录不会被漏计
