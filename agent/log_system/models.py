@@ -193,8 +193,12 @@ class LogQuery:
     user_id: str = ""
     tags: List[str] = field(default_factory=list)
     text_search: str = ""
+    #: 精确过滤（2026-12-05）：UI 的「级别」筛选一直在发 level，后端原先不认 ⇒ 筛选静默失效
+    level: str = ""
+    category: str = ""
     limit: int = 100
     offset: int = 0
+    #: 排序列/方向：**必须**经 storage.ORDERABLE_COLUMNS 白名单（列名要拼进 SQL）
     order_by: str = "timestamp"
     order_desc: bool = True
 

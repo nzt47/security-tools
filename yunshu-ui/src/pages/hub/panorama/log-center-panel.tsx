@@ -74,6 +74,18 @@ interface OpRow {
   message?: string
 }
 
+/** 查询 Tab 的列；key 必须是后端 storage.ORDERABLE_COLUMNS 里的列名（否则后端回落 timestamp）
+ *  message 不在白名单里 ⇒ 不可排序（按正文排序既慢又没意义）。 */
+const QUERY_COLUMNS: { key: string; label: string; sortable?: boolean }[] = [
+  { key: 'timestamp', label: '时间' },
+  { key: 'level', label: '级别' },
+  { key: 'category', label: '类别' },
+  { key: 'operation', label: '操作' },
+  { key: 'source', label: '来源' },
+  { key: 'duration_ms', label: '耗时' },
+  { key: 'message', label: '消息', sortable: false },
+]
+
 interface InsightRow {
   id?: number
   type?: string
@@ -127,6 +139,10 @@ export default function LogCenterPanel() {
   const [q, setQ] = useState('')
   const [level, setLevel] = useState('')
   const [limit, setLimit] = useState('20')
+  // 服务端排序（2026-12-05）：排序进请求参数，客户端不切片（口径 §21）
+  const [sort, setSort] = useState('timestamp')
+  const [order, setOrder] = useState<'asc' | 'desc'>('desc')
+  const [total, setTotal] = useState(0)
 
   const fail = (label: string, e: unknown) => setErr(label + '：' + (e instanceof Error ? e.message : String(e)))
 
@@ -173,16 +189,30 @@ export default function LogCenterPanel() {
     } catch (e) { fail('读取内省状态失败', e) } finally { setBusy('') }
   }, [])
 
-  const runQuery = useCallback(async () => {
+  const runQuery = useCallback(async (override?: { sort?: string; order?: 'asc' | 'desc' }) => {
     setBusy('query'); setErr('')
+    const s = override?.sort ?? sort
+    const o = override?.order ?? order
     try {
+      // 默认（按时间倒序）不带排序参数：URL 保持最短，后端默认即该口径
+      const sortPart = (s !== 'timestamp' || o !== 'desc') ? '&sort=' + encodeURIComponent(s) + '&order=' + o : ''
       const params = '?limit=' + encodeURIComponent(limit || '20')
         + (level ? '&level=' + encodeURIComponent(level) : '')
         + (q.trim() ? '&q=' + encodeURIComponent(q.trim()) : '')
+        + sortPart
       const r = await hubGet<{ results?: OpRow[]; total?: number }>(LOGS_API_QUERY + params)
       setRows(r?.results ?? [])
+      setTotal(Number(r?.total ?? 0))
     } catch (e) { fail('查询操作日志失败', e) } finally { setBusy('') }
-  }, [limit, level, q])
+  }, [limit, level, q, sort, order])
+
+  /** 点表头：同一列在升/降之间切换，换列先按降序（与服务端语义一致） */
+  const toggleSort = (key: string) => {
+    const nextOrder: 'asc' | 'desc' = sort === key ? (order === 'asc' ? 'desc' : 'asc') : 'desc'
+    setSort(key)
+    setOrder(nextOrder)
+    void runQuery({ sort: key, order: nextOrder })
+  }
 
   const triggerIntrospection = async () => {
     setBusy('run-introspection'); setErr(''); setNote('')
@@ -376,18 +406,29 @@ export default function LogCenterPanel() {
             <Button type="button" variant="accent" size="xs" onClick={() => void runQuery()} disabled={loading} aria-label="查询操作日志">
               {busy === 'query' ? <Loader2 size={11} className="animate-spin" /> : <Search size={11} />} 查询
             </Button>
+            {/* 服务端分页的「共 N 条」必须用后端 total，不能拿本页条数冒充（口径 §21） */}
+            <span className="text-micro text-slate-500" data-testid="log-query-total">共 {total} 条</span>
           </div>
           <div className="max-h-72 overflow-y-auto">
             <table className="w-full text-left text-caption">
               <thead className="text-micro text-slate-500">
                 <tr>
-                  <th className="px-1 py-1">时间</th>
-                  <th className="px-1 py-1">级别</th>
-                  <th className="px-1 py-1">类别</th>
-                  <th className="px-1 py-1">操作</th>
-                  <th className="px-1 py-1">来源</th>
-                  <th className="px-1 py-1">耗时</th>
-                  <th className="px-1 py-1">消息</th>
+                  {QUERY_COLUMNS.map((c) => {
+                    const active = c.sortable !== false && sort === c.key
+                    return (
+                      <th key={c.key} className="px-1 py-1"
+                        aria-sort={c.sortable === false ? undefined
+                          : (active ? (order === 'asc' ? 'ascending' : 'descending') : 'none')}>
+                        {c.sortable === false ? c.label : (
+                          <Button variant="plain" size="bare" className="text-micro text-slate-500"
+                            hint={'按「' + c.label + '」排序：点一次降序，再点升序'}
+                            onClick={() => toggleSort(c.key)}>
+                            {c.label}{active ? (order === 'asc' ? ' ↑' : ' ↓') : ''}
+                          </Button>
+                        )}
+                      </th>
+                    )
+                  })}
                 </tr>
               </thead>
               <tbody>

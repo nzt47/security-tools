@@ -23,7 +23,7 @@ import threading
 from datetime import datetime
 from flask import Blueprint, jsonify, request, render_template
 
-from .storage import get_storage
+from .storage import ORDERABLE_COLUMNS, get_storage
 from .models import LogQuery, LogCategory, LogLevel
 from .analyzer import LogAnalyzer
 from .introspection import IntrospectionEngine
@@ -138,21 +138,32 @@ def api_query():
     if not storage:
         return jsonify({'error': '日志系统未初始化'}), 503
 
+    # 【2026-12-05】服务端排序参数化 + 修两处「UI 传了但后端不认」：
+    #   · 前端查询 Tab 一直发 level / q，而后端只读 search ⇒ 级别与关键字筛选**静默失效**；
+    #   · total 原先是 len(results)（= 本页条数，最多 500）⇒「共 N 条」永远只等于一页。
+    # 排序必须走 storage.ORDERABLE_COLUMNS 白名单（列名要拼进 SQL），非法值回落 timestamp。
+    order = (request.args.get('order') or 'desc').strip().lower()
     query = LogQuery(
         start_time=request.args.get('start', 0, type=float),
         end_time=request.args.get('end', 0, type=float),
         source=request.args.get('source', ''),
         user_id=request.args.get('user_id', ''),
-        text_search=request.args.get('search', ''),
-        limit=min(request.args.get('limit', 100, type=int), 500),
-        offset=request.args.get('offset', 0, type=int),
+        level=(request.args.get('level') or '').strip(),
+        category=(request.args.get('category') or '').strip(),
+        text_search=(request.args.get('q') or request.args.get('search') or '').strip(),
+        limit=min(max(request.args.get('limit', 100, type=int), 1), 500),
+        offset=max(request.args.get('offset', 0, type=int), 0),
+        order_by=(request.args.get('sort') or '').strip() or 'timestamp',
+        order_desc=(order != 'asc'),
     )
 
     results = storage.query_operations(query)
     return jsonify({
-        'total': len(results),
+        'total': storage.count_operations(query),
         'limit': query.limit,
         'offset': query.offset,
+        'sort': query.order_by if query.order_by in ORDERABLE_COLUMNS else 'timestamp',
+        'order': 'asc' if not query.order_desc else 'desc',
         'results': results,
     })
 

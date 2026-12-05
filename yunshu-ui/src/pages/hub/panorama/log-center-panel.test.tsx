@@ -78,6 +78,30 @@ describe('LogCenterPanel', () => {
     await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/logs/api/query?limit=20&level=error&q=startup'))
   })
 
+  it('查询 Tab：点表头把排序带进请求（服务端排序），「共 N 条」用后端 total', async () => {
+    baseGets()
+    api.hubGet.mockImplementation(async (url: string) => {
+      if (url.startsWith('/logs/api/query')) {
+        return { total: 42, results: [{ id: 1, created_at: '2026-10-18 01:00', level: 'info', operation: 'startup', source: 'app_server', duration_ms: 0, message: 'startup' }] }
+      }
+      return { ok: true }
+    })
+    render(<LogCenterPanel />)
+    fireEvent.click(screen.getByRole('tab', { name: /操作查询/ }))
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/logs/api/query?limit=20'))
+    // 默认按时间倒序：不带排序参数，总数仍取后端 total（不是本页 1 条）
+    expect(await screen.findByTestId('log-query-total')).toHaveTextContent('共 42 条')
+
+    // 点「级别」→ 先降序；再点 → 升序（与服务端语义一致）
+    fireEvent.click(screen.getByRole('button', { name: /级别/ }))
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/logs/api/query?limit=20&sort=level&order=desc'))
+    fireEvent.click(screen.getByRole('button', { name: /级别/ }))
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/logs/api/query?limit=20&sort=level&order=asc'))
+    expect(screen.getByRole('columnheader', { name: /级别/ }).getAttribute('aria-sort')).toBe('ascending')
+    // 不可排序列（消息）不提供排序按钮
+    expect(screen.queryByRole('button', { name: /消息/ })).toBeNull()
+  })
+
   it('内省 Tab：状态上屏；手动触发走 POST', async () => {
     baseGets()
     api.hubPost.mockResolvedValue({ ok: true, message: '已排入队列' })

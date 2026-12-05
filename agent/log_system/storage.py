@@ -31,6 +31,15 @@ def _trace_id():
     return uuid.uuid4().hex[:16]
 
 
+#: 可排序列白名单（logs_operation）。【为什么要白名单】列名是拼进 SQL 的，
+#: 直接信调用方（或 request.args）等于开一个注入点；不在此列一律回落 timestamp。
+#: 2026-12-05 加：服务端排序参数化（UI 点表头 → 排序进请求，客户端不再切片）。
+ORDERABLE_COLUMNS = (
+    "timestamp", "level", "category", "operation", "status",
+    "source", "user_id", "duration_ms", "created_at", "id",
+)
+
+
 # 全局存储实例
 _global_storage = None
 
@@ -531,10 +540,10 @@ class LogStorage:
 
     # ── 内部方法 ─────────────────────────────────────────────
 
-    def _query_table(self, table: str, query: LogQuery) -> List[dict]:
-        """通用表查询"""
-        sql = f"SELECT * FROM {table} WHERE 1=1"
-        params = []
+    def _where_clause(self, query: LogQuery) -> tuple:
+        """按 LogQuery 拼 WHERE（与 ORDER/LIMIT 无关 ⇒ 列表与计数共用同一份口径）"""
+        sql = " WHERE 1=1"
+        params: list = []
         if query.start_time > 0:
             sql += " AND timestamp >= ?"
             params.append(query.start_time)
@@ -547,15 +556,39 @@ class LogStorage:
         if query.user_id:
             sql += " AND user_id = ?"
             params.append(query.user_id)
+        if query.level:
+            sql += " AND level = ?"
+            params.append(query.level)
+        if query.category:
+            sql += " AND category = ?"
+            params.append(query.category)
         if query.text_search:
             sql += " AND (message LIKE ? OR operation LIKE ?)"
             params.append(f"%{query.text_search}%")
             params.append(f"%{query.text_search}%")
+        return sql, params
+
+    def _order_column(self, query: LogQuery) -> str:
+        """排序列：只认白名单，其余一律回落 timestamp（列名要拼进 SQL，这是唯一闸门）"""
+        col = str(getattr(query, "order_by", "") or "").strip()
+        return col if col in ORDERABLE_COLUMNS else "timestamp"
+
+    def _query_table(self, table: str, query: LogQuery) -> List[dict]:
+        """通用表查询（排序列白名单 + id 兜底保证分页稳定）"""
+        where, params = self._where_clause(query)
         order = "DESC" if query.order_desc else "ASC"
-        sql += f" ORDER BY {query.order_by} {order} LIMIT ? OFFSET ?"
+        col = self._order_column(query)
+        sql = (f"SELECT * FROM {table}{where} "
+               f"ORDER BY {col} {order}, id {order} LIMIT ? OFFSET ?")
         params.append(query.limit)
         params.append(query.offset)
         return self._fetch(sql, params)
+
+    def count_operations(self, query: LogQuery) -> int:
+        """命中总数（**与 limit/offset 无关**）：服务端分页的「共 N 条」必须用它"""
+        where, params = self._where_clause(query)
+        rows = self._fetch(f"SELECT COUNT(*) AS cnt FROM logs_operation{where}", params)
+        return int(rows[0]["cnt"]) if rows else 0
 
     def _fetch(self, sql: str, params: list) -> List[dict]:
         """执行查询并返回字典列表"""
