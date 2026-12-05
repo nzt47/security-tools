@@ -272,6 +272,7 @@
 | 2026-12-05 | `c677629` | 100.0% (12/12) | 0 | 0 | 61.41 | — | 0 | ↑ | fix(takeaway): subprocess 加 hidden_kwargs、测试不再混用系统时钟（守卫红） |
 | 2026-12-05 | `4cce052` | 100.0% (12/12) | 0 | 0 | 69.19 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-05 | `8b9e7d1` | 100.0% (12/12) | 0 | 0 | 81.38 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-05 | `f169969` | 100.0% (10/10) | 0 | 0 | 62.16 | — | 0 | ↑ | test(takeaway): 路由契约 6 条 + 目录表布局收口 + 修前端 CI flake（health.test 有界轮询） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
