@@ -10,10 +10,12 @@
  * 那一层，连带找不到它下面的「审批收件箱」，于是审批单据挂单后长时间无人裁决。
  * 搜索是这个问题的正面解：输入「审批」直达，无需先知道它在哪一栏下面。
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Search, X } from 'lucide-react'
 import { Button, Input, RowButton } from '@/components/ui'
-import { HUB_NAV, filterNav, type HubNavItem } from '../../../workbench/hubNav'
+import { hubGet } from '@/pages/hub/components/ui'
+import { SERVICE_VERSION } from '@/api/endpoints'
+import { HUB_NAV, filterNav, visibleHubNav, type HubNavItem } from '../../../workbench/hubNav'
 import { useWorkbenchNav } from '../../../workbench/navStore'
 
 function NavLeaf({ item, depth }: { item: HubNavItem; depth: number }) {
@@ -101,8 +103,21 @@ function NavGroup({
 export function NavPanel() {
   const [query, setQuery] = useState('')
   const searching = query.trim().length > 0
-  // HUB_NAV 是模块级常量（单一数据源）；只有 query 变化才需要重算过滤
-  const tree = useMemo(() => filterNav(HUB_NAV, query), [query])
+  // 运行时 profile（包内配置经 /api/version 下发）：clone 隐藏观测/治理两个桶。
+  // 读不到就按 full 显示全量 —— 一个版本接口抖动不该把导航删一半。
+  const [profile, setProfile] = useState('full')
+  useEffect(() => {
+    let alive = true
+    hubGet<{ data?: { ui?: { profile?: string } }; ui?: { profile?: string } }>(SERVICE_VERSION)
+      .then((r) => {
+        const p = (r?.data ?? r)?.ui?.profile
+        if (alive && p === 'clone') setProfile('clone')
+      })
+      .catch(() => { /* 版本读不到 ⇒ 保持 full */ })
+    return () => { alive = false }
+  }, [])
+  // HUB_NAV 是模块级常量（单一数据源）；query / profile 变化才重算过滤
+  const tree = useMemo(() => filterNav(visibleHubNav(HUB_NAV, profile), query), [query, profile])
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-900/80">

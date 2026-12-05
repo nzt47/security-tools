@@ -307,6 +307,21 @@ export function filterNav(items: HubNavItem[], query: string): HubNavItem[] {
   return walk(items)
 }
 
+/**
+ * 独立分身（clone）运行时隐藏的**顶层桶**：观测（只读）与操作（可改）。
+ *
+ * 【为什么按桶隐藏而不是删叶子】Owner 2026-12-05：「独立分身可以不包括导航栏及导航栏里
+ * 观测治理功能」。桶内叶子 key 一个不动 —— 旧深链仍能落到组件（只是导航里看不到入口），
+ * 避免"换 profile 就把深链全废"。full（母体迁移）不隐藏。
+ */
+export const CLONE_HIDDEN_BUCKETS: readonly string[] = ['panorama', 'governance']
+
+/** 按运行时 profile 过滤导航树（clone 隐藏观测/治理；其它值原样返回） */
+export function visibleHubNav(items: HubNavItem[], profile: string): HubNavItem[] {
+  if (String(profile || '').trim().toLowerCase() !== 'clone') return items
+  return items.filter((it) => !(it.children?.length && CLONE_HIDDEN_BUCKETS.includes(it.key)))
+}
+
 /** 深链参数名：`#/workbench?panel=governance/approvals` */
 export const NAV_PANEL_PARAM = 'panel'
 

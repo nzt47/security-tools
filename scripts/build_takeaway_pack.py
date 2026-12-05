@@ -294,6 +294,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except OSError:
         return 3
 
+    # 界面 profile：写进**包内配置**（安装后原样保留）。clone 的前端会隐藏「观测/治理」两个桶。
+    ui_profile_file = os.path.join(pack, "data", "ui_profile.json")
+    os.makedirs(os.path.dirname(ui_profile_file), exist_ok=True)
+    with open(ui_profile_file, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump({"profile": profile,
+                   "note": "clone=隐藏观测/治理导航；full=全量"}, fh, ensure_ascii=False)
+        fh.write("\n")
+
     # bundle：优先用服务端按「选中的分身」导出的 bundle；否则沿用仓库根 bundle.json（CLI 兼容）
     bundle_meta: Dict[str, object] = {"included": False}
     if args.bundle_json:
@@ -379,6 +387,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     offline_bytes = int(sum(int(sel.items[iid]["bytes"]) for iid in offline_ids))
     doc["bytes"]["offline"] = offline_bytes
     doc["bytes"]["total"] = int(sel.total_bytes) + offline_bytes
+    doc["ui"] = {"profile": profile}
     doc["runtime"] = {
         "embedded": bool(offline.get("embedded")),
         # 只有 Windows x64 的离线包会带 python.exe；其它平台如实标空

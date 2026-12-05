@@ -5,7 +5,7 @@
  * 单一来源：key 即参数语义，避免在导航配置里重复声明导致漂移。
  */
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_NAV_KEY, derivePanelParams, findNavItem, flattenNav, HUB_NAV, isNavLeaf, LEGACY_NAV_KEY_MAP, navKeyFromSearch, resolveNavKey } from './hubNav'
+import { DEFAULT_NAV_KEY, derivePanelParams, findNavItem, flattenNav, HUB_NAV, isNavLeaf, LEGACY_NAV_KEY_MAP, navKeyFromSearch, resolveNavKey, visibleHubNav } from './hubNav'
 
 describe('hubNav derivePanelParams（第二轮 IA：assets/memory 收敛为叶子）', () => {
   it('assets 与 memory 已是叶子项，不再推导 initialCategory / mode', () => {
@@ -404,5 +404,30 @@ describe('hubNav 导航结构（2026-11-21 · 按「看/改」重组：观测 / 
         .filter((n) => !n.children).map((n) => n.key))
     expect([...READ_ONLY, ...WRITABLE].sort()).toEqual(biz.sort())
     expect(READ_ONLY.filter((k) => WRITABLE.includes(k))).toEqual([])
+  })
+})
+
+describe('visibleHubNav（独立分身运行时隐藏观测/治理）', () => {
+  it('full / 空 / 未知值都返回全量（一个版本接口抖动不许删导航）', () => {
+    expect(visibleHubNav(HUB_NAV, 'full')).toBe(HUB_NAV)
+    expect(visibleHubNav(HUB_NAV, '')).toBe(HUB_NAV)
+    expect(visibleHubNav(HUB_NAV, 'weird')).toBe(HUB_NAV)
+  })
+
+  it('clone 隐藏 panorama 与 governance 两个桶，保留 workspace / admin', () => {
+    const keys = visibleHubNav(HUB_NAV, 'clone').map((i) => i.key)
+    expect(keys).not.toContain('panorama')
+    expect(keys).not.toContain('governance')
+    expect(keys).toContain('workspace')
+    expect(keys).toContain('admin')
+  })
+
+  it('隐藏的是桶不是叶子：克隆的导航里仍有会话/分身/技能/工具/记忆/资产', () => {
+    const keys = flattenNav(visibleHubNav(HUB_NAV, 'clone')).map((i) => i.key)
+    for (const k of ['session', 'workshop/agents', 'skills-center', 'tools', 'memory', 'assets']) {
+      expect(keys).toContain(k)
+    }
+    // 叶子本身仍可解析（旧深链不废，只是导航里没有入口）
+    expect(findNavItem('panorama/health')).toBeTruthy()
   })
 })

@@ -25,6 +25,9 @@ scripts/deploy_workbench.py 在重启后就用它做最终校验。
 
 由 plugins/loader.py 目录扫描自动加载（新增本文件即生效，无需改 app_server.py）。
 """
+import json
+from pathlib import Path
+
 from flask import Blueprint
 
 from .plugin_api import Plugin, register_plugin, require_auth as _require_token
@@ -33,12 +36,33 @@ from agent.build_info import collect as _collect_build_info
 
 bp = Blueprint("version_info", __name__)
 
+_ROOT = Path(__file__).resolve().parents[1]
+UI_PROFILE_FULL = "full"
+UI_PROFILE_CLONE = "clone"
+
+
+def ui_profile(root: Path = _ROOT) -> str:
+    """包内配置的界面 profile（data/ui_profile.json；缺省/坏文件一律按 full）
+
+    为什么用**包内配置**而不是环境变量：独立分身的目标机要"装完就是分身视图"，
+    配置跟着包走比让用户手改 .env 稳；坏文件退回 full（**不许**因为一个 JSON 解析
+    失败就把导航删一半）。
+    """
+    try:
+        doc = json.loads((Path(root) / "data" / "ui_profile.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return UI_PROFILE_FULL
+    value = str(doc.get("profile") or "").strip().lower() if isinstance(doc, dict) else ""
+    return UI_PROFILE_CLONE if value == UI_PROFILE_CLONE else UI_PROFILE_FULL
+
 
 @bp.route("/api/version")
 @_require_token
 def api_version():
-    """返回本进程加载的后端版本 + 线上前端产物 + 进程信息（只读）。"""
-    return _ok(_collect_build_info())
+    """返回本进程加载的后端版本 + 线上前端产物 + 进程信息 + 界面 profile（只读）。"""
+    data = _collect_build_info()
+    data["ui"] = {"profile": ui_profile()}
+    return _ok(data)
 
 
 PLUGIN = register_plugin(Plugin(

@@ -30,3 +30,17 @@ def test_plugin_registered_and_route_served(monkeypatch):
     assert "backend" in payload
     assert "frontend" in payload
     assert payload["process"]["pid"] == os.getpid()
+    # 界面 profile：本仓库没有 data/ui_profile.json ⇒ 按 full（独立分身包里是 clone）
+    assert payload["ui"]["profile"] in ("full", "clone")
+
+
+def test_ui_profile_读包内配置_坏文件退回_full(tmp_path):
+    import plugins.version_info as m
+
+    assert m.ui_profile(tmp_path) == "full", "没有配置文件按 full"
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "ui_profile.json").write_text('{"profile": "clone"}',
+                                                       encoding="utf-8")
+    assert m.ui_profile(tmp_path) == "clone"
+    (tmp_path / "data" / "ui_profile.json").write_text("{bad json", encoding="utf-8")
+    assert m.ui_profile(tmp_path) == "full", "坏文件不许把导航删一半"

@@ -137,11 +137,14 @@ class TestInstallLayout:
         from agent.subagent import takeaway as T  # noqa: PLC0415
 
         ps1 = T.takeaway_start_ps1()
-        assert "Set-Location $target" in ps1
+        # 2026-12-06 起：后台拉起 + -WorkingDirectory 到目标根 + 首跑自检（不再前台阻塞）
+        assert "-WorkingDirectory $target" in ps1
         assert "没有 app_server.py" in ps1
+        assert "首跑自检" in ps1 and "/api/health" in ps1
         sh = T.takeaway_start_sh()
         assert 'cd "$target"' in sh
         assert "没有 app_server.py" in sh
+        assert "首跑自检" in sh and "/api/health" in sh
         # POSIX 脚本不能有 CRLF
         assert "\r" not in T.takeaway_installer_sh("clone")
         assert "\r" not in sh

@@ -534,6 +534,8 @@ echo "[takeaway] 完成。启动：sh start.sh $target"
 def takeaway_start_ps1() -> str:
     return r"""# 云枢启动脚本（由 scripts/build_takeaway_pack.py 生成）
 # 用法：.\start.ps1 D:\yunshu   （先跑 .\install.ps1 D:\yunshu）
+# 【首跑自检 2026-12-06】后台拉起 app_server → 轮询 /api/health（带 .env 令牌）→ 打开工作台
+#   → 等进程结束。180s 未就绪或进程提前退出 ⇒ 打印日志尾巴并 exit 1（不假装启动成功）。
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $target = if ($args.Count -ge 1) { $args[0] } else { Split-Path -Parent $here }
@@ -543,15 +545,53 @@ if (-not (Test-Path (Join-Path $target 'app_server.py'))) {
 }
 $py = Join-Path $here 'offline\runtime\python\python.exe'
 if (-not (Test-Path $py)) { $py = 'python' }
-Write-Host "[takeaway] 启动 $target（$py app_server.py）"
-Set-Location $target
-Start-Process -FilePath 'http://127.0.0.1:5678/chat'
-& $py app_server.py
+
+# .env 里的令牌（健康检查用；没有也照探，只是可能 401）
+$token = ''
+$envFile = Join-Path $target '.env'
+if (Test-Path $envFile) {
+  foreach ($line in Get-Content -LiteralPath $envFile) {
+    if ($line -match '^\s*FLASK_API_TOKEN\s*=\s*(.+)$') {
+      $token = $matches[1].Trim().Trim('"').Trim("'")
+      break
+    }
+  }
+}
+
+$logDir = Join-Path $target 'data\logs'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$logFile = Join-Path $logDir 'start.log'
+Write-Host "[takeaway] 启动 $target（$py app_server.py；日志 $logFile）"
+$proc = Start-Process -FilePath $py -ArgumentList 'app_server.py' -WorkingDirectory $target -RedirectStandardOutput $logFile -RedirectStandardError ($logFile + '.err') -PassThru -WindowStyle Hidden
+
+$ready = $false
+for ($i = 0; $i -lt 90; $i++) {
+  Start-Sleep -Seconds 2
+  if ($proc.HasExited) { break }
+  try {
+    $headers = @{}
+    if ($token) { $headers['X-API-Token'] = $token }
+    $resp = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5678/api/health' -Headers $headers -TimeoutSec 5
+    if ($resp.StatusCode -eq 200) { $ready = $true; break }
+  } catch { }
+}
+if (-not $ready) {
+  Write-Host '[takeaway] 首跑自检失败：/api/health 未在 180s 内返回 200（端口 5678 被占用 / 依赖缺失 / 见日志）' -ForegroundColor Red
+  if (Test-Path $logFile) { Get-Content -LiteralPath $logFile -Tail 20 | ForEach-Object { Write-Host "  | $_" } }
+  if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+  exit 1
+}
+Write-Host '[takeaway] 首跑自检通过（/api/health 200）'
+Start-Process 'http://127.0.0.1:5678/chat'
+Wait-Process -Id $proc.Id
 """
 
 
 def takeaway_start_sh() -> str:
     return r"""#!/usr/bin/env sh
+# 云枢启动脚本（由 scripts/build_takeaway_pack.py 生成）
+# 【首跑自检 2026-12-06】后台拉起 app_server → 轮询 /api/health（带 .env 令牌，curl 缺失时用包内 python）
+#   → 打开工作台 → wait。180s 未就绪或进程提前退出 ⇒ 打印日志尾巴并 exit 1。
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 target="$1"
@@ -562,9 +602,37 @@ if [ ! -f "$target/app_server.py" ]; then
 fi
 py="$here/offline/runtime/python/python.exe"
 [ -x "$py" ] || py=python3
-echo "[takeaway] 启动 $target（$py app_server.py）"
+token=''
+if [ -f "$target/.env" ]; then
+  token=$(sed -n 's/^[[:space:]]*FLASK_API_TOKEN[[:space:]]*=[[:space:]]*//p' "$target/.env" | head -n 1 | tr -d '"')
+fi
+mkdir -p "$target/data/logs"
+log="$target/data/logs/start.log"
+echo "[takeaway] 启动 $target（$py app_server.py；日志 $log）"
 cd "$target"
-exec "$py" app_server.py
+"$py" app_server.py >"$log" 2>&1 &
+pid=$!
+ready=0
+i=0
+while [ "$i" -lt 90 ]; do
+  sleep 2
+  i=$((i + 1))
+  if ! kill -0 "$pid" 2>/dev/null; then break; fi
+  if command -v curl >/dev/null 2>&1; then
+    if curl -fsS -m 5 -H "X-API-Token: $token" http://127.0.0.1:5678/api/health >/dev/null 2>&1; then ready=1; break; fi
+  else
+    if "$py" -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5678/api/health', timeout=5)" 2>/dev/null; then ready=1; break; fi
+  fi
+done
+if [ "$ready" -ne 1 ]; then
+  echo "[takeaway] 首跑自检失败：/api/health 未在 180s 内返回 200（端口 5678 被占用 / 依赖缺失 / 见日志）" >&2
+  tail -n 20 "$log" 2>/dev/null || true
+  kill "$pid" 2>/dev/null || true
+  exit 1
+fi
+echo "[takeaway] 首跑自检通过（/api/health 200）"
+if command -v xdg-open >/dev/null 2>&1; then xdg-open http://127.0.0.1:5678/chat >/dev/null 2>&1 || true; fi
+wait "$pid"
 """
 
 
