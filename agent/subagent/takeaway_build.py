@@ -98,8 +98,16 @@ def profiles() -> list:
 
 
 def pack_root(environ: Optional[Mapping[str, str]] = None) -> str:
-    """交付目录的绝对路径（未配置 ⇒ 默认 data/exports/takeaway）"""
-    raw = str((environ if environ is not None else os.environ).get(ENV_TAKEAWAY_PACK_DIR, "") or "").strip()
+    """交付目录的绝对路径（未配置 ⇒ 默认 data/exports/takeaway）
+
+    【为什么显式写 os.environ.get(常量)】settings 的 AST 提取器只认这一形状；
+    如果先取局部变量再 `.get(常量)`，注册表里登记的键会被判成"注册了没人读"
+    （与 agent/subagent/offline_pack.py 同一教训）。
+    """
+    if environ is None:
+        raw = str(os.environ.get(ENV_TAKEAWAY_PACK_DIR, "") or "").strip()
+    else:
+        raw = str(environ.get(ENV_TAKEAWAY_PACK_DIR, "") or "").strip()
     base = raw or DEFAULT_PACK_DIR
     if not os.path.isabs(base):
         base = str(_REPO_ROOT / base)
