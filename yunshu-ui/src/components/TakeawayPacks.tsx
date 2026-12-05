@@ -309,19 +309,17 @@ export default function TakeawayPacks() {
     {
       key: 'label',
       header: '条目',
-      width: '300px',
+      width: '320px',
       render: (item) => (
         <div className="min-w-0">
           <div className="text-caption text-slate-200">{item.label}</div>
-          {item.notes && <div className="text-micro leading-4 text-slate-500">{item.notes}</div>}
+          <div className="text-micro leading-4 text-slate-500">
+            {/* 分组并进条目标题行：少一列宽，窄屏（右侧坞打开时约 800px）才不会横向滚动 */}
+            <span className="text-slate-600">{item.group_label}</span>
+            {item.notes ? ' · ' + item.notes : ''}
+          </div>
         </div>
       ),
-    },
-    {
-      key: 'group_label',
-      header: '分组',
-      width: '88px',
-      render: (item) => <span className="text-micro text-slate-500">{item.group_label}</span>,
     },
     {
       key: 'size_text',
@@ -404,8 +402,8 @@ export default function TakeawayPacks() {
           dataSource={rows}
           rowKey={(item) => item.id}
           bordered={false}
-          minWidth={960}
-          colWidths={{ label: 300, group_label: 88, size_text: 124, kind: 120, full: 132, clone: 132 }}
+          minWidth={780}
+          colWidths={{ label: 320, size_text: 118, kind: 112, full: 124, clone: 124 }}
           rowProps={(item) => ({ 'data-testid': 'takeaway-row-' + item.id })}
           emptyText={catalog ? '目录为空' : '读取目录中…'}
           className="rounded-md border border-border"
