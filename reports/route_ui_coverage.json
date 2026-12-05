@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-05T18:35:55",
+  "generated_at": "2026-12-05T23:05:01",
   "totals": {
-    "routes": 567,
-    "live": 567,
+    "routes": 568,
+    "live": 568,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 507,
+    "ui": 508,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 507,
+      "ui": 508,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
@@ -18,11 +18,11 @@
     "by_intent": {
       "should_be_in_ui": 457,
       "should_not_be_in_ui": 80,
-      "unclassified": 30
+      "unclassified": 31
     },
     "by_domain": {
       "页面入口": 7,
-      "分身与主线": 35,
+      "分身与主线": 36,
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 50,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 511,
+  "frontend_endpoints": 512,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -12040,7 +12040,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:108"
+        "agent/server_routes/routes_takeaway.py:133"
       ],
       "description": "提交一次后台构建（**不在请求里打包**；单飞）",
       "description_source": "handler",
@@ -12065,7 +12065,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:129"
+        "agent/server_routes/routes_takeaway.py:161"
       ],
       "description": "取消在跑的构建（按 pid 树；成功记 cancelled，不显示成 failed）",
       "description_source": "handler",
@@ -12090,7 +12090,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:144"
+        "agent/server_routes/routes_takeaway.py:176"
       ],
       "description": "下载最近一次产物（受保护；找不到就 409，不回空文件）",
       "description_source": "handler",
@@ -12115,9 +12115,34 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:93"
+        "agent/server_routes/routes_takeaway.py:118"
       ],
       "description": "当前构建状态 + 最近产物（只读）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
+      "path": "/api/takeaway/catalog",
+      "norm": "/api/takeaway/catalog",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_takeaway.py:99"
+      ],
+      "description": "内容目录：全部条目 + 实测体积 + 两种 profile 的默认集（前端不手写清单）",
       "description_source": "handler",
       "intent": "unclassified",
       "intent_area": "",
@@ -12140,7 +12165,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:76"
+        "agent/server_routes/routes_takeaway.py:82"
       ],
       "description": "两种「带走」包的定义（前端渲染两张卡）",
       "description_source": "handler",
@@ -14536,5 +14561,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "5c88b25e8c81201a"
+  "content_hash": "f08d0763c37a9eff"
 }
