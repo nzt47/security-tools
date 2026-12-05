@@ -748,6 +748,7 @@ flowchart LR
         agent_subagent_sandbox["agent.subagent.sandbox"]:::crosslayer
         agent_subagent_scoped_memory_gate["agent.subagent.scoped_memory_gate"]
         agent_subagent_summarizer["agent.subagent.summarizer"]
+        agent_subagent_takeaway["agent.subagent.takeaway"]
         agent_subagent_takeaway_build["agent.subagent.takeaway_build"]:::crosslayer
         agent_subagent_task_board["agent.subagent.task_board"]:::crosslayer
         agent_subagent_tool_loop["agent.subagent.tool_loop"]
@@ -2953,6 +2954,7 @@ flowchart LR
     agent_subagent_scoped_memory_gate -.-> agent_memory_scoped_store
     agent_subagent_scoped_memory_gate -.-> agent_memory_quota
     agent_subagent_summarizer -.-> agent_logging_utils
+    agent_subagent_takeaway -.-> agent_utils
     agent_subagent_takeaway_build -.-> agent_utils
     agent_subagent_task_board -.-> agent_jsonl_history
     agent_subagent_tool_loop -.-> agent_tools
@@ -3364,8 +3366,8 @@ flowchart LR
 
 ## 统计信息
 - 扫描文件数: 854
-- 模块节点数: 736
-- 依赖边数: 2489
-- 跨层调用数: 1579
+- 模块节点数: 737
+- 依赖边数: 2490
+- 跨层调用数: 1580
 - 违规调用数: 0
 - 动态 import 数: 1
