@@ -261,6 +261,7 @@
 | 2026-12-04 | `b538cc2` | 100.0% (13/13) | 0 | 0 | 80.53 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-04 | `d169a74` | 100.0% (13/13) | 0 | 0 | 42.36 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-05 | `0ded741` | 100.0% (12/12) | 0 | 0 | 79.12 | — | 0 | ↑ | fix(audit): 操作审计列表改读链式台账（真源）+ 服务端分页/过滤/真总数 |
+| 2026-12-05 | `5307f45` | 100.0% (12/12) | 0 | 0 | 77.92 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
