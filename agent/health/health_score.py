@@ -685,6 +685,14 @@ class HealthScoreCalculator:
 
         return recommendations
 
+    def count_history(self) -> int:
+        """历史快照总数（真源 = 内存保留环 `_history`）。
+
+        【2026-12-05】`/api/health/history` 此前用 `len(get_history(limit*2))` 当 total
+        ⇒ total 最多只有 2×limit，且 offset 一旦超出这个窗口就永久空页（口径 §21）。
+        """
+        return len(self._history)
+
     def get_history(self, n: int = 10) -> List[HealthReport]:
         """获取历史健康度报告"""
         return self._history[-n:]

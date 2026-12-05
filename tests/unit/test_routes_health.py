@@ -77,6 +77,9 @@ class FakeCalculator:
     def get_history(self, n=10):
         return self.reports[:n]
 
+    def count_history(self):
+        return len(self.reports)
+
     def get_trend(self, n=10):
         return {"trend": "stable", "points": n}
 
@@ -164,9 +167,29 @@ class TestHealthTrendHistory:
         resp = client.get("/api/health/history?limit=2&offset=1")
         assert resp.status_code == 200
         data = resp.get_json()
-        # 路由内部 get_history(n=limit*2)=4, 故 total=4
-        assert data["total"] == 4
+        # total 是真源长度（5），不是「2×limit」窗口：口径 §21 的 COUNT(*) 口径。
+        assert data["total"] == 5
         assert len(data["history"]) == 2
+        # 分页从**新往旧**：offset=1 跳过最新 1 条后取 2 条 ⇒ 72/73（页内仍时间正序）。
+        assert [h["overall_score"] for h in data["history"]] == [72.0, 73.0]
+
+    def test_history_offset0_returns_newest(self, client, mock_calc):
+        """offset=0 必须给最新的那一页（此前会给窗口旧端，最新快照永远看不到）。"""
+        mock_calc.reports = [FakeReport(score=70 + i, level="fair") for i in range(7)]
+        resp = client.get("/api/health/history?limit=2")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["total"] == 7
+        assert [h["overall_score"] for h in data["history"]] == [75.0, 76.0]
+
+    def test_history_offset_beyond_total_is_empty_page(self, client, mock_calc):
+        """offset 超出真总数只回空页，不再因为「窗口只有 2×limit」而永久空。"""
+        mock_calc.reports = [FakeReport(score=70 + i, level="fair") for i in range(3)]
+        resp = client.get("/api/health/history?limit=2&offset=3")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["total"] == 3
+        assert data["history"] == []
 
     def test_history_error(self, client, mock_calc):
         mock_calc.get_history = MagicMock(side_effect=ValueError("x"))

@@ -116,10 +116,16 @@ export default function FeedbackCenter() {
         + (type ? '&feedback_type=' + encodeURIComponent(type) : '')
         + (category ? '&category=' + encodeURIComponent(category) : '')
       const r = await hubGet<unknown>(FEEDBACK_LIST + params)
+      // 【2026-12-05】真后端把列表放在信封的 data（数组）里、total 在信封顶层；
+      // 旧写法 pickData 只拿到数组 ⇒ total 恒取 arr.length（永远 ≤50），
+      // 后端算得再真也显示不出来。这里先读信封 total，再兼容 {items,total} 形态。
+      const envTotal = (r && typeof r === 'object' && typeof (r as { total?: unknown }).total === 'number')
+        ? (r as { total: number }).total
+        : undefined
       const d = pickData<{ items?: FeedbackRow[]; total?: number } | FeedbackRow[]>(r)
       const arr = Array.isArray(d) ? d : (d?.items ?? [])
       setRows(arr)
-      setTotal(Array.isArray(d) ? arr.length : (d?.total ?? arr.length))
+      setTotal(envTotal ?? (Array.isArray(d) ? arr.length : (d?.total ?? arr.length)))
     } catch (e) { fail('读取反馈列表失败', e) } finally { setBusy('') }
   }, [statusFilter, typeFilter, categoryFilter])
 

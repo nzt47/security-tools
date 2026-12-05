@@ -20,7 +20,7 @@ import threading
 from datetime import datetime
 from enum import Enum
 from dataclasses import dataclass, field, asdict
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Tuple
 from agent.logging_utils import log_dict
 
 logger = logging.getLogger(__name__)
@@ -490,6 +490,49 @@ class FeedbackManager:
 
         return self._row_to_feedback(row)
 
+    @staticmethod
+    def _feedback_filter_sql(feedback_type: str = None, status: str = None,
+                             category: str = None, user_id: str = "",
+                             trace_id: str = "", skill_id: str = "",
+                             workflow_id: str = "") -> Tuple[str, List[Any]]:
+        """把筛选条件编成 (WHERE 片段, 参数)。
+
+        列表与计数**必须共用这一份**（口径 §21）：`total` 若另写一套条件，
+        迟早出现「共 N 条」与筛出来的行对不上，而且这种错不会报错。
+        """
+        where = " WHERE 1=1"
+        params: List[Any] = []
+
+        if feedback_type:
+            where += " AND feedback_type = ?"
+            params.append(feedback_type)
+
+        if status:
+            where += " AND status = ?"
+            params.append(status)
+
+        if category:
+            where += " AND category = ?"
+            params.append(category)
+
+        if user_id:
+            where += " AND user_id = ?"
+            params.append(user_id)
+
+        if trace_id:
+            where += " AND trace_id = ?"
+            params.append(trace_id)
+
+        if skill_id:
+            where += " AND skill_id = ?"
+            params.append(skill_id)
+
+        if workflow_id:
+            where += " AND workflow_id = ?"
+            params.append(workflow_id)
+
+        return where, params
+
     def list_feedback(self, feedback_type: str = None, status: str = None,
                       category: str = None, user_id: str = "",
                       trace_id: str = "", skill_id: str = "",
@@ -498,39 +541,13 @@ class FeedbackManager:
                       offset: int = 0) -> List[FeedbackRecord]:
         self.initialize()
 
-        sql = "SELECT * FROM feedback WHERE 1=1"
-        params = []
+        where, params = self._feedback_filter_sql(
+            feedback_type=feedback_type, status=status, category=category,
+            user_id=user_id, trace_id=trace_id, skill_id=skill_id,
+            workflow_id=workflow_id)
 
-        if feedback_type:
-            sql += " AND feedback_type = ?"
-            params.append(feedback_type)
-
-        if status:
-            sql += " AND status = ?"
-            params.append(status)
-
-        if category:
-            sql += " AND category = ?"
-            params.append(category)
-
-        if user_id:
-            sql += " AND user_id = ?"
-            params.append(user_id)
-
-        if trace_id:
-            sql += " AND trace_id = ?"
-            params.append(trace_id)
-
-        if skill_id:
-            sql += " AND skill_id = ?"
-            params.append(skill_id)
-
-        if workflow_id:
-            sql += " AND workflow_id = ?"
-            params.append(workflow_id)
-
-        sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
+        sql = "SELECT * FROM feedback" + where + " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        params = list(params) + [limit, offset]
 
         with self._get_conn() as conn:
             cursor = conn.cursor()
@@ -538,6 +555,30 @@ class FeedbackManager:
             rows = cursor.fetchall()
 
         return [self._row_to_feedback(row) for row in rows]
+
+    def count_feedback(self, feedback_type: str = None, status: str = None,
+                       category: str = None, user_id: str = "",
+                       trace_id: str = "", skill_id: str = "",
+                       workflow_id: str = "") -> int:
+        """与 `list_feedback` 同条件的**真总数**（COUNT(*)，不是本页条数）。
+
+        【2026-12-05】此前 `/api/feedback/list` 直接把 `len(records)` 当 total ⇒
+        反馈中心永远显示「共 ≤50 条」，无论库里有多少。分页参数 offset 也因此
+        没有可用的总数。
+        """
+        self.initialize()
+
+        where, params = self._feedback_filter_sql(
+            feedback_type=feedback_type, status=status, category=category,
+            user_id=user_id, trace_id=trace_id, skill_id=skill_id,
+            workflow_id=workflow_id)
+
+        with self._get_conn() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) AS n FROM feedback" + where, params)
+            row = cursor.fetchone()
+
+        return int(row["n"] if row is not None else 0)
 
     def _row_to_feedback(self, row: sqlite3.Row) -> FeedbackRecord:
         return FeedbackRecord(
@@ -763,25 +804,44 @@ class FeedbackManager:
 
         return result
 
+    @staticmethod
+    def _quality_case_filter_sql(tags: List[str] = None,
+                                 skill_id: str = "") -> Tuple[str, List[Any]]:
+        """优质案例的 (WHERE 片段, 参数)，列表与计数共用（口径 §21）。"""
+        where = " WHERE 1=1"
+        params: List[Any] = []
+        if tags:
+            for tag in tags:
+                where += " AND tags LIKE ?"
+                params.append(f'%{tag}%')
+        if skill_id:
+            where += " AND skill_id = ?"
+            params.append(skill_id)
+        return where, params
+
+    def count_quality_cases(self, tags: List[str] = None,
+                            skill_id: str = "") -> int:
+        """与 `list_quality_cases` 同条件的真总数。"""
+        self.initialize()
+
+        where, params = self._quality_case_filter_sql(tags=tags, skill_id=skill_id)
+
+        with self._get_conn() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) AS n FROM quality_cases" + where, params)
+            row = cursor.fetchone()
+
+        return int(row["n"] if row is not None else 0)
+
     def list_quality_cases(self, tags: List[str] = None,
                            skill_id: str = "",
                            limit: int = 50, offset: int = 0) -> List[QualityCase]:
         self.initialize()
 
-        sql = "SELECT * FROM quality_cases WHERE 1=1"
-        params = []
+        where, params = self._quality_case_filter_sql(tags=tags, skill_id=skill_id)
 
-        if tags:
-            for tag in tags:
-                sql += " AND tags LIKE ?"
-                params.append(f'%{tag}%')
-
-        if skill_id:
-            sql += " AND skill_id = ?"
-            params.append(skill_id)
-
-        sql += " ORDER BY quality_score DESC, created_at DESC LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
+        sql = "SELECT * FROM quality_cases" + where + " ORDER BY quality_score DESC, created_at DESC LIMIT ? OFFSET ?"
+        params = list(params) + [limit, offset]
 
         with self._get_conn() as conn:
             cursor = conn.cursor()

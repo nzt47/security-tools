@@ -146,11 +146,20 @@ def register_routes(app, state):
                 limit=limit,
                 offset=offset
             )
+            # 【2026-12-05】total 过去是 len(本页)（≤limit）⇒ 反馈中心恒显示「共 50 条」。
+            # 口径 §21：服务端分页的 total 用 COUNT(*)，且与列表共用同一份 WHERE。
+            total = manager.count_feedback(
+                feedback_type=feedback_type,
+                status=status,
+                category=category,
+                user_id=user_id,
+                trace_id=trace_id,
+            )
 
             return jsonify({
                 "success": True,
                 "data": [r.to_dict() for r in records],
-                "total": len(records),
+                "total": total,
                 "limit": limit,
                 "offset": offset
             }), 200
@@ -286,11 +295,13 @@ def register_routes(app, state):
                 limit=limit,
                 offset=offset
             )
+            # 同上：total 用 COUNT(*)，不用本页条数（口径 §21）。
+            total = manager.count_quality_cases(tags=tags)
 
             return jsonify({
                 "success": True,
                 "data": [c.to_dict() for c in cases],
-                "total": len(cases),
+                "total": total,
                 "limit": limit,
                 "offset": offset
             }), 200

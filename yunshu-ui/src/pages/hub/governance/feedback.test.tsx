@@ -48,6 +48,28 @@ describe('FeedbackCenter', () => {
     expect(screen.getByText('答得不对')).toBeTruthy()
   })
 
+  it('列表 total 取信封真值，不是本页条数（2026-12-05）', async () => {
+    // 真后端：data 是数组、total 在信封顶层。旧实现只取 data ⇒ 永远显示「共 ≤50 条」。
+    api.hubGet.mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/feedback/summary')) {
+        return { success: true, data: { total_feedback: 137 } }
+      }
+      if (url.startsWith('/api/feedback/list')) {
+        return {
+          success: true,
+          data: [{ feedback_id: 'f1', feedback_type: 'dislike', status: 'pending', comment: '答得不对' }],
+          total: 137,
+          limit: 50,
+          offset: 0,
+        }
+      }
+      return { success: true, data: {} }
+    })
+    render(<FeedbackCenter />)
+    expect(await screen.findByText(/共 137 条/)).toBeTruthy()
+  })
+
+
   it('按状态/类型过滤时把参数带上', async () => {
     fbGets()
     render(<FeedbackCenter />)

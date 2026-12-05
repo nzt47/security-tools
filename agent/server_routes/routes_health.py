@@ -234,14 +234,19 @@ def register_routes(app, state):
         try:
             limit = request.args.get("limit", 100, type=int)
             offset = request.args.get("offset", 0, type=int)
-            
+
             calculator = get_calculator()
-            history = calculator.get_history(n=limit * 2)  # 获取足够的数据
-            
-            # 分页
-            total = len(history)
-            paged = history[offset:offset + limit]
-            
+            # 【2026-12-05】两处读面缺陷（口径 §21）：
+            #   ① total 取 len(get_history(limit*2)) ⇒ 最多 2×limit，不是真总数；
+            #   ② 分页从窗口**旧端**切片 ⇒ limit=5 时拿到的是「最近 10 条里最旧的 5 条」，
+            #      最新几条健康快照永远不出现在页面上（不报错，只是安静地少给数据）。
+            # 现在：total = 保留环真实长度；分页**从新往旧**切，页内仍按时间正序。
+            total = calculator.count_history()
+            end = max(0, total - max(0, offset))
+            start = max(0, end - max(0, limit))
+            history = calculator.get_history(n=total) if total else []
+            paged = history[start:end]
+
             return jsonify({
                 "history": [h.to_dict() for h in paged],
                 "total": total,
