@@ -310,10 +310,27 @@
   {
    "id": "c9-schedule-task-review",
    "title": "C-9：schedule_task 观察期至 2026-11-10",
-   "status": "frozen",
+   "status": "done",
    "priority": "P3",
    "criteria": "到期先复核最后 7 天用量，再决定「恢复/继续冻结/删除」。**2026-11-08 预复核发现判据本身不成立**：工具级台账（stage=tool）自 2026-10-29 上线至今**全仓 0 条**（连 read_file 这类高频工具都没有）——根因是台账唯一写入点 ToolCalling._execute_safe 不在本部署的对话链路上（工作台 SSE 直接用 agent.tools.call）。审计链里 15 条命中都是 CP_TOOL_CONFIRM_LEVEL_EXEMPT 的配置变更提到这个名字，不是调用",
-   "next": "台账已在对话执行点补记（PR #1515：plugins/chat.py 的 _record_tool_usage），部署后即可用真实用量复核。2026-11-10 到期时：先看近 7 天 stage=tool 里有没有 schedule_task（当前 YAML enabled:false，模型可见集已剔除 ⇒ 预期 0）；无数据且风险高（能自己安排未来任务）则继续冻结，删除/恢复需 Owner 点头"
+   "next": "台账已在对话执行点补记（PR #1515：plugins/chat.py 的 _record_tool_usage），部署后即可用真实用量复核。2026-11-10 到期时：先看近 7 天 stage=tool 里有没有 schedule_task（当前 YAML enabled:false，模型可见集已剔除 ⇒ 预期 0）；无数据且风险高（能自己安排未来任务）则继续冻结，删除/恢复需 Owner 点头",
+   "owner_decision": "Owner 2026-12-05 15:0x：08:14–08:17 的 7 次 POST /api/tools/toggle（seq 93386–93392）是本人操作，**schedule_task 保持开启、不回滚**。C-9 冻结自此按「Owner 已放行」收口；今后冻结/恢复仍走「工具中心」逐个开关（不改 data/tools_config.json），动作会进审计链。"
+  },
+  {
+   "id": "list-read-total-truth",
+   "status": "done",
+   "priority": "P3",
+   "title": "列表读面 total = 真总数（反馈中心 / 健康度历史）",
+   "criteria": "2026-12-05 审计 §21 类缺陷：① /api/feedback/list 与 /api/feedback/quality-cases 的 total 取 len(本页) ⇒ 反馈中心恒显示「共 ≤50 条」，且前端 pickData 只取信封 data、total 从未被消费（两侧同时失效）；② /api/health/history 的 total 取 len(get_history(limit*2))，分页从窗口旧端切 ⇒ limit=5 拿到的是最近 10 条里最旧的 5 条，最新快照永不上屏。",
+   "next": "已落地 fe930d0f7：FeedbackManager 抽 _feedback_filter_sql / _quality_case_filter_sql（列表与 COUNT(*) 共用同一份 WHERE）+ count_feedback / count_quality_cases；HealthScoreCalculator.count_history 取真源，路由分页改为从新往旧（页内时间正序）；前端 feedback.tsx 先读信封 total。用例：新增 test_feedback_list_totals.py（6）；test_routes_health.py history 三条；feedback.test.tsx +1。本机 37+80 passed、feedback.test.tsx 10 passed、npm run ui:check exit 0。口径 §21 补两条：total 两侧同时失效、分页必须从最新那头切。"
+  },
+  {
+   "id": "list-read-total-remaining",
+   "status": "open",
+   "priority": "P3",
+   "title": "剩余 total=len(本页) 的读面：只有 limit 的不动；带 offset 的两处要改需 JSONL 全量计数",
+   "criteria": "2026-12-05 审计结论：只有 limit 没有 offset 的读面（observability logs/traces/access_logs、replay、dashboard traces、skills assess/events、merge backups 等）语义是「最近 N 条」，没有分页可用性缺陷，**不改**。带 offset 但仍回本页条数的两处：/api/skills-mgmt/assess/feed（前端用 recs.length === PAGE 判 hasMore，不显示 total）、/api/skills-mgmt/review/audit（前端 limit=500 只用于导出，不显示 total）。",
+   "next": "要改真 total 需要给 JSONL 读面加全量计数（扫描成本），收益低；等哪天真有页面要显示这两处的总数再开。改时按 §21：COUNT 与列表共用同一份条件，前端显式读信封 total。"
   },
   {
    "id": "local-env-noise",
