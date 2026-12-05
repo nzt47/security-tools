@@ -138,6 +138,18 @@ def test_构建把离线包透传(client, monkeypatch):
     assert seen["offline_pack"] == "alice"
 
 
+def test_HTTP_不接受任意离线包路径(client, monkeypatch):
+    """HTTP 只认 offline_pack 名字；offline_pack_dir 只给 CLI/内部（防任意目录读取）"""
+    seen = {}
+    monkeypatch.setattr(routes_takeaway, "start_build",
+                        lambda p, *, options=None, **k: seen.update(options or {}) or {"status": "running"})
+    resp = client.post("/api/takeaway/full/build",
+                       json={"offline_pack_dir": "C:/Windows", "offline_pack": "alice"})
+    assert resp.status_code == 202
+    assert "offline_pack_dir" not in seen
+    assert seen.get("offline_pack") == "alice"
+
+
 def test_构建按分身导出_bundle(client, monkeypatch):
     import agent.server_routes.routes_subagent as sub_routes
 
