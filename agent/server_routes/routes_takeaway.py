@@ -1,0 +1,167 @@
+"""「带走包」HTTP 面（2026-12-05）
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| GET  | `/api/takeaway/profiles` | 两种 profile 的元信息（前端卡片；含默认选项） |
+| POST | `/api/takeaway/<profile>/build` | 提交后台构建（detached；单飞） |
+| GET  | `/api/takeaway/<profile>/status` | running / done / failed / idle + 阶段 + 日志尾 |
+| POST | `/api/takeaway/<profile>/cancel` | 取消在跑的构建（按 pid 树） |
+| GET  | `/api/takeaway/<profile>/download` | 下载最近一次产物 tar.gz（受保护） |
+
+口径（与离线包下载同一套）：
+  · 只回**确定存在**的产物；找不到 ⇒ 409 + 稳定错误码，不回空文件、不回落别的文件；
+  · 响应体不出现异常原文（`safe_error` 只进日志）；预定义错误走常量表 `_TEXT`；
+  · 下载走 `send_file(as_attachment=True)`（前端用 hubDownload，不用 <a href>）。
+"""
+from __future__ import annotations
+
+import logging
+import os
+
+from flask import jsonify, request, send_file
+
+from agent.logging_utils import log_dict
+from agent.server_auth import require_token
+from agent.server_routes._errors import safe_error as _safe
+from agent.server_routes.tracing_decorator import trace_route
+from agent.subagent.takeaway_build import (
+    ENV_TAKEAWAY_PACK_DIR,
+    TakeawayBuildError,
+    artifact,
+    cancel as cancel_build,
+    pack_paths,
+    pack_root,
+    profiles as profile_meta,
+    read_status,
+    start as start_build,
+)
+
+logger = logging.getLogger(__name__)
+
+#: 预定义错误码 → 文案（**不取 str(e)**；原文只进日志）
+_TEXT = {
+    "E_TAKEAWAY_BAD_PROFILE": "未知的包类型（只支持 full / clone）",
+    "E_TAKEAWAY_RUNNING": "已有构建在跑：等它结束或取消后再试",
+    "E_TAKEAWAY_NOT_RUNNING": "当前没有在跑的构建（无需取消）",
+    "E_TAKEAWAY_STALE": "构建状态过久（pid 可能已被复用），拒绝按 pid 杀",
+    "E_TAKEAWAY_NOT_BUILT": "还没有可下载的产物：先构建",
+    "E_TAKEAWAY_IO": "产物不可读（详见服务日志）",
+}
+
+#: 错误码 → HTTP 状态
+_STATUS = {
+    "E_TAKEAWAY_BAD_PROFILE": 400,
+    "E_TAKEAWAY_RUNNING": 409,
+    "E_TAKEAWAY_NOT_RUNNING": 409,
+    "E_TAKEAWAY_STALE": 409,
+    "E_TAKEAWAY_NOT_BUILT": 409,
+    "E_TAKEAWAY_IO": 500,
+}
+
+
+def _fail(code: str, status: int = 0):
+    return jsonify({"ok": False, "code": code,
+                    "error": _TEXT.get(code, "操作失败（详见服务日志）")}), \
+        int(status or _STATUS.get(code, 400))
+
+
+def register_routes(app, state=None):
+    """注册带走包路由（state 只为与其它 routes_* 同签名；本模块不需要）"""
+
+    def _build_error(exc: TakeawayBuildError):
+        logger.warning(log_dict({"module_name": "routes_takeaway", "action": "build.error",
+                                 "code": exc.code, "msg": str(exc), "level": "WARNING"}))
+        return _fail(exc.code)
+
+    @app.route("/api/takeaway/profiles", methods=["GET"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_profiles():
+        """两种「带走」包的定义（前端渲染两张卡）"""
+        try:
+            return jsonify({
+                "ok": True,
+                "profiles": profile_meta(),
+                "pack_dir_configured": bool(pack_root()),
+                "env_key": ENV_TAKEAWAY_PACK_DIR,
+            }), 200
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway", "action": "profiles",
+                                   "msg": _safe(exc, logger, "takeaway.profiles")}))
+            return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.profiles")}), 500
+
+    @app.route("/api/takeaway/<profile>/status", methods=["GET"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_status(profile: str):
+        """当前构建状态 + 最近产物（只读）"""
+        try:
+            doc = read_status(profile)
+            if doc.get("status") == "invalid":
+                return _fail(str(doc.get("code") or "E_TAKEAWAY_BAD_PROFILE"), 400)
+            return jsonify({"ok": True, **doc}), 200
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway", "action": "status",
+                                   "msg": _safe(exc, logger, "takeaway.status")}))
+            return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.status")}), 500
+
+    @app.route("/api/takeaway/<profile>/build", methods=["POST"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_build(profile: str):
+        """提交一次后台构建（**不在请求里打包**；单飞）"""
+        body = request.get_json(silent=True) or {}
+        options = {}
+        for key in ("include_env", "with_audit", "with_lifetrace",
+                    "with_health", "with_replays"):
+            if key in body:
+                options[key] = bool(body.get(key))
+        try:
+            doc = start_build(profile, options=options)
+        except TakeawayBuildError as exc:
+            return _build_error(exc)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway", "action": "build",
+                                   "msg": _safe(exc, logger, "takeaway.build")}))
+            return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.build")}), 500
+        return jsonify({"ok": True, **doc}), 202
+
+    @app.route("/api/takeaway/<profile>/cancel", methods=["POST"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_cancel(profile: str):
+        """取消在跑的构建（按 pid 树；成功记 cancelled，不显示成 failed）"""
+        try:
+            doc = cancel_build(profile)
+        except TakeawayBuildError as exc:
+            return _build_error(exc)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway", "action": "cancel",
+                                   "msg": _safe(exc, logger, "takeaway.cancel")}))
+            return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.cancel")}), 500
+        return jsonify({"ok": True, "status": "cancelled", **doc}), 200
+
+    @app.route("/api/takeaway/<profile>/download", methods=["GET"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_download(profile: str):
+        """下载最近一次产物（受保护；找不到就 409，不回空文件）"""
+        try:
+            paths = pack_paths(profile)
+            found = artifact(profile)
+            if not found:
+                return _fail("E_TAKEAWAY_NOT_BUILT")
+            path = str(found.get("artifact_path") or "")
+            base = os.path.realpath(paths["dest"])
+            real = os.path.realpath(path)
+            if not real.startswith(base + os.sep) or not os.path.isfile(real):
+                return _fail("E_TAKEAWAY_IO", 500)
+            name = str(found.get("artifact_name") or "takeaway.tar.gz")
+            return send_file(real, as_attachment=True, download_name=name,
+                             mimetype="application/gzip")
+        except TakeawayBuildError as exc:
+            return _build_error(exc)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway", "action": "download",
+                                   "msg": _safe(exc, logger, "takeaway.download")}))
+            return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.download")}), 500

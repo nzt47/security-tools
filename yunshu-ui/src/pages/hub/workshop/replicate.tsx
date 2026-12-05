@@ -24,6 +24,7 @@ import { ClipboardCopy, Loader2, Package, RefreshCw, Upload } from 'lucide-react
 import { Button, Card, ErrorBox, Input, SectionTitle, Textarea } from '../components/ui'
 import { ApiError, request } from '@/lib/apiClient'
 import { SUBAGENT_BUNDLE_BY_NAME, SUBAGENT_IMPORT } from '@/api/endpoints'
+import TakeawayPacks from '@/components/TakeawayPacks'
 
 /** 导出响应（后端 jsonify({"ok": True, "bundle": ...})；兼容统一信封的 data 包法） */
 interface BundleEnvelope {
@@ -195,11 +196,17 @@ export default function WorkshopReplicate() {
   return (
     <div className="p-6">
       <SectionTitle
-        title="系统自我复制"
-        description="装配车间 —— 可带走 bundle：导出与导入都是真实端点，离线运行如实标注"
+        title="带走 / 自复制"
+        description="两种真包（母体完整迁移 / 独立分身）+ 种子 bundle：构建在后台跑，下载受保护路由"
       />
 
-      <Card title="导出可带走 bundle">
+      <TakeawayPacks />
+
+      <Card title="种子：导出分身配置（bundle，几十 KB）">
+        <p className="mb-2 text-caption text-slate-500">
+          只搬「一个分身的身份/装配/引用式密钥/启动协议」，**不含代码、环境与数据**；
+          到新环境要先有云枢本体。真正带走云枢请用上面的两张卡。
+        </p>
         <p className="text-sm leading-6 text-slate-400">
           把一个分身的身份、装配、引用式密钥与启动协议导出为一个 JSON 包
           （<code className="rounded-sm bg-slate-800 px-1 text-xs text-cyan-400">GET /api/subagent/&lt;name&gt;/bundle</code>）。

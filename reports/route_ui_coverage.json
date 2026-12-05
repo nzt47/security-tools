@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-04T18:24:09",
+  "generated_at": "2026-12-05T18:35:55",
   "totals": {
-    "routes": 562,
-    "live": 562,
+    "routes": 567,
+    "live": 567,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 502,
+    "ui": 507,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 502,
+      "ui": 507,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
@@ -18,11 +18,11 @@
     "by_intent": {
       "should_be_in_ui": 457,
       "should_not_be_in_ui": 80,
-      "unclassified": 25
+      "unclassified": 30
     },
     "by_domain": {
       "页面入口": 7,
-      "分身与主线": 30,
+      "分身与主线": 35,
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 50,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 506,
+  "frontend_endpoints": 511,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -63,7 +63,7 @@
         "scripts/_check_page.py"
       ],
       "where": [
-        "app_server.py:2232"
+        "app_server.py:2240"
       ],
       "description": "首页：重定向到统一工作台（2026-10-03 R0-b legacy 收敛）。",
       "description_source": "handler",
@@ -957,7 +957,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:497"
+        "agent/server_routes/routes_assets.py:500"
       ],
       "description": "导出所有资产为 JSON 文件",
       "description_source": "handler",
@@ -1035,7 +1035,7 @@
         "agent/modules_api.py"
       ],
       "where": [
-        "plugins/admin.py:821"
+        "plugins/admin.py:880"
       ],
       "description": "获取结构化审计日志（只读查询 Append-only 审计日志）",
       "description_source": "handler",
@@ -1670,7 +1670,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:3481"
+        "plugins/chat.py:3498"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -3616,7 +3616,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:166"
+        "agent/server_routes/routes_feedback.py:175"
       ],
       "description": "获取单个反馈详情",
       "description_source": "handler",
@@ -3641,7 +3641,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:194"
+        "agent/server_routes/routes_feedback.py:203"
       ],
       "description": "标记反馈为已解决",
       "description_source": "handler",
@@ -3691,7 +3691,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:265"
+        "agent/server_routes/routes_feedback.py:274"
       ],
       "description": "获取优质案例列表",
       "description_source": "handler",
@@ -3716,7 +3716,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:306"
+        "agent/server_routes/routes_feedback.py:317"
       ],
       "description": "生成反馈分析报告",
       "description_source": "handler",
@@ -3766,7 +3766,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:237"
+        "agent/server_routes/routes_feedback.py:246"
       ],
       "description": "获取反馈汇总统计",
       "description_source": "handler",
@@ -4108,7 +4108,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_health.py:319"
+        "agent/server_routes/routes_health.py:324"
       ],
       "description": "获取健康度告警状态（应用内 AlertManager 实时状态）",
       "description_source": "handler",
@@ -4185,7 +4185,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_health.py:431"
+        "agent/server_routes/routes_health.py:438"
       ],
       "description": "导出健康度报告",
       "description_source": "handler",
@@ -4264,7 +4264,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_health.py:356"
+        "agent/server_routes/routes_health.py:361"
       ],
       "description": "快速健康检查（轻量级）",
       "description_source": "handler",
@@ -4289,7 +4289,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:1910"
+        "app_server.py:1918"
       ],
       "description": "混合检索器（embedding worker）健康状态（**只读**；永不 500）。",
       "description_source": "handler",
@@ -4365,7 +4365,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_health.py:295"
+        "agent/server_routes/routes_health.py:300"
       ],
       "description": "获取健康度摘要（简化版）",
       "description_source": "handler",
@@ -4416,7 +4416,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_health.py:255"
+        "agent/server_routes/routes_health.py:260"
       ],
       "description": "获取或更新维度权重",
       "description_source": "handler",
@@ -7461,7 +7461,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:3156"
+        "plugins/chat.py:3173"
       ],
       "description": "提示词实验室「真实接口」的后端代理（2026-10-14 修 404）。",
       "description_source": "handler",
@@ -8205,7 +8205,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:926"
+        "plugins/admin.py:1017"
       ],
       "description": "手动执行一次性能检测",
       "description_source": "handler",
@@ -8230,7 +8230,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:940"
+        "plugins/admin.py:1031"
       ],
       "description": "获取性能检测历史记录",
       "description_source": "handler",
@@ -8257,7 +8257,7 @@
         "agent/modules_registry.py"
       ],
       "where": [
-        "plugins/admin.py:896"
+        "plugins/admin.py:987"
       ],
       "description": "启动搜索引擎性能监控",
       "description_source": "handler",
@@ -8284,7 +8284,7 @@
         "agent/modules_api.py"
       ],
       "where": [
-        "plugins/admin.py:883"
+        "plugins/admin.py:974"
       ],
       "description": "获取搜索引擎性能监控状态",
       "description_source": "handler",
@@ -8311,7 +8311,7 @@
         "agent/modules_registry.py"
       ],
       "where": [
-        "plugins/admin.py:912"
+        "plugins/admin.py:1003"
       ],
       "description": "停止搜索引擎性能监控",
       "description_source": "handler",
@@ -8336,7 +8336,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/admin.py:954"
+        "plugins/admin.py:1045"
       ],
       "description": "获取性能摘要",
       "description_source": "handler",
@@ -8655,7 +8655,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:103"
+        "agent/server_routes/routes_session_insight.py:106"
       ],
       "description": "导出会话（md 文本 / zip 包；文件名 sha256 派生）",
       "description_source": "handler",
@@ -8733,7 +8733,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:53"
+        "agent/server_routes/routes_session_insight.py:54"
       ],
       "description": "轮次大纲（只读）",
       "description_source": "handler",
@@ -8835,7 +8835,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:68"
+        "agent/server_routes/routes_session_insight.py:69"
       ],
       "description": "每轮统计 + 汇总（只读）",
       "description_source": "handler",
@@ -8860,7 +8860,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:84"
+        "agent/server_routes/routes_session_insight.py:85"
       ],
       "description": "E4-5 Inspector：轨迹只读投影（默认关；开关关时不读会话）",
       "description_source": "handler",
@@ -12026,6 +12026,131 @@
       "domain": "观测与诊断"
     },
     {
+      "path": "/api/takeaway/<profile>/build",
+      "norm": "/api/takeaway/*/build",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/components/TakeawayPacks.tsx"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_takeaway.py:108"
+      ],
+      "description": "提交一次后台构建（**不在请求里打包**；单飞）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
+      "path": "/api/takeaway/<profile>/cancel",
+      "norm": "/api/takeaway/*/cancel",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/components/TakeawayPacks.tsx"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_takeaway.py:129"
+      ],
+      "description": "取消在跑的构建（按 pid 树；成功记 cancelled，不显示成 failed）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
+      "path": "/api/takeaway/<profile>/download",
+      "norm": "/api/takeaway/*/download",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/components/TakeawayPacks.tsx"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_takeaway.py:144"
+      ],
+      "description": "下载最近一次产物（受保护；找不到就 409，不回空文件）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
+      "path": "/api/takeaway/<profile>/status",
+      "norm": "/api/takeaway/*/status",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/components/TakeawayPacks.tsx"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_takeaway.py:93"
+      ],
+      "description": "当前构建状态 + 最近产物（只读）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
+      "path": "/api/takeaway/profiles",
+      "norm": "/api/takeaway/profiles",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_takeaway.py:76"
+      ],
+      "description": "两种「带走」包的定义（前端渲染两张卡）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
       "path": "/api/tasks",
       "norm": "/api/tasks",
       "methods": [
@@ -12319,7 +12444,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2388"
+        "app_server.py:2396"
       ],
       "description": "测试端点：测试除法运算（正常情况）",
       "description_source": "handler",
@@ -12344,7 +12469,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2364"
+        "app_server.py:2372"
       ],
       "description": "测试端点：触发除零错误以验证堆栈捕获",
       "description_source": "handler",
@@ -12369,7 +12494,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2377"
+        "app_server.py:2385"
       ],
       "description": "测试端点：触发空指针错误以验证堆栈捕获",
       "description_source": "handler",
@@ -13982,12 +14107,13 @@
       "dead_defs": [],
       "ui_refs": [],
       "non_ui_refs": [
+        "agent/subagent/takeaway.py",
         "app_server.py",
         "scripts/deploy_workbench.py",
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2279"
+        "app_server.py:2287"
       ],
       "description": "云枢 React SPA 入口（build:flask 同步自 yunshu-ui/dist → templates/yunshu.html）。",
       "description_source": "handler",
@@ -14037,7 +14163,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/log_system/dashboard.py:189"
+        "agent/log_system/dashboard.py:200"
       ],
       "description": "行动建议 API",
       "description_source": "handler",
@@ -14062,7 +14188,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/log_system/dashboard.py:160"
+        "agent/log_system/dashboard.py:171"
       ],
       "description": "错误查询 API",
       "description_source": "handler",
@@ -14087,7 +14213,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/log_system/dashboard.py:176"
+        "agent/log_system/dashboard.py:187"
       ],
       "description": "内省洞察 API",
       "description_source": "handler",
@@ -14112,7 +14238,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/log_system/dashboard.py:259"
+        "agent/log_system/dashboard.py:270"
       ],
       "description": "手动触发内省分析",
       "description_source": "handler",
@@ -14137,7 +14263,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/log_system/dashboard.py:252"
+        "agent/log_system/dashboard.py:263"
       ],
       "description": "内省引擎状态 API",
       "description_source": "handler",
@@ -14162,7 +14288,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/log_system/dashboard.py:213"
+        "agent/log_system/dashboard.py:224"
       ],
       "description": "知识发现 API",
       "description_source": "handler",
@@ -14239,7 +14365,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/log_system/dashboard.py:226"
+        "agent/log_system/dashboard.py:237"
       ],
       "description": "趋势数据 API",
       "description_source": "handler",
@@ -14348,7 +14474,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2343"
+        "app_server.py:2351"
       ],
       "description": "[简易] 用户行为回放页面",
       "description_source": "handler",
@@ -14373,7 +14499,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2335"
+        "app_server.py:2343"
       ],
       "description": "搜索引擎状态监控页面",
       "description_source": "handler",
@@ -14399,7 +14525,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2316"
+        "app_server.py:2324"
       ],
       "description": "云枢 Web 应用 — 感知底座 + 数字生命对话",
       "description_source": "module",
@@ -14410,5 +14536,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "290e0a7c3419aadf"
+  "content_hash": "5c88b25e8c81201a"
 }

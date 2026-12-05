@@ -1816,6 +1816,14 @@ try:
 except Exception as e:
     _record_route_failure("分身管理路由", e)
 
+# 【2026-12-05】带走包（母体完整迁移 / 独立分身）：构建/状态/取消/下载
+try:
+    from agent.server_routes.routes_takeaway import register_routes as reg_takeaway
+    reg_takeaway(app)
+    logger.info("带走包路由已注册 (/api/takeaway/*)")
+except Exception as e:
+    _record_route_failure("带走包路由", e)
+
 try:
     from types import SimpleNamespace
     from agent.server_routes.routes_assets import register_routes as reg_assets

@@ -56,7 +56,8 @@
       "domain": "分身与主线",
       "prefixes": [
         "/api/agent-lines",
-        "/api/subagent"
+        "/api/subagent",
+        "/api/takeaway"
       ]
     },
     {

@@ -1,0 +1,338 @@
+"""「带走包」后台构建（2026-12-05）
+
+【为什么后台】母体完整迁移要复制 250 MB / 7500 个文件、再打 tar（本机实测约 45s；
+目标机上可能更久）。挂在 HTTP 请求里会超时、还会占死 worker（与离线包构建同一理由）。
+
+【状态判定（fail-closed，不猜成功）】
+  · 没有状态文件 ⇒ idle；
+  · 状态里的 pid 还活着 ⇒ running（阶段只做提示）；
+  · pid 没了 ⇒ 看日志：出现「已交付到下载目录」⇒ done，并且**真的找到 tar.gz** 才算完成
+    （产物不在 ⇒ failed，不假装成功）；否则 failed（附日志最后一行）。
+
+【单飞】同一 profile 同时只允许一个构建：重复提交 ⇒ E_TAKEAWAY_RUNNING。
+
+【纯标准库】不 import Flask / app_server。
+"""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Dict, Mapping, Optional
+
+from agent.utils import proc as _proc
+
+__all__ = [
+    "ENV_TAKEAWAY_PACK_DIR",
+    "DONE_MARKER",
+    "E_TAKEAWAY_RUNNING",
+    "E_TAKEAWAY_NOT_RUNNING",
+    "E_TAKEAWAY_STALE",
+    "TakeawayBuildError",
+    "pack_root",
+    "pack_paths",
+    "pid_alive",
+    "infer_stage",
+    "read_status",
+    "artifact",
+    "start",
+    "cancel",
+    "profiles",
+]
+
+#: 交付目录（默认 data/exports/takeaway；环境变量可覆盖，已登记 settings/registry.py）
+ENV_TAKEAWAY_PACK_DIR = "CP_TAKEAWAY_PACK_DIR"
+DEFAULT_PACK_DIR = "data/exports/takeaway"
+
+DONE_MARKER = "已交付到下载目录"
+#: 日志里出现这些 ⇒ 明确失败（比"没看到成功标记"更可读）
+FAIL_MARKERS = ("复制失败", "生成包不合法", "[takeaway] 未知 profile", "bundle 不可读")
+
+E_TAKEAWAY_RUNNING = "E_TAKEAWAY_RUNNING"
+E_TAKEAWAY_NOT_RUNNING = "E_TAKEAWAY_NOT_RUNNING"
+E_TAKEAWAY_STALE = "E_TAKEAWAY_STALE"
+
+PROFILE_META: Dict[str, Dict[str, Any]] = {
+    "full": {
+        "label": "母体完整迁移",
+        "desc": "代码 + 前端产物 + 文档 + 运行期数据（设置/技能/会话/记忆/审计）+ 环境；装完等价于原机",
+        "options": ["include_env", "with_audit", "with_lifetrace", "with_health", "with_replays"],
+        "defaults": {"include_env": False, "with_audit": True,
+                     "with_lifetrace": False, "with_health": False, "with_replays": False},
+    },
+    "clone": {
+        "label": "独立分身",
+        "desc": "同一套代码/前端/依赖 + 最小数据骨架 + 轮换令牌的 .env；不带历史，装完能独立干活",
+        "options": ["include_env"],
+        "defaults": {"include_env": True},
+    },
+}
+
+_STAGE_MARKERS = (
+    (DONE_MARKER, "已交付"),
+    ("[takeaway] 已打包", "打包"),
+    ("[takeaway] 已复制", "复制文件"),
+    ("[takeaway] dry-run", "预检"),
+)
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class TakeawayBuildError(Exception):
+    """构建不可提交/不可取消（带稳定错误码）"""
+
+    code = "E_TAKEAWAY"
+
+    def __init__(self, message: str, *, code: str = "E_TAKEAWAY") -> None:
+        super().__init__(message)
+        self.code = str(code or "E_TAKEAWAY")
+
+
+def profiles() -> list:
+    """两种 profile 的元信息（前端卡片用）"""
+    return [{"profile": k, **v} for k, v in PROFILE_META.items()]
+
+
+def pack_root(environ: Optional[Mapping[str, str]] = None) -> str:
+    """交付目录的绝对路径（未配置 ⇒ 默认 data/exports/takeaway）"""
+    raw = str((environ if environ is not None else os.environ).get(ENV_TAKEAWAY_PACK_DIR, "") or "").strip()
+    base = raw or DEFAULT_PACK_DIR
+    if not os.path.isabs(base):
+        base = str(_REPO_ROOT / base)
+    return os.path.abspath(base)
+
+
+def pack_paths(profile: str, *, environ: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+    """某 profile 的构建产物路径（未知 profile ⇒ TakeawayBuildError）"""
+    key = str(profile or "").strip().lower()
+    if key not in PROFILE_META:
+        raise TakeawayBuildError("未知 profile：%r（只支持 full / clone）" % (profile,),
+                                 code="E_TAKEAWAY_BAD_PROFILE")
+    root = os.path.join(pack_root(environ), key)
+    return {
+        "root": root,
+        "status": os.path.join(root, "status.json"),
+        "log": os.path.join(root, "build.log"),
+        "dest": os.path.join(root, "out"),
+    }
+
+
+def pid_alive(pid: Any) -> bool:
+    """进程是否还活着（跨平台；异常一律按"不活"）"""
+    try:
+        value = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if value <= 0:
+        return False
+    try:
+        if sys.platform == "win32":
+            out = subprocess.run(["tasklist", "/FI", "PID eq %d" % value, "/NH"],
+                                 capture_output=True, text=True, timeout=10,
+                                 **_proc.hidden_kwargs())
+            return str(value) in (out.stdout or "")
+        os.kill(value, 0)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _read_json(path: str) -> Dict[str, Any]:
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+        return dict(doc) if isinstance(doc, Mapping) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _read_tail(path: str, limit: int = 4000) -> str:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - limit))
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def infer_stage(tail: str) -> str:
+    """从日志尾部推断阶段（只做提示，不参与成败判定）"""
+    best_index, best_stage = -1, ""
+    for marker, stage in _STAGE_MARKERS:
+        idx = tail.rfind(marker)
+        if idx > best_index:
+            best_index, best_stage = idx, stage
+    return best_stage or "构建中"
+
+
+def artifact(profile: str, *, environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    """最近一次产物 tar.gz（没有 ⇒ 空 dict）
+
+    构建脚本把 tar 放在 `<dest>/<name>.tar.gz`；这里只扫 dest 一层（不递归，
+    避免把旧目录里的包当成这次产物）。
+    """
+    paths = pack_paths(profile, environ=environ)
+    base = paths["dest"]
+    candidates = []
+    if os.path.isdir(base):
+        for name in os.listdir(base):
+            if not name.endswith(".tar.gz"):
+                continue
+            full = os.path.join(base, name)
+            try:
+                candidates.append((os.path.getmtime(full), name, full, os.path.getsize(full)))
+            except OSError:
+                continue
+    if not candidates:
+        return {}
+    _, name, full, size = max(candidates)
+    return {"artifact_name": name, "artifact_path": full, "size_bytes": int(size)}
+
+
+def read_status(profile: str, *, environ: Optional[Mapping[str, str]] = None,
+                alive: Optional[Callable[[Any], bool]] = None) -> Dict[str, Any]:
+    """读一次构建状态（不抛；未知 profile ⇒ invalid）"""
+    try:
+        paths = pack_paths(profile, environ=environ)
+    except TakeawayBuildError as exc:
+        return {"status": "invalid", "code": exc.code, "detail": str(exc)}
+    doc = _read_json(paths["status"])
+    if not doc:
+        return {"status": "idle", "detail": "尚未构建", "profile": profile,
+                "artifact": artifact(profile, environ=environ)}
+    state = str(doc.get("status") or "unknown")
+    checker = alive or pid_alive
+    tail = _read_tail(paths["log"])
+    if state == "running" and checker(doc.get("pid")):
+        return {**doc, "status": "running", "stage": infer_stage(tail)}
+    if state == "cancelled":
+        return {**doc, "status": "cancelled", "detail": "已取消"}
+    if state == "running":
+        if DONE_MARKER in tail:
+            found = artifact(profile, environ=environ)
+            if found:
+                return {**doc, "status": "done", "stage": "已交付", **found}
+            return {**doc, "status": "failed",
+                    "detail": "日志说已交付，但下载目录里找不到 tar.gz（半包要如实）"}
+        for marker in FAIL_MARKERS:
+            if marker in tail:
+                last = tail.strip().splitlines()[-1] if tail.strip() else ""
+                return {**doc, "status": "failed", "detail": last[:300] or marker}
+        return {**doc, "status": "failed",
+                "detail": "构建进程已退出但没有成功标记（详见 build.log）"}
+    return {**doc, "artifact": artifact(profile, environ=environ)}
+
+
+def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
+          environ: Optional[Mapping[str, str]] = None,
+          spawn: Optional[Callable[..., Any]] = None,
+          python_exe: Optional[str] = None) -> Dict[str, Any]:
+    """提交一次构建（detached；立即返回）
+
+    Args:
+        profile: full / clone
+        options: include_env / with_audit / with_lifetrace / with_health / with_replays
+        spawn: 测试注入（缺省 subprocess.Popen）
+
+    Raises:
+        TakeawayBuildError: profile 非法 / 已有构建在跑 / 交付目录不可写。
+    """
+    key = str(profile or "").strip().lower()
+    paths = pack_paths(key, environ=environ)
+    current = read_status(key, environ=environ)
+    if current.get("status") == "running":
+        raise TakeawayBuildError(
+            "该 profile 已有构建在跑（pid=%s）：等它结束或取消后再试" % current.get("pid"),
+            code=E_TAKEAWAY_RUNNING)
+    opts = {**PROFILE_META[key]["defaults"], **dict(options or {})}
+    os.makedirs(paths["root"], exist_ok=True)
+    argv = [str(python_exe or sys.executable), str(_REPO_ROOT / "scripts" / "build_takeaway_pack.py"),
+            "--profile", key, "--dest", paths["dest"],
+            "--name", "%s-%s" % (key, datetime.now().strftime("%Y%m%d-%H%M%S"))]
+    if opts.get("include_env"):
+        argv.append("--include-env")
+    if opts.get("with_audit"):
+        argv.append("--with-audit")
+    for flag in ("with_lifetrace", "with_health", "with_replays"):
+        if opts.get(flag):
+            argv.append("--" + flag.replace("_", "-"))
+    env = dict(environ if environ is not None else os.environ)
+    hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
+    kwargs: Dict[str, Any] = {"cwd": str(_REPO_ROOT), "env": env,
+                              "stdin": subprocess.DEVNULL}
+    if sys.platform == "win32":
+        # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP：不随请求线程/服务退出而死
+        hidden_kwargs["creationflags"] = int(hidden_kwargs.get("creationflags", 0)) | 0x00000008 | 0x00000200
+    else:
+        kwargs["start_new_session"] = True
+    log = open(paths["log"], "ab")
+    kwargs["stdout"] = log
+    kwargs["stderr"] = subprocess.STDOUT
+    run = spawn or subprocess.Popen
+    try:
+        proc = run(argv, **hidden_kwargs, **kwargs)
+    finally:
+        log.close()
+    pid = int(getattr(proc, "pid", 0) or 0)
+    doc = {
+        "status": "running",
+        "profile": key,
+        "pid": pid,
+        "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "dest": paths["dest"],
+        "options": opts,
+    }
+    with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(doc, fh, ensure_ascii=False, indent=1)
+    return doc
+
+
+def _kill_tree(pid: int) -> None:
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(int(pid))],
+                       capture_output=True, text=True, timeout=15,
+                       **_proc.hidden_kwargs())
+        return
+    try:
+        os.killpg(os.getpgid(int(pid)), signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        try:
+            os.kill(int(pid), signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+
+def cancel(profile: str, *, environ: Optional[Mapping[str, str]] = None,
+           killer: Optional[Callable[[int], None]] = None,
+           alive: Optional[Callable[[Any], bool]] = None,
+           max_age_seconds: float = 6 * 3600) -> Dict[str, Any]:
+    """取消在跑的构建（成功记 cancelled，不显示成 failed）"""
+    paths = pack_paths(profile, environ=environ)
+    doc = _read_json(paths["status"])
+    if str(doc.get("status") or "") != "running":
+        raise TakeawayBuildError("当前没有在跑的构建", code=E_TAKEAWAY_NOT_RUNNING)
+    try:
+        started = datetime.fromisoformat(str(doc.get("started_at")))
+        if started.tzinfo is None:
+            started = started.astimezone()
+        age = (datetime.now().astimezone() - started).total_seconds()
+    except (TypeError, ValueError):
+        age = float("inf")
+    checker = alive or pid_alive
+    if age > float(max_age_seconds) or not checker(doc.get("pid")):
+        if not checker(doc.get("pid")):
+            raise TakeawayBuildError("构建进程已退出（状态文件未收尾）", code=E_TAKEAWAY_NOT_RUNNING)
+        raise TakeawayBuildError("状态文件过久（pid 可能已被复用），拒绝按 pid 杀",
+                                 code=E_TAKEAWAY_STALE)
+    (killer or _kill_tree)(int(doc.get("pid")))
+    doc.update({"status": "cancelled",
+                "cancelled_at": datetime.now().astimezone().isoformat(timespec="seconds")})
+    with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(doc, fh, ensure_ascii=False, indent=1)
+    return doc

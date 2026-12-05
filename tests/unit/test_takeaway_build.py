@@ -1,0 +1,140 @@
+"""带走包后台构建（takeaway_build）单测（2026-12-05）。
+
+判据（fail-closed）：
+  · 没有状态文件 ⇒ idle；pid 活着 ⇒ running；pid 没了 ⇒ 看日志：
+    有「已交付」且**真找到 tar** ⇒ done；有「已交付」但没产物 ⇒ failed（半包要如实）；
+    没成功标记 ⇒ failed；
+  · 同一 profile 单飞（running 时再提交 ⇒ E_TAKEAWAY_RUNNING）；
+  · 取消成功记 cancelled（不显示成 failed）；不在跑 ⇒ 拒绝。
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent.subagent import takeaway_build as B  # noqa: E402
+
+
+@pytest.fixture()
+def env(tmp_path: Path):
+    return {"CP_TAKEAWAY_PACK_DIR": str(tmp_path)}
+
+
+def _write_status(env, profile, doc):
+    paths = B.pack_paths(profile, environ=env)
+    os.makedirs(paths["root"], exist_ok=True)
+    Path(paths["status"]).write_text(json.dumps(doc), encoding="utf-8")
+    return paths
+
+
+def _write_log(paths, text):
+    os.makedirs(paths["root"], exist_ok=True)
+    Path(paths["log"]).write_text(text, encoding="utf-8")
+
+
+def _touch_artifact(paths, name="clone-x.tar.gz", body=b"x" * 32):
+    os.makedirs(paths["dest"], exist_ok=True)
+    p = Path(paths["dest"]) / name
+    p.write_bytes(body)
+    return p
+
+
+class TestStatus:
+    def test_没有状态文件是_idle(self, env):
+        doc = B.read_status("full", environ=env)
+        assert doc["status"] == "idle"
+
+    def test_pid_活着是_running(self, env):
+        _write_status(env, "full", {"status": "running", "pid": os.getpid(),
+                                    "started_at": "2026-12-05T00:00:00+08:00"})
+        assert B.read_status("full", environ=env)["status"] == "running"
+
+    def test_日志说已交付且产物存在才算_done(self, env):
+        paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
+        _write_log(paths, "[takeaway] 已打包：x\n[takeaway] 已交付到下载目录\n")
+        _touch_artifact(paths)
+        doc = B.read_status("clone", environ=env)
+        assert doc["status"] == "done"
+        assert doc["artifact_name"] == "clone-x.tar.gz"
+        assert doc["size_bytes"] == 32
+
+    def test_日志说已交付但没产物是_failed(self, env):
+        paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
+        _write_log(paths, "[takeaway] 已交付到下载目录\n")
+        doc = B.read_status("clone", environ=env)
+        assert doc["status"] == "failed"
+        assert "找不到" in doc["detail"]
+
+    def test_没有成功标记是_failed(self, env):
+        paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
+        _write_log(paths, "[takeaway] 复制失败 xxx\n")
+        doc = B.read_status("clone", environ=env)
+        assert doc["status"] == "failed"
+        assert "复制失败" in doc["detail"]
+
+    def test_未知_profile_是_invalid(self, env):
+        assert B.read_status("shard", environ=env)["status"] == "invalid"
+
+
+class TestStart:
+    def test_单飞_running_时拒绝再次提交(self, env):
+        _write_status(env, "full", {"status": "running", "pid": os.getpid()})
+        with pytest.raises(B.TakeawayBuildError) as ei:
+            B.start("full", environ=env)
+        assert ei.value.code == B.E_TAKEAWAY_RUNNING
+
+    def test_提交会拉起_detached_子进程并写状态(self, env):
+        captured = {}
+
+        class _Proc:
+            pid = 424242
+
+        def _spawn(argv, **kwargs):
+            captured["argv"] = argv
+            captured["kwargs"] = kwargs
+            return _Proc()
+
+        doc = B.start("clone", options={"include_env": True}, environ=env, spawn=_spawn)
+        assert doc["status"] == "running" and doc["pid"] == 424242
+        argv = captured["argv"]
+        assert "--profile" in argv and "clone" in argv
+        assert "--include-env" in argv
+        # 状态文件可被读回（pid 不在 ⇒ failed 是正常的；这里只验证落盘）
+        paths = B.pack_paths("clone", environ=env)
+        assert json.loads(Path(paths["status"]).read_text(encoding="utf-8"))["pid"] == 424242
+
+
+class TestCancel:
+    def test_不在跑时拒绝(self, env):
+        with pytest.raises(B.TakeawayBuildError) as ei:
+            B.cancel("full", environ=env)
+        assert ei.value.code == B.E_TAKEAWAY_NOT_RUNNING
+
+    def test_取消成功记_cancelled(self, env):
+        _write_status(env, "full", {"status": "running", "pid": os.getpid(),
+                                    "started_at": B.datetime.now().astimezone().isoformat()})
+        killed = []
+        doc = B.cancel("full", environ=env, killer=killed.append, alive=lambda pid: True)
+        assert doc["status"] == "cancelled" and killed == [os.getpid()]
+
+
+class TestArtifact:
+    def test_取最新_tar(self, env):
+        paths = _write_status(env, "full", {"status": "idle"})
+        old = _touch_artifact(paths, "old.tar.gz")
+        new = _touch_artifact(paths, "new.tar.gz")
+        os.utime(old, (time.time() - 100, time.time() - 100))
+        found = B.artifact("full", environ=env)
+        assert found["artifact_name"] == "new.tar.gz"
+
+    def test_没有产物返回空(self, env):
+        assert B.artifact("full", environ=env) == {}

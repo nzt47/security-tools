@@ -700,6 +700,12 @@ export const SUBAGENT_BUNDLE_BY_NAME = (name: string) => `/api/subagent/${encode
 export const SUBAGENT_RUNS = '/api/subagent/runs';
 export const subagentRunMessage = (runId: string) => `/api/subagent/runs/${encodeURIComponent(runId)}/message`;
 export const subagentRunInterrupt = (runId: string) => `/api/subagent/runs/${encodeURIComponent(runId)}/interrupt`;
+// 带走包（2026-12-05）：母体完整迁移 / 独立分身 —— 后台构建、状态、取消、下载（下载受保护，走 hubDownload）
+export const TAKEAWAY_PROFILES = '/api/takeaway/profiles';
+export const TAKEAWAY_BUILD = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/build`;
+export const TAKEAWAY_STATUS = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/status`;
+export const TAKEAWAY_CANCEL = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/cancel`;
+export const TAKEAWAY_DOWNLOAD = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/download`;
 // E2-2 Team 任务板：看板读面 + 认领 / 释放 / 交接（乐观锁，冲突 409）
 export const SUBAGENT_BOARD = '/api/subagent/board';
 export const subagentBoardClaim = '/api/subagent/board/claim';
