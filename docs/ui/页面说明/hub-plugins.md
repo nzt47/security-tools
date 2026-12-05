@@ -32,3 +32,4 @@
 ## 相关
 - 前端：`yunshu-ui/src/pages/hub/plugins/index.tsx`、`pages/hub/plugin-manage`
 - 接口：`/api/plugins/*`
+- 联机帮助：无（以列表/详情为主，说明已就地给出）

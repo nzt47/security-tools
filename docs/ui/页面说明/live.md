@@ -29,3 +29,4 @@
 ## 相关
 - 前端：`yunshu-ui/src/pages/live/index.tsx`
 - 接口：`GET /api/live-share/<token>/messages`（带 `X-LiveShare-Token` 头）
+- 联机帮助：无（只读分享页，无需操作帮助）

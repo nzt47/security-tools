@@ -14,9 +14,10 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Activity, BarChart3, ExternalLink, Gauge, Loader2, RefreshCw, Search, Server,
+  Activity, BarChart3, BookOpen, ExternalLink, Gauge, Loader2, RefreshCw, Search, Server,
 } from 'lucide-react'
 import { Button, CodeBlock, ErrorBox, hubGet, Input, PageTabsHeader, Select, Tabs, useRevealOnChange } from '../components/ui'
+import BoardsHelp from '@/components/BoardsHelp'
 import {
   BUSINESS_DASHBOARD,
   BUSINESS_DEFINITIONS,
@@ -56,6 +57,8 @@ export default function BusinessBoard() {
   const [tab, setTab] = useState<Tab>('business')
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+  // 【2026-12-05】联机帮助：两个页签看的是两种数，页头给入口（与治理看板同一组件、不同内容）。
+  const [helpOpen, setHelpOpen] = useState(false)
 
   const [bizDashboard, setBizDashboard] = useState<Record<string, Record<string, MetricVal>> | null>(null)
   const [defs, setDefs] = useState<MetricDef[]>([])
@@ -143,6 +146,10 @@ export default function BusinessBoard() {
         hint="业务指标（产品面）与系统仪表盘（运行面）"
         actions={(
           <>
+            <Button type="button" variant="default" size="xs" onClick={() => setHelpOpen(true)}
+              hint="打开使用手册：两个页签分别看什么、和另外两个仪表盘的区别">
+              <BookOpen size={11} /> 帮助
+            </Button>
             <a href={BUSINESS_PROMETHEUS} target="_blank" rel="noreferrer" className={BTN} aria-label="导出 Prometheus 指标">
               <ExternalLink size={11} /> Prometheus
             </a>
@@ -324,6 +331,7 @@ export default function BusinessBoard() {
         </div>
       )}
       </div>
+      <BoardsHelp open={helpOpen} onClose={() => setHelpOpen(false)} board="business" />
     </div>
   )
 }

@@ -35,3 +35,4 @@
 ## 相关
 - 前端：`yunshu-ui/src/pages/hub/tools/index.tsx`（Tab 容器）与各子模块
 - 接口：`/api/tools/*`、`/api/plugins/*`、`/api/mcp/*`
+- 联机帮助：无（以表格为主，说明已就地给出）

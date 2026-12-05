@@ -33,3 +33,4 @@
 - 前端：`yunshu-ui/src/pages/hub/assets/MigrationPanel.tsx`
 - 接口：`GET /api/assets/export`（受令牌保护）、`POST /api/assets/restore`、`DELETE /api/assets/backup/<id>`
 - 用例：`yunshu-ui/src/pages/hub/assets/migration.test.tsx`
+- 联机帮助：无（以列表/详情为主，说明已就地给出；批量危险动作走二次确认）

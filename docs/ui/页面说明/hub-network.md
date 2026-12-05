@@ -32,3 +32,4 @@
 - 前端：`yunshu-ui/src/pages/hub/network/TransferPanel.tsx`
 - 接口：`GET /api/network-config/export`（需令牌）、`POST /api/network-config/import`
 - 用例：`yunshu-ui/src/pages/hub/assets/migration.test.tsx`（网络部分）
+- 联机帮助：无（低频高风险配置，字段说明已就地给出且改前可导出留底）

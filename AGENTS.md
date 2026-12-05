@@ -2,8 +2,12 @@
 
 ## 前端（yunshu-ui/）
 
-- **改任何 UI 前先读 `docs/ui/封装规范.md`**（≤80 行：选型表 + 四步 + 反例）。
-- 提交前在 `yunshu-ui/` 跑 `npm run ui:check`：tsc + eslint + 3 个守卫 + 原语量具。
+- **改任何 UI 前先读 `docs/ui/封装规范.md`**（选型表 + 四步 + 反例 + §3·贰 四层说明 / §3·叁 说明性材料清单）。
+- **新页面/改页面必须同批交付说明性材料**（门禁在 `ui:check`，缺了会红）：
+  ① 页头 `description`/`hint` 一句话；② `docs/ui/页面说明/<slug>.md` 六个固定章节
+  （一句话 / 设计目的 / 能做什么 / 操作指南 / 边界与注意 / 相关）；
+  ③ 联机帮助（`components/*Help.tsx`，页头「帮助」按钮）或在「相关」里写「联机帮助：无（原因）」。
+- 提交前在 `yunshu-ui/` 跑 `npm run ui:check`：tsc + eslint + 3 个守卫 + 原语量具 + 页面说明门禁。
   红了先改代码；**不许** `--deselect`、**不许**改 `data/ui_primitive_baseline.json` 放水。
 - 新原语准入：同一形态 ≥3 处重复 + 1 条契约测试 + 1 条守卫/量具 + `components/ui/index.ts` 导出；
   一个场景只留一个原语，换旧的先删旧再合新的。

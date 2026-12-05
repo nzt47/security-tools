@@ -31,3 +31,4 @@
 ## 相关
 - 前端：`yunshu-ui/src/pages/hub/memory/index.tsx`
 - 接口：`/api/memory/overview`、`/api/memory/manual`、`/api/vector/search`
+- 联机帮助：无（流程较长，帮助弹窗**待补**（当前依靠本说明 + 就地文案））

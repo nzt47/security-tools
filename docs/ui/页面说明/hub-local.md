@@ -37,3 +37,4 @@
 ## 相关
 - 前端：`yunshu-ui/src/pages/hub/local/index.tsx`
 - 接口：`/api/filesystem/*`、`/api/workspace/*`、`/api/process/*`、`/api/git/worktrees`
+- 联机帮助：无（以卡片读数为主，说明已就地给出）

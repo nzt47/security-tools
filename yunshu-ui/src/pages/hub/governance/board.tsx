@@ -11,9 +11,10 @@
  * 五个旧叶子 key 由 hubNav 的 LEGACY_NAV_KEY_MAP 落到本页，并由 BOOT_PANEL 选初始 Tab。
  */
 import { useState } from 'react'
-import { GitBranch, Layers, Route, Siren, TrendingUp } from 'lucide-react'
+import { BookOpen, GitBranch, Layers, Route, Siren, TrendingUp } from 'lucide-react'
 import { PageTabsHeader } from '../components/ui'
-import { Tabs } from '@/components/ui'
+import { Button, Tabs } from '@/components/ui'
+import BoardsHelp from '@/components/BoardsHelp'
 import { BOOT_PANEL } from '@/workbench/hubNav'
 import { legacyTab, readUrlTab, writeUrlTab } from '@/lib/hubTab'
 import {
@@ -52,6 +53,8 @@ export default function GovernanceBoard() {
   const [tab, setTab] = useState<Tab>(
     () => readUrlTab(isTab) ?? legacyTab(BOOT_PANEL, LEGACY) ?? 'pipeline',
   )
+  // 【2026-12-05】联机帮助：Owner 反复问“治理/业务看板各干什么、能不能合并” ⇒ 页头给入口。
+  const [helpOpen, setHelpOpen] = useState(false)
   const active = TABS.find((t) => t.id === tab) ?? TABS[0]
 
   return (
@@ -60,6 +63,12 @@ export default function GovernanceBoard() {
         icon={<Layers size={14} className="text-primary" />}
         title="治理看板"
         hint={active.hint}
+        actions={(
+          <Button type="button" variant="default" size="xs" onClick={() => setHelpOpen(true)}
+            hint="打开使用手册：五个只读视图各回答什么问题、和业务看板的分工">
+            <BookOpen size={11} /> 帮助
+          </Button>
+        )}
         tabs={
           <Tabs
             variant="folder"
@@ -84,6 +93,7 @@ export default function GovernanceBoard() {
         {tab === 'incidents' && <IncidentsPanel />}
         {tab === 'route-coverage' && <RouteCoveragePanel />}
       </div>
+      <BoardsHelp open={helpOpen} onClose={() => setHelpOpen(false)} board="governance" />
     </div>
   )
 }

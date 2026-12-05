@@ -34,3 +34,4 @@
 ## 相关
 - 前端：`yunshu-ui/src/pages/prompt-lab/index.tsx` 与同目录子面板
 - 接口：`/api/prompt-lab/*`、`/api/personality`、`/api/llm-monitor/*`
+- 联机帮助：无（流程较长，帮助弹窗**待补**（当前依靠本说明 + 就地文案））
