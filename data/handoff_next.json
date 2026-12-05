@@ -341,6 +341,14 @@
    "next": "2026-12-05 落地 dccf3374e+40d301f15：components/TakeawayPacks.tsx 两张卡（构建/状态/阶段/取消/下载，下载走 hubDownload）；后端 agent/subagent/takeaway_build.py + routes_takeaway.py（detached/单飞/状态按 pid+日志+产物判定，全部 require_token）；env CP_TAKEAWAY_PACK_DIR；旧 bundle 面改名「种子」。用例：test_takeaway_build 12 + TakeawayPacks.test 3 + 路由功能区/覆盖产物重派生。剩余：clone 的运行时 ui_profile=clone（隐藏观测/治理）+ 安装后首跑自检。"
   },
   {
+   "id": "takeaway-content-catalog",
+   "status": "open",
+   "priority": "P2",
+   "title": "带走包「内容目录表」：UI 列出全部条目 + 必须/可选 + full/clone 默认 + 体积，可勾选定制",
+   "criteria": "Owner 2026-12-05 晚：在「带走 / 自复制」UI 列一张包含所有条目的表（能列则列、不要漏），标出必须项/可选项、母体完整迁移默认带哪些、独立分身默认带哪些，从而可灵活定制。现在只有 5 个布尔开关（include_env/with_audit/with_lifetrace/with_health/with_replays），80% 的条目在 UI 上不可见、也不可单独选择。",
+   "next": "把 agent/subagent/takeaway.py 的白名单升级成单一内容目录（id/label/group/globs/required/default_full/default_clone/risk/notes）；新增 GET /api/takeaway/catalog（目录 + 本机实测体积）；build 请求升级为 items/exclude，必选项前后端都不可排除，manifest 记录实际条目；UI 在两张卡下各渲染分组表格（条目/说明/体积/必须或可选/full 默认/clone 默认，含密钥标红，勾选实时累加体积）。用例：目录覆盖全部 glob 无孤儿、full/clone 默认与现产物逐项一致、必选不可排除、表格渲染 + 勾选传参。"
+  },
+  {
    "id": "takeaway-clone-profile",
    "status": "open",
    "priority": "P3",
