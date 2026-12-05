@@ -3,6 +3,7 @@
 | 方法 | 路径 | 作用 |
 |---|---|---|
 | GET  | `/api/takeaway/profiles` | 两种 profile 的元信息（前端卡片；含默认选项） |
+| GET  | `/api/takeaway/catalog` | **内容目录**（全部条目 + 本机实测体积 + 两种 profile 的默认集） |
 | POST | `/api/takeaway/<profile>/build` | 提交后台构建（detached；单飞） |
 | GET  | `/api/takeaway/<profile>/status` | running / done / failed / idle + 阶段 + 日志尾 |
 | POST | `/api/takeaway/<profile>/cancel` | 取消在跑的构建（按 pid 树） |
@@ -24,6 +25,7 @@ from agent.logging_utils import log_dict
 from agent.server_auth import require_token
 from agent.server_routes._errors import safe_error as _safe
 from agent.server_routes.tracing_decorator import trace_route
+from agent.subagent import takeaway_catalog as _cat
 from agent.subagent.takeaway_build import (
     ENV_TAKEAWAY_PACK_DIR,
     TakeawayBuildError,
@@ -46,6 +48,8 @@ _TEXT = {
     "E_TAKEAWAY_STALE": "构建状态过久（pid 可能已被复用），拒绝按 pid 杀",
     "E_TAKEAWAY_NOT_BUILT": "还没有可下载的产物：先构建",
     "E_TAKEAWAY_IO": "产物不可读（详见服务日志）",
+    "E_TAKEAWAY_BAD_ITEM": "未知的内容条目（刷新目录后重选）",
+    "E_TAKEAWAY_REQUIRED": "必须项不能取消（代码骨架 / 前端产物 / 启动配置）",
 }
 
 #: 错误码 → HTTP 状态
@@ -56,6 +60,8 @@ _STATUS = {
     "E_TAKEAWAY_STALE": 409,
     "E_TAKEAWAY_NOT_BUILT": 409,
     "E_TAKEAWAY_IO": 500,
+    "E_TAKEAWAY_BAD_ITEM": 400,
+    "E_TAKEAWAY_REQUIRED": 409,
 }
 
 
@@ -90,6 +96,25 @@ def register_routes(app, state=None):
                                    "msg": _safe(exc, logger, "takeaway.profiles")}))
             return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.profiles")}), 500
 
+    @app.route("/api/takeaway/catalog", methods=["GET"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_catalog():
+        """内容目录：全部条目 + 实测体积 + 两种 profile 的默认集（前端不手写清单）
+
+        体积是**后台实测 + 缓存**：首次请求会起一个 daemon 线程量（本机 lifetrace
+        31 万文件约 76s），响应里 measuring=true、该项 size_state=pending ⇒ 前端轮询。
+        ?refresh=1 强制重量。
+        """
+        try:
+            refresh = str(request.args.get("refresh") or "").lower() in ("1", "true", "yes")
+            doc = _cat.catalog_payload(_cat.repo_root(), refresh=refresh)
+            return jsonify({"ok": True, **doc}), 200
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway", "action": "catalog",
+                                   "msg": _safe(exc, logger, "takeaway.catalog")}))
+            return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.catalog")}), 500
+
     @app.route("/api/takeaway/<profile>/status", methods=["GET"])
     @require_token
     @trace_route("Takeaway")
@@ -116,8 +141,15 @@ def register_routes(app, state=None):
                     "with_health", "with_replays"):
             if key in body:
                 options[key] = bool(body.get(key))
+        # 条目化选择（新口径）：items = {id: bool} 或 id 数组；exclude = 要排除的 id
+        if "items" in body:
+            options["items"] = body.get("items")
+        if "exclude" in body:
+            options["exclude"] = body.get("exclude")
         try:
             doc = start_build(profile, options=options)
+        except _cat.SelectionError as exc:
+            return _build_error(TakeawayBuildError(str(exc), code=exc.code))
         except TakeawayBuildError as exc:
             return _build_error(exc)
         except Exception as exc:  # noqa: BLE001

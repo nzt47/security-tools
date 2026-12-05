@@ -24,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional
 
+from agent.subagent import takeaway_catalog as _cat
 from agent.utils import proc as _proc
 
 __all__ = [
@@ -56,19 +57,36 @@ E_TAKEAWAY_RUNNING = "E_TAKEAWAY_RUNNING"
 E_TAKEAWAY_NOT_RUNNING = "E_TAKEAWAY_NOT_RUNNING"
 E_TAKEAWAY_STALE = "E_TAKEAWAY_STALE"
 
+#: 旧的布尔开关 → 目录条目（只为兼容老调用方；新代码用 items/exclude）
+LEGACY_OPTION_ITEMS: Dict[str, str] = {
+    "include_env": "env",
+    "with_audit": "audit",
+    "with_lifetrace": "lifetrace",
+    "with_health": "health",
+    "with_replays": "replays",
+}
+
+
+def _legacy_defaults(profile: str) -> Dict[str, bool]:
+    """旧布尔开关的默认值 = 目录里对应条目的默认勾选（单一真源）"""
+    chosen = _cat.default_selection(profile)
+    return {flag: bool(chosen.get(iid)) for flag, iid in LEGACY_OPTION_ITEMS.items()}
+
+
 PROFILE_META: Dict[str, Dict[str, Any]] = {
     "full": {
         "label": "母体完整迁移",
         "desc": "代码 + 前端产物 + 文档 + 运行期数据（设置/技能/会话/记忆/审计）+ 环境；装完等价于原机",
-        "options": ["include_env", "with_audit", "with_lifetrace", "with_health", "with_replays"],
-        "defaults": {"include_env": False, "with_audit": True,
-                     "with_lifetrace": False, "with_health": False, "with_replays": False},
+        "options": list(LEGACY_OPTION_ITEMS),
+        "defaults": _legacy_defaults("full"),
+        "catalog": True,
     },
     "clone": {
         "label": "独立分身",
         "desc": "同一套代码/前端/依赖 + 最小数据骨架 + 轮换令牌的 .env；不带历史，装完能独立干活",
         "options": ["include_env"],
-        "defaults": {"include_env": True},
+        "defaults": {"include_env": _legacy_defaults("clone")["include_env"]},
+        "catalog": True,
     },
 }
 
@@ -245,11 +263,14 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
 
     Args:
         profile: full / clone
-        options: include_env / with_audit / with_lifetrace / with_health / with_replays
+        options: items（{id: bool} 或 id 列表）/ exclude，或兼容的
+                 include_env / with_audit / with_lifetrace / with_health / with_replays
         spawn: 测试注入（缺省 subprocess.Popen）
 
     Raises:
         TakeawayBuildError: profile 非法 / 已有构建在跑 / 交付目录不可写。
+        takeaway_catalog.SelectionError: 未知条目（E_TAKEAWAY_BAD_ITEM）/
+            试图排除必选项（E_TAKEAWAY_REQUIRED）。
     """
     key = str(profile or "").strip().lower()
     paths = pack_paths(key, environ=environ)
@@ -258,18 +279,19 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
         raise TakeawayBuildError(
             "该 profile 已有构建在跑（pid=%s）：等它结束或取消后再试" % current.get("pid"),
             code=E_TAKEAWAY_RUNNING)
-    opts = {**PROFILE_META[key]["defaults"], **dict(options or {})}
+    raw = dict(options or {})
+    # 条目选择：目录是单一真源；必选项被排除会在这里就报（不等到构建进程）
+    chosen = _cat.normalize_selection(key, items=raw.get("items"),
+                                      exclude=raw.get("exclude"))
+    for flag, iid in LEGACY_OPTION_ITEMS.items():
+        if flag in raw:
+            chosen[iid] = bool(raw[flag])
+    selected = [iid for iid in _cat.ITEM_IDS if chosen.get(iid)]
     os.makedirs(paths["root"], exist_ok=True)
     argv = [str(python_exe or sys.executable), str(_REPO_ROOT / "scripts" / "build_takeaway_pack.py"),
             "--profile", key, "--dest", paths["dest"],
-            "--name", "%s-%s" % (key, datetime.now().strftime("%Y%m%d-%H%M%S"))]
-    if opts.get("include_env"):
-        argv.append("--include-env")
-    if opts.get("with_audit"):
-        argv.append("--with-audit")
-    for flag in ("with_lifetrace", "with_health", "with_replays"):
-        if opts.get(flag):
-            argv.append("--" + flag.replace("_", "-"))
+            "--name", "%s-%s" % (key, datetime.now().strftime("%Y%m%d-%H%M%S")),
+            "--items", ",".join(selected)]
     env = dict(environ if environ is not None else os.environ)
     hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
     kwargs: Dict[str, Any] = {"cwd": str(_REPO_ROOT), "env": env,
@@ -294,7 +316,7 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
         "pid": pid,
         "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "dest": paths["dest"],
-        "options": opts,
+        "options": {"items": selected, "selection_count": len(selected)},
     }
     with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)

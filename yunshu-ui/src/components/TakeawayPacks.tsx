@@ -5,19 +5,30 @@
  * 真正"把云枢带走"是两种包：
  *   · full  —— 母体完全无缺迁移：代码 + 前端产物 + 文档 + 运行期数据 + 环境（装完等价原机）
  *   · clone —— 独立分身：同一套代码/依赖 + 最小数据骨架 + 轮换令牌的 .env（能独立干活）
- * 后端：`agent/subagent/takeaway_build.py`（detached 构建、单飞、可取消）+ `routes_takeaway.py`。
+ * 后端：agent/subagent/takeaway_build.py（detached 构建、单飞、可取消）+ routes_takeaway.py。
  * 判定权威在后端（status 由 pid + 日志标记 + 产物是否存在决定），前端只展示、不自己猜。
  *
- * 【下载必须走 hubDownload】`/api/takeaway/<profile>/download` 受 require_token 保护，
- * 浏览器 `<a href download>` 不带 Authorization ⇒ 必 401（口径 §21）。
+ * 【内容目录表（2026-12-05 晚，Owner 提出）】
+ * 以前只有 5 个布尔开关，用户看不到"包里到底有什么"。现在目录由后端
+ * GET /api/takeaway/catalog 下发（条目 id / 分组 / 必须或可选 / full 与 clone 默认 /
+ * 本机实测体积 / 是否含密钥），前端**不手写清单** —— 手写一份就会与后端白名单漂移。
+ * 勾选结果按完整 items 映射提交（不是布尔开关），必须项在界面上不可取消。
+ *
+ * 【体积是后台实测】data/lifetrace 有 31 万文件，后端量一次约 76s；接口先回
+ * size_state=pending，前端轮询直到 complete（不许把"还没量"显示成 0）。
+ *
+ * 【下载必须走 hubDownload】/api/takeaway/<profile>/download 受 require_token 保护，
+ * 浏览器 <a href download> 不带 Authorization ⇒ 必 401（口径 §21）。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Download, Loader2, Package, RefreshCw, Square, X } from 'lucide-react'
-import { Button, Card, Checkbox } from './ui'
+import { Badge, Button, Card, Checkbox, Table } from './ui'
+import type { TableColumn } from './ui'
 import { ErrorBox, hubDownload, hubGet, hubPost } from '@/pages/hub/components/ui'
 import {
   TAKEAWAY_BUILD,
   TAKEAWAY_CANCEL,
+  TAKEAWAY_CATALOG,
   TAKEAWAY_DOWNLOAD,
   TAKEAWAY_PROFILES,
   TAKEAWAY_STATUS,
@@ -41,25 +52,46 @@ interface TakeawayStatus {
   pid?: number
   artifact_name?: string
   size_bytes?: number
-  options?: Record<string, boolean>
+  options?: { items?: string[] }
 }
 
-/** 选项文案（只解释"带了会怎样 / 不带会怎样"，不重复字段名） */
-const OPTION_TEXT: Record<string, { label: string; hint: string }> = {
-  include_env: {
-    label: '把 .env 打进包',
-    hint: '含密钥：只走离线介质，不要上传；独立分身会轮换 FLASK_API_TOKEN（模型密钥保留）',
-  },
-  with_audit: {
-    label: '带审计链',
-    hint: '约 100 MB；不带则新环境「操作审计」没有历史（治理页会少数据）',
-  },
-  with_lifetrace: {
-    label: '带长期记忆（lifetrace）',
-    hint: '本机约 140 MB / 31 万文件，打包明显变慢；不带则新环境没有旧记忆',
-  },
-  with_health: { label: '带健康历史', hint: '约 85 MB；不带则健康趋势从空白开始' },
-  with_replays: { label: '带回放数据', hint: '排障现场；一般不必带' },
+/** 一个内容条目（后端 takeaway_catalog.py 的投影；字段只增不改） */
+interface CatalogItem {
+  id: string
+  label: string
+  group: string
+  group_label: string
+  source: string
+  required: boolean
+  default_full: boolean
+  default_clone: boolean
+  risk: string
+  secret: boolean
+  large: boolean
+  notes: string
+  files: number | null
+  bytes: number | null
+  size_text: string
+  available: boolean | null
+  size_state: 'ok' | 'pending' | 'stale' | string
+}
+
+interface CatalogProfile {
+  items: string[]
+  total_bytes: number
+  total_text: string
+  complete: boolean
+  has_secret: boolean
+}
+
+interface CatalogDoc {
+  ok?: boolean
+  items?: CatalogItem[]
+  groups?: { id: string; label: string }[]
+  profiles?: Record<string, CatalogProfile>
+  measuring?: boolean
+  complete?: boolean
+  error?: string
 }
 
 const STATUS_TEXT: Record<string, string> = {
@@ -71,9 +103,11 @@ const STATUS_TEXT: Record<string, string> = {
   invalid: '参数无效',
 }
 
-function human(n?: number): string {
+function human(n?: number | null, pending?: boolean): string {
+  if (pending) return '测量中…'
   const v = Number(n || 0)
   if (!v) return '—'
+  if (v < 1024) return v.toFixed(0) + ' B'
   if (v < 1024 * 1024) return (v / 1024).toFixed(0) + ' KB'
   return (v / 1024 / 1024).toFixed(1) + ' MB'
 }
@@ -88,30 +122,62 @@ function tone(status?: string): string {
   }
 }
 
+/** 默认勾选：目录里**每个**条目都给一个布尔值（未在默认集里 = false）
+ *
+ * 为什么补全而不是只放默认集：提交时要给后端一份**完整 items 映射**，
+ * 否则"这个条目用户没碰过"和"用户取消过"在后端看起来一样（口径 §21 的同形坑）。
+ */
+function defaultPicked(doc: CatalogDoc | null, profile: string): Record<string, boolean> {
+  const out: Record<string, boolean> = {}
+  const ids = new Set<string>(doc?.profiles?.[profile]?.items || [])
+  for (const item of doc?.items || []) out[item.id] = ids.has(item.id)
+  return out
+}
+
 export default function TakeawayPacks() {
   const [profiles, setProfiles] = useState<ProfileMeta[]>([])
+  const [catalog, setCatalog] = useState<CatalogDoc | null>(null)
+  const [picked, setPicked] = useState<Record<string, Record<string, boolean>>>({})
   const [statuses, setStatuses] = useState<Record<string, TakeawayStatus>>({})
-  const [opts, setOpts] = useState<Record<string, Record<string, boolean>>>({})
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+
+  const loadCatalog = useCallback(async () => {
+    try {
+      const doc = await hubGet<CatalogDoc>(TAKEAWAY_CATALOG)
+      const items = Array.isArray(doc?.items) ? doc.items : []
+      setCatalog({ ...doc, items })
+      // 首次到达用后端默认集；刷新时保留用户已改的勾选（只补齐新出现的条目）
+      setPicked((prev) => {
+        const next: Record<string, Record<string, boolean>> = { ...prev }
+        for (const p of ['full', 'clone']) {
+          const base = defaultPicked(doc, p)
+          const cur = prev[p]
+          if (!cur) { next[p] = base; continue }
+          const merged: Record<string, boolean> = { ...base }
+          for (const item of items) {
+            if (item.id in cur) merged[item.id] = Boolean(cur[item.id])
+          }
+          next[p] = merged
+        }
+        return next
+      })
+    } catch (e) {
+      setErr('读取内容目录失败：' + (e instanceof Error ? e.message : String(e)))
+    }
+  }, [])
 
   const load = useCallback(async () => {
     try {
       const r = await hubGet<{ profiles?: ProfileMeta[] }>(TAKEAWAY_PROFILES)
       const list = Array.isArray(r?.profiles) ? r.profiles : []
       setProfiles(list)
-      setOpts((prev) => {
-        const next = { ...prev }
-        for (const p of list) {
-          if (!next[p.profile]) next[p.profile] = { ...(p.defaults || {}) }
-        }
-        return next
-      })
       setErr('')
     } catch (e) {
       setErr('读取带走包类型失败：' + (e instanceof Error ? e.message : String(e)))
     }
-  }, [])
+    await loadCatalog()
+  }, [loadCatalog])
 
   const refresh = useCallback(async (profile: string) => {
     try {
@@ -132,11 +198,52 @@ export default function TakeawayPacks() {
     const timer = setInterval(() => { ids.forEach((id) => { void refresh(id) }) }, 5000)
     return () => clearInterval(timer)
   }, [profiles, refresh])
+  // 体积没量完就轮询（后台线程量完后 complete=true）
+  useEffect(() => {
+    if (!catalog || catalog.complete) return
+    const timer = setTimeout(() => { void loadCatalog() }, 4000)
+    return () => clearTimeout(timer)
+  }, [catalog, loadCatalog])
+
+  const items = useMemo(() => (catalog?.items || []), [catalog])
+
+  const rows = useMemo(() => {
+    const order = new Map<string, number>()
+    ;(catalog?.groups || []).forEach((g, i) => order.set(g.id, i))
+    return [...items].sort((a, b) => {
+      const ga = order.get(a.group) ?? 99
+      const gb = order.get(b.group) ?? 99
+      if (ga !== gb) return ga - gb
+      return items.indexOf(a) - items.indexOf(b)
+    })
+  }, [items, catalog])
+
+  const selectionOf = (profile: string): Record<string, boolean> => picked[profile] || {}
+
+  const toggle = (profile: string, id: string, on: boolean) => {
+    setPicked((prev) => ({ ...prev, [profile]: { ...(prev[profile] || {}), [id]: on } }))
+  }
+
+  const selectedItems = (profile: string): CatalogItem[] => {
+    const sel = selectionOf(profile)
+    return items.filter((i) => sel[i.id])
+  }
+
+  const selectedBytes = (profile: string): { bytes: number; pending: boolean } => {
+    let bytes = 0
+    let pending = false
+    for (const item of selectedItems(profile)) {
+      if (item.bytes == null) pending = true
+      else bytes += item.bytes
+    }
+    return { bytes, pending }
+  }
 
   const build = async (profile: string) => {
     setBusy(profile); setErr('')
     try {
-      await hubPost(TAKEAWAY_BUILD(profile), opts[profile] || {})
+      const body = { items: selectionOf(profile) }
+      await hubPost(TAKEAWAY_BUILD(profile), body)
       void refresh(profile)
     } catch (e) {
       setErr('提交构建失败：' + (e instanceof Error ? e.message : String(e)))
@@ -156,11 +263,101 @@ export default function TakeawayPacks() {
   const download = async (profile: string) => {
     setErr('')
     try {
-      await hubDownload(TAKEAWAY_DOWNLOAD(profile), `yunshu-${profile}-takeaway.tar.gz`)
+      await hubDownload(TAKEAWAY_DOWNLOAD(profile), 'yunshu-' + profile + '-takeaway.tar.gz')
     } catch (e) {
       setErr('下载失败：' + (e instanceof Error ? e.message : String(e)))
     }
   }
+
+  /** 一个 profile 的目录表（列 = 勾选 / 条目 / 分组 / 体积 / 类型 / full 默认 / clone 默认） */
+  const columns = (profile: string): TableColumn<CatalogItem>[] => [
+    {
+      key: 'pick',
+      header: '选',
+      width: '56px',
+      render: (item) => {
+        const running = (statuses[profile] || {}).status === 'running'
+        const disabled = running || item.required
+        return (
+          <Checkbox
+            size="sm"
+            checked={Boolean(selectionOf(profile)[item.id])}
+            disabled={disabled}
+            aria-label={'包含「' + item.label + '」'}
+            title={item.required ? '必须项：代码骨架/前端产物/启动配置，不可取消' : undefined}
+            onChange={(e) => toggle(profile, item.id, e.target.checked)}
+          />
+        )
+      },
+    },
+    {
+      key: 'label',
+      header: '条目',
+      render: (item) => (
+        <div className="min-w-0">
+          <div className="text-caption text-slate-200">{item.label}</div>
+          {item.notes && <div className="text-micro leading-4 text-slate-500">{item.notes}</div>}
+        </div>
+      ),
+    },
+    {
+      key: 'group_label',
+      header: '分组',
+      width: '88px',
+      render: (item) => <span className="text-micro text-slate-500">{item.group_label}</span>,
+    },
+    {
+      key: 'size_text',
+      header: '体积',
+      align: 'right',
+      width: '104px',
+      render: (item) => (
+        <span className="text-caption tabular-nums text-slate-300">
+          {item.bytes == null ? '测量中…' : (item.size_text || human(item.bytes))}
+          {item.files != null && item.files > 0 && (
+            <span className="text-micro text-slate-600"> · {item.files} 文件</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'kind',
+      header: '类型',
+      width: '120px',
+      render: (item) => (
+        <span className="flex flex-wrap gap-1">
+          {item.required
+            ? <Badge tone="success">必须</Badge>
+            : <Badge tone="neutral">可选</Badge>}
+          {item.secret && <Badge tone="danger">含密钥</Badge>}
+          {item.large && <Badge tone="warning">大件</Badge>}
+          {item.available === false && <Badge tone="neutral">本机无</Badge>}
+        </span>
+      ),
+    },
+    {
+      key: 'default_full',
+      header: 'full 默认',
+      align: 'center',
+      width: '84px',
+      render: (item) => (
+        <span className={item.default_full ? 'text-emerald-300' : 'text-slate-600'}>
+          {item.default_full ? '✔' : '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'default_clone',
+      header: 'clone 默认',
+      align: 'center',
+      width: '92px',
+      render: (item) => (
+        <span className={item.default_clone ? 'text-emerald-300' : 'text-slate-600'}>
+          {item.default_clone ? '✔' : '—'}
+        </span>
+      ),
+    },
+  ]
 
   return (
     <div className="mb-4" data-testid="takeaway-packs">
@@ -168,46 +365,54 @@ export default function TakeawayPacks() {
         <Package size={14} className="text-primary" />
         <span className="text-ui font-medium text-slate-200">带走：两种包</span>
         <span className="text-caption text-slate-500">
-          母体完整迁移（装完等价原机）/ 独立分身（能独立干活）。构建在后台跑，可取消。
+          母体完整迁移（装完等价原机）/ 独立分身（能独立干活）。勾选条目后构建，构建在后台跑、可取消。
         </span>
       </div>
       <p className="mb-2 text-micro leading-5 text-slate-500">
         下面「导出 bundle」只是**种子**（分身配置几十 KB），不含代码/环境/数据；真正带走云枢用这两张卡。
-        详细口径见 <code className="text-cyan-400">docs/ui/带走与自复制说明.md</code>。
+        条目清单与体积由后端下发（本机实测），详细口径见
+        <code className="text-cyan-400">docs/ui/带走与自复制说明.md</code>。
       </p>
       {err && <ErrorBox message={err} />}
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         {(profiles.length ? profiles : []).map((p) => {
           const st = statuses[p.profile] || {}
           const running = st.status === 'running'
+          const sel = selectedItems(p.profile)
+          const { bytes, pending } = selectedBytes(p.profile)
+          const hasEnv = Boolean(selectionOf(p.profile).env)
           return (
-            <Card key={p.profile} title={p.label} data-testid={`takeaway-card-${p.profile}`}>
+            <Card key={p.profile} title={p.label} className="p-3" data-testid={'takeaway-card-' + p.profile}>
               <p className="text-caption leading-5 text-slate-400">{p.desc}</p>
-              <div className="mt-2 space-y-1">
-                {(p.options || []).map((key) => {
-                  const text = OPTION_TEXT[key]
-                  if (!text) return null
-                  return (
-                    <Checkbox
-                      key={key}
-                      size="sm"
-                      label={text.label}
-                      hint={text.hint}
-                      checked={Boolean((opts[p.profile] || {})[key])}
-                      onChange={(e) => setOpts((prev) => ({
-                        ...prev,
-                        [p.profile]: { ...(prev[p.profile] || {}), [key]: e.target.checked },
-                      }))}
-                      disabled={running}
-                    />
-                  )
-                })}
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-slate-500">
+                <span data-testid={'takeaway-total-' + p.profile}>
+                  已选 {sel.length} 项 · 约 {pending ? human(bytes) + '（部分条目测量中）' : human(bytes)}
+                </span>
+                {hasEnv && <Badge tone="danger">含 .env 明文</Badge>}
+                {!catalog?.complete && (
+                  <span className="flex items-center gap-1 text-cyan-300">
+                    <Loader2 size={11} className="animate-spin" /> 正在实测体积（首次约 1 分钟）
+                  </span>
+                )}
+              </div>
+              <div className="mt-2">
+                <Table
+                  columns={columns(p.profile)}
+                  dataSource={rows}
+                  rowKey={(item) => item.id}
+                  bordered={false}
+                  minWidth={760}
+                  colWidths={{ pick: 56, label: 260, group_label: 88, size_text: 104, kind: 120, default_full: 84, default_clone: 92 }}
+                  rowProps={(item) => ({ 'data-testid': 'takeaway-row-' + p.profile + '-' + item.id })}
+                  emptyText={catalog ? '目录为空' : '读取目录中…'}
+                  className="rounded-md border border-border"
+                />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-caption">
-                <span className={tone(st.status)} data-testid={`takeaway-status-${p.profile}`}>
+                <span className={tone(st.status)} data-testid={'takeaway-status-' + p.profile}>
                   {STATUS_TEXT[st.status || 'idle'] || st.status}
-                  {running && st.stage ? ` · ${st.stage}` : ''}
+                  {running && st.stage ? ' · ' + st.stage : ''}
                 </span>
                 {st.artifact_name && (
                   <span className="text-slate-500">
@@ -223,8 +428,8 @@ export default function TakeawayPacks() {
                 <Button
                   type="button" variant="primary" size="sm"
                   onClick={() => void build(p.profile)} disabled={running || busy === p.profile}
-                  data-testid={`takeaway-build-${p.profile}`}
-                  hint={running ? '正在构建：等它结束或点取消' : '在后台构建这个包（不阻塞页面）'}
+                  data-testid={'takeaway-build-' + p.profile}
+                  hint={running ? '正在构建：等它结束或点取消' : '按当前勾选在后台构建这个包（不阻塞页面）'}
                 >
                   {busy === p.profile || running
                     ? <Loader2 size={13} className="animate-spin" />
@@ -232,14 +437,14 @@ export default function TakeawayPacks() {
                 </Button>
                 {running && (
                   <Button type="button" variant="default" size="sm"
-                    onClick={() => void cancel(p.profile)} data-testid={`takeaway-cancel-${p.profile}`}
+                    onClick={() => void cancel(p.profile)} data-testid={'takeaway-cancel-' + p.profile}
                     hint="按进程树取消这次构建（已生成的部分会被丢弃）">
                     <Square size={12} /> 取消
                   </Button>
                 )}
                 {st.status === 'done' && (
                   <Button type="button" variant="accent" size="sm"
-                    onClick={() => void download(p.profile)} data-testid={`takeaway-download-${p.profile}`}
+                    onClick={() => void download(p.profile)} data-testid={'takeaway-download-' + p.profile}
                     hint="下载 tar.gz（受保护路由，带令牌下载）">
                     <Download size={13} /> 下载
                   </Button>
@@ -258,7 +463,7 @@ export default function TakeawayPacks() {
               </div>
               {p.profile === 'full' && running && (
                 <p className="mt-2 text-micro text-amber-300/90">
-                  母体迁移会复制约 250 MB / 7500 个文件并打 tar（本机约 45s；机器忙时更久）。
+                  母体迁移按勾选复制并打 tar（本机全量约 250 MB / 7500 文件，约 45s；机器忙时更久）。
                 </p>
               )}
             </Card>
@@ -266,7 +471,7 @@ export default function TakeawayPacks() {
         })}
       </div>
       <p className="mt-2 text-micro text-slate-600">
-        安全：勾了「把 .env 打进包」的产物含明文密钥，只走离线介质；独立分身的 FLASK_API_TOKEN 会被轮换。
+        安全：勾了「环境变量（.env）」的产物含明文密钥，只走离线介质；独立分身的 FLASK_API_TOKEN 会被轮换。
       </p>
     </div>
   )

@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from agent.subagent import takeaway_build as B  # noqa: E402
+from agent.subagent import takeaway_catalog as C  # noqa: E402
 
 
 @pytest.fixture()
@@ -102,14 +103,35 @@ class TestStart:
             captured["kwargs"] = kwargs
             return _Proc()
 
-        doc = B.start("clone", options={"include_env": True}, environ=env, spawn=_spawn)
+        doc = B.start("clone", options={"items": {"env": True, "lifetrace": False}},
+                      environ=env, spawn=_spawn)
         assert doc["status"] == "running" and doc["pid"] == 424242
         argv = captured["argv"]
         assert "--profile" in argv and "clone" in argv
-        assert "--include-env" in argv
+        # 条目化选择：给子进程的是**完整选择**（不是一堆 --with-* 开关）
+        assert "--items" in argv
+        selected = str(argv[argv.index("--items") + 1]).split(",")
+        assert "env" in selected and "lifetrace" not in selected
+        assert set(C.REQUIRED_IDS) <= set(selected), "必须项必须始终在包里"
         # 状态文件可被读回（pid 不在 ⇒ failed 是正常的；这里只验证落盘）
         paths = B.pack_paths("clone", environ=env)
-        assert json.loads(Path(paths["status"]).read_text(encoding="utf-8"))["pid"] == 424242
+        saved = json.loads(Path(paths["status"]).read_text(encoding="utf-8"))
+        assert saved["pid"] == 424242
+        assert saved["options"]["items"] == selected
+
+    def test_必选项被排除时提交前就报错(self, env):
+        called = []
+        with pytest.raises(C.SelectionError) as ei:
+            B.start("full", options={"exclude": ["code_backend"]}, environ=env,
+                    spawn=lambda *a, **k: called.append(a))
+        assert ei.value.code == "E_TAKEAWAY_REQUIRED"
+        assert not called, "非法选择不许拉起子进程"
+
+    def test_未知条目直接拒绝(self, env):
+        with pytest.raises(C.SelectionError) as ei:
+            B.start("full", options={"items": ["nope"]}, environ=env,
+                    spawn=lambda *a, **k: None)
+        assert ei.value.code == "E_TAKEAWAY_BAD_ITEM"
 
 
 class TestCancel:

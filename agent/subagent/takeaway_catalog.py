@@ -1,0 +1,743 @@
+"""带走包「内容目录」——两种 profile 的单一真源（2026-12-05）
+
+## 为什么要有这一层
+
+此前 agent/subagent/takeaway.py 里有 5 组并列的白名单常量（_DATA_ALWAYS /
+_DATA_FULL_HISTORY / _DATA_FULL_OPTIONAL / _DATA_CLONE / _DATA_NEVER），
+UI 里又有一份 5 个布尔开关的文案。结果是：
+
+* 用户看不到「包里到底有什么」（只能看构建完的 manifest）；
+* 想少带一样东西必须改代码或加一个新的 --with-* 开关；
+* 新增白名单条目要同时改后端常量、CLI 参数、UI 文案三处 —— 正是本仓反复踩的漂移形态。
+
+本模块把白名单收敛成一张条目表（id / label / group / globs / required /
+default_full / default_clone / risk / notes），三种消费者同源：
+
+1. takeaway.py 按条目解析文件（takeaway_resolve_selection）；
+2. GET /api/takeaway/catalog 把条目 + 本机实测体积下发给前端（前端不许手写清单）；
+3. scripts/build_takeaway_pack.py 按选择结果复制并写进 manifest。
+
+## 条目字段（口径）
+
+| 字段 | 含义 |
+|---|---|
+| id | 稳定标识（进请求体与 manifest，不要改名） |
+| label / notes | 给用户看的一行标题 / 一句说明 |
+| group | 分组（见 GROUPS；UI 按组展示） |
+| globs | tracked：git 跟踪路径（精确 / 目录前缀 / * 兜底）；fs：仓库内相对路径（目录递归） |
+| required | 必须项：前后端都不可取消（代码骨架 / 前端产物 / 启动配置） |
+| default_full / default_clone | 两种 profile 的默认勾选（必须与升级前的产物逐项一致） |
+| risk | secret（含密钥/私钥）/ large（体积大、构建慢）/ 空 |
+| source | tracked（按 git 跟踪清单取）/ fs（按路径取，含未跟踪的运行期数据）/ env（.env 单独处理） |
+
+## 体积为什么是「后台实测 + 缓存」
+
+本机 data/lifetrace 有 31.4 万文件，Python 完整走一遍约 76 秒（Windows 冷缓存）。
+挂在 GET 里会让页面等到超时。做法：
+
+* 体积写进 data/exports/takeaway/catalog_sizes.json（带 measured_epoch，TTL 6 小时）；
+* 请求只读缓存；缺项时起一个 daemon 线程在后台量，响应里 measuring=true、该项
+  size_state=pending；前端轮询直到 complete；
+* 量体积只读文件系统，不写仓库、不联网；refresh=1 强制重量。
+
+不假装量过：缺项时 bytes 为 null（不是 0），前端显示「测量中…」。
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+from agent.utils import proc as _proc
+
+__all__ = [
+    "CATALOG_FORMAT",
+    "GROUPS",
+    "ITEMS",
+    "ITEM_IDS",
+    "ITEM_BY_ID",
+    "REQUIRED_IDS",
+    "PROFILES",
+    "CODE_EXCLUDE",
+    "DATA_NEVER",
+    "CatalogItem",
+    "SelectionError",
+    "default_selection",
+    "normalize_selection",
+    "tracked_files",
+    "measure_items",
+    "catalog_payload",
+    "load_size_cache",
+    "ensure_measurement",
+]
+
+CATALOG_FORMAT = "yunshu.takeaway.catalog.v1"
+PROFILES: Tuple[str, ...] = ("full", "clone")
+
+#: 代码里永远不带的顶层目录（测试/CI 产物/派生报告/编辑器缓存）
+CODE_EXCLUDE = (
+    "tests/", ".ci_logs/", ".superpowers/", ".github/", ".claude/",
+    ".worktrees/", ".pytest_cache/", ".ruff_cache/", ".mypy_cache/",
+    "node_modules/", "reports/", "_tmp_rootcause_probe/", "htmlcov/",
+    "coverage_report/", "__pycache__/", "Yunshu.egg-info/",
+)
+
+#: 任何 profile 都不带（日志/导出/截图/临时/缓存）。条目里不许出现这些前缀。
+DATA_NEVER = (
+    "data/logs", "data/exports", "data/snapshots",
+    "data/cache", "data/mock", "data/_shots", "data/_shots_light",
+    "data/_shots_ui_merge", "data/_ci_art", "data/_runtime", "data/_backup",
+    "data/planning", "data/ask", "data/assets",
+)
+
+#: 分组（UI 按此顺序展示；id 进 payload，label 给用户看）
+GROUPS: Tuple[Tuple[str, str], ...] = (
+    ("code", "代码与启动"),
+    ("frontend", "前端"),
+    ("docs", "文档"),
+    ("settings", "设置与身份"),
+    ("history", "会话与记忆"),
+    ("ops", "审计与观测"),
+    ("env", "环境与密钥"),
+)
+
+SOURCE_TRACKED = "tracked"
+SOURCE_FS = "fs"
+SOURCE_ENV = "env"
+
+
+@dataclass(frozen=True)
+class CatalogItem:
+    """一个内容条目（目录的单一真源）"""
+
+    id: str
+    label: str
+    group: str
+    source: str
+    globs: Tuple[str, ...]
+    required: bool = False
+    default_full: bool = False
+    default_clone: bool = False
+    risk: str = ""
+    notes: str = ""
+
+
+ITEMS: Tuple[CatalogItem, ...] = (
+    # ── 代码与启动（必须项：少了就起不来 / 不是完整的云枢）──
+    CatalogItem(
+        "code_backend", "后端与插件代码（agent/、plugins/）", "code", SOURCE_TRACKED,
+        ("agent/", "plugins/"), required=True, default_full=True, default_clone=True,
+        notes="工作台的业务逻辑与工具实现；少了它装完起不来",
+    ),
+    CatalogItem(
+        "code_entry", "启动与依赖（app_server.py / config.yaml / requirements 等）", "code",
+        SOURCE_TRACKED,
+        ("app_server.py", "config.py", "config.yaml", "main.py",
+         "requirements.txt", "requirements-test.txt", "requirements-monitor.txt",
+         "requirements-dev.txt", "pyproject.toml", "setup.py", "pytest.ini",
+         ".env.example", "AGENTS.md"),
+        required=True, default_full=True, default_clone=True,
+        notes="启动入口与依赖清单；其余根目录文件由「其余仓库文件」兜底",
+    ),
+    CatalogItem(
+        "code_scripts", "运维脚本（scripts/）", "code", SOURCE_TRACKED,
+        ("scripts/",), required=True, default_full=True, default_clone=True,
+        notes="构建/部署/派生/巡检脚本；带走后仍可重派生与部署",
+    ),
+    CatalogItem(
+        "code_ui_src", "前端源码（yunshu-ui/，不含 node_modules）", "frontend",
+        SOURCE_TRACKED, ("yunshu-ui/",), required=True, default_full=True,
+        default_clone=True, notes="只在要改界面时需要；直接运行用的是 static/ 构建产物",
+    ),
+    CatalogItem(
+        "static", "前端构建产物（static/）", "frontend", SOURCE_FS, ("static/",),
+        required=True, default_full=True, default_clone=True,
+        notes="工作台直接可用，目标机不必再 npm build",
+    ),
+    CatalogItem(
+        "code_other", "其余仓库文件（部署/监控/工作区/工具链）", "code", SOURCE_TRACKED,
+        ("*",), required=True, default_full=True, default_clone=True,
+        notes="兜底条目：保证不因为「没列到」而漏带（按 git 跟踪清单取）",
+    ),
+    # ── 文档 ──
+    CatalogItem(
+        "docs_ui", "页面说明与 UI 口径（docs/ui/）", "docs", SOURCE_TRACKED,
+        ("docs/ui/",), default_full=True, default_clone=True,
+        notes="封装规范、页面说明、调色板；改界面的人需要",
+    ),
+    CatalogItem(
+        "docs_handoff", "交接记忆（docs/handoff/）", "docs", SOURCE_TRACKED,
+        ("docs/handoff/",), default_full=True, default_clone=True,
+        notes="口径、交接文档、证据；接手的人需要",
+    ),
+    CatalogItem(
+        "docs_all", "其余文档（docs/ 全量）", "docs", SOURCE_TRACKED, ("docs/",),
+        default_full=True, default_clone=False,
+        notes="全量设计记忆；独立分身只带 docs/ui + docs/handoff",
+    ),
+    # ── 设置与身份 ──
+    CatalogItem(
+        "settings_ui", "界面与工具开关（ui_settings / tools_config）", "settings",
+        SOURCE_FS, ("data/ui_settings.json", "data/tools_config.json"),
+        default_full=True, default_clone=True,
+        notes="设置覆盖层与工具启停；没有它新环境是默认外观/默认工具集",
+    ),
+    CatalogItem(
+        "settings_runtime", "运行期配置（模型网关 / 调度 / 告警源 / 能力清单）", "settings",
+        SOURCE_FS,
+        ("data/llm_gate_config.json", "data/scheduler_overrides.json",
+         "data/alarms_sources.json", "data/descriptors.json",
+         "data/skills_mgmt.json", "data/capability_manifest.json"),
+        default_full=True, default_clone=False,
+        notes="母体迁移要带上；独立分身由首跑自检重新生成",
+    ),
+    CatalogItem(
+        "tool_definitions", "工具定义（data/tool_definitions）", "settings", SOURCE_FS,
+        ("data/tool_definitions",), default_full=True, default_clone=True,
+        notes="动态注册的工具描述；少了工具列表会变短",
+    ),
+    CatalogItem(
+        "skills_repo", "技能仓库（data/skills_repo）", "settings", SOURCE_FS,
+        ("data/skills_repo",), default_full=True, default_clone=False,
+        notes="已安装的技能包；独立分身默认不带（可在目标机重装）",
+    ),
+    CatalogItem(
+        "bundle", "分身身份（bundle.json）", "settings", SOURCE_FS,
+        ("bundle.json", "data/subagent_bundle.json"), default_full=True,
+        default_clone=True,
+        notes="clone 至少要有一个身份（没有会提示目标机自建）；full 作为可导入样本",
+    ),
+    # ── 会话与记忆（只有 full 带）──
+    CatalogItem(
+        "sessions", "会话历史（messages.jsonl / session_events）", "history",
+        SOURCE_FS, ("data/messages.jsonl", "data/session_events"),
+        default_full=True, default_clone=False,
+        notes="不带则新环境的对话从空白开始（P5 灰度数据也在这里）",
+    ),
+    CatalogItem(
+        "memory", "记忆与技能向量（memory / memory_data / skill_vectors）", "history",
+        SOURCE_FS, ("data/memory", "memory_data", "data/skill_vectors"),
+        default_full=True, default_clone=False,
+        notes="长期记忆与向量索引；不带则相当于「失忆」",
+    ),
+    CatalogItem(
+        "knowledge", "知识库（knowledge/ / data/rag）", "history", SOURCE_FS,
+        ("knowledge", "data/rag"), default_full=True, default_clone=False,
+        notes="知识卡与 RAG 索引；不带则知识问答为空",
+    ),
+    CatalogItem(
+        "digestion", "消化与经验（digestion / ingestion / experience / policies）",
+        "history", SOURCE_FS,
+        ("data/digestion", "data/ingestion", "data/experience", "data/policies"),
+        default_full=True, default_clone=False,
+        notes="消化队列与策略；不带则新环境要从零积累",
+    ),
+    CatalogItem(
+        "feedback", "反馈与告警台账（feedback / alarms / ci）", "history", SOURCE_FS,
+        ("data/feedback", "data/alarms", "data/ci"),
+        default_full=True, default_clone=False,
+        notes="反馈库、告警源数据、CI 同步状态",
+    ),
+    # ── 审计与观测 ──
+    CatalogItem(
+        "audit", "审计链（data/audit）", "ops", SOURCE_FS, ("data/audit",),
+        default_full=True, default_clone=False, risk="secret",
+        notes="含 9 万+ 条操作审计与审计签名私钥 audit_signing_key.pem",
+    ),
+    CatalogItem(
+        "lifetrace", "长期记忆 lifetrace（data/lifetrace）", "ops", SOURCE_FS,
+        ("data/lifetrace",), risk="large",
+        notes="本机 31 万文件 / 140 MB，打包明显变慢；不带则新环境没有旧轨迹",
+    ),
+    CatalogItem(
+        "health", "健康历史（data/health）", "ops", SOURCE_FS, ("data/health",),
+        risk="large",
+        notes="约 85 MB 的健康快照；不带则趋势从空白开始",
+    ),
+    CatalogItem(
+        "replays", "回放现场（data/replays）", "ops", SOURCE_FS, ("data/replays",),
+        notes="排障现场；一般不必带",
+    ),
+    # ── 环境与密钥 ──
+    CatalogItem(
+        "env", "环境变量（.env，明文密钥）", "env", SOURCE_ENV, (".env",),
+        default_full=False, default_clone=True, risk="secret",
+        notes="含 .env 明文；独立分身会轮换 FLASK_API_TOKEN（模型/通道密钥保留）",
+    ),
+)
+
+ITEM_IDS: Tuple[str, ...] = tuple(i.id for i in ITEMS)
+ITEM_BY_ID: Dict[str, CatalogItem] = {i.id: i for i in ITEMS}
+REQUIRED_IDS: Tuple[str, ...] = tuple(i.id for i in ITEMS if i.required)
+GROUP_LABELS: Dict[str, str] = dict(GROUPS)
+
+#: 单项测量的文件数上限（防御：目录被挂成超大树时也别把后台线程拖死）
+MAX_FILES_PER_ITEM = 600_000
+#: 体积缓存有效期（秒）：数据会增长，但不必每次开页面重量
+SIZE_CACHE_TTL = 6 * 3600
+
+
+class SelectionError(ValueError):
+    """条目选择非法（带稳定错误码；路由把它翻成 400/409，不回 str(e)）"""
+
+    def __init__(self, message: str, *, code: str = "E_TAKEAWAY_BAD_ITEM") -> None:
+        super().__init__(message)
+        self.code = str(code or "E_TAKEAWAY_BAD_ITEM")
+
+# ════════════════════════════════════════════════════════════════════
+#  基础读取（文件系统 / git）
+# ════════════════════════════════════════════════════════════════════
+
+def _norm(path: str) -> str:
+    return str(path or "").replace("\\", "/").strip("/")
+
+
+def _is_excluded(rel: str, prefixes: Iterable[str]) -> bool:
+    rel = _norm(rel)
+    return any(rel == _norm(p) or rel.startswith(_norm(p) + "/") for p in prefixes if _norm(p))
+
+
+def _walk_files(root: str, rel_dir: str, skip_dirs: Sequence[str] = ()) -> List[str]:
+    """目录下的相对文件路径（不跟随符号链接；按字典序）"""
+    base = os.path.join(root, rel_dir)
+    out: List[str] = []
+    if not os.path.isdir(base):
+        return out
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = sorted(d for d in dirnames if d not in (".git", "__pycache__"))
+        rel_dirpath = _norm(os.path.relpath(dirpath, root))
+        if skip_dirs and _is_excluded(rel_dirpath, skip_dirs):
+            dirnames[:] = []
+            continue
+        for name in sorted(filenames):
+            out.append(_norm(os.path.join(rel_dirpath, name)))
+    return out
+
+
+def _exists(root: str, rel: str) -> bool:
+    return os.path.exists(os.path.join(root, _norm(rel)))
+
+
+def _expand(root: str, rel: str) -> List[str]:
+    """把「文件或目录」展开成文件清单（目录递归）"""
+    full = os.path.join(root, _norm(rel))
+    if os.path.isdir(full):
+        return _walk_files(root, _norm(rel))
+    if os.path.isfile(full):
+        return [_norm(rel)]
+    return []
+
+
+def _size(root: str, rels: Sequence[str]) -> int:
+    total = 0
+    for rel in rels:
+        try:
+            total += os.path.getsize(os.path.join(root, rel))
+        except OSError:
+            continue
+    return total
+
+
+def tracked_files(root: str) -> List[str]:
+    """git 跟踪文件（不是 git 仓库时回退为遍历，排除代码黑名单目录）
+
+    【必须用 -z】git ls-files 默认对非 ASCII 路径做 C 风格转义并加双引号
+    （core.quotepath）⇒ 会得到带引号的假路径，复制时在 Windows 上是非法文件名
+    （2026-12-05 实伤）。-z 输出原始字节、以 NUL 分隔。
+    """
+    try:
+        import subprocess
+        # 父进程无控制台时，不加 CREATE_NO_WINDOW 的子进程会在 Windows 上弹黑窗（守卫要求字面出现）
+        proc = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True,
+                              timeout=60, **_proc.hidden_kwargs())
+        if proc.returncode == 0:
+            raw = proc.stdout.decode("utf-8", "replace")
+            return [_norm(x) for x in raw.split("\0") if x.strip()]
+    except Exception:  # noqa: BLE001 回退遍历
+        pass
+    out: List[str] = []
+    for name in sorted(os.listdir(root)):
+        full = os.path.join(root, name)
+        if os.path.isfile(full):
+            out.append(name)
+        elif os.path.isdir(full) and not _is_excluded(name, CODE_EXCLUDE):
+            out.extend(_walk_files(root, name, skip_dirs=CODE_EXCLUDE))
+    return out
+
+
+# ════════════════════════════════════════════════════════════════════
+#  选择（默认集 / 校验 / 覆盖）
+# ════════════════════════════════════════════════════════════════════
+
+def _check_profile(profile: str) -> str:
+    key = str(profile or "").strip().lower()
+    if key not in PROFILES:
+        raise SelectionError("未知 profile：%r（只支持 full / clone）" % (profile,),
+                             code="E_TAKEAWAY_BAD_PROFILE")
+    return key
+
+
+def _check_id(raw: object) -> str:
+    iid = str(raw or "").strip()
+    if not iid:
+        raise SelectionError("条目 id 为空", code="E_TAKEAWAY_BAD_ITEM")
+    if iid not in ITEM_BY_ID:
+        raise SelectionError("未知条目：%r（可用 id：%s）" % (iid, ", ".join(ITEM_IDS)),
+                             code="E_TAKEAWAY_BAD_ITEM")
+    return iid
+
+
+def default_selection(profile: str) -> Dict[str, bool]:
+    """某 profile 的默认勾选（= 升级前各白名单常量的并集）"""
+    key = _check_profile(profile)
+    field = "default_full" if key == "full" else "default_clone"
+    return {i.id: bool(getattr(i, field)) for i in ITEMS}
+
+
+def normalize_selection(profile: str, *, items: Optional[object] = None,
+                        exclude: Optional[Sequence[str]] = None) -> Dict[str, bool]:
+    """把请求里的 items / exclude 归一到「id → 是否包含」
+
+    Args:
+        profile: full / clone
+        items:
+            · Mapping {id: bool}：逐项覆盖默认值（未提到的保持默认）；
+            · 字符串序列：完整选择（列出的为真，其余为假）；
+            · None：用 profile 默认值。
+        exclude: 要排除的 id（必选项 ⇒ E_TAKEAWAY_REQUIRED，不是静默忽略）。
+
+    Raises:
+        SelectionError: 未知 profile / 未知 id / 试图排除必选项。
+    """
+    base = default_selection(profile)
+    if items is not None:
+        if isinstance(items, Mapping):
+            for raw_id, flag in items.items():
+                iid = _check_id(raw_id)
+                if ITEM_BY_ID[iid].required and not flag:
+                    raise SelectionError(
+                        "「%s」是必须项，不能取消（代码骨架/前端产物/启动配置）"
+                        % ITEM_BY_ID[iid].label, code="E_TAKEAWAY_REQUIRED")
+                base[iid] = bool(flag)
+        elif isinstance(items, (list, tuple, set, frozenset)):
+            base = {iid: False for iid in ITEM_IDS}
+            for raw_id in items:
+                base[_check_id(raw_id)] = True
+        else:
+            raise SelectionError("items 必须是对象或 id 数组", code="E_TAKEAWAY_BAD_ITEM")
+    for raw_id in exclude or ():
+        iid = _check_id(raw_id)
+        if ITEM_BY_ID[iid].required:
+            raise SelectionError("「%s」是必须项，不能排除" % ITEM_BY_ID[iid].label,
+                                 code="E_TAKEAWAY_REQUIRED")
+        base[iid] = False
+    for iid in REQUIRED_IDS:
+        base[iid] = True
+    return base
+
+
+# ════════════════════════════════════════════════════════════════════
+#  跟踪清单的归属（保证「没有孤儿」：每个跟踪文件都能被一个条目认领）
+# ════════════════════════════════════════════════════════════════════
+
+def _match_tracked(rel: str, globs: Sequence[str]) -> bool:
+    rel = _norm(rel)
+    for g in globs:
+        raw = str(g or "")
+        if raw.strip() == "*":
+            return True
+        if raw.endswith("/"):
+            if rel.startswith(_norm(raw) + "/"):
+                return True
+        elif rel == _norm(raw):
+            return True
+    return False
+
+
+def is_secret_path(rel: str) -> bool:
+    """密钥类文件：绝不当代码带走（.env 只走 env 条目；.example 除外）"""
+    rel = _norm(rel)
+    if rel == ".env" or (rel.startswith(".env.") and not rel.endswith(".example")):
+        return True
+    return rel == ".secure_config.json"
+
+
+def tracked_pool(tracked: Sequence[str], *, section: str) -> List[str]:
+    """把跟踪清单分成 code 池 / docs 池（并剔除 CODE_EXCLUDE 与密钥文件）
+
+    section="code"：非 data/、非 docs/ 的跟踪文件；
+    section="docs"：docs/ 下的跟踪文件。
+    """
+    out: List[str] = []
+    for raw in tracked:
+        rel = _norm(raw)
+        if not rel or _is_excluded(rel, CODE_EXCLUDE) or is_secret_path(rel):
+            continue
+        if section == "docs":
+            if rel.startswith("docs/"):
+                out.append(rel)
+        else:
+            # static/ 由 static 条目按**文件系统**展开（构建产物多数未跟踪）；
+            # 跟踪清单里的 static 文件不再进代码池，避免 app/static 与 static/ 两份
+            if rel.startswith("data/") or rel.startswith("docs/") or rel.startswith("static/"):
+                continue
+            out.append(rel)
+    return out
+
+
+def assign_tracked(tracked: Sequence[str], *, section: str) -> Dict[str, List[str]]:
+    """跟踪文件 → 条目（按 ITEMS 顺序，先到先得；* 兜底）"""
+    pool = tracked_pool(tracked, section=section)
+    ids = [i.id for i in ITEMS
+           if i.source == SOURCE_TRACKED and (
+               i.group == "docs" if section == "docs" else i.group in ("code", "frontend"))]
+    out: Dict[str, List[str]] = {iid: [] for iid in ids}
+    for rel in pool:
+        for iid in ids:
+            if _match_tracked(rel, ITEM_BY_ID[iid].globs):
+                out[iid].append(rel)
+                break
+    return out
+
+
+# ════════════════════════════════════════════════════════════════════
+#  实测体积
+# ════════════════════════════════════════════════════════════════════
+
+def item_files(root: str, item: CatalogItem,
+               tracked: Optional[Sequence[str]] = None) -> List[str]:
+    """条目 → 文件清单（相对路径；不含仓库外的东西）"""
+    if item.source == SOURCE_ENV:
+        return [rel for rel in item.globs if _exists(root, rel)]
+    if item.source == SOURCE_FS:
+        out: List[str] = []
+        for rel in item.globs:
+            if _is_excluded(rel, DATA_NEVER):
+                continue
+            out.extend(_expand(root, rel))
+        return out
+    files = tracked if tracked is not None else tracked_files(root)
+    section = "docs" if item.group == "docs" else "code"
+    assigned = assign_tracked(files, section=section)
+    return list(assigned.get(item.id, []))
+
+
+def measure_items(root: str, *, tracked: Optional[Sequence[str]] = None,
+                  items: Optional[Sequence[CatalogItem]] = None
+                  ) -> Dict[str, Dict[str, object]]:
+    """逐条目实测（文件数 + 字节数）；纯读文件系统
+
+    truncated=True 表示该条目超过 MAX_FILES_PER_ITEM 后停止（体积少算，
+    必须如实标注，不许当成完整值）。
+    """
+    root = os.path.abspath(root)
+    if tracked is None:
+        tracked = tracked_files(root)
+    out: Dict[str, Dict[str, object]] = {}
+    for item in (items or ITEMS):
+        files = item_files(root, item, tracked)
+        truncated = len(files) > MAX_FILES_PER_ITEM
+        if truncated:
+            files = files[:MAX_FILES_PER_ITEM]
+        out[item.id] = {"files": len(files), "bytes": int(_size(root, files)),
+                        "truncated": bool(truncated)}
+    return out
+
+
+# ── 体积缓存（磁盘 + 内存；后台线程量）────────────────────────────────
+
+_CACHE_LOCK = threading.Lock()
+_MEASURING: set = set()
+_MEMORY: Dict[str, Tuple[float, Dict[str, Dict[str, object]]]] = {}
+
+
+def repo_root() -> str:
+    """仓库根（本模块位于 <repo>/agent/subagent/）"""
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def size_cache_path(root: str) -> str:
+    return os.path.join(os.path.abspath(root), "data", "exports", "takeaway",
+                        "catalog_sizes.json")
+
+
+def load_size_cache(root: str) -> Dict[str, Dict[str, object]]:
+    """读体积缓存（坏文件按没有缓存处理；不抛）"""
+    path = size_cache_path(root)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    raw_items = doc.get("items") if isinstance(doc, Mapping) else None
+    if not isinstance(raw_items, Mapping):
+        return {}
+    out: Dict[str, Dict[str, object]] = {}
+    for iid, entry in raw_items.items():
+        if iid not in ITEM_BY_ID or not isinstance(entry, Mapping):
+            continue
+        out[str(iid)] = dict(entry)
+    return out
+
+
+def _save_size_cache(root: str, entries: Mapping[str, Mapping[str, object]]) -> None:
+    path = size_cache_path(root)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    doc = {
+        "format": CATALOG_FORMAT + ".sizes",
+        "measured_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "items": {iid: dict(entry) for iid, entry in entries.items()},
+    }
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(doc, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+    os.replace(tmp, path)
+
+
+def _entry_fresh(entry: Mapping[str, object], ttl: int) -> bool:
+    try:
+        measured = float(entry.get("measured_epoch"))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return (time.time() - measured) <= max(0, int(ttl))
+
+
+def _measure_worker(root: str, ttl: int) -> None:
+    try:
+        tracked = tracked_files(root)
+        measured = measure_items(root, tracked=tracked)
+        stamp = time.time()
+        entries = {iid: {**val, "measured_epoch": stamp} for iid, val in measured.items()}
+        with _CACHE_LOCK:
+            _MEMORY[root] = (stamp, measured)
+        _save_size_cache(root, entries)
+    except Exception:  # noqa: BLE001 后台线程不许把进程带走
+        pass
+    finally:
+        with _CACHE_LOCK:
+            _MEASURING.discard(root)
+
+
+def ensure_measurement(root: str, *, ttl: int = SIZE_CACHE_TTL,
+                       force: bool = False) -> bool:
+    """确保体积在后台被测量（单飞）；返回 True 表示「正在测量」"""
+    root = os.path.abspath(root)
+    if not force:
+        cached = load_size_cache(root)
+        if cached and all(_entry_fresh(cached.get(iid, {}), ttl) for iid in ITEM_IDS):
+            return False
+    with _CACHE_LOCK:
+        if root in _MEASURING:
+            return True
+        _MEASURING.add(root)
+    threading.Thread(target=_measure_worker, args=(root, ttl),
+                     name="takeaway-catalog-measure", daemon=True).start()
+    return True
+
+
+def is_measuring(root: str) -> bool:
+    with _CACHE_LOCK:
+        return os.path.abspath(root) in _MEASURING
+
+
+# ════════════════════════════════════════════════════════════════════
+#  下发给 UI 的目录（条目 + 实测体积 + 两种 profile 的默认集）
+# ════════════════════════════════════════════════════════════════════
+
+def human_bytes(n: Optional[int]) -> str:
+    """人类可读体积（None ⇒ 破折号，不假装是 0）"""
+    if n is None:
+        return "—"
+    value = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024 or unit == "GB":
+            return ("%.0f %s" if unit == "B" else "%.1f %s") % (value, unit)
+        value /= 1024
+    return "%.1f GB" % value
+
+
+def catalog_payload(root: str, *, sizes: Optional[Mapping[str, Mapping[str, object]]] = None,
+                    measure: bool = True, refresh: bool = False,
+                    ttl: int = SIZE_CACHE_TTL) -> Dict[str, object]:
+    """目录 payload（条目 + 体积 + 默认集）
+
+    Args:
+        root: 仓库根
+        sizes: 测试注入（id → {files, bytes}）；缺省读磁盘缓存
+        measure: 缓存缺失/过期时是否在后台起测量（测试传 False）
+        refresh: 强制重量（起后台线程）
+        ttl: 缓存有效期（秒）
+    """
+    root = os.path.abspath(root)
+    if sizes is None:
+        cached = load_size_cache(root)
+        sizes = cached
+        if measure and (refresh or not cached or
+                        not all(_entry_fresh(cached.get(iid, {}), ttl) for iid in ITEM_IDS)):
+            ensure_measurement(root, ttl=ttl, force=refresh)
+    items_out: List[Dict[str, object]] = []
+    by_id: Dict[str, Dict[str, object]] = {}
+    for item in ITEMS:
+        raw = (sizes or {}).get(item.id) or {}
+        try:
+            nbytes = int(raw.get("bytes")) if raw.get("bytes") is not None else None  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            nbytes = None
+        try:
+            nfiles = int(raw.get("files")) if raw.get("files") is not None else None  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            nfiles = None
+        entry = {
+            "id": item.id,
+            "label": item.label,
+            "group": item.group,
+            "group_label": GROUP_LABELS.get(item.group, item.group),
+            "source": item.source,
+            "required": bool(item.required),
+            "default_full": bool(item.default_full),
+            "default_clone": bool(item.default_clone),
+            "risk": item.risk,
+            "secret": item.risk == "secret",
+            "large": item.risk == "large",
+            "notes": item.notes,
+            "globs": list(item.globs),
+            "files": nfiles,
+            "bytes": nbytes,
+            "size_text": human_bytes(nbytes),
+            "available": bool(nfiles) if nfiles is not None else None,
+            # ok=有实测值 / pending=还没量过 / stale=有旧值（会在后台重量）
+            "size_state": ("ok" if nbytes is not None and _entry_fresh(raw, ttl)
+                           else ("stale" if nbytes is not None else "pending")),
+        }
+        items_out.append(entry)
+        by_id[item.id] = entry
+
+    profiles_out: Dict[str, Dict[str, object]] = {}
+    for prof in PROFILES:
+        field = "default_full" if prof == "full" else "default_clone"
+        ids = [i.id for i in ITEMS if getattr(i, field)]
+        known = [by_id[i]["bytes"] for i in ids if by_id[i]["bytes"] is not None]
+        complete = len(known) == len(ids)
+        profiles_out[prof] = {
+            "items": ids,
+            "total_bytes": int(sum(known)) if known else 0,
+            "total_text": human_bytes(int(sum(known))) if known else "—",
+            "complete": complete,
+            "has_secret": any(by_id[i]["secret"] for i in ids),
+        }
+    return {
+        "format": CATALOG_FORMAT,
+        "groups": [{"id": gid, "label": glabel} for gid, glabel in GROUPS],
+        "items": items_out,
+        "profiles": profiles_out,
+        "required": list(REQUIRED_IDS),
+        "measuring": is_measuring(root),
+        "complete": all(e["bytes"] is not None for e in items_out),
+        "ttl_seconds": int(ttl),
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }

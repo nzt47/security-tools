@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from agent.utils import proc as _proc
+from agent.subagent import takeaway_catalog as _cat
 
 __all__ = [
     "PROFILES",
@@ -63,71 +63,10 @@ PROFILE_LABELS: Dict[str, str] = {
     "clone": "独立分身",
 }
 
-#: 代码里**永远不带**的顶层目录（测试/CI 产物/派生报告/编辑器缓存）
-_CODE_EXCLUDE = (
-    "tests/", ".ci_logs/", ".superpowers/", ".github/", ".claude/",
-    ".worktrees/", ".pytest_cache/", ".ruff_cache/", ".mypy_cache/",
-    "node_modules/", "reports/", "_tmp_rootcause_probe/", "htmlcov/",
-    "coverage_report/", "__pycache__/", "Yunshu.egg-info/",
-)
-
-#: clone 只带这些文档（设计记忆够用即可；full 带全部 docs/）
-_CLONE_DOC_DIRS = ("docs/ui/", "docs/handoff/")
-
-#: 两种 profile 都带的运行期状态（设置/身份/能力清单）
-_DATA_ALWAYS: Tuple[str, ...] = (
-    "data/ui_settings.json",
-    "data/tools_config.json",
-    "data/llm_gate_config.json",
-    "data/scheduler_overrides.json",
-    "data/descriptors.json",
-    "data/skills_mgmt.json",
-    "data/capability_manifest.json",
-    "data/alarms_sources.json",
-    "data/tool_definitions",
-    "data/skills_repo",
-)
-
-#: 只有 full 带：会话历史 + 记忆 + 知识/消化 + 经验 + 策略
-_DATA_FULL_HISTORY: Tuple[str, ...] = (
-    "data/messages.jsonl",
-    "data/session_events",
-    "data/memory",
-    "data/skill_vectors",
-    "data/rag",
-    "knowledge",
-    "memory_data",
-    "data/digestion",
-    "data/ingestion",
-    "data/experience",
-    "data/policies",
-    "data/feedback",
-    "data/alarms",
-    "data/ci",
-)
-
-#: 只有 full 且显式开启才带（体积大或纯排障）
-_DATA_FULL_OPTIONAL: Dict[str, Tuple[str, ...]] = {
-    "audit": ("data/audit",),
-    "lifetrace": ("data/lifetrace",),
-    "health": ("data/health",),
-    "replays": ("data/replays",),
-}
-
-#: clone 的最小数据骨架（只放"能启动 + 能回答"所需，其余由首跑自检生成）
-_DATA_CLONE: Tuple[str, ...] = (
-    "data/ui_settings.json",
-    "data/tools_config.json",
-    "data/tool_definitions",
-)
-
-#: 任何 profile 都不带（日志/回放/导出/截图/临时/缓存）
-_DATA_NEVER = (
-    "data/logs", "data/exports", "data/replays", "data/snapshots",
-    "data/cache", "data/mock", "data/_shots", "data/_shots_light",
-    "data/_shots_ui_merge", "data/_ci_art", "data/_runtime", "data/_backup",
-    "data/planning", "data/ask", "data/assets",
-)
+#: 内容目录是**单一真源**（条目 / 默认集 / 校验都在 takeaway_catalog）
+#: 本模块只负责：按条目选文件 → 装成 TakeawaySelection → 写 manifest。
+_CODE_EXCLUDE = _cat.CODE_EXCLUDE
+_DATA_NEVER = _cat.DATA_NEVER
 
 
 @dataclass
@@ -142,6 +81,9 @@ class TakeawaySelection:
     bundle: List[str] = field(default_factory=list)
     env_action: str = "skip"          # skip | copy | rotate_token
     env_reason: str = ""
+    items: Dict[str, Dict[str, object]] = field(default_factory=dict)
+    selection: List[str] = field(default_factory=list)
+    excluded_items: Dict[str, str] = field(default_factory=dict)
     excluded: Dict[str, str] = field(default_factory=dict)
     bytes_code: int = 0
     bytes_docs: int = 0
@@ -159,83 +101,40 @@ class TakeawaySelection:
         }
 
 
+# ── 文件系统助手（实现在 takeaway_catalog，这里保留同名薄封装）──────────
+# 【为什么留薄封装】本模块的公开行为不变；把 git 遍历/目录展开收进目录层后，
+# 只有一处实现（口径 §21「单一真源」），这里只是让老调用点不用改。
+
 def _norm(path: str) -> str:
-    return str(path or "").replace("\\", "/").strip("/")
+    return _cat._norm(path)
 
 
 def _is_excluded(rel: str, prefixes: Iterable[str]) -> bool:
-    rel = _norm(rel)
-    return any(rel == _norm(p) or rel.startswith(_norm(p) + "/") for p in prefixes if _norm(p))
+    return _cat._is_excluded(rel, prefixes)
 
 
 def _walk_files(root: str, rel_dir: str,
                 skip_dirs: Sequence[str] = ()) -> List[str]:
-    """目录下的相对文件路径（不跟随符号链接；按字典序）"""
-    base = os.path.join(root, rel_dir)
-    out: List[str] = []
-    if not os.path.isdir(base):
-        return out
-    for dirpath, dirnames, filenames in os.walk(base):
-        dirnames[:] = sorted(d for d in dirnames if d not in (".git", "__pycache__"))
-        rel_dirpath = _norm(os.path.relpath(dirpath, root))
-        if skip_dirs and _is_excluded(rel_dirpath, skip_dirs):
-            dirnames[:] = []
-            continue
-        for name in sorted(filenames):
-            out.append(_norm(os.path.join(rel_dirpath, name)))
-    return out
+    return _cat._walk_files(root, rel_dir, skip_dirs)
 
 
 def _tracked_files(root: str) -> List[str]:
-    """git 跟踪文件（不是 git 仓库时回退为遍历，排除代码黑名单目录）
-
-    【必须用 `-z`】`git ls-files` 默认对非 ASCII 路径做 C 风格转义并加双引号
-    （core.quotepath）⇒ 会得到 `"docs/zh/xxx.md"` 这种带引号的假路径，复制时
-    在 Windows 上是非法文件名（2026-12-05 实伤）。`-z` 输出原始字节、以 NUL 分隔。
-    """
-    try:
-        import subprocess
-        # 父进程无控制台时，不加 CREATE_NO_WINDOW 的子进程会在 Windows 上弹黑窗（守卫要求字面出现）
-        proc = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True,
-                              timeout=60, **_proc.hidden_kwargs())
-        if proc.returncode == 0:
-            raw = proc.stdout.decode("utf-8", "replace")
-            return [_norm(x) for x in raw.split("\0") if x.strip()]
-    except Exception:  # noqa: BLE001 回退遍历
-        pass
-    out: List[str] = []
-    for name in sorted(os.listdir(root)):
-        full = os.path.join(root, name)
-        if os.path.isfile(full):
-            out.append(name)
-        elif os.path.isdir(full) and not _is_excluded(name, _CODE_EXCLUDE):
-            out.extend(_walk_files(root, name, skip_dirs=_CODE_EXCLUDE))
-    return out
+    return _cat.tracked_files(root)
 
 
 def _size(root: str, rels: Sequence[str]) -> int:
-    total = 0
-    for rel in rels:
-        try:
-            total += os.path.getsize(os.path.join(root, rel))
-        except OSError:
-            continue
-    return total
+    return _cat._size(root, rels)
 
 
 def _exists(root: str, rel: str) -> bool:
-    return os.path.exists(os.path.join(root, _norm(rel)))
+    return _cat._exists(root, rel)
 
 
 def _expand(root: str, rels: Sequence[str]) -> List[str]:
-    """把「文件或目录」展开成文件清单（目录递归）"""
+    """把「文件或目录」展开成文件清单（目录递归；保留入参顺序）"""
     out: List[str] = []
     for rel in rels:
-        full = os.path.join(root, _norm(rel))
-        if os.path.isdir(full):
-            out.extend(_walk_files(root, _norm(rel)))
-        elif os.path.isfile(full):
-            out.append(_norm(rel))
+        out.extend(_cat._expand(root, _norm(rel)))
     return sorted(set(out))
 
 
@@ -270,106 +169,147 @@ def takeaway_rotate_api_token(env_text: str, *, new_token: Optional[str] = None)
 
 
 def takeaway_resolve_selection(repo_root: str, profile: str, *,
-                      include_env: bool = False,
-                      with_audit: bool = False,
-                      with_lifetrace: bool = False,
-                      with_health: bool = False,
-                      with_replays: bool = False,
+                      items: Optional[object] = None,
+                      exclude: Optional[Sequence[str]] = None,
+                      include_env: Optional[bool] = None,
+                      with_audit: Optional[bool] = None,
+                      with_lifetrace: Optional[bool] = None,
+                      with_health: Optional[bool] = None,
+                      with_replays: Optional[bool] = None,
                       tracked: Optional[Sequence[str]] = None) -> TakeawaySelection:
-    """按 profile 选文件（纯函数：只读文件系统，不写不联网）
+    """按「内容目录」选文件（纯函数：只读文件系统，不写不联网）
 
     Args:
         repo_root: 仓库根（读 git ls-files 与 data/ 现状）
         profile: full / clone
-        include_env: 是否带 .env（full 原样 / clone 轮换令牌）
-        with_audit / with_lifetrace / with_health / with_replays: full 的可选大件
+        items: 条目选择（{id: bool} 逐项覆盖 / id 列表=完整选择 / None=profile 默认）
+        exclude: 要排除的条目 id（必选项 ⇒ SelectionError，不是静默忽略）
+        include_env / with_audit / with_lifetrace / with_health / with_replays:
+            **兼容旧调用方**的布尔开关；None = 用目录里的默认值。
+            （CLI 与后台构建现在都走 items，这几个只为老脚本/老用例保留）
         tracked: 测试注入用（缺省读 git ls-files）
+
+    Raises:
+        SelectionError: 未知 profile / 未知条目 / 试图取消必选项。
     """
-    profile = str(profile or "").strip().lower()
-    if profile not in PROFILES:
-        raise ValueError("未知 profile: %r（只支持 full / clone）" % (profile,))
+    key = _cat._check_profile(profile)
     root = os.path.abspath(repo_root)
+    chosen = _cat.normalize_selection(key, items=items, exclude=exclude)
+    for iid, flag in (("env", include_env), ("audit", with_audit),
+                      ("lifetrace", with_lifetrace), ("health", with_health),
+                      ("replays", with_replays)):
+        if flag is not None:
+            chosen[iid] = bool(flag)
+
     files = [_norm(x) for x in (tracked if tracked is not None else _tracked_files(root))]
 
-    sel = TakeawaySelection(profile=profile)
-    action, reason = takeaway_env_action(profile, include_env)
+    sel = TakeawaySelection(profile=key)
+    sel.selection = [i.id for i in _cat.ITEMS if chosen.get(i.id)]
+    action, reason = takeaway_env_action(key, bool(chosen.get("env")))
     sel.env_action, sel.env_reason = action, reason
 
-    # ── 代码：跟踪文件 - 测试/CI/派生/无 YAML 的 data（data 走白名单） ──
-    for rel in files:
-        if _is_excluded(rel, _CODE_EXCLUDE):
-            continue
-        # .env 与密钥类文件**绝不当代码带走**（.env 只走 env_action 的显式开关）
-        if rel == ".env" or (rel.startswith(".env.") and not rel.endswith(".example")):
-            sel.excluded[rel] = "密钥文件：只按 --include-env 处理"
-            continue
-        if rel in (".secure_config.json",):
+    # ── 密钥类文件**绝不当代码带走**（.env 只走 env 条目） ──
+    for raw in files:
+        rel = _norm(raw)
+        if _cat.is_secret_path(rel):
+            if not chosen.get("env") or rel != ".env":
+                sel.excluded[rel] = "密钥文件：只按「环境变量（.env）」条目处理"
+        elif rel == ".secure_config.json":
             sel.excluded[rel] = "密钥/安全配置：不随代码带走"
+
+    code_assign = _cat.assign_tracked(files, section="code")
+    docs_assign = _cat.assign_tracked(files, section="docs")
+
+    for item in _cat.ITEMS:
+        if not chosen.get(item.id):
             continue
-        if rel.startswith("data/") or rel.startswith("docs/"):
+        # ── .env：不进 app/，由构建脚本写到包内 env/.env ──
+        if item.source == _cat.SOURCE_ENV:
+            present = _exists(root, ".env")
+            sel.items[item.id] = _item_entry(item, [".env"] if present else [],
+                                             _size(root, [".env"]) if present else 0)
             continue
-        sel.code.append(rel)
-    sel.code = sorted(set(sel.code))
-    sel.bytes_code = _size(root, sel.code)
-
-    # ── 文档：full 全量；clone 只带设计记忆（docs/ui + docs/handoff） ──
-    doc_files = [rel for rel in files if rel.startswith("docs/")]
-    if profile == "clone":
-        doc_files = [rel for rel in doc_files
-                     if any(rel.startswith(d) for d in _CLONE_DOC_DIRS)]
-    sel.docs = sorted(set(doc_files))
-    sel.bytes_docs = _size(root, sel.docs)
-
-    # ── 前端产物：static/（部署用的构建结果；源在 yunshu-ui/ 由代码段带走） ──
-    sel.static = _expand(root, ["static"]) if _exists(root, "static") else []
-    sel.bytes_static = _size(root, sel.static)
-
-    # ── 运行期数据：白名单 ──
-    wanted: List[str] = list(_DATA_ALWAYS if profile == "full" else _DATA_CLONE)
-    if profile == "full":
-        wanted.extend(_DATA_FULL_HISTORY)
-        if with_audit:
-            wanted.extend(_DATA_FULL_OPTIONAL["audit"])
-        if with_lifetrace:
-            wanted.extend(_DATA_FULL_OPTIONAL["lifetrace"])
-        if with_health:
-            wanted.extend(_DATA_FULL_OPTIONAL["health"])
-        if with_replays:
-            wanted.extend(_DATA_FULL_OPTIONAL["replays"])
-    picked: List[str] = []
-    for rel in wanted:
-        if _is_excluded(rel, _DATA_NEVER):
-            sel.excluded[_norm(rel)] = "命中 never 名单"
+        # ── 跟踪文件（代码 / 前端源码 / 文档）──
+        if item.source == _cat.SOURCE_TRACKED:
+            rels = docs_assign.get(item.id, []) if item.group == "docs" \
+                else code_assign.get(item.id, [])
+            if item.group == "docs":
+                sel.docs.extend(rels)
+            else:
+                sel.code.extend(rels)
+            sel.items[item.id] = _item_entry(item, rels, _size(root, rels))
             continue
-        if not _exists(root, rel):
-            sel.excluded[_norm(rel)] = "本机不存在"
+        # ── 分身身份：优先仓库根 bundle.json ──
+        if item.id == "bundle":
+            picked = ""
+            for rel in item.globs:
+                if _exists(root, rel):
+                    picked = rel
+                    break
+            sel.bundle = [picked] if picked else []
+            sel.items[item.id] = _item_entry(item, [picked] if picked else [],
+                                             _size(root, [picked]) if picked else 0)
             continue
-        picked.extend(_expand(root, [rel]))
-    sel.data = sorted(set(picked))
-    sel.bytes_data = _size(root, sel.data)
+        # ── 运行期数据 / 前端产物：按路径展开 ──
+        found: List[str] = []
+        for rel in item.globs:
+            if _is_excluded(rel, _DATA_NEVER):
+                sel.excluded[_norm(rel)] = "按口径不带（日志/回放/导出/临时）"
+                continue
+            if not _exists(root, rel):
+                sel.excluded[_norm(rel)] = "本机不存在"
+                continue
+            found.extend(_expand(root, [rel]))
+        unique = sorted(set(found))
+        if item.id == "static":
+            sel.static = unique
+        else:
+            sel.data.extend(unique)
+        sel.items[item.id] = _item_entry(item, unique, _size(root, unique))
 
-    # ── 分身 bundle（clone 必须带一个；full 作为"可导入样本"） ──
-    for rel in ("bundle.json", "data/subagent_bundle.json"):
-        if _exists(root, rel):
-            sel.bundle.append(rel)
-
-    # ── 被排除的大件（写进 manifest，让使用者知道"包里没有什么"） ──
+    # ── 未选中的条目：写进 manifest 的「包里没有什么」 ──
+    for item in _cat.ITEMS:
+        if chosen.get(item.id):
+            continue
+        reason = _not_selected_reason(key, item)
+        sel.excluded_items[item.id] = reason
+        for rel in item.globs:
+            if str(rel).strip() == "*":
+                continue
+            sel.excluded.setdefault(_norm(rel), reason)
     for rel in _DATA_NEVER:
         if _exists(root, rel):
-            sel.excluded[_norm(rel)] = "按口径不带（日志/回放/导出/临时）"
-    if profile == "clone":
-        for rel in _DATA_FULL_HISTORY:
-            if _exists(root, rel):
-                sel.excluded[_norm(rel)] = "clone 不带历史"
-    if profile == "full":
-        for key, rels in _DATA_FULL_OPTIONAL.items():
-            enabled = {"audit": with_audit, "lifetrace": with_lifetrace,
-                       "health": with_health, "replays": with_replays}[key]
-            if not enabled:
-                for rel in rels:
-                    if _exists(root, rel):
-                        sel.excluded[_norm(rel)] = "可选大件未开启（--with-%s）" % key
+            sel.excluded.setdefault(_norm(rel), "按口径不带（日志/回放/导出/临时）")
+
+    sel.code = sorted(set(sel.code))
+    sel.docs = sorted(set(sel.docs))
+    sel.data = sorted(set(sel.data))
+    sel.static = sorted(set(sel.static))
+    sel.bytes_code = _size(root, sel.code)
+    sel.bytes_docs = _size(root, sel.docs)
+    sel.bytes_data = _size(root, sel.data)
+    sel.bytes_static = _size(root, sel.static)
     return sel
+
+
+def _item_entry(item: "_cat.CatalogItem", rels: Sequence[str], nbytes: int) -> Dict[str, object]:
+    """manifest / 摘要里的一条「实际包含的条目」"""
+    return {
+        "id": item.id, "label": item.label, "group": item.group,
+        "files": len(rels), "bytes": int(nbytes),
+        "required": bool(item.required), "risk": item.risk,
+    }
+
+
+def _not_selected_reason(profile: str, item: "_cat.CatalogItem") -> str:
+    """没带这个条目的原因（写进 manifest.excluded，用户能看懂）"""
+    if item.id == "env" and item.source == _cat.SOURCE_ENV:
+        return "含 .env 明文：默认不带（勾选后才会打进包）"
+    if profile == "clone" and item.default_full and not item.default_clone:
+        return "clone 不带（只随母体迁移）"
+    if item.risk == "large":
+        return "未勾选（大件默认不带）"
+    return "未勾选（可选条目）"
 
 
 def _sha256_file(path: str) -> str:
@@ -411,6 +351,15 @@ def takeaway_manifest(sel: TakeawaySelection, *, root: str = "",
             "total": sel.total_bytes,
         },
         "env": {"action": sel.env_action, "reason": sel.env_reason},
+        # 实际包含 / 未包含的**条目**（UI 的勾选与产物逐项对得上，不用靠"记得"）
+        "items": {
+            "format": "yunshu.takeaway.items.v1",
+            "included": [dict(sel.items[iid]) for iid in sel.selection if iid in sel.items],
+            "excluded": [
+                {"id": iid, "label": _cat.ITEM_BY_ID[iid].label, "reason": why}
+                for iid, why in sel.excluded_items.items() if iid in _cat.ITEM_BY_ID
+            ],
+        },
         "secrets": {
             "contains_secrets": sel.env_action in ("copy", "rotate_token"),
             "note": ("包内含 .env（密钥）；只应经离线介质传递，不要上传到任何在线位置"
@@ -580,7 +529,7 @@ sh start.sh ~/yunshu
 
 ## 校验
 
-- `pack_manifest.json.checksums` 里是逐文件 sha256；`excluded` 写明**包里没有什么**（日志/回放/缓存/未开启的大件）。
+- `pack_manifest.json.checksums` 里是逐文件 sha256；`items` 是**实际包含的条目**（与界面勾选逐项对得上），`excluded` 写明**包里没有什么**（日志/回放/缓存/未勾选的条目）。
 - 目标机先跑 `install`（自动备份）再 `start`；启动后打开 <http://127.0.0.1:5678/chat>。
 - 独立分身首跑建议：先看「设置中心 → 开关」确认模型密钥，再在「分身」里导入/新建自己的身份。
 
@@ -602,5 +551,7 @@ def takeaway_summary(sel: TakeawaySelection) -> Dict[str, object]:
                   "data": sel.bytes_data, "static": sel.bytes_static,
                   "total": sel.total_bytes},
         "env_action": sel.env_action,
+        "items": [dict(sel.items[iid]) for iid in sel.selection if iid in sel.items],
+        "excluded_items": dict(sel.excluded_items),
         "excluded": dict(sorted(sel.excluded.items())),
     }

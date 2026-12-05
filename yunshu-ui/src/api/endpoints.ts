@@ -702,6 +702,7 @@ export const subagentRunMessage = (runId: string) => `/api/subagent/runs/${encod
 export const subagentRunInterrupt = (runId: string) => `/api/subagent/runs/${encodeURIComponent(runId)}/interrupt`;
 // 带走包（2026-12-05）：母体完整迁移 / 独立分身 —— 后台构建、状态、取消、下载（下载受保护，走 hubDownload）
 export const TAKEAWAY_PROFILES = '/api/takeaway/profiles';
+export const TAKEAWAY_CATALOG = '/api/takeaway/catalog';
 export const TAKEAWAY_BUILD = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/build`;
 export const TAKEAWAY_STATUS = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/status`;
 export const TAKEAWAY_CANCEL = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/cancel`;

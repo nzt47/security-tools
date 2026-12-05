@@ -11,8 +11,13 @@
     # 独立分身（.env 轮换 FLASK_API_TOKEN；不带历史）
     python scripts/build_takeaway_pack.py --profile clone --include-env --dest D:\\packs
 
-    # 先看会带什么（不写盘）
+    # 先看会带什么（不写盘；逐条目列出体积）
     python scripts/build_takeaway_pack.py --profile full --dry-run
+
+    # 按条目定制（条目 id 见 GET /api/takeaway/catalog 或 --dry-run 输出）
+    python scripts/build_takeaway_pack.py --profile full \
+        --items code_backend,code_entry,code_scripts,code_ui_src,static,code_other,docs_ui,docs_handoff,settings_ui
+    python scripts/build_takeaway_pack.py --profile full --exclude lifetrace,health,replays
 
     # 复用已构建离线包的运行时/依赖
     python scripts/build_takeaway_pack.py --profile clone --include-env \
@@ -48,6 +53,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--dest", default="", help="输出目录（产物写在这里；默认 data/exports/takeaway）")
     ap.add_argument("--repo", default="", help="仓库根（默认本脚本所在仓库）")
     ap.add_argument("--name", default="", help="包目录名（默认 云枢-<profile>-时间戳）")
+    ap.add_argument("--items", default="",
+                    help="按「内容目录」的条目 id 精确选择（逗号分隔；**完整选择**，"
+                         "列出的带走、其余不带；必须项恒带）")
+    ap.add_argument("--exclude", default="",
+                    help="在默认选择上排除若干条目（逗号分隔；必须项会报错）")
     ap.add_argument("--include-env", action="store_true",
                     help="把 .env 打进包（含密钥；clone 会轮换 FLASK_API_TOKEN）")
     ap.add_argument("--with-audit", dest="with_audit", action="store_true", default=True,
@@ -184,11 +194,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     dest_root = os.path.abspath(args.dest or os.path.join(repo, "data", "exports", "takeaway"))
     name = str(args.name or "").strip() or "云枢-%s-%s" % (profile, datetime.now().strftime("%Y%m%d-%H%M"))
 
+    # 条目：--items 是**完整选择**（列出的带走），否则用 profile 默认 + --exclude。
+    # 给了 --items 就不再叠加旧的 --with-* 开关（两套口径同时用会互相覆盖）。
+    items_arg = [x.strip() for x in str(args.items or "").split(",") if x.strip()]
+    exclude_arg = [x.strip() for x in str(args.exclude or "").split(",") if x.strip()]
     try:
-        sel = T.takeaway_resolve_selection(
-            repo, profile, include_env=bool(args.include_env),
-            with_audit=bool(args.with_audit), with_lifetrace=bool(args.with_lifetrace),
-            with_health=bool(args.with_health), with_replays=bool(args.with_replays))
+        if items_arg:
+            sel = T.takeaway_resolve_selection(repo, profile, items=items_arg,
+                                               tracked=None)
+        else:
+            sel = T.takeaway_resolve_selection(
+                repo, profile, include_env=bool(args.include_env), exclude=exclude_arg,
+                with_audit=bool(args.with_audit), with_lifetrace=bool(args.with_lifetrace),
+                with_health=bool(args.with_health), with_replays=bool(args.with_replays))
     except ValueError as exc:
         print("[takeaway] %s" % exc, file=sys.stderr)
         return 2
@@ -284,6 +302,7 @@ def _dry_text(summary: Dict[str, object], name: str, dest: str) -> str:
     b = summary.get("bytes") or {}
     c = summary.get("counts") or {}
     excluded = summary.get("excluded") or {}
+    items = summary.get("items") or []
     lines = [
         "[takeaway] dry-run  name=%s  dest=%s" % (name, dest),
         "  profile : %s（%s）" % (summary.get("profile"), summary.get("label")),
@@ -294,8 +313,22 @@ def _dry_text(summary: Dict[str, object], name: str, dest: str) -> str:
         "  total   : %s" % _human(int(b.get("total") or 0)),
         "  env     : %s" % summary.get("env_action"),
     ]
+    if items:
+        lines.append("  条目（%d 个）：" % len(items))
+        for it in items:
+            lines.append("    - %-16s %7s  %s%s" % (
+                it.get("id"), _human(int(it.get("bytes") or 0)),
+                "必须  " if it.get("required") else "可选  ",
+                it.get("label")))
+    not_selected = summary.get("excluded_items") or {}
+    if not_selected:
+        lines.append("  未包含的条目（%d 个）：" % len(not_selected))
+        for iid, why in list(not_selected.items())[:12]:
+            lines.append("    - %s（%s）" % (iid, why))
+        if len(not_selected) > 12:
+            lines.append("    … 其余 %d 个见 manifest" % (len(not_selected) - 12))
     if excluded:
-        lines.append("  不带（%d 项）：" % len(excluded))
+        lines.append("  不带（路径 %d 项）：" % len(excluded))
         for k, v in list(excluded.items())[:12]:
             lines.append("    - %s（%s）" % (k, v))
         if len(excluded) > 12:

@@ -1,0 +1,283 @@
+"""带走包「内容目录」单测（2026-12-05）
+
+为什么要测（这一层新引入的三类风险）：
+
+1. 目录漏项：把 5 组白名单常量收成一张表时，只要有一个跟踪文件没被任何条目认领，
+   它就会静默消失（包看起来正常、装完少东西）。判据是「归属并集 == 代码/文档池」。
+2. 默认漂移：条目化之后 full / clone 的默认勾选必须与升级前的产物逐项一致，
+   否则"内容目录"这个新功能顺手改了带走范围（用户没点任何东西）。
+3. 必选项被取消：代码骨架/前端产物是必须项，前后端都不可取消；后端必须报错
+   （不是静默忽略，也不是悄悄塞回去）。
+
+体积一条单独钉：缺项必须是 None / pending，不许当 0（那会把"没量"说成"没内容"）。
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent.subagent import takeaway as T  # noqa: E402
+from agent.subagent import takeaway_catalog as C  # noqa: E402
+
+#: 升级前 full 的白名单并集（逐项锁定；改这一行 = 明确改带走范围）
+FULL_DEFAULT = {
+    "code_backend", "code_entry", "code_scripts", "code_ui_src", "static",
+    "code_other", "docs_ui", "docs_handoff", "docs_all",
+    "settings_ui", "settings_runtime", "tool_definitions", "skills_repo", "bundle",
+    "sessions", "memory", "knowledge", "digestion", "feedback", "audit",
+}
+#: 升级前 clone 的白名单并集
+CLONE_DEFAULT = {
+    "code_backend", "code_entry", "code_scripts", "code_ui_src", "static",
+    "code_other", "docs_ui", "docs_handoff",
+    "settings_ui", "tool_definitions", "bundle", "env",
+}
+
+FILES = {
+    "app_server.py": "print('server')\n",
+    "config.yaml": "app: yunshu\n",
+    "AGENTS.md": "# agents\n",
+    "agent/core.py": "VALUE = 1\n",
+    "plugins/demo.py": "NAME = 'demo'\n",
+    "scripts/tool.py": "print('t')\n",
+    "yunshu-ui/src/App.tsx": "export default 1\n",
+    "workspace/notes.txt": "w\n",
+    "deploy/run.ps1": "echo hi\n",
+    "tests/test_x.py": "def test_x(): pass\n",
+    "docs/ui/a.md": "# a\n",
+    "docs/handoff/h.md": "# h\n",
+    "docs/zh/b.md": "# b\n",
+    "static/index.html": "<html></html>\n",
+    "static/assets/app.js": "console.log(1)\n",
+    ".env.example": "FLASK_API_TOKEN=\n",
+    "data/ui_settings.json": "{}",
+    "data/tools_config.json": "{}",
+    "data/llm_gate_config.json": "{}",
+    "data/scheduler_overrides.json": "{}",
+    "data/alarms_sources.json": "{}",
+    "data/descriptors.json": "{}",
+    "data/skills_mgmt.json": "{}",
+    "data/capability_manifest.json": "{}",
+    "data/tool_definitions/x.yaml": "name: x\n",
+    "data/skills_repo/demo/skill.md": "---\nname: demo\n---\n",
+    "bundle.json": '{"name": "demo"}',
+    "data/messages.jsonl": '{"m": 1}\n',
+    "data/session_events/e1.jsonl": '{"e": 1}\n',
+    "data/memory/m.json": "{}",
+    "memory_data/md.json": "{}",
+    "data/skill_vectors/v.json": "{}",
+    "data/rag/r.json": "{}",
+    "knowledge/k.md": "# k\n",
+    "data/digestion/d.json": "{}",
+    "data/ingestion/i.json": "{}",
+    "data/experience/x.json": "{}",
+    "data/policies/p.json": "{}",
+    "data/feedback/f.json": "{}",
+    "data/alarms/a.json": "{}",
+    "data/ci/status.json": "{}",
+    "data/audit/audit_chain.db": "sqlite",
+    "data/audit/audit_signing_key.pem": "PRIVATE KEY\n",
+    "data/lifetrace/t.jsonl": '{"t": 1}\n',
+    "data/health/h.json": "{}",
+    "data/replays/r.json": "{}",
+    "data/logs/x.log": "noise\n",
+    "data/exports/out.txt": "noise\n",
+    "data/_shots/s.png": "png",
+}
+
+
+def _make_repo(tmp: Path) -> Path:
+    for rel, text in FILES.items():
+        p = tmp / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    (tmp / ".env").write_text("FLASK_API_TOKEN=old\nMODEL_API_KEY=keep-me\n", encoding="utf-8")
+    return tmp
+
+
+#: .env 是未跟踪的（现实中 gitignore），所以不进 tracked 清单
+TRACKED = sorted(FILES)
+
+
+def _sizes(repo: Path):
+    return C.measure_items(str(repo), tracked=TRACKED)
+
+
+class TestCatalogShape:
+    def test_条目字段齐全且_id_唯一(self):
+        ids = [i.id for i in C.ITEMS]
+        assert len(ids) == len(set(ids)) == len(C.ITEM_IDS)
+        for item in C.ITEMS:
+            assert item.label and item.group in C.GROUP_LABELS
+            assert item.source in (C.SOURCE_TRACKED, C.SOURCE_FS, C.SOURCE_ENV)
+            assert item.globs, item.id
+            if item.required:
+                assert item.default_full and item.default_clone, "必须项默认必须带"
+
+    def test_只有代码骨架与前端产物是必须项(self):
+        assert set(C.REQUIRED_IDS) == {
+            "code_backend", "code_entry", "code_scripts", "code_ui_src", "static",
+            "code_other",
+        }
+
+    def test_默认集与升级前逐项一致(self):
+        assert {k for k, v in C.default_selection("full").items() if v} == FULL_DEFAULT
+        assert {k for k, v in C.default_selection("clone").items() if v} == CLONE_DEFAULT
+
+    def test_条目里没有_never_名单(self):
+        for item in C.ITEMS:
+            for glob in item.globs:
+                assert not C._is_excluded(glob, C.DATA_NEVER), (item.id, glob)
+
+
+class TestCoverage:
+    def test_代码与文档池全部被条目认领且不重复(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        sel = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
+        code_assign = C.assign_tracked(TRACKED, section="code")
+        docs_assign = C.assign_tracked(TRACKED, section="docs")
+        code_items = [i.id for i in C.ITEMS
+                      if i.source == C.SOURCE_TRACKED and i.group in ("code", "frontend")]
+        docs_items = [i.id for i in C.ITEMS
+                      if i.source == C.SOURCE_TRACKED and i.group == "docs"]
+        code_union = [f for iid in code_items for f in code_assign[iid]]
+        docs_union = [f for iid in docs_items for f in docs_assign[iid]]
+        assert sorted(code_union) == sorted(sel.code), "代码归属必须与选区逐字一致"
+        assert sorted(docs_union) == sorted(sel.docs), "文档归属必须与选区逐字一致"
+        assert len(code_union) == len(set(code_union)), "同一文件不能落进两个条目"
+        # 全量覆盖：池里的每个跟踪文件都有条目（没有孤儿）
+        assert set(code_union) == set(C.tracked_pool(TRACKED, section="code"))
+        assert set(docs_union) == set(C.tracked_pool(TRACKED, section="docs"))
+
+    def test_真实仓库的代码与文档条目都能匹配到文件(self):
+        tracked = C.tracked_files(str(ROOT))
+        assert tracked, "拿不到 git 跟踪清单（用例前提）"
+        code_assign = C.assign_tracked(tracked, section="code")
+        docs_assign = C.assign_tracked(tracked, section="docs")
+        for iid in ("code_backend", "code_entry", "code_scripts", "code_ui_src"):
+            assert code_assign[iid], "条目死链（glob 匹配不到任何文件）：%s" % iid
+        for iid in ("docs_ui", "docs_handoff"):
+            assert docs_assign[iid], "条目死链（glob 匹配不到任何文件）：%s" % iid
+        # 真实仓库也不许有孤儿
+        assert set(f for iid in code_assign for f in code_assign[iid]) == \
+            set(C.tracked_pool(tracked, section="code"))
+
+    def test_密钥文件不会漏进代码(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        sel = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
+        assert ".env" not in sel.code
+        assert ".env.example" in sel.code, ".env.example 不是密钥，要随代码带走"
+        assert ".env" in sel.excluded
+
+
+class TestSelection:
+    def test_必选项不能被_exclude_排除(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        with pytest.raises(C.SelectionError) as ei:
+            T.takeaway_resolve_selection(str(repo), "full", exclude=["code_backend"],
+                                         tracked=TRACKED)
+        assert ei.value.code == "E_TAKEAWAY_REQUIRED"
+
+    def test_必选项也不能被_items_关掉(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        with pytest.raises(C.SelectionError) as ei:
+            T.takeaway_resolve_selection(str(repo), "full",
+                                         items={"static": False}, tracked=TRACKED)
+        assert ei.value.code == "E_TAKEAWAY_REQUIRED"
+
+    def test_未知条目报稳定错误码(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        with pytest.raises(C.SelectionError) as ei:
+            T.takeaway_resolve_selection(str(repo), "full", items={"nope": True},
+                                         tracked=TRACKED)
+        assert ei.value.code == "E_TAKEAWAY_BAD_ITEM"
+
+    def test_取消一个可选条目_路径与体积都降(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        before = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
+        after = T.takeaway_resolve_selection(str(repo), "full", exclude=["sessions"],
+                                             tracked=TRACKED)
+        assert "data/messages.jsonl" in before.data
+        assert "data/messages.jsonl" not in after.data
+        assert after.total_bytes < before.total_bytes
+        assert after.excluded_items["sessions"].startswith("未勾选")
+        assert "sessions" not in after.items
+
+    def test_items_列表是完整选择(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        sel = T.takeaway_resolve_selection(str(repo), "full", items=["sessions"],
+                                           tracked=TRACKED)
+        # 必须项仍被强制带上；未列出的可选条目一律不带
+        assert set(C.REQUIRED_IDS) <= set(sel.selection)
+        assert "sessions" in sel.selection and "audit" not in sel.selection
+        assert "data/audit" not in sel.data
+
+    def test_env_默认_full_不带_clone_带(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        full = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
+        clone = T.takeaway_resolve_selection(str(repo), "clone", tracked=TRACKED)
+        assert full.env_action == "skip"
+        assert clone.env_action == "rotate_token"
+        assert "env" in clone.items and "env" not in full.items
+        # 勾上就带（full 原样、clone 轮换）
+        with_env = T.takeaway_resolve_selection(str(repo), "full", include_env=True,
+                                                tracked=TRACKED)
+        assert with_env.env_action == "copy"
+        doc = T.takeaway_manifest(with_env, root=str(repo))
+        assert doc["secrets"]["contains_secrets"] is True
+
+
+class TestCatalogPayload:
+    def test_目录下发含全部条目与实测体积(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        payload = C.catalog_payload(str(repo), sizes=_sizes(repo), measure=False)
+        assert payload["format"] == C.CATALOG_FORMAT
+        assert [i["id"] for i in payload["items"]] == list(C.ITEM_IDS)
+        assert payload["complete"] is True
+        by_id = {i["id"]: i for i in payload["items"]}
+        assert by_id["env"]["secret"] is True and by_id["env"]["default_clone"] is True
+        assert by_id["audit"]["secret"] is True, "审计链含签名私钥，必须标含密钥"
+        assert by_id["lifetrace"]["large"] is True
+        assert by_id["static"]["required"] is True
+        assert by_id["code_backend"]["bytes"] > 0
+
+    def test_profile_合计等于默认条目之和(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        payload = C.catalog_payload(str(repo), sizes=_sizes(repo), measure=False)
+        by_id = {i["id"]: i for i in payload["items"]}
+        for prof, expected in (("full", FULL_DEFAULT), ("clone", CLONE_DEFAULT)):
+            meta = payload["profiles"][prof]
+            assert set(meta["items"]) == expected
+            assert meta["total_bytes"] == sum(by_id[i]["bytes"] for i in expected)
+            assert meta["has_secret"] is True
+
+    def test_目录体积与解析结果对得上(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        payload = C.catalog_payload(str(repo), sizes=_sizes(repo), measure=False)
+        by_id = {i["id"]: i for i in payload["items"]}
+        for prof in C.PROFILES:
+            sel = T.takeaway_resolve_selection(str(repo), prof, tracked=TRACKED)
+            for iid in sel.selection:
+                assert sel.items[iid]["bytes"] == by_id[iid]["bytes"], (prof, iid)
+                assert sel.items[iid]["files"] == by_id[iid]["files"], (prof, iid)
+
+    def test_没量过不许当_0(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        payload = C.catalog_payload(str(repo), sizes={}, measure=False)
+        assert payload["complete"] is False
+        assert all(i["bytes"] is None and i["size_state"] == "pending"
+                   for i in payload["items"])
+        assert payload["profiles"]["full"]["total_text"] == "—"
+
+    def test_分组按固定顺序(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        payload = C.catalog_payload(str(repo), sizes=_sizes(repo), measure=False)
+        assert [g["id"] for g in payload["groups"]] == [gid for gid, _ in C.GROUPS]
+        for item in payload["items"]:
+            assert item["group_label"] == C.GROUP_LABELS[item["group"]]
