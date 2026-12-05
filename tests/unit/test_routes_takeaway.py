@@ -1,0 +1,128 @@
+"""带走包路由（routes_takeaway）契约单测（2026-12-05 内容目录表）。
+
+钉住三件事（都是"看代码看不出来、错起来不报错"的形态）：
+
+1. 认证：/api/takeaway/catalog 与 build 都必须 @require_token（无令牌 401，
+   且**不执行**业务代码 —— 目录读面很贵，不能被匿名打到）；
+2. 目录 envelope：{ok, items, profiles, complete}；?refresh=1 必须透传到 catalog_payload；
+3. 构建参数：items / exclude 从 body 透传到 start_build（不是只认旧的 5 个布尔开关），
+   非法选择翻成稳定 code + 状态码（409/400），**文案不取 str(e)**。
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+from flask import Flask
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent.server_routes import routes_takeaway  # noqa: E402
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    """注册带走包路由的 test_client（认证由 authorize_request 打桩）"""
+    app = Flask(__name__)
+    routes_takeaway.register_routes(app)
+    monkeypatch.setattr("agent.server_auth.authorize_request",
+                        lambda: (True, "tester", "test"))
+    return app.test_client()
+
+
+def test_目录读面必须带令牌(monkeypatch):
+    app = Flask(__name__)
+    routes_takeaway.register_routes(app)
+    monkeypatch.setattr("agent.server_auth.authorize_request",
+                        lambda: (False, None, "test"))
+    called = []
+    monkeypatch.setattr(routes_takeaway._cat, "catalog_payload",
+                        lambda *a, **k: called.append(1) or {"items": []})
+    resp = app.test_client().get("/api/takeaway/catalog")
+    assert resp.status_code == 401
+    assert not called, "无令牌时不许执行目录读面"
+
+
+def test_目录_envelope_与_refresh_透传(client, monkeypatch):
+    seen = {}
+
+    def fake_payload(root, **kwargs):
+        seen["root"] = root
+        seen["kwargs"] = kwargs
+        return {"items": [{"id": "code_backend", "bytes": 1}], "profiles": {},
+                "complete": True, "measuring": False, "required": ["code_backend"]}
+
+    monkeypatch.setattr(routes_takeaway._cat, "catalog_payload", fake_payload)
+    resp = client.get("/api/takeaway/catalog?refresh=1")
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["ok"] is True and body["items"][0]["id"] == "code_backend"
+    assert body["complete"] is True
+    assert seen["kwargs"].get("refresh") is True, "?refresh=1 必须透传（强制重量）"
+
+
+def test_构建把_items_与_exclude_透传(client, monkeypatch):
+    seen = {}
+
+    def fake_start(profile, *, options=None, environ=None, spawn=None, python_exe=None):
+        seen["profile"] = profile
+        seen["options"] = options
+        return {"status": "running", "profile": profile, "pid": 1}
+
+    monkeypatch.setattr(routes_takeaway, "start_build", fake_start)
+    resp = client.post("/api/takeaway/clone/build",
+                       json={"items": {"env": False}, "exclude": ["lifetrace"]})
+    assert resp.status_code == 202
+    assert seen["profile"] == "clone"
+    assert seen["options"]["items"] == {"env": False}
+    assert seen["options"]["exclude"] == ["lifetrace"]
+    # 旧字段仍然兼容（老前端/老脚本）
+    client.post("/api/takeaway/full/build", json={"with_audit": False, "include_env": True})
+    assert seen["options"]["with_audit"] is False
+    assert seen["options"]["include_env"] is True
+
+
+def test_必选项被排除翻成_409_稳定码(client, monkeypatch):
+    from agent.subagent import takeaway_catalog as C
+
+    def boom(*a, **k):
+        raise C.SelectionError("必须项不能排除", code="E_TAKEAWAY_REQUIRED")
+
+    monkeypatch.setattr(routes_takeaway, "start_build", boom)
+    resp = client.post("/api/takeaway/full/build", json={"exclude": ["code_backend"]})
+    assert resp.status_code == 409
+    body = resp.get_json()
+    assert body["ok"] is False and body["code"] == "E_TAKEAWAY_REQUIRED"
+    assert body["error"] and "必须项" in body["error"]
+    assert "必须项不能排除" not in body["error"], "文案不许回异常原文（口径：_TEXT 常量表）"
+
+
+def test_未知条目翻成_400(client, monkeypatch):
+    from agent.subagent import takeaway_catalog as C
+
+    def boom(*a, **k):
+        raise C.SelectionError("未知条目", code="E_TAKEAWAY_BAD_ITEM")
+
+    monkeypatch.setattr(routes_takeaway, "start_build", boom)
+    resp = client.post("/api/takeaway/full/build", json={"items": {"nope": True}})
+    assert resp.status_code == 400
+    assert resp.get_json()["code"] == "E_TAKEAWAY_BAD_ITEM"
+
+
+def test_五条路由都挂了_require_token():
+    from agent.server_auth import REQUIRES_TOKEN_ATTR
+
+    app = Flask(__name__)
+    routes_takeaway.register_routes(app)
+    views = {rule.rule: app.view_functions[rule.endpoint] for rule in app.url_map.iter_rules()}
+    expected = {
+        "/api/takeaway/profiles", "/api/takeaway/catalog",
+        "/api/takeaway/<profile>/status", "/api/takeaway/<profile>/build",
+        "/api/takeaway/<profile>/cancel", "/api/takeaway/<profile>/download",
+    }
+    assert expected <= set(views)
+    for path in expected:
+        assert getattr(views[path], REQUIRES_TOKEN_ATTR, False) is True, path

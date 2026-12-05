@@ -346,7 +346,9 @@ describe('PanoramaHealth 渲染', () => {
   it('状态条：心跳状态 / 上次更新时间 / 历史条数 / API 响应', async () => {
     render(<PanoramaHealth />)
     const bar = await screen.findByTestId('health-realtime-bar')
-    expect(within(bar).getByText(/健康/)).toBeTruthy()
+    // 状态文案是**异步**填充的（findByTestId 只保证容器在）：同步 getByText 在 CI 的慢机器上会闪红
+    // ⇒ 按口径用有界轮询（2026-12-05 前端 CI 实红：health.test.tsx:349）。
+    await waitFor(() => expect(within(bar).getByText(/健康/)).toBeTruthy())
     expect(screen.getByTestId('health-last-update').textContent).toContain('2026')
     expect(screen.getByTestId('health-history-count').textContent).toBe('1440')
     await waitFor(() => expect(screen.getByTestId('health-api-latency').textContent).toMatch(/ms$/))
@@ -355,7 +357,9 @@ describe('PanoramaHealth 渲染', () => {
   it('概览：指标卡 + 五层维度卡 + 近期摘要 + 心跳资源', async () => {
     render(<PanoramaHealth />)
     await screen.findByTestId('panel-overview')
-    expect(within(screen.getByTestId('ov-sys-status')).getByText('健康')).toBeTruthy()
+    await waitFor(() => expect(
+      within(screen.getByTestId('ov-sys-status')).getByText('健康'),
+    ).toBeTruthy())
     expect(within(screen.getByTestId('ov-cpu')).getByText('24.3%')).toBeTruthy()
     expect(within(screen.getByTestId('ov-memory')).getByText('86.6%')).toBeTruthy()
     expect(within(screen.getByTestId('ov-check-count')).getByText('1440 次')).toBeTruthy()

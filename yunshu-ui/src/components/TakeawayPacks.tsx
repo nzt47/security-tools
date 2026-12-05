@@ -375,7 +375,8 @@ export default function TakeawayPacks() {
       </p>
       {err && <ErrorBox message={err} />}
 
-      <div className="grid gap-3 xl:grid-cols-2">
+      {/* 目录表有 7 列：两张卡**上下叠**（并排会把表挤到横向滚动里） */}
+      <div className="grid grid-cols-1 gap-3">
         {(profiles.length ? profiles : []).map((p) => {
           const st = statuses[p.profile] || {}
           const running = st.status === 'running'
@@ -384,6 +385,14 @@ export default function TakeawayPacks() {
           const hasEnv = Boolean(selectionOf(p.profile).env)
           return (
             <Card key={p.profile} title={p.label} className="p-3" data-testid={'takeaway-card-' + p.profile}>
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <span className="text-ui font-medium text-slate-200">{p.label}</span>
+                {catalog?.profiles?.[p.profile]?.total_text && (
+                  <span className="text-micro text-slate-500">
+                    目录默认合计约 {catalog.profiles[p.profile].total_text}
+                  </span>
+                )}
+              </div>
               <p className="text-caption leading-5 text-slate-400">{p.desc}</p>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-slate-500">
                 <span data-testid={'takeaway-total-' + p.profile}>
