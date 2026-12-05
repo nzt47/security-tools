@@ -310,7 +310,7 @@ export default function TakeawayPacks() {
       key: 'size_text',
       header: '体积',
       align: 'right',
-      width: '104px',
+      width: '124px',
       render: (item) => (
         <span className="text-caption tabular-nums text-slate-300">
           {item.bytes == null ? '测量中…' : (item.size_text || human(item.bytes))}
@@ -337,9 +337,9 @@ export default function TakeawayPacks() {
     },
     {
       key: 'default_full',
-      header: 'full 默认',
+      header: <span className="whitespace-nowrap">full 默认</span>,
       align: 'center',
-      width: '84px',
+      width: '96px',
       render: (item) => (
         <span className={item.default_full ? 'text-emerald-300' : 'text-slate-600'}>
           {item.default_full ? '✔' : '—'}
@@ -348,9 +348,9 @@ export default function TakeawayPacks() {
     },
     {
       key: 'default_clone',
-      header: 'clone 默认',
+      header: <span className="whitespace-nowrap">clone 默认</span>,
       align: 'center',
-      width: '92px',
+      width: '104px',
       render: (item) => (
         <span className={item.default_clone ? 'text-emerald-300' : 'text-slate-600'}>
           {item.default_clone ? '✔' : '—'}
@@ -411,8 +411,8 @@ export default function TakeawayPacks() {
                   dataSource={rows}
                   rowKey={(item) => item.id}
                   bordered={false}
-                  minWidth={760}
-                  colWidths={{ pick: 56, label: 260, group_label: 88, size_text: 104, kind: 120, default_full: 84, default_clone: 92 }}
+                  minWidth={860}
+                  colWidths={{ pick: 56, label: 260, group_label: 88, size_text: 124, kind: 120, default_full: 96, default_clone: 104 }}
                   rowProps={(item) => ({ 'data-testid': 'takeaway-row-' + p.profile + '-' + item.id })}
                   emptyText={catalog ? '目录为空' : '读取目录中…'}
                   className="rounded-md border border-border"
