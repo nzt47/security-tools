@@ -644,7 +644,7 @@ export function SessionRail({
                     ? 'bg-danger/20 text-danger ring-1 ring-danger/60'
                     : 'text-muted-foreground hover:bg-danger/10 hover:text-danger'
                 }`}
-                title={armed ? '再次点击确认删除（组内会话移回未分组）' : '删除分组'}
+                hint= {armed ? '再次点击确认删除（组内会话移回未分组）' : '删除分组'}
                 aria-label="删除分组"
                 onClick={() => armGroupDelete(g.id)}
               >

@@ -53,7 +53,7 @@ describe('ChatStyleMenu · 风格切换真的生效且持久化', () => {
     render(<ChatStyleMenu />)
     openMenu()
 
-    fireEvent.click(screen.getByTitle(CHAT_THEMES.ocean.label))
+    fireEvent.click(screen.getByRole('button', { name: CHAT_THEMES.ocean.label }))
     await waitFor(() => expect(useChatPrefsStore.getState().theme).toBe('ocean'))
 
     // 预览区真的吃到了新变量（不是"状态变了但界面没动"）
@@ -102,7 +102,7 @@ describe('ChatStyleMenu · 风格切换真的生效且持久化', () => {
   it('恢复默认风格：store 四项回默认、预览回默认变量、存储同步回默认', async () => {
     render(<ChatStyleMenu />)
     openMenu()
-    fireEvent.click(screen.getByTitle(CHAT_THEMES.purple.label))
+    fireEvent.click(screen.getByRole('button', { name: CHAT_THEMES.purple.label }))
     fireEvent.click(screen.getByRole('button', { name: CHAT_FONT_SIZES.small.label }))
     fireEvent.click(screen.getByRole('button', { name: CHAT_FORMATS.compact.label }))
     await waitFor(() => expect(useChatPrefsStore.getState().theme).toBe('purple'))
@@ -123,7 +123,7 @@ describe('ChatStyleMenu · 风格切换真的生效且持久化', () => {
     render(<ChatStyleMenu />)
     openMenu()
     expect(screen.getByRole('button', { name: /恢复默认外观/ })).toBeDisabled()
-    fireEvent.click(screen.getByTitle(CHAT_THEMES.forest.label))
+    fireEvent.click(screen.getByRole('button', { name: CHAT_THEMES.forest.label }))
     await waitFor(() => expect(screen.getByRole('button', { name: /恢复默认外观/ })).toBeEnabled())
   })
 
@@ -138,7 +138,7 @@ describe('ChatStyleMenu · 风格切换真的生效且持久化', () => {
   it('刷新后风格仍在（真在 LocalStorage 里，而不是只活在内存）', async () => {
     const { unmount } = render(<ChatStyleMenu />)
     openMenu()
-    fireEvent.click(screen.getByTitle(CHAT_THEMES.warm.label))
+    fireEvent.click(screen.getByRole('button', { name: CHAT_THEMES.warm.label }))
     await waitFor(() => expect(storedPrefs().theme).toBe('warm'))
 
     // 模拟刷新：留住"刷新前"的存储 → 清内存态 → 还原存储 → 重新水合 → 再挂载

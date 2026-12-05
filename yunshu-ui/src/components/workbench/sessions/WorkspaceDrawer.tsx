@@ -285,7 +285,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
                 <code className="min-w-0 flex-1 truncate rounded-md border border-slate-800 bg-slate-950/80 px-2 py-1.5 font-mono text-caption text-slate-400">
                   {data.root}
                 </code>
-                <Button type="button" onClick={() => void handleCopyPath()} title={copied ? '已复制' : '复制完整路径'} className="shrink-0" variant="accent" size="xs">
+                <Button type="button" onClick={() => void handleCopyPath()} hint= {copied ? '已复制' : '复制完整路径'} className="shrink-0" variant="accent" size="xs">
                   {copied ? <Check size={12} className="text-cyan-400" /> : <Copy size={12} />}
                   {copied ? '已复制' : '复制路径'}
                 </Button>

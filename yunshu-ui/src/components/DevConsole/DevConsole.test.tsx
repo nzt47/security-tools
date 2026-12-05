@@ -82,10 +82,10 @@ describe('DevConsole 组件', () => {
 
   it('暂停按钮切换采集状态', () => {
     render(<DevConsole defaultOpen />);
-    const pauseBtn = screen.getByTitle('暂停采集');
+    const pauseBtn = screen.getByRole('button', { name: '暂停采集' });
     fireEvent.click(pauseBtn);
     expect(useDevConsoleStore.getState().paused).toBe(true);
-    expect(screen.getByTitle('恢复采集')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '恢复采集' })).toBeTruthy();
   });
 
   it('extraTabs 渲染额外 Tab 与内容', () => {

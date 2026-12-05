@@ -230,11 +230,11 @@ const DevConsole: React.FC<DevConsoleProps> = ({
                 ))}
               </div>
               <div className="devconsole-actions">
-                <Button variant="plain" size="bare"
+                <Button aria-label={paused ? '恢复采集' : '暂停采集'} variant="plain" size="bare"
                   type="button"
                   className={`devconsole-btn warning ${paused ? 'active' : ''}`}
                   onClick={togglePause}
-                  title={paused ? '恢复采集' : '暂停采集'}
+                  hint= {paused ? '恢复采集' : '暂停采集'}
                 >
                   {paused ? '▶ 恢复' : '⏸ 暂停'}
                 </Button>

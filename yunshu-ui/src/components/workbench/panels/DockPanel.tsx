@@ -702,7 +702,7 @@ function CommandView() {
           {commands.map((c) => {
             const active = c.id === picked
             return (
-              <Button
+              <Button 
                 key={c.id}
                 variant={active ? 'primary' : 'default'}
                 size="xs"
@@ -711,7 +711,7 @@ function CommandView() {
                   setPicked(c.id)
                   setOut(null)
                 }}
-                title={c.description ?? c.label}
+                hint= {c.description ?? c.label}
               >
                 {c.label}
               </Button>
@@ -1006,12 +1006,12 @@ function PtyView() {
           {busy ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />} 刷新
         </Button>
         {sessions.map((s) => (
-          <Button
+          <Button 
             key={s.id}
             variant={s.id === sid ? 'primary' : 'default'}
             size="xs"
             className="font-mono"
-            title={s.command ?? ''}
+            hint= {s.command ?? ''}
             onClick={() => adopt(s.id, s.alive)}
           >
             {s.id}

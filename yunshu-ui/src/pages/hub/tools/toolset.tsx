@@ -500,13 +500,13 @@ export default function ToolsToolset() {
           const def = planes.find((p) => p.key === g.plane)
           const style = PLANE_STYLE[g.plane]
           return (
-            <Button
+            <Button 
               key={g.plane}
               size="sm"
               variant={filter === g.plane ? 'default' : 'ghost'}
               className={filter === g.plane ? 'bg-muted' : undefined}
               onClick={() => setFilter(g.plane)}
-              title={def?.hint ?? style?.desc ?? ''}
+              hint= {def?.hint ?? style?.desc ?? ''}
             >
               {def?.label ?? (g.plane === 'undeclared' ? '未声明' : g.plane)} {g.rows.length}
             </Button>

@@ -99,7 +99,7 @@ export function ChatStyleMenu() {
                   size="xs"
                   variant={format === k ? 'accent' : 'default'}
                   className="flex-1 justify-center"
-                  title={CHAT_FORMATS[k].hint}
+                  hint= {CHAT_FORMATS[k].hint}
                   onClick={() => setStyle({ format: k })}
                 >
                   {CHAT_FORMATS[k].label}
@@ -116,10 +116,10 @@ export function ChatStyleMenu() {
                 const t = CHAT_THEMES[k]
                 const vars = themeVars[k].vars
                 return (
-                  <Button variant="plain" size="bare"
+                  <Button aria-label={t.label} variant="plain" size="bare"
                     key={k}
                     type="button"
-                    title={t.label}
+                    hint= {t.label}
                     onClick={() => setStyle({ theme: k })}
                     style={{
                       background: vars['--chat-bot-bg'],

@@ -341,10 +341,10 @@ export default function MemoryKnowledge() {
                         key: 'title',
                         title: '标题',
                         render: (r) => (
-                          <Button variant="plain" size="bare"
+                          <Button aria-label={`打开卡片: ${r.slug}`} variant="plain" size="bare"
                             type="button"
                             className="max-w-[320px] justify-start truncate text-left text-cyan-300 hover:text-cyan-200 hover:underline"
-                            title={`打开卡片: ${r.slug}`}
+                            hint= {`打开卡片: ${r.slug}`}
                             onClick={() => openDetail(r.slug)}
                           >
                             {r.title || r.slug}
@@ -449,7 +449,7 @@ export default function MemoryKnowledge() {
                 )}
                 {hits.map((h) => (
                   <div key={h.slug} className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2.5">
-                    <Button type="button" onClick={() => openDetail(h.slug)} title={`打开卡片: ${h.slug}`} variant="accent" size="sm">
+                    <Button type="button" onClick={() => openDetail(h.slug)} hint= {`打开卡片: ${h.slug}`} variant="accent" size="sm">
                       {h.title}
                     </Button>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-slate-500">

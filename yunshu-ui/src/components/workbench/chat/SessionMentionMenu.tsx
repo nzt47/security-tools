@@ -95,14 +95,14 @@ export function SessionMentionMenu({
         </div>
       ) : (
         hits.map((hit) => (
-          <Button
+          <Button 
             key={hit.id}
             type="button"
             variant="plain"
             size="bare"
             role="option"
             className="wb-mention-item"
-            title={hit.id}
+            hint= {hit.id}
             onClick={() => onPick(hit)}
           >
             <MessagesSquare size={11} />

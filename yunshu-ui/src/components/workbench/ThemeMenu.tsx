@@ -42,7 +42,7 @@ export default function ThemeMenu() {
         aria-label={`界面主题：${current.label}（点击切换）`}
         aria-haspopup="menu"
         aria-expanded={menu.open}
-        title={
+        hint= {
           mode === 'system'
             ? `界面主题：跟随系统（当前${resolved === 'light' ? '浅色' : '深色'}）`
             : `界面主题：${current.label}`

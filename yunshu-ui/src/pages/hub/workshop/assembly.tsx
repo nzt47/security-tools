@@ -267,7 +267,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         <Hammer size={14} className="text-cyan-400" />
         <span className="text-xs text-slate-500">起点模板：</span>
         {TEMPLATES.map((t) => (
-          <Button key={t.key} type="button" onClick={() => applyTemplate(t)} title={t.hint} data-testid={'assembly-template-' + t.key} variant="default" size="xs">{t.label}</Button>
+          <Button key={t.key} type="button" onClick={() => applyTemplate(t)} hint= {t.hint} data-testid={'assembly-template-' + t.key} variant="default" size="xs">{t.label}</Button>
         ))}
         <span className="ml-auto flex items-center gap-1">
           <Button type="button" onClick={expandAll} variant="default" size="xs" data-testid="assembly-expand-all" hint="展开全部六步">全部展开</Button>

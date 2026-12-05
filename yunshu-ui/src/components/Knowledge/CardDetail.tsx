@@ -35,14 +35,14 @@ const CardDetail: React.FC<CardDetailProps> = ({ card, onOpenLink, onClose }) =>
   const contradictions = card.contradictions ?? [];
 
   const renderLink = (slug: string) => (
-    <Button
+    <Button 
       key={slug}
       type="button"
       variant="plain"
       size="bare"
       className="kb-link-chip"
       onClick={() => onOpenLink?.(slug)}
-      title={`打开卡片: ${slug}`}
+      hint= {`打开卡片: ${slug}`}
     >
       {slug}
     </Button>
