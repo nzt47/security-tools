@@ -2538,6 +2538,9 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_subagent_rounds
     agent_server_routes_routes_subagent -.-> agent_subagent_memory_broker
     agent_server_routes_routes_subagent -.-> agent_subagent_credentials
+    agent_server_routes_routes_subagent -.-> agent_subagent_bundle
+    agent_server_routes_routes_subagent -.-> agent_subagent_dependencies
+    agent_server_routes_routes_subagent -.-> agent_subagent_llm_factory
     agent_server_routes_routes_subagent -.-> agent_subagent_role_templates
     agent_server_routes_routes_subagent -.-> agent_topics
     agent_server_routes_routes_subagent -.-> agent_subagent_autonomy_gate
@@ -2555,9 +2558,6 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_subagent_role_templates
     agent_server_routes_routes_subagent -.-> agent_tools_subagent_tools
     agent_server_routes_routes_subagent -.-> agent_subagent_fork_context
-    agent_server_routes_routes_subagent -.-> agent_subagent_bundle
-    agent_server_routes_routes_subagent -.-> agent_subagent_dependencies
-    agent_server_routes_routes_subagent -.-> agent_subagent_llm_factory
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack_build
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack
@@ -2602,6 +2602,8 @@ flowchart LR
     agent_server_routes_routes_takeaway --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_takeaway -.-> agent_subagent
     agent_server_routes_routes_takeaway -.-> agent_subagent_takeaway_build
+    agent_server_routes_routes_takeaway --> agent_server_routes_routes_subagent
+    agent_server_routes_routes_takeaway -.-> agent_subagent_credentials
     agent_server_routes_routes_ui_guard -.-> agent_server_auth
     agent_server_routes_routes_ui_guard --> agent_server_routes__errors
     agent_server_routes_routes_ui_guard --> agent_server_routes_tracing_decorator
@@ -3371,7 +3373,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 855
 - 模块节点数: 738
-- 依赖边数: 2493
-- 跨层调用数: 1581
+- 依赖边数: 2495
+- 跨层调用数: 1582
 - 违规调用数: 0
 - 动态 import 数: 1
