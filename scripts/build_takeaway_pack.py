@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""构建「带走」包：母体完全迁移 / 独立分身（2026-12-05）
+
+两种 profile 的内容与安装契约在仓库里只有一处实现：`agent/subagent/takeaway.py`。
+本脚本只做 IO（选文件 → 复制 → 写清单/安装脚本 → 打 tar.gz），不联网、不装包。
+
+用法：
+    # 母体完整迁移（默认带审计链；.env 必须显式 --include-env）
+    python scripts/build_takeaway_pack.py --profile full --include-env --dest D:\\packs
+
+    # 独立分身（.env 轮换 FLASK_API_TOKEN；不带历史）
+    python scripts/build_takeaway_pack.py --profile clone --include-env --dest D:\\packs
+
+    # 先看会带什么（不写盘）
+    python scripts/build_takeaway_pack.py --profile full --dry-run
+
+    # 复用已构建离线包的运行时/依赖
+    python scripts/build_takeaway_pack.py --profile clone --include-env \
+        --offline-pack-dir data/exports/_offline_build/<name>/pack --dest D:\\packs
+
+退出码：0 成功 / 2 参数或环境错误 / 3 复制失败。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import tarfile
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:  # 允许从任意 cwd 运行
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from agent.subagent import takeaway as T  # noqa: E402
+
+DONE_MARKER = "已交付到下载目录"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description="构建云枢「带走」包（full / clone）")
+    ap.add_argument("--profile", required=True, choices=list(T.PROFILES),
+                    help="full=母体完全无缺迁移 / clone=独立分身")
+    ap.add_argument("--dest", default="", help="输出目录（产物写在这里；默认 data/exports/takeaway）")
+    ap.add_argument("--repo", default="", help="仓库根（默认本脚本所在仓库）")
+    ap.add_argument("--name", default="", help="包目录名（默认 云枢-<profile>-时间戳）")
+    ap.add_argument("--include-env", action="store_true",
+                    help="把 .env 打进包（含密钥；clone 会轮换 FLASK_API_TOKEN）")
+    ap.add_argument("--with-audit", dest="with_audit", action="store_true", default=True,
+                    help="full：带审计链（默认带）")
+    ap.add_argument("--no-audit", dest="with_audit", action="store_false")
+    ap.add_argument("--with-lifetrace", action="store_true", help="full：带 lifeTrace 长期记忆（体积大）")
+    ap.add_argument("--with-health", action="store_true", help="full：带健康历史")
+    ap.add_argument("--with-replays", action="store_true", help="full：带回放数据")
+    ap.add_argument("--offline-pack-dir", default="",
+                    help="已构建离线包目录（含 wheelhouse/ runtime/ requirements.lock）")
+    ap.add_argument("--no-tar", action="store_true", help="只生成目录，不打 tar.gz")
+    ap.add_argument("--dry-run", action="store_true", help="只打印将带什么，不写盘")
+    ap.add_argument("--json", action="store_true", help="输出 JSON 摘要")
+    return ap
+
+
+def _human(n: int) -> str:
+    value = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024 or unit == "GB":
+            return "%.1f %s" % (value, unit)
+        value /= 1024
+    return "%.1f GB" % value
+
+
+def _worktree_state(repo: str) -> Dict[str, object]:
+    """工作区是否有未提交内容（有 ⇒ 包里不包含它们，必须如实提示）"""
+    try:
+        import subprocess
+        proc = subprocess.run(["git", "status", "--porcelain"], cwd=repo,
+                              capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0:
+            return {"git": False}
+        lines = [x for x in proc.stdout.splitlines() if x.strip()]
+        tracked = [x for x in lines if not x.startswith("??")]
+        untracked = [x for x in lines if x.startswith("??")]
+        return {"git": True, "dirty_tracked": len(tracked), "untracked": len(untracked),
+                "note": ("工作区有未提交内容：包里**只收 git 跟踪的版本**，未提交改动不在包内"
+                         if (tracked or untracked) else "")}
+    except Exception:  # noqa: BLE001
+        return {"git": False}
+
+
+def _read_env(repo: str) -> str:
+    path = os.path.join(repo, ".env")
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def _copy(src: str, dst: str) -> None:
+    """复制单个文件（**不保留只读属性**）
+
+    `shutil.copy2` 会连权限一起复制：审计链的签名私钥是只读的，复制后目标也是只读，
+    下次重建/安装就会 `WinError 5 拒绝访问`（2026-12-05 实伤）。这里用 copyfile 只搬内容。
+    """
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.exists(dst):
+        try:
+            os.chmod(dst, 0o644)
+        except OSError:
+            pass
+    shutil.copyfile(src, dst)
+
+
+def _force_rmtree(path: str) -> None:
+    """删除目录（先清只读位；Windows 上 rmtree 遇只读文件会 WinError 5）"""
+    def _onexc(func, target, _exc):  # Python 3.12 的 rmtree(onexc=...)
+        try:
+            os.chmod(target, 0o644)
+        except OSError:
+            pass
+        func(target)
+    shutil.rmtree(path, onexc=_onexc) if sys.version_info >= (3, 12) else shutil.rmtree(path, onerror=_onexc)
+
+
+def _copy_tree(root: str, rels: Sequence[str], dest_root: str, prefix: str,
+               strip: str = "") -> int:
+    """把 rels 复制到 dest_root/prefix/<去掉 strip 前缀的相对路径>；返回文件数
+
+    【为什么要 strip】`_expand("docs")` 返回的是 `docs/ui/a.md`，直接拼
+    `dest/docs/` 会得到 `dest/docs/docs/ui/a.md`（2026-12-05 实伤）。
+    """
+    n = 0
+    for rel in rels:
+        src = os.path.join(root, rel)
+        body = rel
+        if strip and (rel == strip or rel.startswith(strip + "/")):
+            body = rel[len(strip):].lstrip("/")
+        dst = os.path.join(dest_root, prefix, body) if prefix else os.path.join(dest_root, body)
+        try:
+            _copy(src, dst)
+            n += 1
+        except OSError as exc:
+            print("[takeaway] 复制失败 %s: %s" % (rel, exc), file=sys.stderr)
+            raise
+    return n
+
+
+def _copy_offline(pack_dir: str, dest: str) -> Dict[str, object]:
+    info: Dict[str, object] = {"embedded": False, "source": pack_dir, "parts": []}
+    if not pack_dir:
+        info["note"] = "未指定 --offline-pack-dir：包内没有运行时/依赖，目标机需联网装 requirements"
+        return info
+    base = os.path.abspath(pack_dir)
+    if not os.path.isdir(base):
+        info["note"] = "离线包目录不存在：%s" % pack_dir
+        return info
+    target = os.path.join(dest, "offline")
+    os.makedirs(target, exist_ok=True)
+    for part in ("wheelhouse", "runtime", "requirements.lock", "pack_manifest.json"):
+        src = os.path.join(base, part)
+        if not os.path.exists(src):
+            continue
+        dst = os.path.join(target, part)
+        if os.path.isdir(src):
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+        else:
+            _copy(src, dst)
+        info["parts"].append(part)
+    info["embedded"] = "runtime" in info["parts"]
+    info["offline_ready"] = "wheelhouse" in info["parts"] and "requirements.lock" in info["parts"]
+    if not info["offline_ready"]:
+        info["note"] = "离线包里缺 wheelhouse 或 requirements.lock：依赖不完整"
+    return info
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    repo = os.path.abspath(args.repo or str(_REPO_ROOT))
+    profile = str(args.profile).strip().lower()
+    dest_root = os.path.abspath(args.dest or os.path.join(repo, "data", "exports", "takeaway"))
+    name = str(args.name or "").strip() or "云枢-%s-%s" % (profile, datetime.now().strftime("%Y%m%d-%H%M"))
+
+    try:
+        sel = T.takeaway_resolve_selection(
+            repo, profile, include_env=bool(args.include_env),
+            with_audit=bool(args.with_audit), with_lifetrace=bool(args.with_lifetrace),
+            with_health=bool(args.with_health), with_replays=bool(args.with_replays))
+    except ValueError as exc:
+        print("[takeaway] %s" % exc, file=sys.stderr)
+        return 2
+
+    summary = T.takeaway_summary(sel)
+    if args.dry_run:
+        payload = {"dry_run": True, **summary,
+                   "name": name, "dest": dest_root}
+        print(json.dumps(payload, ensure_ascii=False, indent=2) if args.json else
+              _dry_text(summary, name, dest_root))
+        return 0
+
+    pack = os.path.join(dest_root, name)
+    if os.path.isdir(pack):
+        _force_rmtree(pack)  # 同名重建：dir 是我们自己的产物目录
+    os.makedirs(pack, exist_ok=True)
+    try:
+        n_code = _copy_tree(repo, sel.code, pack, "app")
+        n_docs = _copy_tree(repo, sel.docs, pack, "docs", strip="docs")
+        n_static = _copy_tree(repo, sel.static, pack, "static", strip="static")
+        n_data = _copy_tree(repo, sel.data, pack, "data", strip="data")
+        print("[takeaway] 已复制 code=%d docs=%d static=%d data=%d" % (n_code, n_docs, n_static, n_data))
+    except OSError:
+        return 3
+
+    # bundle：clone 必须至少有一个身份；full 有就带
+    bundle_meta: Dict[str, object] = {"included": False}
+    for rel in sel.bundle:
+        src = os.path.join(repo, rel)
+        if os.path.isfile(src):
+            _copy(src, os.path.join(pack, "bundle.json"))
+            bundle_meta = {"included": True, "source": rel}
+            break
+    if profile == "clone" and not bundle_meta["included"]:
+        print("[takeaway] 警告：clone 包里没有 bundle.json（目标机需自行新建分身）", file=sys.stderr)
+
+    # .env：copy / rotate_token / skip
+    env_meta: Dict[str, object] = {"action": sel.env_action, "reason": sel.env_reason}
+    if sel.env_action != "skip":
+        text = _read_env(repo)
+        if sel.env_action == "rotate_token":
+            text, token = T.takeaway_rotate_api_token(text)
+            env_meta["rotated_token"] = token[:4] + "…（完整值只在包内 .env）"
+        os.makedirs(os.path.join(pack, "env"), exist_ok=True)
+        with open(os.path.join(pack, "env", ".env"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    # 离线依赖/运行时
+    offline = _copy_offline(str(args.offline_pack_dir or ""), pack)
+
+    # 清单 + 安装/启动脚本 + README
+    all_files: List[str] = []
+    for base, _dirs, files in os.walk(pack):
+        for f in files:
+            rel = os.path.relpath(os.path.join(base, f), pack).replace("\\", "/")
+            all_files.append(rel)
+    all_files = sorted(all_files)
+    doc = T.takeaway_manifest(sel, root=pack, files=all_files,
+                     dependencies={"offline": offline, "bundle": bundle_meta},
+                     )
+    doc["env"] = env_meta
+    doc["source"] = _worktree_state(repo)
+    if doc["source"].get("note"):
+        print("[takeaway] 注意：%s" % doc["source"]["note"], file=sys.stderr)
+    with open(os.path.join(pack, "pack_manifest.json"), "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(doc, fh, ensure_ascii=False, indent=2, sort_keys=True)
+        fh.write("\n")
+    for fname, text in (("install.ps1", T.takeaway_installer_ps1(profile)),
+                        ("install.sh", T.takeaway_installer_sh(profile)),
+                        ("start.ps1", T.takeaway_start_ps1()),
+                        ("start.sh", T.takeaway_start_sh()),
+                        ("README.md", T.takeaway_readme_md(sel))):
+        with open(os.path.join(pack, fname), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+    print("[takeaway] 目录已生成：%s（%d 个文件，%s）"
+          % (pack, len(all_files), _human(sel.total_bytes)))
+
+    if not args.no_tar:
+        out = os.path.join(dest_root, name + ".tar.gz")
+        with tarfile.open(out, "w:gz") as tar:
+            tar.add(pack, arcname=name)
+        print("[takeaway] 已打包：%s（%s）" % (out, _human(os.path.getsize(out))))
+    print("[takeaway] %s" % DONE_MARKER)
+    if args.json:
+        print(json.dumps({"ok": True, "name": name, "pack": pack,
+                          "summary": summary, "manifest": doc},
+                         ensure_ascii=False, indent=2))
+    return 0
+
+
+def _dry_text(summary: Dict[str, object], name: str, dest: str) -> str:
+    b = summary.get("bytes") or {}
+    c = summary.get("counts") or {}
+    excluded = summary.get("excluded") or {}
+    lines = [
+        "[takeaway] dry-run  name=%s  dest=%s" % (name, dest),
+        "  profile : %s（%s）" % (summary.get("profile"), summary.get("label")),
+        "  code    : %4d 个文件  %s" % (c.get("code", 0), _human(int(b.get("code") or 0))),
+        "  docs    : %4d 个文件  %s" % (c.get("docs", 0), _human(int(b.get("docs") or 0))),
+        "  static  : %4d 个文件  %s" % (c.get("static", 0), _human(int(b.get("static") or 0))),
+        "  data    : %4d 个文件  %s" % (c.get("data", 0), _human(int(b.get("data") or 0))),
+        "  total   : %s" % _human(int(b.get("total") or 0)),
+        "  env     : %s" % summary.get("env_action"),
+    ]
+    if excluded:
+        lines.append("  不带（%d 项）：" % len(excluded))
+        for k, v in list(excluded.items())[:12]:
+            lines.append("    - %s（%s）" % (k, v))
+        if len(excluded) > 12:
+            lines.append("    … 其余 %d 项见 manifest" % (len(excluded) - 12))
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

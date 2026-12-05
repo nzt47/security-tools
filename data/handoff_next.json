@@ -333,6 +333,14 @@
    "next": "要改真 total 需要给 JSONL 读面加全量计数（扫描成本），收益低；等哪天真有页面要显示这两处的总数再开。改时按 §21：COUNT 与列表共用同一份条件，前端显式读信封 total。"
   },
   {
+   "id": "takeaway-pack-ui",
+   "status": "open",
+   "priority": "P2",
+   "title": "带走包 UI 入口：母体完整迁移 / 独立分身两张卡（构建/进度/下载）",
+   "criteria": "后端已具备 scripts/build_takeaway_pack.py（--profile full|clone，实测 full 248.6MB→tar 63.4MB、clone 58MB→15.9MB）；但产品面仍是旧的 bundle 导出/导入 TAB，用户无法从界面构建/下载拿走包。",
+   "next": "把 pages/hub/workshop/replicate.tsx 改成两张卡：① 母体完整迁移 ② 独立分身；每张卡做构建（detached + 状态文件 + 单飞 + 可取消，复用 agent/subagent/offline_pack_build.py 的模式）、进度、下载。后端加 /api/subagent/takeaway/<profile>/build|status|download + CP_TAKEAWAY_PACK_DIR（登记 settings/registry.py）。同批：clone 的运行时 ui_profile=clone 隐藏导航观测/治理；安装后首跑自检。"
+  },
+  {
    "id": "toolset-budget-shadow-gate",
    "status": "open",
    "priority": "P0",
