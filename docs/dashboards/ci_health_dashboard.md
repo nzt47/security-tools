@@ -265,6 +265,7 @@
 | 2026-12-05 | `8f67932` | 100.0% (12/12) | 0 | 0 | 56.47 | — | 0 | ↑ | fix(skills): skill.md front matter 写值加 YAML 引号（修双轨孤儿 + 1 条解析错误） |
 | 2026-12-05 | `c1d4b85` | 100.0% (12/12) | 0 | 0 | 79.20 | — | 0 | ↑ | feat(ui): B5 第二批——15 个纯图标动态 title 迁 hint + aria-label |
 | 2026-12-05 | `a3ac985` | 100.0% (12/12) | 0 | 0 | 79.08 | — | 0 | ↑ | feat(audit/ui): keyword 走 FTS5 + 表格 ≥1000 行虚拟滚动（opt-in） |
+| 2026-12-05 | `e3dec89` | 100.0% (12/12) | 0 | 0 | 55.80 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
