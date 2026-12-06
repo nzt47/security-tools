@@ -2966,6 +2966,7 @@ flowchart LR
     agent_subagent_takeaway_backup --> agent_subagent
     agent_subagent_takeaway_backup -.-> agent_utils
     agent_subagent_takeaway_backup -.-> agent_task_scheduler
+    agent_subagent_takeaway_backup -.-> agent_task_scheduler
     agent_subagent_takeaway_build --> agent_subagent
     agent_subagent_takeaway_build -.-> agent_utils
     agent_subagent_takeaway_catalog -.-> agent_utils
@@ -3380,7 +3381,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 856
 - 模块节点数: 739
-- 依赖边数: 2501
-- 跨层调用数: 1586
+- 依赖边数: 2502
+- 跨层调用数: 1587
 - 违规调用数: 0
 - 动态 import 数: 1
