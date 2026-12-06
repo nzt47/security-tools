@@ -135,6 +135,8 @@ describe('装配车间 · 五视图容器', () => {
     expect(WORKSHOP_VIEWS.map((v) => v.id)).toEqual(
       ['agents', 'assembly', 'replicate', 'lines', 'line-assembly'],
     )
+    // 叶子标题（页头）与导航叶子一致；第一个视图 Tab 仍叫「分身」（子视图）
+    expect(screen.getByRole('heading', { name: '分身与带走' })).toBeInTheDocument()
   })
 
   it('默认「分身」视图：只列分身 + 前往组装台（无创建表单）', async () => {

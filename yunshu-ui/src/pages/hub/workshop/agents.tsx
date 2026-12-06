@@ -994,7 +994,7 @@ export default function WorkshopAgents({ initialView }: WorkshopAgentsProps) {
       {/* 顶栏：模块标题 + 四视图 Tab 条（子视图即 Tab，点击切换、无需回导航树） */}
       <PageTabsHeader
         icon={<Users size={14} className="text-primary" />}
-        title="分身"
+        title="分身与带走"
         hint={active.hint}
         tabs={(
           <Tabs
