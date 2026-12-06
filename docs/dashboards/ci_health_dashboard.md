@@ -286,6 +286,7 @@
 | 2026-12-06 | `dd84098` | 100.0% (11/11) | 0 | 0 | 39.02 | — | 0 | ↑ | feat(takeaway): data/ 兜底 + 依赖新鲜度闸——新增状态自动进包，新依赖不许复用旧离线包 |
 | 2026-12-06 | `d186441` | 100.0% (16/16) | 0 | 0 | 80.88 | — | 0 | ↑ | chore(capability): 重派生能力清单（新增 agent/subagent/takeaway_backup.py） |
 | 2026-12-06 | `11e2b2e` | 100.0% (12/12) | 0 | 0 | 80.49 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-06 | `2e9f3e4` | 100.0% (11/11) | 0 | 0 | 81.14 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
