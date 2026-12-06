@@ -43,7 +43,10 @@ if str(_REPO_ROOT) not in sys.path:  # 允许从任意 cwd 运行
 
 from agent.subagent import takeaway as T  # noqa: E402
 from agent.subagent import takeaway_catalog as _cat  # noqa: E402
-from agent.subagent.takeaway_build import pick_offline_pack  # noqa: E402
+from agent.subagent.takeaway_build import (  # noqa: E402
+    offline_pack_requirement_gap,
+    pick_offline_pack,
+)
 
 DONE_MARKER = "已交付到下载目录"
 
@@ -359,6 +362,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     elif args.offline_pack_dir and not items_arg:
         # 老 CLI（不传 --items）的兼容语义：给了离线包就"全带"
         parts = ["wheelhouse", "requirements.lock", "runtime"]
+    if args.offline_pack_dir and "offline_wheelhouse" in offline_ids:
+        gap = offline_pack_requirement_gap(args.offline_pack_dir, repo)
+        if gap:
+            print("[takeaway] 离线包缺 %d 个当前依赖（%s）：先重建离线包"
+                  % (len(gap), "、".join(gap[:5])), file=sys.stderr)
+            return 2
     try:
         offline = _copy_offline(str(args.offline_pack_dir or ""), pack, parts)
     except OSError as exc:

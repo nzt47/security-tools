@@ -44,6 +44,7 @@ default_full / default_clone / risk / notes），三种消费者同源：
 """
 from __future__ import annotations
 
+import fnmatch
 import glob as _glob
 import json
 import os
@@ -93,6 +94,18 @@ DATA_NEVER = (
     "data/cache", "data/mock", "data/_shots", "data/_shots_light",
     "data/_shots_ui_merge", "data/_ci_art", "data/_runtime", "data/_backup",
     "data/planning", "data/ask", "data/assets",
+    # 2026-12-06 为「data/ 兜底」补齐的噪声面（否则 full 会把测试/备份/报告也带走）：
+    # 下划线开头一律是临时脚本/CI 产物（data/_probe*.py、_ciart*、_junit* …）
+    "data/_",
+    "data/backups", "data/reports", "data/benchmark", "data/maintenance",
+    "data/sim_results", "data/mock_sft", "data/eval", "data/evals", "data/traces",
+    "data/stress_test_lifetrace", "data/test_lifetrace", "data/test_integration_lifetrace",
+    "data/demo_knowledge",
+    # 2026-12-06 实测这些是测试快照/自检/备份（17 MB，内容多为 test:"convenience"），不属于运行状态：
+    "data/state", "data/demo", "data/failures", "data/rag_selftest", "data/probe_test",
+    "data/test_enhanced_recorder", "data/events_demo", "data/simulation", "data/monitoring",
+    "data/blackbox", "data/skill_merge_backups", "data/llm_monitor_last",
+    "data/skills_digest_events", "data/capability_manifest.json.bak",
 )
 
 #: 分组（UI 按此顺序展示；id 进 payload，label 给用户看）
@@ -341,6 +354,12 @@ ITEMS: Tuple[CatalogItem, ...] = (
         default_full=True, default_clone=False,
         notes="不带则任务板、委派历史、计划模式记录全部丢",
     ),
+    CatalogItem(
+        "data_rest", "其余运行期状态（data/ 兜底）", "history", SOURCE_FS, ("data/",),
+        default_full=True, default_clone=False,
+        notes="**兜底条目**：未列出的 data/ 文件自动带走（排除日志/导出/测试/备份）；"
+              "以后新增状态目录不用再改目录，full 也不会漏",
+    ),
     # ── 离线与运行时（默认不带：体积大、且取决于目标平台）──
     CatalogItem(
         "offline_wheelhouse", "离线依赖（wheelhouse + requirements.lock）", "offline",
@@ -390,8 +409,23 @@ def _norm(path: str) -> str:
 
 
 def _is_excluded(rel: str, prefixes: Iterable[str]) -> bool:
+    """路径是否落在某个前缀下
+
+    【下划线前缀的例外】`data/_` 这类"临时文件统称"要匹配 `data/_sh3.log`、
+    `data/_ciart…/`（文件名本身以 _ 开头，不是"目录 + /"），所以前缀以 `_` 结尾时
+    按纯 startswith 判。否则噪声会绕过黑名单进包（2026-12-06 实测 509 MB）。
+    """
     rel = _norm(rel)
-    return any(rel == _norm(p) or rel.startswith(_norm(p) + "/") for p in prefixes if _norm(p))
+    for raw in prefixes:
+        p = _norm(raw)
+        if not p:
+            continue
+        if p.endswith("_"):
+            if rel == p or rel.startswith(p):
+                return True
+        elif rel == p or rel.startswith(p + "/"):
+            return True
+    return False
 
 
 def _walk_files(root: str, rel_dir: str, skip_dirs: Sequence[str] = ()) -> List[str]:
@@ -573,6 +607,48 @@ def _match_tracked(rel: str, globs: Sequence[str]) -> bool:
     return False
 
 
+def _match_fs_glob(rel: str, raw: str) -> bool:
+    """数据路径是否落在某条目的 globs 里（目录前缀 / 精确 / 通配）"""
+    rel = _norm(rel)
+    pattern = str(raw or "")
+    if pattern.strip() == "*":
+        return True
+    if _has_glob(pattern):
+        return fnmatch.fnmatch(rel, _norm(pattern))
+    # 目录条目（如 "data/lifetrace"）即使没写末尾斜杠也要按前缀认领；
+    # 文件条目加 "/" 后不会误伤其它路径。
+    return rel == _norm(pattern) or rel.startswith(_norm(pattern) + "/")
+
+
+def claimed_by_other_items(rel: str) -> bool:
+    """这条 data/ 路径是否已被**其它条目**认领（与勾没勾无关）"""
+    for item in ITEMS:
+        if item.id == "data_rest" or item.source != SOURCE_FS:
+            continue
+        if item.group == "offline" or item.id == "static":
+            continue
+        for pattern in item.globs:
+            if _match_fs_glob(rel, pattern):
+                return True
+    return False
+
+
+def data_rest_files(root: str) -> List[str]:
+    """未被任何条目认领、也不是噪声的 data/ 文件（full 的兜底）
+
+    【为什么按 globs 判归属而不是"已选文件的差集"】差集只能算出**已勾选**条目的文件，
+    未勾选的可选条目（lifetrace/replays…）会被兜底条目顺手带走 —— 用户取消勾选就失效了。
+    """
+    out: List[str] = []
+    for rel in _walk_files(root, "data"):
+        if _is_excluded(rel, DATA_NEVER) or is_secret_path(rel):
+            continue
+        if claimed_by_other_items(rel):
+            continue
+        out.append(rel)
+    return sorted(out)
+
+
 def is_secret_path(rel: str) -> bool:
     """密钥类文件：绝不当代码带走（.env 只走 env 条目；.example 除外）"""
     rel = _norm(rel)
@@ -679,6 +755,8 @@ def _offline_files(root: str, item: CatalogItem) -> List[str]:
 def item_files(root: str, item: CatalogItem,
                tracked: Optional[Sequence[str]] = None) -> List[str]:
     """条目 → 文件清单（相对仓库的路径；离线条目返回绝对路径，见 _offline_files）"""
+    if item.id == "data_rest":
+        return data_rest_files(root)
     if item.source == SOURCE_ENV:
         return [rel for rel in item.globs if _exists(root, rel)]
     if item.source == SOURCE_OFFLINE:

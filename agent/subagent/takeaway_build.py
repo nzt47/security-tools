@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -33,6 +34,7 @@ __all__ = [
     "offline_packs",
     "offline_pack_path",
     "pick_offline_pack",
+    "offline_pack_requirement_gap",
     "E_TAKEAWAY_RUNNING",
     "E_TAKEAWAY_NOT_RUNNING",
     "E_TAKEAWAY_STALE",
@@ -62,6 +64,8 @@ E_TAKEAWAY_STALE = "E_TAKEAWAY_STALE"
 #: 勾了离线条目却没选离线包 / 选的包不存在 / 包里缺运行时（半包）
 E_TAKEAWAY_OFFLINE_REQUIRED = "E_TAKEAWAY_OFFLINE_REQUIRED"
 E_TAKEAWAY_OFFLINE_NOT_FOUND = "E_TAKEAWAY_OFFLINE_NOT_FOUND"
+#: 离线包的 requirements.lock 没覆盖当前 requirements.txt（新依赖加了但没重建包）
+E_TAKEAWAY_OFFLINE_STALE = "E_TAKEAWAY_OFFLINE_STALE"
 #: 分身 bundle 不是合法 JSON 对象
 E_TAKEAWAY_BAD_BUNDLE = "E_TAKEAWAY_BAD_BUNDLE"
 OFFLINE_ITEM_IDS = ("offline_wheelhouse", "offline_runtime")
@@ -215,6 +219,42 @@ def offline_packs(*, root: Optional[str] = None) -> List[Dict[str, Any]]:
         })
     out.sort(key=lambda x: str(x.get("built_at") or ""), reverse=True)
     return out
+
+
+def _req_names(text: str) -> set:
+    """requirements 文本 → 包名集合（忽略注释/选项/版本/extra/marker；- 与 _ 归一）"""
+    names = set()
+    for line in str(text or "").splitlines():
+        raw = line.split("#", 1)[0].strip()
+        if not raw or raw.startswith("-"):
+            continue
+        name = re.split(r"[<>=!~;\[\s@]", raw, maxsplit=1)[0].strip().lower()
+        if name:
+            names.add(name.replace("_", "-"))
+    return names
+
+
+def offline_pack_requirement_gap(pack_dir: str, repo_root: str) -> List[str]:
+    """当前 requirements.txt 里、离线包 requirements.lock 没覆盖的包名（空 = 新鲜）
+
+    【为什么必须有这道闸】新增依赖后如果继续复用旧 wheelhouse，目标机会在
+    `pip --no-index` 或首次 import 时失败 —— 而且是在"装完"之后才发现。
+    """
+    try:
+        with open(os.path.join(os.path.abspath(repo_root), "requirements.txt"),
+                  "r", encoding="utf-8", errors="replace") as fh:
+            current = _req_names(fh.read())
+    except OSError:
+        return []
+    if not current:
+        return []
+    try:
+        with open(os.path.join(os.path.abspath(pack_dir), "requirements.lock"),
+                  "r", encoding="utf-8", errors="replace") as fh:
+            locked = _req_names(fh.read())
+    except OSError:
+        return sorted(current)  # 没 lock ⇒ 视为全缺（不假装覆盖）
+    return sorted(current - locked)
 
 
 def pick_offline_pack(offline_ids, *, root: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -396,6 +436,14 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
     if offline_dir and not os.path.isdir(offline_dir):
         raise TakeawayBuildError("离线包目录不存在（先构建或刷新列表）",
                                  code=E_TAKEAWAY_OFFLINE_NOT_FOUND)
+    # 依赖新鲜度：requirements 变了而离线包没重建 ⇒ 目标机装不上/跑不起来
+    if offline_dir and "offline_wheelhouse" in offline_ids:
+        gap = offline_pack_requirement_gap(offline_dir, str(_REPO_ROOT))
+        if gap:
+            raise TakeawayBuildError(
+                "离线包缺 %d 个当前依赖（%s）：先重建离线包再构建"
+                % (len(gap), "、".join(gap[:5])),
+                code=E_TAKEAWAY_OFFLINE_STALE)
     os.makedirs(paths["root"], exist_ok=True)
     # 分身 bundle：服务端按「选中的分身」导出 JSON，落盘后交给构建脚本（脚本不 import Flask）
     bundle_name = str(raw.get("bundle") or "").strip()

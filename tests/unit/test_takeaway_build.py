@@ -144,6 +144,7 @@ class TestStart:
 
     def test_full_默认自动复用最新可用离线包(self, env, tmp_path, monkeypatch):
         """full 默认带依赖+运行时 ⇒ 不用手选包，自动复用满足要求的那个。"""
+        monkeypatch.setattr(B, "offline_pack_requirement_gap", lambda *a, **k: [])
         build = tmp_path / "build"
         pack = build / "alice" / "pack"
         (pack / "wheelhouse").mkdir(parents=True)
@@ -172,7 +173,8 @@ class TestStart:
         assert "offline_wheelhouse" in selected and "offline_runtime" in selected
         assert doc["options"]["offline_pack"] == "alice"
 
-    def test_离线包目录与_bundle_透传给子进程(self, env, tmp_path):
+    def test_离线包目录与_bundle_透传给子进程(self, env, tmp_path, monkeypatch):
+        monkeypatch.setattr(B, "offline_pack_requirement_gap", lambda *a, **k: [])
         captured = {}
 
         class _Proc:
@@ -203,9 +205,61 @@ class TestStart:
                     spawn=lambda *a, **k: None)
         assert ei2.value.code == B.E_TAKEAWAY_BAD_BUNDLE
 
+    def test_依赖有更新时拒绝构建(self, env, tmp_path, monkeypatch):
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        (repo / "requirements.txt").write_text("a==1\nc==2\n", encoding="utf-8")
+        pack = tmp_path / "pack"
+        (pack / "wheelhouse").mkdir(parents=True)
+        (pack / "requirements.lock").write_text("a==1\n", encoding="utf-8")
+        monkeypatch.setattr(B, "_REPO_ROOT", repo)
+        called = []
+        with pytest.raises(B.TakeawayBuildError) as ei:
+            B.start("full", options={"items": ["offline_wheelhouse"],
+                                     "offline_pack_dir": str(pack)},
+                    environ=env, spawn=lambda *a, **k: called.append(a))
+        assert ei.value.code == B.E_TAKEAWAY_OFFLINE_STALE
+        assert not called, "依赖不新鲜时不许拉起子进程"
+
+    def test_依赖未变时放行(self, env, tmp_path, monkeypatch):
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        (repo / "requirements.txt").write_text("Flask>=2\nfoo_bar==1\n", encoding="utf-8")
+        pack = tmp_path / "pack"
+        (pack / "wheelhouse").mkdir(parents=True)
+        (pack / "requirements.lock").write_text("flask==2.0\nfoo-bar==1\n", encoding="utf-8")
+        monkeypatch.setattr(B, "_REPO_ROOT", repo)
+        captured = {}
+
+        class _Proc:
+            pid = 21
+
+        def _spawn(argv, **kwargs):
+            captured["argv"] = argv
+            return _Proc()
+
+        doc = B.start("full", options={"items": ["offline_wheelhouse"],
+                                       "offline_pack_dir": str(pack)},
+                      environ=env, spawn=_spawn)
+        assert doc["status"] == "running"
+        assert captured["argv"][captured["argv"].index("--offline-pack-dir") + 1] == str(pack)
+
     def test_离线包名拒绝路径穿越(self):
         for bad in ("", ".", "..", "../x", "a/b", "a\\b"):
             assert B.offline_pack_path(bad) == "", bad
+
+
+def test_requirement_gap_归一包名并忽略注释选项(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "requirements.txt").write_text(
+        "Flask>=2\nfoo_bar==1\n# c\n-r base.txt\n", encoding="utf-8")
+    pack = tmp_path / "pack"
+    pack.mkdir()
+    (pack / "requirements.lock").write_text("flask==2.0\nfoo-bar==1\n", encoding="utf-8")
+    assert B.offline_pack_requirement_gap(str(pack), str(repo)) == []
+    (repo / "requirements.txt").write_text("flask\nnewdep\n", encoding="utf-8")
+    assert B.offline_pack_requirement_gap(str(pack), str(repo)) == ["newdep"]
 
 
 class TestCancel:

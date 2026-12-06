@@ -41,6 +41,8 @@ FULL_DEFAULT = {
     "event_sourcing", "subagent_ledger",
     # 2026-12-06：full = 「装完即用」口径 ⇒ 默认带 .env + 离线依赖 + CPython 运行时
     "env", "offline_wheelhouse", "offline_runtime",
+    # 2026-12-06：data/ 兜底（未列出的运行期状态自动带走；新增状态不用再改目录）
+    "data_rest",
 }
 #: 升级前 clone 的白名单并集
 CLONE_DEFAULT = {
@@ -99,6 +101,7 @@ FILES = {
     "data/logs/x.log": "noise\n",
     "data/exports/out.txt": "noise\n",
     "data/_shots/s.png": "png",
+    "data/newfeature/state.json": '{"new": 1}\n',
 }
 
 
@@ -157,6 +160,22 @@ class TestCatalogShape:
         item = C.ITEM_BY_ID["env"]
         assert item.default_full is True and item.default_clone is True
         assert "env" in FULL_DEFAULT and "env" in CLONE_DEFAULT
+
+    def test_data_兜底收未列出的状态_但不收可选条目的文件(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        rest = C.data_rest_files(str(repo))
+        assert "data/newfeature/state.json" in rest, "新增状态必须被兜底"
+        assert "data/lifetrace/t.jsonl" not in rest, "未勾选的可选条目文件不许被兜底顺手带走"
+        assert not any(p.startswith("data/logs/") for p in rest), "噪声不进兜底"
+        sel = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
+        assert "data/newfeature/state.json" in sel.data
+        assert "data_rest" in sel.items
+        measured = C.measure_items(str(repo), tracked=TRACKED)
+        assert measured["data_rest"]["files"] == len(rest)
+        # 取消兜底 ⇒ 未列出的状态就不带了（行为可预期）
+        off = T.takeaway_resolve_selection(str(repo), "full", exclude=["data_rest"],
+                                           tracked=TRACKED)
+        assert "data/newfeature/state.json" not in off.data
 
     def test_通配路径能展开(self, tmp_path):
         # 会话摘要/进化台账/工具路由文件名带后缀，只能靠 * 匹配（漏了会静默不带）

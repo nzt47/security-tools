@@ -233,6 +233,12 @@ def takeaway_resolve_selection(repo_root: str, profile: str, *,
         # ── 离线包内容：仓库根通常没有 offline/；由构建脚本从选中的离线包复制后补条目 ──
         if item.source == _cat.SOURCE_OFFLINE:
             continue
+        # ── data/ 兜底：未被任何条目认领、也不是噪声的 data/ 文件（full 默认带）──
+        if item.id == "data_rest":
+            rest = _cat.data_rest_files(root)
+            sel.data.extend(rest)
+            sel.items[item.id] = _item_entry(item, rest, _size(root, rest))
+            continue
         # ── 跟踪文件（代码 / 前端源码 / 文档）──
         if item.source == _cat.SOURCE_TRACKED:
             rels = docs_assign.get(item.id, []) if item.group == "docs" \
@@ -309,6 +315,8 @@ def _not_selected_reason(profile: str, item: "_cat.CatalogItem") -> str:
     """没带这个条目的原因（写进 manifest.excluded，用户能看懂）"""
     if item.id == "env" and item.source == _cat.SOURCE_ENV:
         return "含 .env 明文：未勾选（勾选才会打进包）"
+    if item.id == "data_rest":
+        return "未勾选（full 的兜底条目：不勾会漏掉未列出的 data/ 状态）"
     if item.source == _cat.SOURCE_OFFLINE:
         return "离线依赖：默认不带（勾选后要选一个已构建的离线包）"
     if profile == "clone" and item.default_full and not item.default_clone:

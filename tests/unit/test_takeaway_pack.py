@@ -238,6 +238,17 @@ def test_cli_full_默认自动复用仓库里的离线包(tmp_path):
     assert man["runtime"]["embedded"] is True
 
 
+def test_cli_依赖更新时拒绝复用旧包(tmp_path, capsys):
+    repo = _make_repo(tmp_path)
+    (repo / "requirements.txt").write_text("a==1\nnewdep==2\n", encoding="utf-8")
+    src = _make_offline_pack(tmp_path)  # lock 只有 a==1
+    rc = _cli().main(["--profile", "full", "--repo", str(repo), "--dest", str(tmp_path / "o"),
+                      "--no-tar", "--name", "d",
+                      "--items", "offline_wheelhouse", "--offline-pack-dir", str(src)])
+    assert rc == 2
+    assert "newdep" in capsys.readouterr().err
+
+
 def test_cli_带_items_但没勾离线时不复制离线包(tmp_path):
     """服务端总是传 --items；此时即使给了 --offline-pack-dir 也不许按"全带"塞进去。"""
     repo = _make_repo(tmp_path)
