@@ -33,6 +33,8 @@ export interface OfflinePackInfo {
   version?: string
   runtime_embedded?: boolean
   wheelhouse_ready?: boolean
+  /** 是否缺当前 requirements 的依赖（true = 复用它会被服务端 409 拦下） */
+  stale?: boolean
 }
 
 interface BuildStatus {

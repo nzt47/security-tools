@@ -207,9 +207,13 @@ def offline_packs(*, root: Optional[str] = None) -> List[Dict[str, Any]]:
                 except OSError:
                     pass
         runtime = manifest.get("runtime") if isinstance(manifest.get("runtime"), Mapping) else {}
+        # 是否覆盖当前 requirements（false = 可安全复用；true = 复用会被依赖闸拦下）
+        gap = offline_pack_requirement_gap(pack, str(root or _REPO_ROOT))
         out.append({
             "name": name,
             "path": pack,
+            "stale": bool(gap),
+            "gap": gap[:8],
             "bytes": int(size),
             "built_at": str(manifest.get("built_at") or ""),
             "version": str(manifest.get("version") or ""),

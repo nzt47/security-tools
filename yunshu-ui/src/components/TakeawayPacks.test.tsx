@@ -377,6 +377,41 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(params.get('q')).toBe('CP_TAKEAWAY_BACKUP_')
   })
 
+  it('full 默认离线包优先「依赖新鲜」的包（后建的分身包 stale 不压过）', async () => {
+    const catalog = {
+      ...CATALOG,
+      items: [
+        ...CATALOG.items,
+        item({ id: 'offline_wheelhouse', label: '离线依赖', group: 'code', default_full: true }),
+      ],
+      profiles: {
+        full: { ...CATALOG.profiles.full, items: [...CATALOG.profiles.full.items, 'offline_wheelhouse'] },
+        clone: { ...CATALOG.profiles.clone },
+      },
+      resources: {
+        offline_packs: [
+          { name: 'demo-verify', bytes: 1 * MB, runtime_embedded: true, wheelhouse_ready: true, stale: true },
+          { name: 'repo', bytes: 2 * MB, runtime_embedded: true, wheelhouse_ready: true, stale: false },
+        ],
+        bundles: [],
+      },
+    }
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return catalog
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-offline-pack-full')).toBeInTheDocument())
+    expect((screen.getByTestId('takeaway-offline-pack-full') as HTMLSelectElement).value).toBe('repo')
+    // 提交构建时带的就是这个新鲜包（不是列表第一个 demo-verify）
+    fireEvent.click(screen.getByTestId('takeaway-build-full'))
+    await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith(
+      '/api/takeaway/full/build',
+      expect.objectContaining({ offline_pack: 'repo' }),
+    ))
+  })
+
   it('备份失败/过期：错误码与 36h 提醒上屏', async () => {
     hub.hubGet.mockImplementation(async (url: string) => {
       if (url === '/api/takeaway/profiles') return PROFILES

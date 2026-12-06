@@ -200,12 +200,17 @@ export default function TakeawayPacks() {
       setCatalog({ ...doc, items })
       // full 默认带离线依赖/运行时：目录到达时默认选"最新可用包"，避免默认构建直接 400
       const packs = doc?.resources?.offline_packs || []
-      // 每个 profile 各自默认选最新可用包（用户手动选过的那个 profile 不再自动改）
+      // 每个 profile 各自默认选包（用户手动选过的那个 profile 不再自动改）。
+      // full 必须优先"覆盖当前 requirements"的包：分身包（demo-verify）可能后建但只声明
+      // 48 个依赖，选它点构建会被依赖闸 409（2026-12-06 真机两次踩）。
+      const fullDefault = packs.find((p) => p.stale !== true) ?? packs[0]
       if (packs[0]?.name) {
         setOfflinePack((prev) => {
           const next = { ...prev }
           for (const key of ['full', 'clone']) {
-            if (!offlineTouched.current[key] && !next[key]) next[key] = packs[0].name
+            if (!offlineTouched.current[key] && !next[key]) {
+              next[key] = (key === 'full' ? fullDefault : packs[0])?.name || ''
+            }
           }
           return next
         })

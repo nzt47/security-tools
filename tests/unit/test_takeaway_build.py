@@ -300,6 +300,24 @@ class TestOfflinePacks:
         assert packs[0]["wheelhouse_ready"] is True
         assert packs[0]["runtime_embedded"] is True
         assert packs[0]["bytes"] > 0
+        # 没有 requirements.txt 的仓库根 ⇒ 不判 stale（不假装缺依赖）
+        assert packs[0]["stale"] is False
+
+    def test_pack_带依赖缺口标记_stale(self, tmp_path, monkeypatch):
+        """UI 要靠 stale 把"后建但缺依赖"的分身包从 full 默认里排除"""
+        root = tmp_path / "build"
+        pack = root / "demo" / "pack"
+        (pack / "wheelhouse").mkdir(parents=True)
+        (pack / "wheelhouse" / "a.whl").write_bytes(b"x")
+        (pack / "requirements.lock").write_text("a==1\n", encoding="utf-8")
+        (pack / "pack_manifest.json").write_text(json.dumps({
+            "built_at": "2026-12-06T17:36:57+08:00", "version": "1",
+        }), encoding="utf-8")
+        monkeypatch.setattr(B, "_offline_root", lambda root=None: str(root or tmp_path / "build"))
+        monkeypatch.setattr(B, "offline_pack_requirement_gap", lambda *a, **k: ["six"])
+        packs = B.offline_packs()
+        assert packs[0]["stale"] is True
+        assert packs[0]["gap"] == ["six"]
 
     def test_自动复用优先依赖新鲜而不是最新(self, tmp_path, monkeypatch):
         """分身包后建（built_at 更新）但只声明 48 个依赖 ⇒ 不能压过覆盖 requirements 的仓库包。
