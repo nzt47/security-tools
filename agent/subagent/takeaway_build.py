@@ -258,20 +258,33 @@ def offline_pack_requirement_gap(pack_dir: str, repo_root: str) -> List[str]:
 
 
 def pick_offline_pack(offline_ids, *, root: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """按需要的部件挑一个**可用**的已构建离线包（最新优先）；没有 ⇒ None
+    """按需要的部件挑一个**可用**的已构建离线包（依赖新鲜优先，其次最新）；没有 ⇒ None
 
     full 默认带离线依赖与运行时，所以构建不能要求用户每次手选：这里按
-    "是否含运行时 / wheelhouse 是否完整"过滤，取最新一个即可。
+    "是否含运行时 / wheelhouse 是否完整"过滤，再按"覆盖当前 requirements"排序。
+
+    【为什么"最新"不够（2026-12-06 真机第二次）】自带离线包是**按分身**构建的：
+    demo-verify 后建（built_at 更新）但只声明 48 个依赖，full 默认要整份
+    requirements.txt（155）⇒ 只看最新会挑到它，依赖新鲜度闸再把整包备份打成
+    E_BACKUP_OFFLINE_STALE（"闸是对的，包不对"）。判据：gap 为空的包优先；
+    全都不新鲜时保持原行为（最新优先），由闸如实报错，不静默降级。
     """
     need_runtime = "offline_runtime" in offline_ids
     need_wheel = "offline_wheelhouse" in offline_ids
-    for pack in offline_packs(root=root):
+    repo_root = str(root or _REPO_ROOT)
+
+    def _usable(pack: Mapping[str, Any]) -> bool:
         if need_runtime and not pack.get("runtime_embedded"):
-            continue
+            return False
         if need_wheel and not pack.get("wheelhouse_ready"):
-            continue
-        return pack
-    return None
+            return False
+        return True
+
+    usable = [p for p in offline_packs(root=root) if _usable(p)]
+    fresh = [p for p in usable
+             if not offline_pack_requirement_gap(str(p.get("path") or ""), repo_root)]
+    selected = fresh or usable
+    return selected[0] if selected else None
 
 
 def pid_alive(pid: Any) -> bool:

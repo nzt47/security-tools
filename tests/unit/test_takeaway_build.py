@@ -301,6 +301,37 @@ class TestOfflinePacks:
         assert packs[0]["runtime_embedded"] is True
         assert packs[0]["bytes"] > 0
 
+    def test_自动复用优先依赖新鲜而不是最新(self, tmp_path, monkeypatch):
+        """分身包后建（built_at 更新）但只声明 48 个依赖 ⇒ 不能压过覆盖 requirements 的仓库包。
+
+        2026-12-06 真机：demo-verify 17:36 重建后压过 repo（14:37），full 默认自动复用
+        挑到它，依赖闸把整包备份打成 E_BACKUP_OFFLINE_STALE（第二次踩）。
+        """
+        root = tmp_path / "build"
+
+        def mk(name: str, built_at: str):
+            pack = root / name / "pack"
+            (pack / "wheelhouse").mkdir(parents=True)
+            (pack / "wheelhouse" / "a.whl").write_bytes(b"x")
+            (pack / "requirements.lock").write_text("a==1\n", encoding="utf-8")
+            (pack / "pack_manifest.json").write_text(json.dumps({
+                "built_at": built_at, "version": "1",
+            }), encoding="utf-8")
+            return pack
+
+        fresh = mk("repo", "2026-12-06T14:37:05+08:00")
+        mk("demo", "2026-12-06T17:36:57+08:00")  # 更新，但缺 six
+        monkeypatch.setattr(B, "_offline_root", lambda root=None: str(root or tmp_path / "build"))
+        monkeypatch.setattr(
+            B, "offline_pack_requirement_gap",
+            lambda pack_dir, repo: [] if str(pack_dir) == str(fresh) else ["six"],
+        )
+        assert B.pick_offline_pack(["offline_wheelhouse"])["name"] == "repo"
+
+        # 全都不新鲜 ⇒ 保持原行为（最新优先），交给依赖闸如实报错
+        monkeypatch.setattr(B, "offline_pack_requirement_gap", lambda *a, **k: ["six"])
+        assert B.pick_offline_pack(["offline_wheelhouse"])["name"] == "demo"
+
     def test_失败构建留下的空_pack_不列出(self, tmp_path, monkeypatch):
         root = tmp_path / "build"
         (root / "alice" / "pack").mkdir(parents=True)  # 没有 manifest / wheelhouse
