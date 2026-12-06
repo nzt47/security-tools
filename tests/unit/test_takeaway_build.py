@@ -294,6 +294,7 @@ class TestOfflinePacks:
             "runtime": {"embedded": True},
         }), encoding="utf-8")
         monkeypatch.setattr(B, "_offline_root", lambda root=None: str(root or tmp_path / "build"))
+        monkeypatch.setattr(B, "offline_pack_requirement_gap", lambda *a, **k: [])
         packs = B.offline_packs()
         assert len(packs) == 1
         assert packs[0]["name"] == "alice"
@@ -302,6 +303,21 @@ class TestOfflinePacks:
         assert packs[0]["bytes"] > 0
         # 没有 requirements.txt 的仓库根 ⇒ 不判 stale（不假装缺依赖）
         assert packs[0]["stale"] is False
+
+    def test_stale_按仓库根的_requirements_判定(self, tmp_path):
+        """root 参数是仓库根：stale 必须对着它的 requirements.txt，别被工作区目录换掉"""
+        repo = tmp_path / "repo"
+        pack = repo / "data" / "exports" / "_offline_build" / "demo" / "pack"
+        (pack / "wheelhouse").mkdir(parents=True)
+        (pack / "wheelhouse" / "a.whl").write_bytes(b"x")
+        (pack / "requirements.lock").write_text("a==1\n", encoding="utf-8")
+        (pack / "pack_manifest.json").write_text(json.dumps({
+            "built_at": "2026-12-06T17:36:57+08:00", "version": "1",
+        }), encoding="utf-8")
+        (repo / "requirements.txt").write_text("a\nsix\n", encoding="utf-8")
+        packs = B.offline_packs(root=str(repo))
+        assert packs[0]["stale"] is True
+        assert packs[0]["gap"] == ["six"]
 
     def test_pack_带依赖缺口标记_stale(self, tmp_path, monkeypatch):
         """UI 要靠 stale 把"后建但缺依赖"的分身包从 full 默认里排除"""

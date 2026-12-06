@@ -183,6 +183,9 @@ def offline_pack_path(name: Any, *, root: Optional[str] = None) -> str:
 
 def offline_packs(*, root: Optional[str] = None) -> List[Dict[str, Any]]:
     """已构建的离线包清单（UI 选「复用哪个」用；只读文件系统）"""
+    # 注意：root 参数是"仓库根"（_offline_root 会把它换成离线工作区），
+    # stale 判定要对着**仓库根**的 requirements.txt，别用换过之后的目录。
+    repo_root = str(root or _REPO_ROOT)
     root = _offline_root(root)
     out: List[Dict[str, Any]] = []
     if not os.path.isdir(root):
@@ -208,7 +211,7 @@ def offline_packs(*, root: Optional[str] = None) -> List[Dict[str, Any]]:
                     pass
         runtime = manifest.get("runtime") if isinstance(manifest.get("runtime"), Mapping) else {}
         # 是否覆盖当前 requirements（false = 可安全复用；true = 复用会被依赖闸拦下）
-        gap = offline_pack_requirement_gap(pack, str(root or _REPO_ROOT))
+        gap = offline_pack_requirement_gap(pack, repo_root)
         out.append({
             "name": name,
             "path": pack,
