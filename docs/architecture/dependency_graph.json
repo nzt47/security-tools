@@ -33208,7 +33208,7 @@
       "source_layer": "subagent",
       "target_layer": "utils",
       "import_type": "from_import",
-      "line": 57,
+      "line": 58,
       "source_file": "agent/subagent/takeaway_catalog.py",
       "is_cross_layer": true,
       "is_violation": false,
