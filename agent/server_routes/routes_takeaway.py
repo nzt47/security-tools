@@ -57,6 +57,12 @@ _TEXT = {
     "E_TAKEAWAY_OFFLINE_STALE": "离线包的依赖与当前 requirements 不一致：先重建离线包（勾「随包带运行时」）",
     "E_TAKEAWAY_BAD_BUNDLE": "分身 bundle 不可用：换一个分身，或先导出检查",
     "E_TAKEAWAY_SECRET_LEAK": "导出被密钥闸拦下：bundle 含疑似长期密钥（明细见服务日志）",
+    # 每日备份（POST /api/takeaway/backup/run；文案与执行层 takeaway_backup 对齐）
+    "E_BACKUP_RUNNING": "已有备份在跑：等它结束（结果会在每日备份条上刷新）",
+    "E_BACKUP_ENCRYPT_UNSUPPORTED": "备份加密尚未实现（CP_TAKEAWAY_BACKUP_ENCRYPT=true 会失败关闭）：先关掉加密",
+    "E_BACKUP_BAD_CONFIG": "备份配置不合法：检查 CP_TAKEAWAY_BACKUP_*（在开关中心按前缀搜索）",
+    "E_BACKUP_NO_SPACE": "磁盘空间不足：清理备份目标盘或调小保留份数",
+    "E_BACKUP_START_FAILED": "备份未能启动（详见服务日志）",
 }
 
 #: 错误码 → HTTP 状态
@@ -74,6 +80,11 @@ _STATUS = {
     "E_TAKEAWAY_OFFLINE_STALE": 409,
     "E_TAKEAWAY_BAD_BUNDLE": 400,
     "E_TAKEAWAY_SECRET_LEAK": 409,
+    "E_BACKUP_RUNNING": 409,
+    "E_BACKUP_ENCRYPT_UNSUPPORTED": 400,
+    "E_BACKUP_BAD_CONFIG": 400,
+    "E_BACKUP_NO_SPACE": 409,
+    "E_BACKUP_START_FAILED": 500,
 }
 
 
@@ -218,6 +229,31 @@ def register_routes(app, state=None):
             logger.error(log_dict({"module_name": "routes_takeaway", "action": "build",
                                    "msg": _safe(exc, logger, "takeaway.build")}))
             return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.build")}), 500
+        return jsonify({"ok": True, **doc}), 202
+
+    @app.route("/api/takeaway/backup/run", methods=["POST"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_backup_run():
+        """立即跑一次每日备份（后台线程；HTTP 只负责"已受理"）
+
+        不在请求里打包：一次 full 备份约 108s / 540 MB，同步做会把请求线程占住、
+        浏览器超时后用户以为没生效又点一次（双跑抢盘）。这里只做单飞判定 + 起线程，
+        进度/结果统一从 GET /api/takeaway/full/status 的 backups 读（不新增状态路由）。
+        """
+        try:
+            from agent.subagent import takeaway_backup as _backup
+            doc = _backup.start_async()
+        except Exception as exc:  # noqa: BLE001
+            code = str(getattr(exc, "code", "") or "")
+            if code in _TEXT:
+                logger.warning(log_dict({"module_name": "routes_takeaway",
+                                         "action": "backup.run", "code": code,
+                                         "msg": str(exc), "level": "WARNING"}))
+                return _fail(code)
+            logger.error(log_dict({"module_name": "routes_takeaway", "action": "backup.run",
+                                   "msg": _safe(exc, logger, "takeaway.backup_run")}))
+            return _fail("E_BACKUP_START_FAILED", 500)
         return jsonify({"ok": True, **doc}), 202
 
     @app.route("/api/takeaway/<profile>/cancel", methods=["POST"])

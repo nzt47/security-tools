@@ -16,7 +16,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { GovernancePanels } from './index'
-import { SettingsPanel } from './settings'
+import { SettingsPanel, settingsBootQuery } from './settings'
 
 const api = vi.hoisted(() => ({
   fetchSettings: vi.fn(),
@@ -603,6 +603,38 @@ describe('6. 搜索与筛选', () => {
     fireEvent.change(screen.getByLabelText('搜索开关'), { target: { value: 'zzz-not-exist' } })
     expect(await screen.findByText(/当前筛选下没有开关/)).toBeInTheDocument()
     expect(document.querySelector('[data-cp-clear-filters="true"]')).not.toBeNull()
+  })
+})
+
+describe('7. 深链预填（带走页「修改」→ 开关中心）', () => {
+  afterEach(() => { window.location.hash = '' })
+
+  it('settingsBootQuery 只认 hash 里的 q；非法/空 hash 返回空串', () => {
+    expect(settingsBootQuery('#/workbench?panel=governance%2Fsettings&q=CP_TAKEAWAY_BACKUP_'))
+      .toBe('CP_TAKEAWAY_BACKUP_')
+    expect(settingsBootQuery('#/workbench?panel=governance/settings&q=OPENAI')).toBe('OPENAI')
+    expect(settingsBootQuery('#/workbench?panel=tools')).toBe('')
+    expect(settingsBootQuery('')).toBe('')
+    expect(settingsBootQuery('#/workbench?panel=governance%2Fsettings&q=%20%20')).toBe('')
+  })
+
+  it('挂载时把 q 同时写进搜索框与筛选（防抖前就生效）', async () => {
+    window.location.hash = '#/workbench?panel=governance%2Fsettings&q=OPENAI'
+    renderPanel()
+    await screen.findByText('开关中心')
+    const input = screen.getByLabelText('搜索开关') as HTMLInputElement
+    expect(input.value).toBe('OPENAI')
+    // needle 已生效：A 项被筛掉，只剩 OPENAI_API_KEY
+    await waitFor(() => expect(screen.queryByText(A_ITEM.key as string)).toBeNull())
+    expect(screen.getByText(SECRET_ITEM.key as string)).toBeInTheDocument()
+  })
+
+  it('CP_TAKEAWAY_BACKUP_ 前缀预填（真实 8 项由后端提供；语义只预填搜索）', async () => {
+    window.location.hash = '#/workbench?panel=governance%2Fsettings&q=CP_TAKEAWAY_BACKUP_'
+    renderPanel()
+    await screen.findByText('开关中心')
+    expect((screen.getByLabelText('搜索开关') as HTMLInputElement).value).toBe('CP_TAKEAWAY_BACKUP_')
+    expect(await screen.findByText(/当前筛选下没有开关/)).toBeInTheDocument()
   })
 })
 

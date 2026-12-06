@@ -704,6 +704,8 @@ export const subagentRunInterrupt = (runId: string) => `/api/subagent/runs/${enc
 export const TAKEAWAY_PROFILES = '/api/takeaway/profiles';
 export const TAKEAWAY_CATALOG = '/api/takeaway/catalog';
 export const TAKEAWAY_BUILD = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/build`;
+/** 立即跑一次每日备份（后台线程；202 已受理，进度读 full/status 的 backups） */
+export const TAKEAWAY_BACKUP_RUN = '/api/takeaway/backup/run';
 export const TAKEAWAY_STATUS = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/status`;
 export const TAKEAWAY_CANCEL = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/cancel`;
 export const TAKEAWAY_DOWNLOAD = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/download`;

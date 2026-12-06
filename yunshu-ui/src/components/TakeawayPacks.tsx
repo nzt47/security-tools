@@ -24,12 +24,14 @@
  * 浏览器 <a href download> 不带 Authorization ⇒ 必 401（口径 §21）。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Loader2, Package, RefreshCw, Square, X } from 'lucide-react'
+import { Download, Loader2, Package, Play, RefreshCw, Settings2, Square, X } from 'lucide-react'
 import { Badge, Button, Card, Checkbox, Select, Table } from './ui'
 import type { TableColumn } from './ui'
 import { ErrorBox, hubDownload, hubGet, hubPost } from '@/pages/hub/components/ui'
 import TakeawayOfflineDeps, { type OfflinePackInfo } from './TakeawayOfflineDeps'
+import { hubHref } from '@/workbench/hubNav'
 import {
+  TAKEAWAY_BACKUP_RUN,
   TAKEAWAY_BUILD,
   TAKEAWAY_CANCEL,
   TAKEAWAY_CATALOG,
@@ -187,6 +189,9 @@ export default function TakeawayPacks() {
   const offlineTouched = useRef<Record<string, boolean>>({ full: false, clone: false })
   // "离线包来源/构建"默认收起：它不决定带不带，只决定从哪个包复制
   const [showOffline, setShowOffline] = useState(false)
+  // 每日备份条的两个按钮：手动跑一次（后台）+ 跳到开关中心改配置
+  const [backupBusy, setBackupBusy] = useState(false)
+  const [backupMsg, setBackupMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -330,6 +335,25 @@ export default function TakeawayPacks() {
     } catch (e) {
       setErr('取消失败：' + (e instanceof Error ? e.message : String(e)))
     } finally { setBusy('') }
+  }
+
+  /** 手动跑一次备份：HTTP 只回 202，真正的打包在服务端后台线程里（约 2 分钟） */
+  const runBackup = async () => {
+    setBackupBusy(true); setBackupMsg(null)
+    try {
+      await hubPost(TAKEAWAY_BACKUP_RUN, {})
+      setBackupMsg({ tone: 'ok', text: '已提交（后台构建中）' })
+      void refresh('full')
+    } catch (e) {
+      // 稳定错误码挂在 Error.code 上（见 pages/hub/components/ui 的 _hubError）
+      const code = (e as { code?: string }).code || ''
+      if (code === 'E_BACKUP_RUNNING') {
+        setBackupMsg({ tone: 'err', text: '已有备份在跑' })
+      } else {
+        setBackupMsg({ tone: 'err', text: code ? '备份失败：' + code
+          : '备份失败：' + (e instanceof Error ? e.message : String(e)) })
+      }
+    } finally { setBackupBusy(false) }
   }
 
   const download = async (profile: string) => {
@@ -673,6 +697,46 @@ export default function TakeawayPacks() {
               {b.enabled && b.next_at && (
                 <span className="text-micro text-slate-500" data-testid="takeaway-backup-next">
                   下次 {new Date(b.next_at).toLocaleString('zh-CN', { hour12: false })}
+                </span>
+              )}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button
+                type="button" variant="default" size="xs"
+                onClick={() => void runBackup()}
+                disabled={Boolean(b.running) || backupBusy}
+                data-testid="takeaway-backup-run"
+                hint="立即在后台跑一次备份（服务端线程，约 2 分钟；结果会回到这条状态里）"
+              >
+                {backupBusy ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
+                手动备份
+              </Button>
+              <Button
+                type="button" variant="default" size="xs"
+                onClick={() => {
+                  // 开关中心 = 引擎页的「开关中心」Tab，governance/settings 是它的旧叶子 key。
+                  // hubHref 默认把旧 key 归一成 panel=engine，会丢掉 Tab 意图 ⇒ rawKey 保留原始 panel，
+                  // 引擎页按它选初始 Tab（导航层仍归一到 engine，高亮/面包屑不变）。
+                  window.location.hash = hubHref(
+                    'governance/settings', { q: 'CP_TAKEAWAY_BACKUP_' }, { rawKey: true },
+                  )
+                }}
+                data-testid="takeaway-backup-settings"
+                hint="跳到开关中心，并按 CP_TAKEAWAY_BACKUP_ 预填搜索"
+              >
+                <Settings2 size={12} /> 修改
+              </Button>
+              {b.running && (
+                <span className="text-caption text-amber-300" data-testid="takeaway-backup-running">
+                  备份进行中…
+                </span>
+              )}
+              {backupMsg && (
+                <span
+                  data-testid="takeaway-backup-msg"
+                  className={backupMsg.tone === 'ok' ? 'text-caption text-emerald-300' : 'text-caption text-red-300'}
+                >
+                  {backupMsg.text}
                 </span>
               )}
             </div>

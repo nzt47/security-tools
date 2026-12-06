@@ -208,7 +208,75 @@ def test_五条路由都挂了_require_token():
         "/api/takeaway/profiles", "/api/takeaway/catalog",
         "/api/takeaway/<profile>/status", "/api/takeaway/<profile>/build",
         "/api/takeaway/<profile>/cancel", "/api/takeaway/<profile>/download",
+        "/api/takeaway/backup/run",
     }
     assert expected <= set(views)
     for path in expected:
         assert getattr(views[path], REQUIRES_TOKEN_ATTR, False) is True, path
+
+
+# ── 手动备份（POST /api/takeaway/backup/run，2026-12-06） ─────────
+def _backup_module():
+    from agent.subagent import takeaway_backup as B
+    return B
+
+
+def test_手动备份_202_并带_running(client, monkeypatch):
+    B = _backup_module()
+    seen = {}
+
+    def fake_start(**kwargs):
+        seen.update(kwargs)
+        return {"status": "running", "profile": "full",
+                "started_at": "2026-12-06T22:00:00+08:00"}
+
+    monkeypatch.setattr(B, "start_async", fake_start)
+    resp = client.post("/api/takeaway/backup/run", json={})
+    assert resp.status_code == 202
+    body = resp.get_json()
+    assert body["ok"] is True and body["status"] == "running"
+    assert body["started_at"] == "2026-12-06T22:00:00+08:00"
+    assert seen == {}, "路由不传配置覆盖：执行层只认 env/开关中心"
+
+
+def test_手动备份已在跑翻成_409_稳定码(client, monkeypatch):
+    B = _backup_module()
+
+    def boom(**kwargs):
+        raise B.BackupError("已有备份在跑（等它结束，状态条会显示进度）",
+                            code=B.E_BACKUP_RUNNING)
+
+    monkeypatch.setattr(B, "start_async", boom)
+    resp = client.post("/api/takeaway/backup/run", json={})
+    assert resp.status_code == 409
+    body = resp.get_json()
+    assert body["ok"] is False and body["code"] == "E_BACKUP_RUNNING"
+    assert body["error"] == routes_takeaway._TEXT["E_BACKUP_RUNNING"]
+
+
+def test_手动备份配置非法与加密_400(client, monkeypatch):
+    B = _backup_module()
+    for code, status in ((B.E_BACKUP_BAD_CONFIG, 400),
+                         (B.E_BACKUP_ENCRYPT_UNSUPPORTED, 400)):
+        def boom(**kwargs):
+            raise B.BackupError("内部原文：CP_TAKEAWAY_BACKUP_AT=25:99", code=code)
+        monkeypatch.setattr(B, "start_async", boom)
+        resp = client.post("/api/takeaway/backup/run", json={})
+        assert resp.status_code == status
+        body = resp.get_json()
+        assert body["code"] == code
+        assert "内部原文" not in body["error"], "文案不许回异常原文（_TEXT 常量表）"
+
+
+def test_手动备份意外异常_500_不回原文(client, monkeypatch):
+    B = _backup_module()
+
+    def boom(**kwargs):
+        raise RuntimeError("secret path C:/Windows")
+
+    monkeypatch.setattr(B, "start_async", boom)
+    resp = client.post("/api/takeaway/backup/run", json={})
+    assert resp.status_code == 500
+    body = resp.get_json()
+    assert body["code"] == "E_BACKUP_START_FAILED"
+    assert "secret path" not in body["error"]

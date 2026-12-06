@@ -67,19 +67,29 @@ export function engineInitialTab(panel: string): Tab {
   return panel === 'engine/scheduler' ? 'scheduler' : 'heartbeat'
 }
 
-function initialTab(): Tab {
-  let panel = BOOT_PANEL
-  if (!panel) {
-    try {
-      const raw = window.location.hash || ''
-      const q = raw.includes('?') ? raw.slice(raw.indexOf('?') + 1) : ''
-      panel = new URLSearchParams(q).get('panel') || ''
-    } catch {
-      panel = ''
-    }
+/**
+ * 初始 Tab（纯函数，便于单测）：**当前 hash 的原始 panel 优先**，没有再退回启动快照。
+ *
+ * 【为什么不是只看 BOOT_PANEL】BOOT_PANEL 是"启动瞬间"的 panel；页内跳转（例如带走页
+ * 「每日备份 · 修改」）发生在启动之后，此时 BOOT_PANEL 还是旧页面 ⇒ 会落到心跳 Tab。
+ * 运行期深链会把原始 `panel=governance/settings` 留在 hash 里（导航层已归一成 engine，
+ * 见 hubHref 的 rawKey），所以这里先读它。
+ */
+export function engineBootTab(hash: string, bootPanel: string = BOOT_PANEL): Tab {
+  let panel = ''
+  try {
+    const raw = String(hash || '')
+    const q = raw.includes('?') ? raw.slice(raw.indexOf('?') + 1) : ''
+    panel = new URLSearchParams(q).get('panel') || ''
+  } catch {
+    panel = ''
   }
   // 【2026-11-21】开关中心并入本页：旧叶子 ?panel=governance/settings 落到「开关中心」Tab
-  return engineInitialTab(panel)
+  return engineInitialTab(panel || bootPanel)
+}
+
+function initialTab(): Tab {
+  return engineBootTab(typeof window !== 'undefined' ? window.location.hash : '')
 }
 
 export default function EngineHub() {

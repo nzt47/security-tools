@@ -14,7 +14,7 @@ import { LEGACY as RUNTIME_LEGACY } from '@/pages/hub/panorama/runtime'
 import { LEGACY as LOGS_LEGACY } from '@/pages/hub/observability/logs'
 import { LEGACY as BOARD_LEGACY } from '@/pages/hub/governance/board'
 import { LEGACY as ACCOUNTS_LEGACY } from '@/pages/hub/admin/accounts'
-import { engineInitialTab } from '@/pages/hub/engine/hub'
+import { engineBootTab, engineInitialTab } from '@/pages/hub/engine/hub'
 import { initialHealthTab } from '@/pages/hub/panorama/health'
 
 /** 旧叶子 key → [落点叶子, 期望 Tab] */
@@ -72,6 +72,17 @@ describe('IA 深链落点：旧叶子 key → 合并页的 Tab', () => {
     // 引擎原有两条旧深链不受影响
     expect(engineInitialTab('engine/scheduler')).toBe('scheduler')
     expect(engineInitialTab('')).toBe('heartbeat')
+  })
+
+  it('运行期深链优先读当前 hash（页内跳转时 BOOT_PANEL 已是旧页面）', () => {
+    // 带走页「修改」：hash 里保留原始 panel=governance/settings，导航层归一到 engine
+    expect(engineBootTab('#/workbench?panel=governance/settings&q=CP_TAKEAWAY_BACKUP_',
+      'workshop/agents')).toBe('settings')
+    // 普通点导航（panel=engine）仍落心跳，不会被启动快照粘住
+    expect(engineBootTab('#/workbench?panel=engine', 'governance/settings')).toBe('heartbeat')
+    // hash 没有 panel 时才退回启动快照
+    expect(engineBootTab('#/workbench', 'engine/scheduler')).toBe('scheduler')
+    expect(engineBootTab('#/workbench', '')).toBe('heartbeat')
   })
 
   it('系统管理·仪表盘并入系统总览：?panel=admin/dashboard 落 health 且初始 Tab = admin', () => {

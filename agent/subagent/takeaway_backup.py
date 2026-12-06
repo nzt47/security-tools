@@ -38,6 +38,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -55,6 +56,7 @@ __all__ = [
     "profile_dir",
     "plan",
     "run",
+    "start_async",
     "verify",
     "prune",
     "status",
@@ -769,6 +771,65 @@ def run(*, environ: Optional[Mapping[str, str]] = None,
             lock_path(environ).unlink()
         except OSError:
             pass
+
+
+# ════════════════════════════════════════════════════════════
+#  异步触发（UI「手动备份」）
+# ════════════════════════════════════════════════════════════
+
+_ASYNC_LOCK = threading.Lock()
+_STARTING = False
+
+
+def start_async(*, environ: Optional[Mapping[str, str]] = None,
+                now: Optional[datetime] = None,
+                timeout: int = 1800,
+                poll: float = 2.0) -> Dict[str, Any]:
+    """后台跑一次备份：**立即返回**，不在 HTTP 请求线程里打包（约 108s / 540 MB）。
+
+    单飞判定用两把闸（缺一就会双跑）：
+      · status()["running"]：backup.lock 指向存活 pid（已经在跑）；
+      · 进程内 _STARTING：线程刚起、run() 还没写 lock 的窗口期。
+    两次点击命中其一 ⇒ BackupError(E_BACKUP_RUNNING)（路由 409）。
+
+    配置非法 / 加密未实现属于"必定失败"，在起线程前就拒绝（稳定错误码，fail-closed）；
+    run() 之后的失败只进日志 —— 调用方已拿到 202，失败原因仍由 run 内部写 last/index。
+    """
+    global _STARTING
+    cfg = config(environ)
+    if not cfg["valid"]:
+        raise BackupError(cfg["error"], code=E_BACKUP_BAD_CONFIG)
+    if cfg["encrypt"]:
+        raise BackupError("加密尚未实现（CP_TAKEAWAY_BACKUP_ENCRYPT=true 时 fail-closed，"
+                          "不假装已加密）", code=E_BACKUP_ENCRYPT_UNSUPPORTED)
+    with _ASYNC_LOCK:
+        if _STARTING or status(environ)["running"]:
+            raise BackupError("已有备份在跑（等它结束，状态条会显示进度）", code=E_BACKUP_RUNNING)
+        _STARTING = True
+    started_at = _iso(_now(now))
+
+    def _worker() -> None:
+        global _STARTING
+        try:
+            run(environ=environ, now=now, timeout=timeout, poll=poll)
+        except BackupError as exc:
+            # 失败已由 run() 写进 last.json / index.json（error_code），这里只留日志
+            logger.warning("[TakeawayBackup] 后台备份失败：%s（code=%s）",
+                           str(exc)[:300], exc.code)
+        except Exception:  # noqa: BLE001 后台线程不能把异常抛给调用方
+            logger.exception("[TakeawayBackup] 后台备份异常")
+        finally:
+            with _ASYNC_LOCK:
+                _STARTING = False
+
+    thread = threading.Thread(target=_worker, name="takeaway-backup", daemon=True)
+    try:
+        thread.start()
+    except Exception:
+        with _ASYNC_LOCK:
+            _STARTING = False
+        raise
+    return {"status": "running", "profile": PROFILE, "started_at": started_at}
 
 
 # ════════════════════════════════════════════════════════════

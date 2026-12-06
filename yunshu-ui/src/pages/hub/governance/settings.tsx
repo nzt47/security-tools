@@ -814,6 +814,26 @@ export interface SettingsPanelProps {
 }
 
 /**
+ * 首屏搜索词：从 hash 的 query 里取 `q`（深链形如
+ * `#/workbench?panel=governance/settings&q=CP_TAKEAWAY_BACKUP_`）。
+ *
+ * 【为什么要这个】带走页「每日备份 · 修改」要落到本页并直接筛出 8 个
+ * CP_TAKEAWAY_BACKUP_* 开关；不预填的话用户还得自己再输一遍前缀。
+ * 纯函数（不读全局），非法/空 hash 一律返回空串 —— 不新增分类筛选，
+ * 只是把地址栏里已有的意图接上。
+ */
+export function settingsBootQuery(hash: string): string {
+  const raw = String(hash || '')
+  const i = raw.indexOf('?')
+  if (i < 0) return ''
+  try {
+    return (new URLSearchParams(raw.slice(i + 1)).get('q') || '').trim()
+  } catch {
+    return ''
+  }
+}
+
+/**
  * 开关中心
  *
  * 结构与数据流：
@@ -827,8 +847,12 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
     [],
   )
 
-  const [query, setQuery] = useState('')
-  const [needle, setNeedle] = useState('')
+  // 深链预填：只在**首次挂载**读一次 hash（之后不再用地址栏覆盖用户输入）
+  const bootQuery = useState(() => settingsBootQuery(
+    typeof window !== 'undefined' ? window.location.hash : '',
+  ))[0]
+  const [query, setQuery] = useState(bootQuery)
+  const [needle, setNeedle] = useState(bootQuery)
   const [risk, setRisk] = useState<'all' | 'A' | 'B' | 'C'>('all')
   const [onlyOverride, setOnlyOverride] = useState(false)
   // 【2026-12-02】只看可改：235 个灰项里，Owner 真正要改的往往只有可改的那 433 项

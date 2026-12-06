@@ -505,9 +505,16 @@ export function navKeyFromSearch(search: string): string {
  * 只写 `?panel=tools` 会把 hash 冲掉、命中路径级 query —— 应用读不到 panel，回落到默认
  * 导航（session 会话任务）。2026-11-07 实测：转化队列里「去工具页启用」点下去就跳到了会话任务。
  */
-export function hubHref(key: string, extra?: Record<string, string>): string {
+export function hubHref(key: string, extra?: Record<string, string>,
+                        options?: { rawKey?: boolean }): string {
+  // rawKey：保留原始 key、不归一成合并页父叶子。用于"合并页按**原始 panel** 选初始 Tab"的
+  // 深链（2026-12-06 带走页→开关中心：governance/settings 是引擎页「开关中心」Tab 的旧叶子；
+  // 归一成 panel=engine 会丢 Tab 意图，落到心跳）。导航层仍按 resolveNavKey 归一，页内自己读原始 panel。
+  // 这里不编码 '/'（保留人能读、能手改的形状；URLSearchParams 解析同样认）。
   const resolved = resolveNavKey(key)
-  const base = '#/workbench' + searchForNavKey('', resolved)
+  const base = options?.rawKey
+    ? '#/workbench?panel=' + key
+    : '#/workbench' + searchForNavKey('', resolved)
   if (!extra) return base
   const params = new URLSearchParams()
   for (const [k, v] of Object.entries(extra)) {

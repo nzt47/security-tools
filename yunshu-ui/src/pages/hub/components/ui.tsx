@@ -375,8 +375,12 @@ export function PageHeader({ icon, title, description, actions }: {
 /** 把非 2xx 响应转成带后端原因的 Error（只抛 HTTP 状态会把后端的中文原因丢掉） */
 async function _hubError(res: Response): Promise<Error> {
   let detail = ''
+  let code = ''
   try {
-    const body = (await res.json()) as { error?: unknown; message?: unknown; errors?: unknown; detail?: unknown }
+    const body = (await res.json()) as { error?: unknown; message?: unknown; errors?: unknown; detail?: unknown; code?: unknown }
+    // 稳定错误码（如 E_BACKUP_RUNNING）单独挂到 Error 上：调用方按码给文案，
+    // 不再从中文文案里猜（文案会改、码是契约）。
+    if (typeof body?.code === 'string' && body.code.trim()) code = body.code.trim()
     // 【2026-11-22】校验类 400 回的是 {ok:false, errors:[...]}（没有 error 字段）——
     // 此前只读 error/message，界面只剩 "HTTP 400"，把真正的字段原因吞掉了。
     const raw = body?.error ?? body?.message
@@ -391,7 +395,11 @@ async function _hubError(res: Response): Promise<Error> {
     }
   } catch { /* 非 JSON 响应（HTML 错误页等）：保留状态码 */ }
   // 保留 "HTTP <code>" 作为子串：既有调用方/用例按它判读，不能改口径
-  return new Error(detail ? detail + '（HTTP ' + res.status + '）' : 'HTTP ' + res.status)
+  const err = new Error(detail ? detail + '（HTTP ' + res.status + '）' : 'HTTP ' + res.status) as
+    Error & { code?: string; status?: number }
+  err.status = res.status
+  if (code) err.code = code
+  return err
 }
 
 /**

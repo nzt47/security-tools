@@ -266,6 +266,14 @@ describe('hubHref —— 可点击深链', () => {
     const href = hubHref('tools')
     expect(navKeyFromSearch(href.split('?')[1] ?? '')).toBe('tools')
   })
+
+  it('rawKey 保留旧叶子 key（合并页据此选初始 Tab；导航仍归一）', () => {
+    const href = hubHref('governance/settings', { q: 'CP_TAKEAWAY_BACKUP_' }, { rawKey: true })
+    expect(href).toBe('#/workbench?panel=governance/settings&q=CP_TAKEAWAY_BACKUP_')
+    // 应用读到的是归一后的叶子（高亮/面包屑不变），页内自己解析原始 panel 选 Tab
+    expect(navKeyFromSearch(href.split('?')[1] ?? '')).toBe('engine')
+    expect(resolveNavKey('governance/settings')).toBe('engine')
+  })
 })
 
 describe('hubHref —— 带定位参数（工具页直接定位到可启用的那一行）', () => {

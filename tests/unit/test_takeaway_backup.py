@@ -16,6 +16,8 @@ import json
 import os
 import sys
 import tarfile
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +33,14 @@ from agent.subagent import takeaway_backup as B  # noqa: E402
 def _env(tmp_path: Path) -> dict:
     return {"CP_TAKEAWAY_BACKUP_DIR": str(tmp_path / "bk"),
             "CP_TAKEAWAY_PACK_DIR": str(tmp_path / "packs")}
+
+
+@pytest.fixture(autouse=True)
+def _reset_async_flag():
+    """进程内 _STARTING 是模块级单飞标记：用例互不影响（也防上一个用例的线程残留）"""
+    B._STARTING = False
+    yield
+    B._STARTING = False
 
 
 def _make_pack(dest: Path, name: str, payloads: dict, *, bad_checksum: bool = False) -> Path:
@@ -234,6 +244,64 @@ def test_成功路径写last与index并删锁(tmp_path, monkeypatch):
     assert not (tmp_path / "bk" / "backup.lock").exists(), "锁必须释放"
     st = B.status(env)
     assert st["last"]["status"] == "success" and st["stale"] is False
+
+
+# ── 异步触发（UI「手动备份」） ─────────────────────────────
+def test_start_async首次返回running_重复调用报已在跑(tmp_path, monkeypatch):
+    """起线程后立刻返回；线程还没写 lock 的窗口期也要拦住第二次点击（_STARTING）"""
+    release = threading.Event()
+    entered = threading.Event()
+    calls = []
+
+    def fake_run(**kwargs):
+        calls.append(kwargs)
+        entered.set()
+        release.wait(5)
+        return {"status": "success"}
+
+    monkeypatch.setattr(B, "run", fake_run)
+    env = _env(tmp_path)
+    doc = B.start_async(environ=env)
+    assert doc["status"] == "running" and doc["profile"] == B.PROFILE
+    assert doc["started_at"], "返回体要带 started_at（前端提示已提交用）"
+    assert entered.wait(5), "后台线程必须真的开始跑 run()"
+
+    with pytest.raises(B.BackupError) as exc:
+        B.start_async(environ=env)
+    assert exc.value.code == B.E_BACKUP_RUNNING
+    assert len(calls) == 1, "第二次点击不许再起一个 run()"
+
+    release.set()
+    for _ in range(200):
+        if not B._STARTING:
+            break
+        time.sleep(0.02)
+    assert B._STARTING is False, "线程结束后要清掉进程内标记（否则永远 409）"
+
+
+def test_start_async锁指向存活进程也算在跑(tmp_path, monkeypatch):
+    """backup.lock 指向存活 pid（定时任务/CLI 在跑）时，手动备份同样 409"""
+    monkeypatch.setattr(B, "_lock_pid", lambda environ=None: os.getpid())
+    with pytest.raises(B.BackupError) as exc:
+        B.start_async(environ=_env(tmp_path))
+    assert exc.value.code == B.E_BACKUP_RUNNING
+    assert B._STARTING is False, "拒绝路径不许留下单飞标记"
+
+
+def test_start_async配置非法或加密_起线程前就拒绝(tmp_path):
+    """fail-closed：这两类必定失败，不该先回 202 再在后台烧 100s 才失败"""
+    bad = _env(tmp_path)
+    bad["CP_TAKEAWAY_BACKUP_AT"] = "25:99"
+    with pytest.raises(B.BackupError) as exc:
+        B.start_async(environ=bad)
+    assert exc.value.code == B.E_BACKUP_BAD_CONFIG
+
+    enc = _env(tmp_path)
+    enc["CP_TAKEAWAY_BACKUP_ENCRYPT"] = "true"
+    with pytest.raises(B.BackupError) as exc2:
+        B.start_async(environ=enc)
+    assert exc2.value.code == B.E_BACKUP_ENCRYPT_UNSUPPORTED
+    assert B._STARTING is False
 
 
 # ── 调度 ──────────────────────────────────────────────────

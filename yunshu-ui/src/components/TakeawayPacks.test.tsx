@@ -285,6 +285,98 @@ describe('TakeawayPacks 合并目录表', () => {
     ))
   })
 
+  it('每日备份条：手动备份走 hubPost(后台)、成功提示', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return CATALOG
+      if (url === '/api/takeaway/full/status') {
+        return {
+          status: 'idle',
+          backups: {
+            enabled: true, at: '03:00', dir: 'D:/yunshu-backups',
+            keep_daily: 7, keep_weekly: 4, include_env: true, running: false,
+            last: null, history: [],
+          },
+        }
+      }
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    const btn = await screen.findByTestId('takeaway-backup-run')
+    expect(btn).toHaveTextContent('手动备份')
+    expect(btn).not.toBeDisabled()
+    fireEvent.click(btn)
+    await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith('/api/takeaway/backup/run', {}))
+    // 成功后给「已提交」，且会回读 full/status（进度/结果同一读面）
+    expect(await screen.findByTestId('takeaway-backup-msg')).toHaveTextContent('已提交（后台构建中）')
+    await waitFor(() => expect(hub.hubGet).toHaveBeenCalledWith('/api/takeaway/full/status'))
+  })
+
+  it('每日备份条：backups.running 时手动备份按钮禁用', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return CATALOG
+      if (url === '/api/takeaway/full/status') {
+        return { status: 'idle', backups: {
+          enabled: true, at: '03:00', dir: 'D:/yunshu-backups',
+          keep_daily: 7, keep_weekly: 4, include_env: true, running: true,
+          last: null, history: [],
+        } }
+      }
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    expect(await screen.findByTestId('takeaway-backup-running')).toBeInTheDocument()
+    expect(screen.getByTestId('takeaway-backup-run')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('takeaway-backup-run'))
+    expect(hub.hubPost).not.toHaveBeenCalled()
+  })
+
+  it('每日备份条：409 E_BACKUP_RUNNING 提示「已有备份在跑」', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return CATALOG
+      if (url === '/api/takeaway/full/status') {
+        return { status: 'idle', backups: {
+          enabled: true, at: '03:00', dir: 'D:/yunshu-backups',
+          keep_daily: 7, keep_weekly: 4, include_env: true, running: false,
+          last: null, history: [],
+        } }
+      }
+      return { status: 'idle' }
+    })
+    hub.hubPost.mockRejectedValueOnce(Object.assign(
+      new Error('已有备份在跑：等它结束（HTTP 409）'), { code: 'E_BACKUP_RUNNING' },
+    ))
+    render(<TakeawayPacks />)
+    fireEvent.click(await screen.findByTestId('takeaway-backup-run'))
+    expect(await screen.findByTestId('takeaway-backup-msg')).toHaveTextContent('已有备份在跑')
+  })
+
+  it('每日备份条：「修改」跳到开关中心并预填 CP_TAKEAWAY_BACKUP_', async () => {
+    window.location.hash = ''
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return CATALOG
+      if (url === '/api/takeaway/full/status') {
+        return { status: 'idle', backups: {
+          enabled: true, at: '03:00', dir: 'D:/yunshu-backups',
+          keep_daily: 7, keep_weekly: 4, include_env: true, running: false,
+          last: null, history: [],
+        } }
+      }
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    fireEvent.click(await screen.findByTestId('takeaway-backup-settings'))
+    // 原始形状（人能读）：panel=governance/settings&q=CP_TAKEAWAY_BACKUP_
+    expect(window.location.hash).toContain('panel=governance/settings')
+    expect(window.location.hash).toContain('q=CP_TAKEAWAY_BACKUP_')
+    const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
+    expect(params.get('panel')).toBe('governance/settings')
+    expect(params.get('q')).toBe('CP_TAKEAWAY_BACKUP_')
+  })
+
   it('备份失败/过期：错误码与 36h 提醒上屏', async () => {
     hub.hubGet.mockImplementation(async (url: string) => {
       if (url === '/api/takeaway/profiles') return PROFILES
