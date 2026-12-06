@@ -1,4 +1,7 @@
-"""replicate 页离线清单展示守卫（前端消费 bundle.environment / 导入 problems）
+"""bundle 面板离线清单展示守卫（前端消费 bundle.environment / 导入 problems）
+
+【2026-12-06 搬家】bundle 导出/导入/离线运行/能力对照 已从 `replicate.tsx` 移到
+`components/SubagentBundlePanels.tsx`（「分身」视图底部）；本守卫跟着改读新组件。
 
 【为什么有这份守卫（不这样会怎样）】
     bundle.environment（#1062）与导入端 environment_check 是后端产出的**只读**数据；
@@ -13,21 +16,21 @@
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_REPLICATE = (_REPO_ROOT / "yunshu-ui" / "src" / "pages" / "hub" / "workshop"
-              / "replicate.tsx")
+_PANELS = (_REPO_ROOT / "yunshu-ui" / "src" / "components"
+           / "SubagentBundlePanels.tsx")
 _ASSEMBLY = (_REPO_ROOT / "yunshu-ui" / "src" / "pages" / "hub" / "workshop"
              / "assembly.tsx")
 
 
 class TestReplicateEnvironmentConsumption:
     def test_导出面消费离线依赖清单字段(self):
-        src = _REPLICATE.read_text(encoding="utf-8")
+        src = _PANELS.read_text(encoding="utf-8")
         for token in ("offline_ready", "satisfied_locally", "source_status",
                       "artifacts", "counts", "python"):
-            assert token in src, "replicate.tsx 未消费 bundle.environment 字段：" + token
+            assert token in src, "SubagentBundlePanels 未消费 bundle.environment 字段：" + token
 
     def test_导入面消费problems与到达端对拍(self):
-        src = _REPLICATE.read_text(encoding="utf-8")
+        src = _PANELS.read_text(encoding="utf-8")
         assert "replicate-import-problems" in src, "导入 problems 没有展示位"
         assert "environment_check" in src, "导入端 environment_check 没有展示位"
         assert "ApiError" in src, "problems 在错误体里，必须经 ApiError.details 取"
