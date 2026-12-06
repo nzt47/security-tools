@@ -133,13 +133,44 @@ class TestStart:
                     spawn=lambda *a, **k: None)
         assert ei.value.code == "E_TAKEAWAY_BAD_ITEM"
 
-    def test_勾了离线条目必须选离线包(self, env):
+    def test_勾了离线条目且没有可用包时拒绝(self, env, monkeypatch):
         called = []
+        monkeypatch.setattr(B, "pick_offline_pack", lambda ids, **k: None)
         with pytest.raises(B.TakeawayBuildError) as ei:
             B.start("full", options={"items": ["offline_wheelhouse"]}, environ=env,
                     spawn=lambda *a, **k: called.append(a))
         assert ei.value.code == B.E_TAKEAWAY_OFFLINE_REQUIRED
         assert not called, "缺离线包时不许拉起子进程（那是半包）"
+
+    def test_full_默认自动复用最新可用离线包(self, env, tmp_path, monkeypatch):
+        """full 默认带依赖+运行时 ⇒ 不用手选包，自动复用满足要求的那个。"""
+        build = tmp_path / "build"
+        pack = build / "alice" / "pack"
+        (pack / "wheelhouse").mkdir(parents=True)
+        (pack / "wheelhouse" / "a.whl").write_bytes(b"x")
+        (pack / "requirements.lock").write_bytes(b"a==1\n")
+        (pack / "runtime" / "python").mkdir(parents=True)
+        (pack / "runtime" / "python" / "python.exe").write_bytes(b"MZ")
+        (pack / "pack_manifest.json").write_text(json.dumps({
+            "built_at": "2026-12-06T00:00:00+08:00", "version": "1",
+            "runtime": {"embedded": True},
+        }), encoding="utf-8")
+        monkeypatch.setattr(B, "_offline_root", lambda root=None: str(build))
+        captured = {}
+
+        class _Proc:
+            pid = 11
+
+        def _spawn(argv, **kwargs):
+            captured["argv"] = argv
+            return _Proc()
+
+        doc = B.start("full", environ=env, spawn=_spawn)
+        argv = captured["argv"]
+        assert argv[argv.index("--offline-pack-dir") + 1] == str(pack)
+        selected = str(argv[argv.index("--items") + 1]).split(",")
+        assert "offline_wheelhouse" in selected and "offline_runtime" in selected
+        assert doc["options"]["offline_pack"] == "alice"
 
     def test_离线包目录与_bundle_透传给子进程(self, env, tmp_path):
         captured = {}
@@ -208,7 +239,7 @@ class TestOfflinePacks:
             "built_at": "2026-12-06T00:00:00+08:00", "version": "1",
             "runtime": {"embedded": True},
         }), encoding="utf-8")
-        monkeypatch.setattr(B, "_offline_root", lambda: str(root))
+        monkeypatch.setattr(B, "_offline_root", lambda root=None: str(root or tmp_path / "build"))
         packs = B.offline_packs()
         assert len(packs) == 1
         assert packs[0]["name"] == "alice"
@@ -219,7 +250,7 @@ class TestOfflinePacks:
     def test_失败构建留下的空_pack_不列出(self, tmp_path, monkeypatch):
         root = tmp_path / "build"
         (root / "alice" / "pack").mkdir(parents=True)  # 没有 manifest / wheelhouse
-        monkeypatch.setattr(B, "_offline_root", lambda: str(root))
+        monkeypatch.setattr(B, "_offline_root", lambda root=None: str(root or tmp_path / "build"))
         assert B.offline_packs() == []
 
 

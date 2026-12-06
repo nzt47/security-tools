@@ -157,6 +157,18 @@ export default function TakeawayOfflineDeps({
         </span>
       </div>
 
+      {packs.length === 0 && (
+        <p className="mb-2 text-micro leading-5 text-amber-300/90">
+          还没有已构建的离线包。full（母体完整迁移）默认要带**依赖与运行时**，现在构建会失败；
+          先在下面选一个分身构建（目标机免装 Python 请勾「随包带运行时」）。
+        </p>
+      )}
+      {packs.length > 0 && !packs.some((p) => p.runtime_embedded) && (
+        <p className="mb-2 text-micro leading-5 text-amber-300/90">
+          现有离线包都**不含 CPython 运行时**：full 默认带「随包 CPython」，构建会失败；
+          请勾「随包带运行时」重建一个，或取消勾选离线条目。
+        </p>
+      )}
       <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-slate-300">
         <span>复用的离线包</span>
         <Select
@@ -168,7 +180,8 @@ export default function TakeawayOfflineDeps({
           aria-label="选择带走包复用的离线包"
           data-testid="takeaway-offline-pack-select"
           options={[
-            { label: '不带离线依赖', value: '' },
+            // 空值 = 自动复用最新可用包（full 默认带离线条目）；真要"不带"请取消勾选离线条目
+            { label: '自动（最新可用离线包）', value: '' },
             ...packs.map((p) => ({
               value: p.name,
               label: p.name + ' · ' + human(p.bytes)

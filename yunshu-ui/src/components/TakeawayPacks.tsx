@@ -23,7 +23,7 @@
  * 【下载必须走 hubDownload】/api/takeaway/<profile>/download 受 require_token 保护，
  * 浏览器 <a href download> 不带 Authorization ⇒ 必 401（口径 §21）。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, Package, RefreshCw, Square, X } from 'lucide-react'
 import { Badge, Button, Card, Checkbox, Select, Table } from './ui'
 import type { TableColumn } from './ui'
@@ -153,12 +153,19 @@ export default function TakeawayPacks() {
   // 2026-12-06：离线依赖（从已构建离线包复制）+ 分身身份（按分身导出 bundle）
   const [offlinePack, setOfflinePack] = useState('')
   const [bundleName, setBundleName] = useState('')
+  // 用户一旦自己选过离线包（含"不带"）就不再自动改；否则目录到达时默认选最新可用包
+  const offlineTouched = useRef(false)
 
   const loadCatalog = useCallback(async () => {
     try {
       const doc = await hubGet<CatalogDoc>(TAKEAWAY_CATALOG)
       const items = Array.isArray(doc?.items) ? doc.items : []
       setCatalog({ ...doc, items })
+      // full 默认带离线依赖/运行时：目录到达时默认选"最新可用包"，避免默认构建直接 400
+      if (!offlineTouched.current) {
+        const newest = doc?.resources?.offline_packs?.[0]?.name
+        if (newest) setOfflinePack(newest)
+      }
       // 首次到达用后端默认集；刷新时保留用户已改的勾选（只补齐新出现的条目）
       setPicked((prev) => {
         const next: Record<string, Record<string, boolean>> = { ...prev }
@@ -454,7 +461,7 @@ export default function TakeawayPacks() {
           bundles={bundles}
           packs={offlinePacks}
           selectedPack={offlinePack}
-          onSelectPack={setOfflinePack}
+          onSelectPack={(name) => { offlineTouched.current = true; setOfflinePack(name) }}
           onChanged={() => void loadCatalog()}
         />
       </Card>

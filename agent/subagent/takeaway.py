@@ -12,8 +12,9 @@
 于是"到新机器上还能像这台一样工作"这件事只有口头承诺。本模块把 Owner 2026-12-05 的两种诉求
 固化成**可构建、可校验、可复现**的两种 profile：
 
-- `full`（母体完全无缺迁移）：代码 + 前端产物 + 文档 + 环境（.env，需显式开启）+ 运行期数据
-  （设置/技能/会话/记忆/审计…）+ 依赖与可选运行时。目标：**新机器装完就是这一台**。
+- `full`（母体完全无缺迁移）：代码 + 前端产物 + 文档 + 环境（.env，**默认带**）+ 运行期数据
+  （设置/技能/会话/记忆/审计…）+ **离线依赖与 CPython 运行时（默认带）**。
+  目标：**新机器装完就是这一台**——除了跑一次安装脚本，不再装/配别的东西。
 - `clone`（独立分身）：代码 + 前端产物 + 最小数据骨架 + **轮换过令牌的 .env** + 一个分身 bundle。
   目标：**解压安装后能独立完成某类工作**；不带历史（会话/审计/lifetrace），导航里的观测/治理可不要。
 
@@ -307,7 +308,7 @@ def _item_entry(item: "_cat.CatalogItem", rels: Sequence[str], nbytes: int) -> D
 def _not_selected_reason(profile: str, item: "_cat.CatalogItem") -> str:
     """没带这个条目的原因（写进 manifest.excluded，用户能看懂）"""
     if item.id == "env" and item.source == _cat.SOURCE_ENV:
-        return "含 .env 明文：默认不带（勾选后才会打进包）"
+        return "含 .env 明文：未勾选（勾选才会打进包）"
     if item.source == _cat.SOURCE_OFFLINE:
         return "离线依赖：默认不带（勾选后要选一个已构建的离线包）"
     if profile == "clone" and item.default_full and not item.default_clone:
@@ -644,8 +645,8 @@ def takeaway_readme_md(sel: TakeawaySelection) -> str:
         "skip": "不含 `.env`：目标机需自行配置（至少 `FLASK_API_TOKEN`）",
     }.get(sel.env_action, "")
     if sel.profile == "full":
-        scope = ("装完即等价于原机：设置/技能/会话/记忆/知识都在；"
-                 "`--with-audit/--with-lifetrace/--with-health` 决定审计链、生活轨迹、健康历史是否随包")
+        scope = ("装完即等价于原机：设置/技能/会话/记忆/知识都在；默认带 .env、离线依赖与 CPython 运行时，"
+                 "跑一次 install 就能启动；lifetrace/health/replay 等大件按需再勾")
     else:
         scope = ("装完是一个**能干活的独立实例**：有代码、前端、依赖与最小数据骨架；"
                  "不带会话历史/审计链/lifetrace；导航里的观测与治理可以不要")
@@ -663,7 +664,7 @@ docs/         设计记忆与页面说明
 data/         运行期状态（按内容目录勾选挑选）
 knowledge/ memory_data/  只有勾了「知识库 / 记忆」时才有（保持在仓库根，不塞进 data/）
 env/.env      %s
-offline/      可选：CPython 运行时 + wheelhouse + requirements.lock（来自离线包）
+offline/      离线依赖与 CPython 运行时（full 默认带；安装脚本用 --no-index 装依赖）
 bundle.json   可选：一个分身 bundle（clone 必带）
 pack_manifest.json  清单：内容/排除项/校验和/密钥声明
 install.ps1 / install.sh   安装（先备份目标机 data 与 .env，再把 app/ 内容铺到目标根）

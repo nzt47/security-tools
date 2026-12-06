@@ -195,7 +195,7 @@ def test_离线依赖缺包翻成_400(client, monkeypatch):
     assert resp.status_code == 400
     body = resp.get_json()
     assert body["code"] == E_TAKEAWAY_OFFLINE_REQUIRED
-    assert "勾选了离线依赖" in body["error"]
+    assert "离线包" in body["error"]
 
 
 def test_五条路由都挂了_require_token():

@@ -55,6 +55,8 @@ def _build(repo: Path, dest: Path, profile: str = "full", include_env: bool = Fa
 
     argv = ["--profile", profile, "--repo", str(repo), "--dest", str(dest),
             "--name", "demo", "--no-tar"]
+    # 本文件测的是安装布局，不是离线包：排除默认带的离线两条（否则要现造离线包）
+    argv += ["--exclude", "offline_wheelhouse,offline_runtime"]
     if include_env:
         argv.append("--include-env")
     rc = CLI.main(argv)

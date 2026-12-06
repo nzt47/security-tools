@@ -52,7 +52,7 @@ _TEXT = {
     "E_TAKEAWAY_IO": "产物不可读（详见服务日志）",
     "E_TAKEAWAY_BAD_ITEM": "未知的内容条目（刷新目录后重选）",
     "E_TAKEAWAY_REQUIRED": "必须项不能取消（代码骨架 / 前端产物 / 启动配置）",
-    "E_TAKEAWAY_OFFLINE_REQUIRED": "勾选了离线依赖但没有选离线包：先构建或用下拉框选一个",
+    "E_TAKEAWAY_OFFLINE_REQUIRED": "没有可用离线包（full 默认要带依赖与运行时）：先在「离线依赖与运行时」里构建一个",
     "E_TAKEAWAY_OFFLINE_NOT_FOUND": "选中的离线包不存在：先构建或刷新列表",
     "E_TAKEAWAY_BAD_BUNDLE": "分身 bundle 不可用：换一个分身，或先导出检查",
     "E_TAKEAWAY_SECRET_LEAK": "导出被密钥闸拦下：bundle 含疑似长期密钥（明细见服务日志）",

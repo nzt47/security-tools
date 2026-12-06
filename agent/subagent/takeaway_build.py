@@ -32,6 +32,7 @@ __all__ = [
     "DONE_MARKER",
     "offline_packs",
     "offline_pack_path",
+    "pick_offline_pack",
     "E_TAKEAWAY_RUNNING",
     "E_TAKEAWAY_NOT_RUNNING",
     "E_TAKEAWAY_STALE",
@@ -156,11 +157,13 @@ def pack_paths(profile: str, *, environ: Optional[Mapping[str, str]] = None) -> 
     }
 
 
-def _offline_root() -> str:
-    return os.path.join(str(_REPO_ROOT), *OFFLINE_BUILD_DIR)
+def _offline_root(root: Optional[str] = None) -> str:
+    """离线包构建工作区（默认本模块所在仓库；CLI 传 --repo 时按那个仓库找）"""
+    base = str(root) if str(root or "").strip() else str(_REPO_ROOT)
+    return os.path.join(os.path.abspath(base), *OFFLINE_BUILD_DIR)
 
 
-def offline_pack_path(name: Any) -> str:
+def offline_pack_path(name: Any, *, root: Optional[str] = None) -> str:
     """某分身已构建离线包的 pack 目录（非法名/不存在 ⇒ ""）
 
     只接受「一个名字」：拒绝路径分隔符、.. 与空名，避免把接口用成任意目录读取。
@@ -170,13 +173,13 @@ def offline_pack_path(name: Any) -> str:
         return ""
     if any(ord(ch) < 32 for ch in text):
         return ""
-    pack = os.path.join(_offline_root(), text, "pack")
+    pack = os.path.join(_offline_root(root), text, "pack")
     return pack if os.path.isdir(pack) else ""
 
 
-def offline_packs() -> List[Dict[str, Any]]:
+def offline_packs(*, root: Optional[str] = None) -> List[Dict[str, Any]]:
     """已构建的离线包清单（UI 选「复用哪个」用；只读文件系统）"""
-    root = _offline_root()
+    root = _offline_root(root)
     out: List[Dict[str, Any]] = []
     if not os.path.isdir(root):
         return out
@@ -212,6 +215,23 @@ def offline_packs() -> List[Dict[str, Any]]:
         })
     out.sort(key=lambda x: str(x.get("built_at") or ""), reverse=True)
     return out
+
+
+def pick_offline_pack(offline_ids, *, root: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """按需要的部件挑一个**可用**的已构建离线包（最新优先）；没有 ⇒ None
+
+    full 默认带离线依赖与运行时，所以构建不能要求用户每次手选：这里按
+    "是否含运行时 / wheelhouse 是否完整"过滤，取最新一个即可。
+    """
+    need_runtime = "offline_runtime" in offline_ids
+    need_wheel = "offline_wheelhouse" in offline_ids
+    for pack in offline_packs(root=root):
+        if need_runtime and not pack.get("runtime_embedded"):
+            continue
+        if need_wheel and not pack.get("wheelhouse_ready"):
+            continue
+        return pack
+    return None
 
 
 def pid_alive(pid: Any) -> bool:
@@ -364,8 +384,15 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
             raise TakeawayBuildError("选中的离线包不存在（先构建或刷新列表）",
                                      code=E_TAKEAWAY_OFFLINE_NOT_FOUND)
     if offline_ids and not offline_dir:
-        raise TakeawayBuildError("勾选了离线依赖但没有选离线包",
-                                 code=E_TAKEAWAY_OFFLINE_REQUIRED)
+        # full 默认带依赖/运行时：自动复用最新**满足要求**的离线包（不让用户每次手选）
+        picked = pick_offline_pack(offline_ids)
+        if picked:
+            offline_dir = str(picked.get("path") or "")
+            offline_pack = str(picked.get("name") or "")
+    if offline_ids and not offline_dir:
+        raise TakeawayBuildError(
+            "没有可用离线包（full 默认要带依赖与运行时）：先在「离线依赖与运行时」里构建一个"
+            "（要运行时请勾「随包带运行时」）", code=E_TAKEAWAY_OFFLINE_REQUIRED)
     if offline_dir and not os.path.isdir(offline_dir):
         raise TakeawayBuildError("离线包目录不存在（先构建或刷新列表）",
                                  code=E_TAKEAWAY_OFFLINE_NOT_FOUND)
@@ -389,7 +416,9 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
             "--profile", key, "--dest", paths["dest"],
             "--name", "%s-%s" % (key, datetime.now().strftime("%Y%m%d-%H%M%S")),
             "--items", ",".join(selected)]
-    if offline_dir:
+    # 只在**真的勾了离线条目**时才把目录传给子进程：否则老脚本会按"全带"兼容分支
+    # 把 wheelhouse/runtime 也塞进去（与界面选择不一致）。
+    if offline_dir and offline_ids:
         argv += ["--offline-pack-dir", offline_dir]
     if bundle_file:
         argv += ["--bundle-json", bundle_file]

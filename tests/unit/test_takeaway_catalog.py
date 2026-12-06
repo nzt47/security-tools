@@ -39,6 +39,8 @@ FULL_DEFAULT = {
     "prompt_persona", "governance", "scheduled_tasks", "ui_layout", "extensions",
     "session_index", "learning", "uploads", "knowledge_reports",
     "event_sourcing", "subagent_ledger",
+    # 2026-12-06：full = 「装完即用」口径 ⇒ 默认带 .env + 离线依赖 + CPython 运行时
+    "env", "offline_wheelhouse", "offline_runtime",
 }
 #: 升级前 clone 的白名单并集
 CLONE_DEFAULT = {
@@ -144,12 +146,17 @@ class TestCatalogShape:
             for glob in item.globs:
                 assert not C._is_excluded(glob, C.DATA_NEVER), (item.id, glob)
 
-    def test_离线两条默认都不带且来源是_offline(self):
+    def test_离线两条_full_默认带_clone_默认不带(self):
         for iid in ("offline_wheelhouse", "offline_runtime"):
             item = C.ITEM_BY_ID[iid]
             assert item.source == C.SOURCE_OFFLINE
-            assert not item.default_full and not item.default_clone
-            assert iid not in FULL_DEFAULT and iid not in CLONE_DEFAULT
+            assert item.default_full is True and item.default_clone is False
+            assert iid in FULL_DEFAULT and iid not in CLONE_DEFAULT
+
+    def test_env_两种包都默认带(self):
+        item = C.ITEM_BY_ID["env"]
+        assert item.default_full is True and item.default_clone is True
+        assert "env" in FULL_DEFAULT and "env" in CLONE_DEFAULT
 
     def test_通配路径能展开(self, tmp_path):
         # 会话摘要/进化台账/工具路由文件名带后缀，只能靠 * 匹配（漏了会静默不带）
@@ -200,9 +207,12 @@ class TestCoverage:
     def test_密钥文件不会漏进代码(self, tmp_path):
         repo = _make_repo(tmp_path)
         sel = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
-        assert ".env" not in sel.code
+        assert ".env" not in sel.code, "密钥文件绝不能当代码带走"
         assert ".env.example" in sel.code, ".env.example 不是密钥，要随代码带走"
-        assert ".env" in sel.excluded
+        # 2026-12-06：full 默认带 env（装完即用）；显式取消后才落进 excluded
+        sel_off = T.takeaway_resolve_selection(str(repo), "full", exclude=["env"],
+                                               tracked=TRACKED)
+        assert ".env" in sel_off.excluded
 
 
 class TestSelection:
@@ -247,18 +257,17 @@ class TestSelection:
         assert "sessions" in sel.selection and "audit" not in sel.selection
         assert "data/audit" not in sel.data
 
-    def test_env_默认_full_不带_clone_带(self, tmp_path):
+    def test_env_两种包默认都带_full_原样_clone_轮换(self, tmp_path):
         repo = _make_repo(tmp_path)
         full = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
         clone = T.takeaway_resolve_selection(str(repo), "clone", tracked=TRACKED)
-        assert full.env_action == "skip"
+        assert full.env_action == "copy", "full 默认带 .env（装完即用，含密钥）"
         assert clone.env_action == "rotate_token"
-        assert "env" in clone.items and "env" not in full.items
-        # 勾上就带（full 原样、clone 轮换）
-        with_env = T.takeaway_resolve_selection(str(repo), "full", include_env=True,
-                                                tracked=TRACKED)
-        assert with_env.env_action == "copy"
-        doc = T.takeaway_manifest(with_env, root=str(repo))
+        assert "env" in clone.items and "env" in full.items
+        # 取消 env ⇒ 目标机自配
+        off = T.takeaway_resolve_selection(str(repo), "full", exclude=["env"], tracked=TRACKED)
+        assert off.env_action == "skip"
+        doc = T.takeaway_manifest(full, root=str(repo))
         assert doc["secrets"]["contains_secrets"] is True
 
 
@@ -293,6 +302,8 @@ class TestCatalogPayload:
         for prof in C.PROFILES:
             sel = T.takeaway_resolve_selection(str(repo), prof, tracked=TRACKED)
             for iid in sel.selection:
+                if C.ITEM_BY_ID[iid].source == C.SOURCE_OFFLINE:
+                    continue  # 离线条目由构建时从离线包复制，resolve 阶段没有文件
                 assert sel.items[iid]["bytes"] == by_id[iid]["bytes"], (prof, iid)
                 assert sel.items[iid]["files"] == by_id[iid]["files"], (prof, iid)
 

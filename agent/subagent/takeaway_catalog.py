@@ -345,20 +345,21 @@ ITEMS: Tuple[CatalogItem, ...] = (
     CatalogItem(
         "offline_wheelhouse", "离线依赖（wheelhouse + requirements.lock）", "offline",
         SOURCE_OFFLINE, ("offline/wheelhouse", "offline/requirements.lock"),
-        default_full=False, default_clone=False,
-        notes="勾选后必须选一个已构建的离线包；目标机可 --no-index 装依赖、不联网",
+        default_full=True, default_clone=False,
+        notes="**full 默认带**（母体装完即用）；构建时自动复用最新可用离线包；clone 默认不带",
     ),
     CatalogItem(
         "offline_runtime", "随包 CPython（offline/runtime，仅 Windows x64）", "offline",
         SOURCE_OFFLINE, ("offline/runtime",),
-        default_full=False, default_clone=False,
-        notes="勾选后目标机免装 Python；缺 python.exe 的包按「半包」报错，不假装可用",
+        default_full=True, default_clone=False,
+        notes="**full 默认带**：目标机免装 Python；缺 python.exe 的包按「半包」报错，不假装可用",
     ),
     # ── 环境与密钥 ──
     CatalogItem(
         "env", "环境变量（.env，明文密钥）", "env", SOURCE_ENV, (".env",),
-        default_full=False, default_clone=True, risk="secret",
-        notes="含 .env 明文；独立分身会轮换 FLASK_API_TOKEN（模型/通道密钥保留）",
+        default_full=True, default_clone=True, risk="secret",
+        notes="**两种包都默认带**（不带就得在目标机手配令牌/模型密钥）；"
+              "独立分身会轮换 FLASK_API_TOKEN，模型/通道密钥保留",
     ),
 )
 

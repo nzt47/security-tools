@@ -43,6 +43,7 @@ if str(_REPO_ROOT) not in sys.path:  # 允许从任意 cwd 运行
 
 from agent.subagent import takeaway as T  # noqa: E402
 from agent.subagent import takeaway_catalog as _cat  # noqa: E402
+from agent.subagent.takeaway_build import pick_offline_pack  # noqa: E402
 
 DONE_MARKER = "已交付到下载目录"
 
@@ -343,9 +344,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for iid in offline_ids:
             parts.extend(OFFLINE_PARTS[iid])
         if not args.offline_pack_dir:
-            print("[takeaway] 勾选了离线依赖但没有提供离线包：拒绝生成半包", file=sys.stderr)
-            return 2
-    elif args.offline_pack_dir:
+            # full 默认带依赖/运行时：CLI 也自动复用最新可用包（与服务端同口径）
+            picked = pick_offline_pack(offline_ids, root=repo)
+            if not picked:
+                print("[takeaway] 勾选了离线依赖/运行时，但没有可用离线包：先构建一个"
+                      "（要运行时用 --bundle-python）", file=sys.stderr)
+                return 2
+            args.offline_pack_dir = str(picked.get("path") or "")
+            print("[takeaway] 自动复用离线包：%s" % picked.get("name"))
+    elif args.offline_pack_dir and not items_arg:
+        # 老 CLI（不传 --items）的兼容语义：给了离线包就"全带"
         parts = ["wheelhouse", "requirements.lock", "runtime"]
     try:
         offline = _copy_offline(str(args.offline_pack_dir or ""), pack, parts)

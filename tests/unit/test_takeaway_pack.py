@@ -56,12 +56,12 @@ class TestSelection:
         repo = _make_repo(tmp_path)
         sel = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
         assert "app_server.py" in sel.code and "agent/core.py" in sel.code
+        assert sel.env_action == "copy", "full 默认带 .env（装完即用）"
         assert not any(x.startswith("tests/") for x in sel.code)
         assert ".env" not in sel.code, "密钥文件绝不能当代码带走"
         assert "docs/ui/a.md" in sel.docs and "docs/zh/b.md" in sel.docs
         assert "data/messages.jsonl" in sel.data
         assert not any(x.startswith("data/logs/") for x in sel.data)
-        assert sel.env_action == "skip"
 
     def test_clone_只带设计文档与最小数据(self, tmp_path):
         repo = _make_repo(tmp_path)
@@ -197,6 +197,46 @@ def test_cli_勾了离线条目但没给离线包必须失败(tmp_path, capsys):
                       "--no-tar", "--name", "d", "--items", "offline_wheelhouse"])
     assert rc == 2
     assert "离线包" in capsys.readouterr().err
+
+
+def test_cli_full_默认自动复用仓库里的离线包(tmp_path):
+    """full 默认带依赖+运行时：CLI 不传 --offline-pack-dir 也应自动找到并复制。"""
+    repo = _make_repo(tmp_path)
+    src = _make_offline_pack(tmp_path)
+    pack_dir = repo / "data" / "exports" / "_offline_build" / "alice" / "pack"
+    (pack_dir / "wheelhouse").mkdir(parents=True)
+    (pack_dir / "wheelhouse" / "b.whl").write_bytes(b"y" * 4)
+    (pack_dir / "requirements.lock").write_bytes(b"a==1\n")
+    (pack_dir / "runtime" / "python").mkdir(parents=True)
+    (pack_dir / "runtime" / "python" / "python.exe").write_bytes(b"MZ")
+    (pack_dir / "pack_manifest.json").write_text(
+        '{"built_at": "2026-12-06T00:00:00+08:00", "version": "1", "runtime": {"embedded": true}}',
+        encoding="utf-8")
+    dest = tmp_path / "out"
+    rc = _cli().main(["--profile", "full", "--repo", str(repo), "--dest", str(dest),
+                      "--no-tar", "--name", "auto"])
+    assert rc == 0
+    pack = dest / "auto"
+    assert (pack / "offline" / "wheelhouse" / "b.whl").is_file()
+    assert (pack / "offline" / "runtime" / "python" / "python.exe").is_file()
+    man = json.loads((pack / "pack_manifest.json").read_text(encoding="utf-8"))
+    assert man["runtime"]["embedded"] is True
+
+
+def test_cli_带_items_但没勾离线时不复制离线包(tmp_path):
+    """服务端总是传 --items；此时即使给了 --offline-pack-dir 也不许按"全带"塞进去。"""
+    repo = _make_repo(tmp_path)
+    src = _make_offline_pack(tmp_path)
+    dest = tmp_path / "out"
+    rc = _cli().main(["--profile", "full", "--repo", str(repo), "--dest", str(dest),
+                      "--no-tar", "--name", "d", "--items", "code_backend",
+                      "--offline-pack-dir", str(src)])
+    assert rc == 0
+    pack = dest / "d"
+    assert not (pack / "offline" / "wheelhouse").exists()
+    assert not (pack / "offline" / "runtime").exists()
+    man = json.loads((pack / "pack_manifest.json").read_text(encoding="utf-8"))
+    assert man["dependencies"]["offline"]["parts"] == []
 
 
 def test_cli_bundle_json_写进包(tmp_path):
