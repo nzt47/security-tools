@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-07T01:50:00+08:00",
+ "updated_at": "2026-12-07T02:05:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1858,11 +1858,11 @@
   },
   {
    "id": "takeaway-backup-phase2",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "带走备份 Phase 2：恢复演练（--drill）+ 让 ENABLED 在开关中心可改",
    "criteria": "方案 §5 Phase 2 未做：① --drill 解包到临时目录 + 逐文件校验 + 每个 SQLite PRAGMA quick_check + 入口/清单检查（不启第二个服务），每月一次；② 把 CP_TAKEAWAY_BACKUP_ENABLED 改成覆盖层可改（当前 env 优先，UI 只读）——需要启动期不把 env 写回、或用独立 config 键；③ per-profile 离线包来源与 data 顶层归类闸仍按原条目。",
-   "next": "2026-12-06 ① 已落地（交接 §11.101）：takeaway_backup.drill（解包+逐文件 sha256+SQLite quick_check+入口/清单；不启第二个服务）+ CLI --drill + <备份根>/drill.json + status().last_drill；真机 full-20261206-222308 9,978 文件/9,972 校验/0 mismatch/25 库全 ok/64.1s。剩：② ENABLED 改成覆盖层可改（env 优先 ⇒ 需启动期不写回 env 或独立 config 键）；③ 每月自动演练注册（当前仅 CLI）；④ per-profile 离线包来源、data 顶层归类闸按各自条目。"
+   "next": "2026-12-07 收口：① --drill 见 §11.101；② ENABLED「覆盖层可改」按既有解锁口径落地 —— 任务**恒定注册**、每次触发再读开关（关闭那天只写一行日志，零 token），解锁后改值即时生效、不需要重启（原来「开机时关、后来开」要等重启，status 还说开着）；③ 每月自动演练 register_drill_scheduler（CP_TAKEAWAY_BACKUP_DRILL_ENABLED/DAY/AT，默认 1 号 04:00；每天触发 + 日期判断，因为调度器没有 day_of_month；没产物/在备份/非演练日 skipped，真失败才抛 BackupError 进消息中心）；④ per-profile 离线包来源与 data 顶层归类闸已各自收口（后者见 takeaway-data-top-level-gate）。用例 test_takeaway_backup 32 条。"
   },
   {
    "id": "takeaway-backup-manual-and-settings",

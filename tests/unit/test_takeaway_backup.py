@@ -393,9 +393,17 @@ class _Scheduler:
         self.tasks.append(kw)
 
 
-def test_调度默认关闭(tmp_path):
-    doc = B.register_scheduler(_Scheduler(), environ=_env(tmp_path))
-    assert doc["status"] == "disabled"
+def test_调度默认关闭也注册_触发时跳过(tmp_path):
+    """2026-12-07 改口径：关闭时**也注册**（触发时再读开关）。
+
+    否则开关中心把 ENABLED 打开后要等下次重启才生效，而 status 里 enabled 已是 true
+    （"说开着，其实没任务"）。关着的那天只写一行日志，零 token。
+    """
+    sch = _Scheduler()
+    doc = B.register_scheduler(sch, environ=_env(tmp_path))
+    assert doc["status"] == "scheduled" and doc["enabled"] is False
+    assert len(sch.tasks) == 1, "关闭状态也必须留一个任务（打开后当天就能生效）"
+    assert sch.tasks[0]["func"]()["status"] == "skipped"
 
 
 def test_调度关闭后触发也不跑备份(tmp_path, monkeypatch):
@@ -422,3 +430,109 @@ def test_调度开启后按配置注册(tmp_path):
     assert task["hour"] == 4 and task["minute"] == 5
     assert task["zero_token"] is True
     assert task["name"] == B.TASK_NAME
+
+
+# ── 每月恢复演练（2026-12-07）─────────────────────────────
+def _drill_env(tmp_path: Path, **kw) -> dict:
+    env = _env(tmp_path)
+    env.update({"CP_TAKEAWAY_BACKUP_ENABLED": "true"})
+    env.update(kw)
+    return env
+
+
+def _today_day(env: dict) -> dict:
+    """把演练日设成"今天"（用例不依赖跑测试的日期）"""
+    env["CP_TAKEAWAY_BACKUP_DRILL_DAY"] = str(datetime.now().day)
+    return env
+
+
+def test_演练配置默认与非法值(tmp_path):
+    cfg = B.config(_env(tmp_path))
+    assert cfg["drill_enabled"] is True, "每月演练默认开（只读现网、不启第二个服务）"
+    assert cfg["drill_day"] == 1 and cfg["drill_at"] == "04:00"
+    assert cfg["drill_hour"] == 4 and cfg["drill_minute"] == 0
+
+    env = _env(tmp_path)
+    env.update({"CP_TAKEAWAY_BACKUP_DRILL_DAY": "31",
+                "CP_TAKEAWAY_BACKUP_DRILL_AT": "24:00"})
+    cfg = B.config(env)
+    assert cfg["valid"] is False
+    assert "DRILL_DAY" in cfg["error"] and "DRILL_AT" in cfg["error"]
+
+
+def test_演练默认开启且按配置注册(tmp_path):
+    env = _drill_env(tmp_path, CP_TAKEAWAY_BACKUP_DRILL_DAY="5",
+                     CP_TAKEAWAY_BACKUP_DRILL_AT="04:30")
+    sch = _Scheduler()
+    doc = B.register_drill_scheduler(sch, environ=env)
+    assert doc["status"] == "scheduled" and doc["day"] == 5
+    task = sch.tasks[0]
+    assert task["name"] == B.DRILL_TASK_NAME
+    assert task["hour"] == 4 and task["minute"] == 30
+    assert task["zero_token"] is True
+
+
+def test_演练关闭时不注册(tmp_path):
+    env = _drill_env(tmp_path, CP_TAKEAWAY_BACKUP_DRILL_ENABLED="false")
+    sch = _Scheduler()
+    assert B.register_drill_scheduler(sch, environ=env)["status"] == "disabled"
+    assert sch.tasks == []
+
+
+def test_演练只在配置日真跑(tmp_path, monkeypatch):
+    env = _today_day(_drill_env(tmp_path))
+    dest = B.profile_dir(env)
+    dest.mkdir(parents=True)
+    _make_pack(dest, "full-20261206-010203",
+               {"app_server.py": b"print(1)", "start.ps1": b""})
+    calls = []
+
+    def _fake(art, **kw):
+        calls.append(art)
+        return {"ok": True, "files": 2, "checked": 2, "duration_s": 0.1}
+
+    monkeypatch.setattr(B, "drill", _fake)
+    sch = _Scheduler()
+    B.register_drill_scheduler(sch, environ=env)
+    tick = sch.tasks[0]["func"]
+    out = tick()
+    assert out["status"] == "success" and calls, "配置日必须真的演练（对最近一次产物）"
+
+    env["CP_TAKEAWAY_BACKUP_DRILL_DAY"] = str(datetime.now().day % 28 + 1)
+    out2 = tick()
+    assert out2["status"] == "skipped" and len(calls) == 1, "非配置日不许再演练"
+
+
+def test_演练没有产物就跳过(tmp_path, monkeypatch):
+    env = _today_day(_drill_env(tmp_path))
+    monkeypatch.setattr(B, "drill", lambda *a, **k: pytest.fail("没有产物不该演练"))
+    sch = _Scheduler()
+    B.register_drill_scheduler(sch, environ=env)
+    out = sch.tasks[0]["func"]()
+    assert out["status"] == "skipped" and "artifact" in out["reason"]
+
+
+def test_演练_备份在跑时让路(tmp_path, monkeypatch):
+    env = _today_day(_drill_env(tmp_path))
+    dest = B.profile_dir(env)
+    dest.mkdir(parents=True)
+    _make_pack(dest, "full-20261206-010203", {"app_server.py": b"", "start.ps1": b""})
+    B.lock_path(env).write_text(json.dumps({"pid": os.getpid()}), encoding="utf-8")
+    monkeypatch.setattr(B, "drill", lambda *a, **k: pytest.fail("备份在跑不该演练"))
+    sch = _Scheduler()
+    B.register_drill_scheduler(sch, environ=env)
+    out = sch.tasks[0]["func"]()
+    assert out["status"] == "skipped" and out["reason"] == "backup running"
+
+
+def test_演练失败抛_BackupError(tmp_path, monkeypatch):
+    env = _today_day(_drill_env(tmp_path))
+    dest = B.profile_dir(env)
+    dest.mkdir(parents=True)
+    _make_pack(dest, "full-20261206-010203", {"app_server.py": b"", "start.ps1": b""})
+    monkeypatch.setattr(B, "drill", lambda *a, **k: {"ok": False, "errors": ["mismatch=1"]})
+    sch = _Scheduler()
+    B.register_drill_scheduler(sch, environ=env)
+    with pytest.raises(B.BackupError) as exc:
+        sch.tasks[0]["func"]()
+    assert "恢复演练失败" in str(exc.value)

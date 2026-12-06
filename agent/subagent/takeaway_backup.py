@@ -3,7 +3,7 @@
 【为什么是"计划备份层"而不是新模块/插件】
   快照怎么做已经有了：脚本 scripts/build_takeaway_pack.py 产出可安装的 full 包；
   缺的是运行层五件事：定时、产物回读校验、保留清理、失败告警、恢复演练。
-  本模块只做前四件（演练见 CLI --drill 的后续批次），复用同一个构建器：
+  第五件「每月恢复演练」2026-12-07 补上（CLI --drill 之外再由调度器每月跑一次），仍是同一个构建器：
   一个构建器、两个调用方（UI 手动 / 调度器定时）。
 
 【配置（全部可改；已登记 agent/settings/registry.py）】
@@ -15,6 +15,11 @@
   CP_TAKEAWAY_BACKUP_INCLUDE_ENV  默认 true（恢复即可用；包=密钥）
   CP_TAKEAWAY_BACKUP_EXTRA_ITEMS  默认 health,replays（lifetrace 不进日备）
   CP_TAKEAWAY_BACKUP_ENCRYPT      默认 false；true 时 fail-closed（还不支持加密）
+
+【每月恢复演练（2026-12-07）】与日备同一套 config() 与调度器：
+  CP_TAKEAWAY_BACKUP_DRILL_ENABLED 默认 true（演练只读现网、不启第二个服务）
+  CP_TAKEAWAY_BACKUP_DRILL_DAY     默认 1（1..28；避开"二月没有 30 号"）
+  CP_TAKEAWAY_BACKUP_DRILL_AT      默认 04:00（每天触发、只有配置日真跑 ⇒ 每月一次）
 
 【判定口径（fail-closed，不猜成功）】
   · 构建进程退出码非 0 ⇒ failed（离线包缺依赖映射为 E_BACKUP_OFFLINE_STALE）；
@@ -64,6 +69,8 @@ __all__ = [
     "status",
     "drill",
     "register_scheduler",
+    "register_drill_scheduler",
+    "DRILL_TASK_NAME",
     "E_BACKUP_RUNNING",
     "E_BACKUP_NO_SPACE",
     "E_BACKUP_BUILD_FAILED",
@@ -75,6 +82,7 @@ __all__ = [
 ]
 
 TASK_NAME = "带走包每日备份"
+DRILL_TASK_NAME = "带走备份·每月恢复演练"
 OWNER = "agent/subagent/takeaway_backup.py"
 PROFILE = "full"
 GB = 1024 ** 3
@@ -87,6 +95,10 @@ ENV_KEEP_WEEKLY = "CP_TAKEAWAY_BACKUP_KEEP_WEEKLY"
 ENV_INCLUDE_ENV = "CP_TAKEAWAY_BACKUP_INCLUDE_ENV"
 ENV_EXTRA_ITEMS = "CP_TAKEAWAY_BACKUP_EXTRA_ITEMS"
 ENV_ENCRYPT = "CP_TAKEAWAY_BACKUP_ENCRYPT"
+#: 每月自动恢复演练（2026-12-07）：与日备同一套 config()，三个键都可在开关中心改
+ENV_DRILL_ENABLED = "CP_TAKEAWAY_BACKUP_DRILL_ENABLED"
+ENV_DRILL_DAY = "CP_TAKEAWAY_BACKUP_DRILL_DAY"
+ENV_DRILL_AT = "CP_TAKEAWAY_BACKUP_DRILL_AT"
 
 DEFAULT_ENABLED = False
 DEFAULT_AT = "03:00"
@@ -96,6 +108,9 @@ DEFAULT_KEEP_WEEKLY = 4
 DEFAULT_INCLUDE_ENV = True
 DEFAULT_EXTRA_ITEMS = "health,replays"
 DEFAULT_ENCRYPT = False
+DEFAULT_DRILL_ENABLED = True
+DEFAULT_DRILL_DAY = 1
+DEFAULT_DRILL_AT = "04:00"
 
 E_BACKUP_RUNNING = "E_BACKUP_RUNNING"
 E_BACKUP_NO_SPACE = "E_BACKUP_NO_SPACE"
@@ -167,6 +182,9 @@ def config(environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
         include_env_raw = os.environ.get(ENV_INCLUDE_ENV)
         extra_raw = os.environ.get(ENV_EXTRA_ITEMS)
         encrypt_raw = os.environ.get(ENV_ENCRYPT)
+        drill_enabled_raw = os.environ.get(ENV_DRILL_ENABLED)
+        drill_day_raw = os.environ.get(ENV_DRILL_DAY)
+        drill_at_raw = os.environ.get(ENV_DRILL_AT)
     else:
         enabled_raw = environ.get(ENV_ENABLED)
         at_raw = environ.get(ENV_AT)
@@ -176,11 +194,17 @@ def config(environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
         include_env_raw = environ.get(ENV_INCLUDE_ENV)
         extra_raw = environ.get(ENV_EXTRA_ITEMS)
         encrypt_raw = environ.get(ENV_ENCRYPT)
+        drill_enabled_raw = environ.get(ENV_DRILL_ENABLED)
+        drill_day_raw = environ.get(ENV_DRILL_DAY)
+        drill_at_raw = environ.get(ENV_DRILL_AT)
 
     at_text = str(at_raw or "").strip() or DEFAULT_AT
     parsed = parse_at(at_text)
     keep_daily = _int(keep_daily_raw, DEFAULT_KEEP_DAILY)
     keep_weekly = _int(keep_weekly_raw, DEFAULT_KEEP_WEEKLY)
+    drill_at_text = str(drill_at_raw or "").strip() or DEFAULT_DRILL_AT
+    drill_parsed = parse_at(drill_at_text)
+    drill_day = _int(drill_day_raw, DEFAULT_DRILL_DAY)
     extra_text = str(extra_raw or "").strip()
     extra_items = ([x.strip() for x in re.split(r"[,;]", extra_text) if x.strip()]
                    if extra_text
@@ -192,6 +216,11 @@ def config(environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
         errors.append("CP_TAKEAWAY_BACKUP_KEEP_DAILY 必须在 1..90（当前 %r）" % keep_daily)
     if not (0 <= keep_weekly <= 52):
         errors.append("CP_TAKEAWAY_BACKUP_KEEP_WEEKLY 必须在 0..52（当前 %r）" % keep_weekly)
+    if not drill_parsed:
+        errors.append("CP_TAKEAWAY_BACKUP_DRILL_AT 必须是 HH:MM（当前 %r）" % drill_at_text)
+    if not (1 <= drill_day <= 28):
+        # 只允许 1..28：每个自然月都有这一天，不会出现"二月没有 30 号"的静默漏跑
+        errors.append("CP_TAKEAWAY_BACKUP_DRILL_DAY 必须在 1..28（当前 %r）" % drill_day)
     unknown = [iid for iid in extra_items if iid not in _cat.ITEM_BY_ID]
     if unknown:
         errors.append("CP_TAKEAWAY_BACKUP_EXTRA_ITEMS 含未知条目：%s" % ",".join(unknown))
@@ -206,6 +235,11 @@ def config(environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
         "include_env": _bool(include_env_raw, DEFAULT_INCLUDE_ENV),
         "extra_items": extra_items,
         "encrypt": _bool(encrypt_raw, DEFAULT_ENCRYPT),
+        "drill_enabled": _bool(drill_enabled_raw, DEFAULT_DRILL_ENABLED),
+        "drill_day": drill_day,
+        "drill_at": drill_at_text,
+        "drill_hour": drill_parsed[0] if drill_parsed else None,
+        "drill_minute": drill_parsed[1] if drill_parsed else None,
         "valid": not errors,
         "error": "；".join(errors),
     }
@@ -996,14 +1030,16 @@ def drill(artifact: str, *, environ: Optional[Mapping[str, str]] = None,
 
 def register_scheduler(scheduler: Any = None,
                        environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
-    """把每日备份注册为 TaskScheduler 的 cron 任务（默认关闭；失败不抛）"""
+    """把每日备份注册为 TaskScheduler 的 cron 任务（失败不抛）
+
+    【2026-12-07 改口径：关闭时**也注册**】开关中心改 ENABLED（解锁后写覆盖层）不会重跑
+    app_server 的注册 ⇒「开机时是关的、后来打开了」要等下次重启才生效，而 `status()` 里
+    enabled 已经是 true（"说开着，其实没任务"）。现在恒定注册、**每次触发再读开关**：
+    关着的那天只写一行日志（零 token、一天一次），打开后下一次触发就生效，不需要重启。
+    """
     cfg = config(environ)
     if not cfg["valid"]:
         return {"status": "error", "error": cfg["error"]}
-    if not cfg["enabled"]:
-        return {"status": "disabled",
-                "note": "带走包每日备份默认关闭；开启：CP_TAKEAWAY_BACKUP_ENABLED=true",
-                "at": cfg["at"], "dir": cfg["dir"]}
     try:
         if scheduler is None:
             from agent.task_scheduler import get_scheduler
@@ -1012,8 +1048,7 @@ def register_scheduler(scheduler: Any = None,
         return {"status": "error", "error": type(exc).__name__}
 
     def _tick() -> Dict[str, Any]:
-        # 开关中心关掉后**下一次触发就不再跑**（不需要重启；任务仍留在调度器里，
-        # 只有开启状态才注册新任务）。
+        # 开关中心关掉后**下一次触发就不再跑**（不需要重启；任务恒定在调度器里）。
         if not config(environ)["enabled"]:
             logger.info("[TakeawayBackup] 已关闭（CP_TAKEAWAY_BACKUP_ENABLED=false），本轮跳过")
             return {"status": "skipped", "reason": "backup disabled"}
@@ -1041,7 +1076,75 @@ def register_scheduler(scheduler: Any = None,
         if task.get("name") == TASK_NAME:
             task_id = str(task.get("task_id") or "")
             break
-    return {"status": "scheduled", "task_id": task_id, "at": cfg["at"],
-            "dir": cfg["dir"], "keep_daily": cfg["keep_daily"],
+    return {"status": "scheduled", "task_id": task_id, "enabled": bool(cfg["enabled"]),
+            "at": cfg["at"], "dir": cfg["dir"], "keep_daily": cfg["keep_daily"],
             "keep_weekly": cfg["keep_weekly"], "include_env": cfg["include_env"],
             "extra_items": cfg["extra_items"]}
+
+
+def register_drill_scheduler(scheduler: Any = None,
+                            environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    """把「每月恢复演练」注册为 TaskScheduler 的 cron 任务（失败不抛）
+
+    【为什么是「每天触发 + 日期判断」】task_scheduler 的 cron 只有 day_of_week / hour / minute
+    （没有 day_of_month）⇒ 月任务只能写成"每天 04:00 触发，不是配置日就直接 skipped"。
+    零 token、一天一次，代价可忽略；好处是不改调度器（改调度器要动 29 个任务的共同路径）。
+
+    演练对象 = 最近一次产物（_artifacts 第一份，按产物名里的时间戳倒序）。
+    没有产物 / 正在备份 / 今天不是演练日 ⇒ skipped（**不是失败**，别把"没得练"记成失败）；
+    真演练失败（解包/校验/quick_check/入口）⇒ 抛 BackupError，由调度器记 task.failed 进消息中心。
+    """
+    cfg = config(environ)
+    if not cfg["valid"]:
+        return {"status": "error", "error": cfg["error"]}
+    if not cfg["drill_enabled"]:
+        return {"status": "disabled",
+                "note": "每月恢复演练已关闭（CP_TAKEAWAY_BACKUP_DRILL_ENABLED=false）"}
+    try:
+        if scheduler is None:
+            from agent.task_scheduler import get_scheduler
+            scheduler = get_scheduler()
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error": type(exc).__name__}
+
+    def _drill_tick() -> Dict[str, Any]:
+        # 与备份同一个口径：**每次触发再读配置**（开关中心改完不用重启）
+        now_cfg = config(environ)
+        if not now_cfg["drill_enabled"]:
+            logger.info("[TakeawayBackup] 恢复演练已关闭，本轮跳过")
+            return {"status": "skipped", "reason": "drill disabled"}
+        if _now().day != int(now_cfg["drill_day"]):
+            return {"status": "skipped", "reason": "not drill day (%d)" % now_cfg["drill_day"]}
+        if _lock_pid(environ):
+            return {"status": "skipped", "reason": "backup running"}
+        arts = _artifacts(environ)
+        if not arts:
+            return {"status": "skipped", "reason": "no artifact"}
+        out = drill(str(arts[0]), environ=environ)
+        if not out.get("ok"):
+            raise BackupError(
+                "恢复演练失败：%s" % "；".join(str(x) for x in (out.get("errors") or []))[:200],
+                code=E_BACKUP_VERIFY_FAILED)
+        return {"status": "success", "artifact": str(arts[0]),
+                "files": out.get("files"), "checked": out.get("checked"),
+                "duration_s": out.get("duration_s")}
+
+    try:
+        scheduler.add_cron_task(
+            name=DRILL_TASK_NAME, func=_drill_tick,
+            hour=int(cfg["drill_hour"]), minute=int(cfg["drill_minute"]),
+            zero_token=True, owner=OWNER,
+            zero_token_note="解包 + 逐文件 sha256 + SQLite quick_check + 入口检查，不调 LLM",
+            description="每月 %d 日 %s 对最近一次备份做恢复演练（对象在 %s；"
+                        "结果写 <备份根>/drill.json）"
+                        % (cfg["drill_day"], cfg["drill_at"], cfg["dir"]),
+        )
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error": type(exc).__name__}
+    task_id = ""
+    for task in reversed(getattr(scheduler, "tasks", []) or []):
+        if task.get("name") == DRILL_TASK_NAME:
+            task_id = str(task.get("task_id") or "")
+            break
+    return {"status": "scheduled", "task_id": task_id, "day": cfg["drill_day"],
+            "at": cfg["drill_at"], "dir": cfg["dir"]}

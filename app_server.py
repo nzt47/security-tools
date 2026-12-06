@@ -3072,6 +3072,17 @@ if __name__ == "__main__":
         except Exception as e:  # noqa: BLE001 注册失败不阻断启动
             print(f"⚠️ 带走包每日备份注册失败（不阻断）: {e}")
 
+        # 每月恢复演练（2026-12-07）：默认开（CP_TAKEAWAY_BACKUP_DRILL_ENABLED）；
+        # 调度器没有 day_of_month ⇒ 每天 04:00 触发、不是配置日就 skipped（零 token 空跑）。
+        try:
+            _td = _takeaway_backup.register_drill_scheduler(scheduler)
+            if _td.get("status") == "scheduled":
+                print(f"✅ 带走备份每月恢复演练已排程: {_td}")
+            else:
+                print(f"ℹ️ 带走备份每月恢复演练未排程: {_td.get('status')}")
+        except Exception as e:  # noqa: BLE001 注册失败不阻断
+            print(f"⚠️ 带走备份每月恢复演练注册失败（不阻断）: {e}")
+
         scheduler.start_daemon(check_interval=10)
         print("✅ 定时任务调度器已启动 (daemon)")
     except Exception as e:
