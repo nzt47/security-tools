@@ -180,11 +180,11 @@ export default function TakeawayPacks() {
   const [statuses, setStatuses] = useState<Record<string, TakeawayStatus>>({})
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
-  // 2026-12-06：离线依赖（从已构建离线包复制）+ 分身身份（按分身导出 bundle）
-  const [offlinePack, setOfflinePack] = useState('')
-  const [bundleName, setBundleName] = useState('')
-  // 用户一旦自己选过离线包（含"不带"）就不再自动改；否则目录到达时默认选最新可用包
-  const offlineTouched = useRef(false)
+  // 2026-12-06：离线依赖 + 分身身份都按 **profile** 存（full 与 clone 可选不同包/身份）
+  const [offlinePack, setOfflinePack] = useState<Record<string, string>>({ full: '', clone: '' })
+  const [bundleName, setBundleName] = useState<Record<string, string>>({ full: '', clone: '' })
+  // 用户一旦自己选过某个 profile 的离线包就不再自动改；否则目录到达时默认选最新可用包
+  const offlineTouched = useRef<Record<string, boolean>>({ full: false, clone: false })
   // "离线包来源/构建"默认收起：它不决定带不带，只决定从哪个包复制
   const [showOffline, setShowOffline] = useState(false)
 
@@ -195,8 +195,15 @@ export default function TakeawayPacks() {
       setCatalog({ ...doc, items })
       // full 默认带离线依赖/运行时：目录到达时默认选"最新可用包"，避免默认构建直接 400
       const packs = doc?.resources?.offline_packs || []
-      if (!offlineTouched.current) {
-        if (packs[0]?.name) setOfflinePack(packs[0].name)
+      // 每个 profile 各自默认选最新可用包（用户手动选过的那个 profile 不再自动改）
+      if (packs[0]?.name) {
+        setOfflinePack((prev) => {
+          const next = { ...prev }
+          for (const key of ['full', 'clone']) {
+            if (!offlineTouched.current[key] && !next[key]) next[key] = packs[0].name
+          }
+          return next
+        })
       }
       if (packs.length === 0) setShowOffline(true)  // 没包时直接展开构建区
       // 首次到达用后端默认集；刷新时保留用户已改的勾选（只补齐新出现的条目）
@@ -299,10 +306,12 @@ export default function TakeawayPacks() {
   const build = async (profile: string) => {
     setBusy(profile); setErr('')
     try {
-      // 只带用户真选的东西：身份只对 clone 有意义（full 用仓库根 bundle 作可选样本）
+      // 只带用户真选的东西；离线包/身份都按 profile 取（互不影响）
       const body: Record<string, unknown> = { items: selectionOf(profile) }
-      if (bundleName && profile === 'clone') body.bundle = bundleName
-      if (offlinePack) body.offline_pack = offlinePack
+      const who = bundleName[profile]
+      if (who) body.bundle = who
+      const pack = offlinePack[profile]
+      if (pack) body.offline_pack = pack
       await hubPost(TAKEAWAY_BUILD(profile), body)
       void refresh(profile)
     } catch (e) {
@@ -432,7 +441,7 @@ export default function TakeawayPacks() {
         </span>
       </div>
       <p className="mb-2 text-micro leading-5 text-slate-500">
-        下面「导出 bundle」只是**种子**（分身配置几十 KB），不含代码/环境/数据；真正带走云枢用这张目录表。
+        两种包共用这一张目录表；构建时**各自**选离线包（来源两种包都用同一个）与分身身份。
         条目清单与体积由后端下发（本机实测），详细口径见
         <code className="text-cyan-400">docs/ui/带走与自复制说明.md</code>。
       </p>
@@ -466,28 +475,26 @@ export default function TakeawayPacks() {
 
       {/* 带不带只看上面的目录表；这里只回答"从哪个离线包复制"（默认自动复用最新可用包） */}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-micro text-slate-500" data-testid="takeaway-offline-source">
-        <span>离线依赖来源：</span>
+        <span>离线依赖来源（两种包都用）：</span>
         <span className="text-slate-300" data-testid="takeaway-offline-source-name">
           {offlinePacks.length === 0
             ? '尚无已构建离线包'
-            : (offlinePack ? offlinePack : '自动（最新可用离线包）')}
+            : '已构建 ' + offlinePacks.length + ' 个 · 各卡单独选'}
         </span>
         {offlinePacks.length > 0 && !offlinePacks.some((p) => p.runtime_embedded) && (
           <span className="text-amber-300/90">· 现有包都不含 CPython 运行时</span>
         )}
         <Button type="button" variant="default" size="xs" onClick={() => setShowOffline((v) => !v)}
           data-testid="takeaway-offline-toggle"
-          hint="打开后可以更换离线包，或现场构建一个（不决定带不带，带不带看上面的表）">
+          hint="打开后构建/下载离线包；每张卡里各自选用哪个（不决定带不带，带不带看上面的表）">
           {showOffline ? '收起' : '更换 / 构建'}
         </Button>
-        <span className="text-slate-600">（这里只决定从哪个离线包复制，不决定带不带）</span>
+        <span className="text-slate-600">（这里只构建/管理；从哪个包复制在下面每张卡里选）</span>
       </div>
       {showOffline && (
         <TakeawayOfflineDeps
           bundles={bundles}
           packs={offlinePacks}
-          selectedPack={offlinePack}
-          onSelectPack={(name) => { offlineTouched.current = true; setOfflinePack(name) }}
           onChanged={() => void loadCatalog()}
         />
       )}
@@ -499,6 +506,8 @@ export default function TakeawayPacks() {
           const sel = selectedItems(p.profile)
           const { bytes, pending } = selectedBytes(p.profile)
           const hasEnv = Boolean(selectionOf(p.profile).env)
+          const needsOffline = Boolean(selectionOf(p.profile).offline_wheelhouse
+            || selectionOf(p.profile).offline_runtime)
           return (
             <Card key={p.profile} className="p-3" data-testid={'takeaway-card-' + p.profile}>
               <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -510,14 +519,14 @@ export default function TakeawayPacks() {
                 )}
               </div>
               <p className="text-caption leading-5 text-slate-400">{p.desc}</p>
-              {p.profile === 'clone' && (
+              {p.profile === 'clone' ? (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-slate-400">
                   <span>分身身份</span>
                   <Select
                     size="xs"
                     className="w-auto min-w-[12rem]"
-                    value={bundleName}
-                    onChange={setBundleName}
+                    value={bundleName[p.profile] || ''}
+                    onChange={(v) => setBundleName((prev) => ({ ...prev, [p.profile]: v }))}
                     aria-label="选择独立分身包里的分身身份"
                     data-testid="takeaway-bundle-select"
                     options={[
@@ -526,6 +535,49 @@ export default function TakeawayPacks() {
                     ]}
                   />
                   <span className="text-slate-600">构建时按它导出 bundle（含装配快照；密钥闸在导出侧）</span>
+                </div>
+              ) : (
+                <details className="mt-1 text-micro text-slate-400" data-testid="takeaway-bundle-full-fold">
+                  <summary className="cursor-pointer text-slate-500">用某个分身作样本 bundle（可选）</summary>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <span>分身身份（样本）</span>
+                    <Select
+                      size="xs"
+                      className="w-auto min-w-[12rem]"
+                      value={bundleName[p.profile] || ''}
+                      onChange={(v) => setBundleName((prev) => ({ ...prev, [p.profile]: v }))}
+                      aria-label="选择母体包里的样本分身身份"
+                      data-testid="takeaway-bundle-full"
+                      options={[
+                        { label: '不带样本（仓库根 bundle.json，没有就不带）', value: '' },
+                        ...bundles.map((b) => ({ value: b, label: b })),
+                      ]}
+                    />
+                  </div>
+                </details>
+              )}
+              {needsOffline && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-slate-400">
+                  <span>离线依赖包</span>
+                  <Select
+                    size="xs"
+                    className="w-auto min-w-[14rem]"
+                    value={offlinePack[p.profile] || ''}
+                    onChange={(v) => {
+                      offlineTouched.current[p.profile] = true
+                      setOfflinePack((prev) => ({ ...prev, [p.profile]: v }))
+                    }}
+                    aria-label={'选择' + p.label + '复用的离线包'}
+                    data-testid={'takeaway-offline-pack-' + p.profile}
+                    options={[
+                      { label: '自动（最新可用离线包）', value: '' },
+                      ...offlinePacks.map((pk) => ({
+                        value: pk.name,
+                        label: pk.name + ' · ' + human(pk.bytes) + (pk.runtime_embedded ? ' · 含运行时' : ''),
+                      })),
+                    ]}
+                  />
+                  <span className="text-slate-600">两种包都用同一个来源；这里只决定本卡从哪个包复制</span>
                 </div>
               )}
               <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-slate-500">

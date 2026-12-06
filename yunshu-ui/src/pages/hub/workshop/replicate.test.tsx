@@ -11,9 +11,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { fireEvent } from '@testing-library/react'
-// 【2026-12-05】带走包卡片是独立组件（有自己的 TakeawayPacks.test.tsx）；
-// 本文件锁的是 bundle 导出/导入面，挂载时不该顺带打 /api/takeaway/*，故用空桩隔离。
-vi.mock('@/components/TakeawayPacks', () => ({ default: () => null }))
+// 【2026-12-06】bundle 面已从带走页搬到「分身」视图的独立组件；
+// 本文件直接锁该组件（不再挂整页，也不打 /api/takeaway/*）。
 
 function json(body: unknown, status = 200) {  return {
     ok: status < 300,
@@ -50,7 +49,7 @@ const fetchMock = vi.fn(async (url: string) => {
 })
 vi.stubGlobal('fetch', fetchMock)
 
-const mod = await import('./replicate')
+const mod = await import('@/components/SubagentBundlePanels')
 const WorkshopReplicate = mod.default
 
 beforeEach(() => { calls.length = 0; fetchMock.mockClear() })

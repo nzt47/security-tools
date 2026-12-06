@@ -237,6 +237,54 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(screen.queryByTestId('takeaway-backup-stale')).toBeNull()
   })
 
+
+  it('full 与 clone 可以选不同离线包/身份（per-profile 状态）', async () => {
+    const PACK_A = { name: 'pack-a', bytes: 100 * MB, runtime_embedded: true, wheelhouse_ready: true }
+    const PACK_B = { name: 'pack-b', bytes: 200 * MB, runtime_embedded: true, wheelhouse_ready: true }
+    const catalog = {
+      ...CATALOG,
+      items: [
+        ...CATALOG.items,
+        item({ id: 'offline_wheelhouse', label: '离线依赖', group: 'code', default_full: true }),
+      ],
+      profiles: {
+        full: { ...CATALOG.profiles.full, items: [...CATALOG.profiles.full.items, 'offline_wheelhouse'] },
+        clone: { ...CATALOG.profiles.clone },
+      },
+      resources: { offline_packs: [PACK_A, PACK_B], bundles: ['sa-1', 'sa-2'] },
+    }
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return catalog
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-card-full')).toBeInTheDocument())
+
+    // full 默认带离线条目 ⇒ 卡内出现"离线依赖包"选择器；选 pack-a
+    fireEvent.change(screen.getByTestId('takeaway-offline-pack-full'), { target: { value: 'pack-a' } })
+    // clone 先勾上离线条目，再选自己的 pack-b 与身份 sa-1
+    fireEvent.click(screen.getByTestId('takeaway-pick-clone-offline_wheelhouse'))
+    await waitFor(() => expect(screen.getByTestId('takeaway-offline-pack-clone')).toBeInTheDocument())
+    fireEvent.change(screen.getByTestId('takeaway-offline-pack-clone'), { target: { value: 'pack-b' } })
+    fireEvent.change(screen.getByTestId('takeaway-bundle-select'), { target: { value: 'sa-1' } })
+
+    fireEvent.click(screen.getByTestId('takeaway-build-full'))
+    await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith(
+      '/api/takeaway/full/build',
+      expect.objectContaining({ offline_pack: 'pack-a' }),
+    ))
+    const fullBody = hub.hubPost.mock.calls.find((c) => c[0] === '/api/takeaway/full/build')?.[1] as Record<string, unknown>
+    expect(fullBody.bundle).toBeUndefined()
+    expect((fullBody.items as Record<string, boolean>).offline_wheelhouse).toBe(true)
+
+    fireEvent.click(screen.getByTestId('takeaway-build-clone'))
+    await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith(
+      '/api/takeaway/clone/build',
+      expect.objectContaining({ offline_pack: 'pack-b', bundle: 'sa-1' }),
+    ))
+  })
+
   it('备份失败/过期：错误码与 36h 提醒上屏', async () => {
     hub.hubGet.mockImplementation(async (url: string) => {
       if (url === '/api/takeaway/profiles') return PROFILES

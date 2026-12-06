@@ -50,25 +50,14 @@ const STATUS_TEXT: Record<string, string> = {
   invalid: '参数无效',
 }
 
-function human(n?: number | null): string {
-  const v = Number(n || 0)
-  if (!v) return '—'
-  if (v < 1024) return v.toFixed(0) + ' B'
-  if (v < 1024 * 1024) return (v / 1024).toFixed(0) + ' KB'
-  return (v / 1024 / 1024).toFixed(1) + ' MB'
-}
-
 export default function TakeawayOfflineDeps({
-  bundles, packs, selectedPack, onSelectPack, onChanged,
+  bundles, packs, onChanged,
 }: {
   /** 可选分身（catalog.resources.bundles） */
   bundles: string[]
   /** 已构建离线包（catalog.resources.offline_packs） */
   packs: OfflinePackInfo[]
-  /** 父组件当前选中的离线包名（带走包构建时用它） */
-  selectedPack: string
-  onSelectPack: (name: string) => void
-  /** 离线包构建完成后刷新目录资源（新包会出现在下拉里） */
+  /** 离线包构建完成后刷新目录资源（新包会出现在每张卡的选择器里） */
   onChanged: () => void
 }) {
   const [name, setName] = useState('')
@@ -145,14 +134,12 @@ export default function TakeawayOfflineDeps({
     } finally { setBusy('') }
   }
 
-  const chosen = packs.find((p) => p.name === selectedPack)
-
   return (
     <div className="mt-3 rounded-md border border-border bg-slate-900/40 p-3" data-testid="takeaway-offline-deps">
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <span className="text-ui font-medium text-slate-200">离线包来源与管理</span>
+        <span className="text-ui font-medium text-slate-200">离线包来源与管理（两种包都用）</span>
         <span className="text-micro text-slate-500">
-          **带不带看上面的目录表**；这里只决定从哪个已构建离线包复制（默认自动复用最新可用包），
+          **带不带看上面的目录表**；这里只负责构建/下载离线包，构建完在**每张卡里各自选**从哪个包复制。
           没有就现场构建（联网下载依赖，几分钟）。
         </span>
       </div>
@@ -169,35 +156,6 @@ export default function TakeawayOfflineDeps({
           请勾「随包带运行时」重建一个，或取消勾选离线条目。
         </p>
       )}
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-slate-300">
-        <span>复用的离线包</span>
-        <Select
-          size="sm"
-          className="w-auto min-w-[16rem]"
-          hidePlaceholder
-          value={selectedPack}
-          onChange={onSelectPack}
-          aria-label="选择带走包复用的离线包"
-          data-testid="takeaway-offline-pack-select"
-          options={[
-            // 空值 = 自动复用最新可用包（full 默认带离线条目）；真要"不带"请取消勾选离线条目
-            { label: '自动（最新可用离线包）', value: '' },
-            ...packs.map((p) => ({
-              value: p.name,
-              label: p.name + ' · ' + human(p.bytes)
-                + (p.runtime_embedded ? ' · 含运行时' : '')
-                + (p.wheelhouse_ready ? '' : ' · 依赖不完整'),
-            })),
-          ]}
-        />
-        {chosen && (
-          <span className="text-micro text-slate-500">
-            {chosen.version ? 'v' + chosen.version + ' · ' : ''}
-            {chosen.built_at || '构建时间未知'}
-            {chosen.wheelhouse_ready ? '' : '（缺 wheelhouse/requirements.lock）'}
-          </span>
-        )}
-      </div>
 
       <div className="flex flex-wrap items-center gap-2 text-caption">
         <span>构建/下载某个分身的离线包</span>

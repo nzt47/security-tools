@@ -29,6 +29,8 @@ import { BookOpen, Hammer, Layers, Loader2, Package, Route, Trash2, Users } from
 import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, ModalBase, PageTabsHeader, SectionTitle, Tabs, hubGet, hubPost } from '../components/ui'
 
 import SubagentRowActions from './SubagentRowActions'
+// 分身身份与运行：bundle 种子/导入/离线运行/三种包对照（2026-12-06 从带走页搬来）
+import SubagentBundlePanels from '@/components/SubagentBundlePanels'
 // 弹窗组件放 components/（口径：src/pages/** 多一个 .tsx 会让 reports/ui_reachability.json 漂移 ⇒ CI 红）
 import TaskBoardHelp from '@/components/TaskBoardHelp'
 import {
@@ -957,6 +959,13 @@ function SubagentView({ onShowAssembly }: { onShowAssembly?: () => void }) {
           </span>
           <Button variant="primary" size="sm" onClick={onShowAssembly} data-testid="go-assembly"><Hammer size={12} /> 前往组装台</Button>
         </div>
+      </div>
+      <div className="mt-5" data-testid="subagent-identity-runtime">
+        <SectionTitle
+          title="分身身份与运行（与带走包无关）"
+          description="bundle 种子 / 导入 / 离线运行 / 三种包对照；要带走整套云枢请到「带走 / 自复制」视图"
+        />
+        <SubagentBundlePanels />
       </div>
     </>
   )

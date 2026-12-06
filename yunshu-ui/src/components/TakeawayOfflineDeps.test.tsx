@@ -24,32 +24,19 @@ afterEach(() => {
 })
 
 function renderDeps(props: Partial<Parameters<typeof TakeawayOfflineDeps>[0]> = {}) {
-  const onSelectPack = vi.fn()
   const onChanged = vi.fn()
   render(
     <TakeawayOfflineDeps
       bundles={['alice', 'bob']}
       packs={[{ name: 'alice', bytes: 12 * 1024 * 1024, version: '1', runtime_embedded: true, wheelhouse_ready: true }]}
-      selectedPack=""
-      onSelectPack={onSelectPack}
       onChanged={onChanged}
       {...props}
     />,
   )
-  return { onSelectPack, onChanged }
+  return { onChanged }
 }
 
 describe('TakeawayOfflineDeps', () => {
-  it('已构建离线包可选中（回调父组件）且显示体积/含运行时', async () => {
-    api.hubGet.mockResolvedValue({ build: { status: 'idle' } })
-    const { onSelectPack } = renderDeps()
-    await waitFor(() => expect(api.hubGet).toHaveBeenCalled())
-    const select = screen.getByTestId('takeaway-offline-pack-select') as HTMLSelectElement
-    expect(select.textContent).toContain('含运行时')
-    fireEvent.change(select, { target: { value: 'alice' } })
-    expect(onSelectPack).toHaveBeenCalledWith('alice')
-  })
-
   it('构建：POST 到该分身的离线包构建接口（默认不带运行时）', async () => {
     api.hubGet.mockResolvedValue({ build: { status: 'idle' } })
     api.hubPost.mockResolvedValue({ ok: true, started: true, pid: 1 })
