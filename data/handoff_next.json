@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-07T02:05:00+08:00",
+ "updated_at": "2026-12-07T02:20:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -326,11 +326,11 @@
   },
   {
    "id": "list-read-total-remaining",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "剩余 total=len(本页) 的读面：只有 limit 的不动；带 offset 的两处要改需 JSONL 全量计数",
    "criteria": "2026-12-05 审计结论：只有 limit 没有 offset 的读面（observability logs/traces/access_logs、replay、dashboard traces、skills assess/events、merge backups 等）语义是「最近 N 条」，没有分页可用性缺陷，**不改**。带 offset 但仍回本页条数的两处：/api/skills-mgmt/assess/feed（前端用 recs.length === PAGE 判 hasMore，不显示 total）、/api/skills-mgmt/review/audit（前端 limit=500 只用于导出，不显示 total）。",
-   "next": "要改真 total 需要给 JSONL 读面加全量计数（扫描成本），收益低；等哪天真有页面要显示这两处的总数再开。改时按 §21：COUNT 与列表共用同一份条件，前端显式读信封 total。"
+   "next": "2026-12-07 收口：/api/skills-mgmt/assess/feed 与 /review/audit 的 total 改为**过滤后全量**计数（service 抽出 _assessment_feed_rows 让列表与 total 共用同一份过滤 + assessment_feed_page / audit_log_page；FEED_SCAN_LIMIT 只作防御上限）；前端动态中心显示「共 N 条 · 已加载 M 条」、加载更多按真 total 判断，导出总览时审计超 500 条明确提示。用例：test_skills_digest_assessor +3、SkillAssetTable.test +1；ui:check 通过。剩余同类读面（observability logs/traces/access_logs、replay、dashboard traces、merge backups 等）仍按原判断——只报「本页 N 条」不算缺陷，除非要显示总数；要加时照同一条：total 与列表共用同一份 WHERE/过滤。"
   },
   {
    "id": "takeaway-pack-ui",

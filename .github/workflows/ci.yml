@@ -63,6 +63,15 @@ jobs:
           pip install flake8 black isort mypy
           pip install -e .
 
+      - name: data/ 顶层归类闸（新增未归类名必须显式处置）
+        # Why 阻塞：data_rest 是**目录级**兜底，新增 data/ 顶层名会被静默带走。
+        #   构建时默认只告警（不阻断构建）；这里把它变成 CI 闸。
+        #   确认「就该由 data_rest 兜底带走」后：python scripts/data_top_level_baseline.py --write
+        #   并提交 config/takeaway_data_top_level.json。
+        # 【放在安装依赖之后】脚本会 import agent.subagent.takeaway_catalog（走包导入），
+        #   第三方依赖未装时导入会失败，闸就成了假红。
+        run: python scripts/data_top_level_baseline.py --check
+
       - name: 运行代码格式检查
         run: |
           echo "=== 检查代码格式 ==="
