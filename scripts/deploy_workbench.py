@@ -640,6 +640,27 @@ def run_rollback(args: argparse.Namespace, head: str, repo: Path) -> int:
     return code
 
 
+def ensure_watchdog_task(platform: Optional[str] = None) -> Dict[str, Any]:
+    """部署收尾自愈：`YunshuWorkbench` 计划任务缺失就重建（Windows；失败不阻断部署）
+
+    【为什么放在部署收尾】该任务历史上两次"自行消失"（任务文件被删；当时
+    TaskScheduler/Operational 日志关闭，查不到删除者）。任务是后端唯一的"挂了还会被拉起"
+    的保险：任务在，5 分钟内自愈；任务没了，进程死了就没人管。部署是唯一能保证有人执行的
+    时点，所以每次部署收尾检查一次。实现复用 scripts/service_install.py（与手工 --install
+    同一套 schtasks 参数），避免两处漂移。
+    """
+    if (platform or os.name) != "nt":
+        return {"ok": True, "skipped": "not-windows"}
+    try:
+        try:
+            from scripts import service_install as _svc
+        except ImportError:  # 直接跑 python scripts/deploy_workbench.py 时 scripts/ 在 sys.path[0]
+            import service_install as _svc  # type: ignore[no-redef]
+        return _svc.ensure_task(interval=5, python_exe=sys.executable, system=True)
+    except Exception as exc:  # noqa: BLE001 自愈失败不许拖垮部署
+        return {"ok": False, "error": type(exc).__name__}
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="工作台一键部署/重启（fetch->ff-only->前端按需重建->重启->验证）")
     ap.add_argument("--ref", default=DEFAULT_REF, help="目标 ref（默认 origin/master）")
@@ -725,6 +746,19 @@ def main(argv: Optional[List[str]] = None) -> int:
             log("构建戳已写入 %s" % BUILD_STAMP)
 
     code = restart_verify_smoke(repo, args, target)
+
+    heal = ensure_watchdog_task()
+    record["watchdog"] = heal
+    if heal.get("skipped"):
+        log("看护任务 YunshuWorkbench：跳过（%s）" % heal["skipped"])
+    elif heal.get("created"):
+        log("看护任务 YunshuWorkbench：曾缺失，已按 schtasks 重建（每 5 分钟探活拉起）")
+    elif heal.get("repaired"):
+        log("看护任务 YunshuWorkbench：曾被禁用，已重新启用")
+    elif heal.get("ok"):
+        log("看护任务 YunshuWorkbench：存在且启用")
+    else:
+        log("看护任务 YunshuWorkbench：自愈失败（%s）—— 请手工重建" % (heal.get("error") or "unknown"))
 
     record["finished_at"] = now_iso()
     record["frontend_rebuilt"] = frontend_rebuilt

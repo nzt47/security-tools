@@ -310,3 +310,38 @@ class TestColdStartRetry:
         from scripts import deploy_workbench as dw
         # 不可达端口：window=0 ⇒ 立刻返回 None（与既有用例同一判据）
         assert dw.fetch_version(59998, None, timeout=0.2, window=0.0) is None
+
+
+class TestWatchdogTaskHeal:
+    """部署收尾自愈：看护任务缺失就重建（2026-12-06 两次消失）"""
+
+    def test_非_windows_直接跳过(self):
+        from scripts import deploy_workbench as dw
+        out = dw.ensure_watchdog_task(platform="posix")
+        assert out["skipped"] == "not-windows" and out["ok"] is True
+
+    def test_windows_缺省按5分钟_system_调用自愈(self, monkeypatch):
+        from scripts import deploy_workbench as dw
+        from scripts import service_install as svc
+        seen = {}
+
+        def fake_ensure(**kwargs):
+            seen.update(kwargs)
+            return {"ok": True, "exists": True, "created": False}
+
+        monkeypatch.setattr(svc, "ensure_task", fake_ensure)
+        out = dw.ensure_watchdog_task(platform="nt")
+        assert out["ok"] is True
+        assert seen.get("interval") == 5 and seen.get("system") is True
+        assert seen.get("python_exe"), "必须把当前解释器传进去（任务要能起服务）"
+
+    def test_自愈异常不拖垮部署(self, monkeypatch):
+        from scripts import deploy_workbench as dw
+        from scripts import service_install as svc
+
+        def boom(**kwargs):
+            raise RuntimeError("schtasks 挂了")
+
+        monkeypatch.setattr(svc, "ensure_task", boom)
+        out = dw.ensure_watchdog_task(platform="nt")
+        assert out["ok"] is False and out["error"] == "RuntimeError"

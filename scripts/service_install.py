@@ -17,18 +17,37 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, Dict, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TASK_NAME = "YunshuWorkbench"
 RUN_SCRIPT = REPO_ROOT / "scripts" / "service_run.py"
 
 
+def _decode(raw: bytes) -> str:
+    """解码 schtasks 输出：/XML 是 UTF-16（带 BOM），/Query 列表是本地代码页（中文=GBK）"""
+    if not raw:
+        return ""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16", "replace")
+    if raw[:3] == b"\xef\xbb\xbf":
+        return raw.decode("utf-8-sig", "replace")
+    for enc in ("utf-8", "gbk"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("gbk", "replace")
+
+
 def _schtasks(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["schtasks", *args], capture_output=True, text=True,
-                          encoding="gbk", errors="replace")
+    proc = subprocess.run(["schtasks", *args], capture_output=True)
+    return subprocess.CompletedProcess(proc.args, proc.returncode,
+                                       _decode(proc.stdout), _decode(proc.stderr))
 
 
 def install(*, interval: int, system: bool, python_exe: str) -> int:
@@ -54,6 +73,66 @@ def uninstall() -> int:
         return 2
     print("[service_install] 已删除 %s" % TASK_NAME)
     return 0
+
+
+def task_exists() -> bool:
+    """任务是否存在（schtasks /Query 退出码 0）"""
+    return _schtasks("/Query", "/TN", TASK_NAME).returncode == 0
+
+
+def task_enabled() -> Optional[bool]:
+    """任务是否启用；读不到 XML/没有 Enabled 节点 ⇒ None（不猜）"""
+    proc = _schtasks("/Query", "/TN", TASK_NAME, "/XML")
+    if proc.returncode != 0:
+        return None
+    m = re.search(r"<Enabled>\s*(true|false)\s*</Enabled>", proc.stdout or "", re.I)
+    return None if not m else m.group(1).lower() == "true"
+
+
+def ensure_task(*, interval: int = 5, python_exe: Optional[str] = None,
+                system: bool = True, platform: Optional[str] = None) -> Dict[str, Any]:
+    """**看护任务自愈**：存在就不动；缺失就按 schtasks 重建；被禁用就重新启用。
+
+    为什么要这个（2026-12-06）：`YunshuWorkbench` 当天两次自行消失（任务文件被删，
+    TaskScheduler/Operational 日志当时是**关闭**的，查不到删除记录）。任务在，后端挂了
+    5 分钟内会被拉起；任务没了，就再也没人拉起 —— 所以部署收尾必须检查一次。
+
+    一律**不抛**：返回 {name, exists, created, enabled, repaired, ok, error, skipped}，
+    部署脚本只记日志、不因自愈失败而失败（把处置权留给人）。
+    """
+    plat = platform or sys.platform
+    out: Dict[str, Any] = {"name": TASK_NAME, "exists": False, "created": False,
+                           "enabled": None, "repaired": False, "ok": False,
+                           "error": "", "skipped": ""}
+    if not str(plat).startswith("win"):
+        out.update({"ok": True, "skipped": "not-windows"})
+        return out
+    if task_exists():
+        out["exists"] = True
+        enabled = task_enabled()
+        out["enabled"] = enabled
+        if enabled is False:
+            rc = _schtasks("/Change", "/TN", TASK_NAME, "/ENABLE").returncode
+            if rc == 0:
+                out["enabled"] = task_enabled()
+                out["repaired"] = out["enabled"] is not False
+        out["ok"] = out["enabled"] is not False
+        if not out["ok"]:
+            out["error"] = "任务存在但处于禁用状态，启用失败"
+        return out
+    py = python_exe or sys.executable
+    rc = install(interval=interval, system=system, python_exe=py)
+    out["created"] = rc == 0
+    if rc != 0:
+        out["error"] = "schtasks /Create 失败（rc=%d）" % rc
+        return out
+    out["exists"] = task_exists()
+    out["enabled"] = task_enabled() if out["exists"] else None
+    out["ok"] = bool(out["exists"]) and out["enabled"] is not False
+    if not out["ok"]:
+        out["error"] = "创建后复查仍不可用（exists=%s enabled=%s）" % (
+            out["exists"], out["enabled"])
+    return out
 
 
 def status() -> int:
