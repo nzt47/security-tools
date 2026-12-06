@@ -60,14 +60,18 @@ def build_parser() -> argparse.ArgumentParser:
                          "列出的带走、其余不带；必须项恒带）")
     ap.add_argument("--exclude", default="",
                     help="在默认选择上排除若干条目（逗号分隔；必须项会报错）")
-    ap.add_argument("--include-env", action="store_true",
-                    help="把 .env 打进包（含密钥；clone 会轮换 FLASK_API_TOKEN）")
-    ap.add_argument("--with-audit", dest="with_audit", action="store_true", default=True,
-                    help="full：带审计链（默认带）")
-    ap.add_argument("--no-audit", dest="with_audit", action="store_false")
-    ap.add_argument("--with-lifetrace", action="store_true", help="full：带 lifeTrace 长期记忆（体积大）")
-    ap.add_argument("--with-health", action="store_true", help="full：带健康历史")
-    ap.add_argument("--with-replays", action="store_true", help="full：带回放数据")
+    # 这些开关**只用于覆盖目录默认**：不传 = 用目录里的 default_full/default_clone。
+    # default=None 是关键：store_true 的默认 False 会把「full 默认带 .env」顶掉（2026-12-06 实伤）。
+    ap.add_argument("--include-env", action="store_true", default=None,
+                    help="强制带 .env（不传则按目录默认；full/clone 现默认都带）")
+    ap.add_argument("--with-audit", dest="with_audit", action="store_true", default=None,
+                    help="full：强制带审计链（目录默认已带）")
+    ap.add_argument("--no-audit", dest="with_audit", action="store_false", default=None,
+                    help="full：强制不带审计链")
+    ap.add_argument("--with-lifetrace", action="store_true", default=None,
+                    help="full：强制带 lifeTrace 长期记忆（体积大）")
+    ap.add_argument("--with-health", action="store_true", default=None, help="full：强制带健康历史")
+    ap.add_argument("--with-replays", action="store_true", default=None, help="full：强制带回放数据")
     ap.add_argument("--offline-pack-dir", default="",
                     help="已构建离线包目录（含 wheelhouse/ runtime/ requirements.lock）")
     ap.add_argument("--bundle-json", default="",
@@ -267,9 +271,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                                tracked=None)
         else:
             sel = T.takeaway_resolve_selection(
-                repo, profile, include_env=bool(args.include_env), exclude=exclude_arg,
-                with_audit=bool(args.with_audit), with_lifetrace=bool(args.with_lifetrace),
-                with_health=bool(args.with_health), with_replays=bool(args.with_replays))
+                repo, profile, include_env=args.include_env, exclude=exclude_arg,
+                with_audit=args.with_audit, with_lifetrace=args.with_lifetrace,
+                with_health=args.with_health, with_replays=args.with_replays)
     except ValueError as exc:
         print("[takeaway] %s" % exc, file=sys.stderr)
         return 2

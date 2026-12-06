@@ -142,6 +142,21 @@ def test_cli_dry_run_and_build(tmp_path, capsys):
     assert manifest["env"]["action"] == "rotate_token"
 
 
+def test_cli_full_默认带_env(tmp_path):
+    """full 是「装完即用」：CLI 不传 --include-env 也必须带 .env（目录默认）。"""
+    repo = _make_repo(tmp_path)
+    dest = tmp_path / "out"
+    rc = _cli().main(["--profile", "full", "--repo", str(repo), "--dest", str(dest),
+                      "--no-tar", "--name", "d",
+                      "--exclude", "offline_wheelhouse,offline_runtime"])
+    assert rc == 0
+    pack = dest / "d"
+    assert (pack / "env" / ".env").is_file(), "full 默认必须带 .env（否则目标机还要手配）"
+    man = json.loads((pack / "pack_manifest.json").read_text(encoding="utf-8"))
+    assert man["env"]["action"] == "copy"
+    assert man["secrets"]["contains_secrets"] is True
+
+
 def _make_offline_pack(tmp: Path, *, with_runtime: bool = True) -> Path:
     src = tmp / "offline_src"
     (src / "wheelhouse").mkdir(parents=True)

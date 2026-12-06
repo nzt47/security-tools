@@ -216,7 +216,7 @@ export default function TakeawayOfflineDeps({
           onChange={(e) => setBundlePython(e.target.checked)}
           disabled={running}
           label="随包带运行时（目标机免装 Python）"
-          hint={'勾上会把 CPython 3.12 + pip 一起打进离线包：目标机没装 Python 也能装（包大约多 12 MB）。只在 Windows x64 目标上有意义。'}
+          hint={'勾上会把 CPython 3.12 + pip 一起打进离线包：目标机没装 Python 也能装（包大约多 40 MB）。只在 Windows x64 目标上有意义。'}
         />
         <Button type="button" variant="default" size="sm" onClick={() => void submit()}
           disabled={busy !== '' || running || !name}
