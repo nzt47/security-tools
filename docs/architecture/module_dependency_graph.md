@@ -2606,6 +2606,7 @@ flowchart LR
     agent_server_routes_routes_takeaway --> agent_server_routes_routes_subagent
     agent_server_routes_routes_takeaway -.-> agent_subagent_credentials
     agent_server_routes_routes_takeaway -.-> agent_subagent
+    agent_server_routes_routes_takeaway -.-> agent_subagent
     agent_server_routes_routes_ui_guard -.-> agent_server_auth
     agent_server_routes_routes_ui_guard --> agent_server_routes__errors
     agent_server_routes_routes_ui_guard --> agent_server_routes_tracing_decorator
@@ -3379,7 +3380,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 856
 - 模块节点数: 739
-- 依赖边数: 2500
-- 跨层调用数: 1585
+- 依赖边数: 2501
+- 跨层调用数: 1586
 - 违规调用数: 0
 - 动态 import 数: 1
