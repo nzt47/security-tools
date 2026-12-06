@@ -464,6 +464,13 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
                 "离线包缺 %d 个当前依赖（%s）：先重建离线包再构建"
                 % (len(gap), "、".join(gap[:5])),
                 code=E_TAKEAWAY_OFFLINE_STALE)
+    # data/ 顶层归类闸：把「新增未归类名」写进状态（构建前提示；默认不拦构建）。
+    # 闸自己坏不许拖垮构建（缺基线等已知情况在 gate 里已结构化返回）。
+    try:
+        data_gate: Dict[str, Any] = _cat.takeaway_data_gate(str(_REPO_ROOT))
+    except Exception:  # noqa: BLE001
+        data_gate = {"ok": False, "baseline_error": "闸执行异常（详见服务日志）",
+                     "new_count": 0, "unclassified": []}
     os.makedirs(paths["root"], exist_ok=True)
     # 分身 bundle：服务端按「选中的分身」导出 JSON，落盘后交给构建脚本（脚本不 import Flask）
     bundle_name = str(raw.get("bundle") or "").strip()
@@ -520,6 +527,7 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
                     "offline_items": offline_ids,
                     "bundle": bundle_name,
                     "bundle_source": "subagent" if bundle_file else ""},
+        "data_gate": data_gate,
     }
     with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)

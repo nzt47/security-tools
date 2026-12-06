@@ -81,6 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--bundle-json", default="",
                     help="分身 bundle 的 JSON 文件（服务端按「选中的分身」导出；写进包内 bundle.json）")
     ap.add_argument("--no-tar", action="store_true", help="只生成目录，不打 tar.gz")
+    ap.add_argument("--strict-data-classify", action="store_true",
+                    help="data/ 顶层有「未归类新增名」时直接失败（默认只告警并写进状态）")
     ap.add_argument("--dry-run", action="store_true", help="只打印将带什么，不写盘")
     ap.add_argument("--json", action="store_true", help="输出 JSON 摘要")
     return ap
@@ -338,8 +340,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     summary = T.takeaway_summary(sel)
+    # data/ 顶层归类闸：新增未归类名会被 data_rest **静默**带走 ⇒ 构建前先提示（目录见 catalog）
+    gate = _cat.takeaway_data_gate(repo)
+    if not gate["ok"]:
+        if gate["baseline_error"]:
+            print("[takeaway] 警告：data/ 顶层归类基线不可用：%s" % gate["baseline_error"])
+        new_names = list(gate["unclassified"])
+        if new_names:
+            print("[takeaway] 警告：data/ 顶层有 %d 个未归类名会被 data_rest 兜底带走：%s"
+                  % (gate["new_count"], "、".join(new_names[:15])))
+            print("[takeaway] 处置：%s" % gate["hint"])
+        if args.strict_data_classify:
+            print("[takeaway] --strict-data-classify：data/ 顶层有未归类新增名 ⇒ 不构建",
+                  file=sys.stderr)
+            return 2
     if args.dry_run:
-        payload = {"dry_run": True, **summary,
+        payload = {"dry_run": True, **summary, "data_gate": gate,
                    "name": name, "dest": dest_root}
         print(json.dumps(payload, ensure_ascii=False, indent=2) if args.json else
               _dry_text(summary, name, dest_root))
@@ -473,6 +489,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "python": _runtime_python(pack) if offline.get("embedded") else "",
     }
     doc["source"] = _worktree_state(repo)
+    # 闸的结论随包走（谁打开 pack_manifest.json 都能看到"当时有没有未归类新增"）
+    doc["data_gate"] = {k: gate[k] for k in
+                        ("ok", "new_count", "counts", "unclassified",
+                         "baseline", "baseline_error")}
     if doc["source"].get("note"):
         print("[takeaway] 注意：%s" % doc["source"]["note"], file=sys.stderr)
     with open(os.path.join(pack, "pack_manifest.json"), "w", encoding="utf-8", newline="\n") as fh:

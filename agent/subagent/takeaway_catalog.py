@@ -48,6 +48,7 @@ import fnmatch
 import glob as _glob
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -66,6 +67,12 @@ __all__ = [
     "PROFILES",
     "CODE_EXCLUDE",
     "DATA_NEVER",
+    "DATA_TOP_LEVEL_BASELINE",
+    "DATA_TOP_LEVEL_FORMAT",
+    "data_top_level_unclaimed",
+    "fold_data_top_level",
+    "load_data_top_level_baseline",
+    "takeaway_data_gate",
     "CatalogItem",
     "SelectionError",
     "default_selection",
@@ -649,6 +656,130 @@ def data_rest_files(root: str) -> List[str]:
     return sorted(out)
 
 
+# ════════════════════════════════════════════════════════════════════
+#  data/ 顶层归类闸（2026-12-07）
+# ════════════════════════════════════════════════════════════════════
+
+#: 已确认「可以交给 data_rest 兜底带走」的 data/ 顶层名基线（committed，随仓库走）
+DATA_TOP_LEVEL_BASELINE = "config/takeaway_data_top_level.json"
+DATA_TOP_LEVEL_FORMAT = "yunshu.takeaway.data_top_level.v1"
+
+DATA_TOP_LEVEL_HINT = (
+    "新增 data/ 顶层路径必须**显式**处置：加一条目录条目（include）或进 DATA_NEVER（噪声）；"
+    "确认「就该由 data_rest 兜底带走」后重生成基线并提交："
+    "python scripts/data_top_level_baseline.py --write"
+)
+
+
+def data_top_level_unclaimed(root: str) -> List[str]:
+    """data/ 顶层里「没被任何条目认领、也不在 DATA_NEVER」的名字（排序）
+
+    【为什么按顶层名判，而不是按文件判】data_rest 是**目录级**兜底：某个顶层目录一旦
+    不被任何条目认领，里面今后长出来的文件都会被整目录静默带走。按文件判只能事后
+    从包里发现（用户已经拿到手）；按顶层名判能在"第一次出现"就提示。
+    本机实测（2026-12-07）：2329 个顶层名里 174 个未归类（28 个目录），data_rest 实带 222 个文件。
+    """
+    base = os.path.join(root, "data")
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return []
+    out: List[str] = []
+    for name in names:
+        rel = "data/" + name
+        if _is_excluded(rel, DATA_NEVER) or is_secret_path(rel):
+            continue
+        if claimed_by_other_items(rel):
+            continue
+        out.append(name)
+    return out
+
+
+def fold_data_top_level(name: str) -> str:
+    """名字里的数字串折成 `*`（按日期滚动的台账每天换名，不该每天报"新增"）
+
+    例：`skill_usage_events-2026-10-28.jsonl` ⇒ `skill_usage_events-*-*-*.jsonl`。
+    """
+    return re.sub(r"\d+", "*", str(name or ""))
+
+
+def data_top_level_patterns(names: Iterable[str]) -> List[str]:
+    """把基线里「带数字的名字」折成 glob 模式（不含数字的名字折完等于自身，不进模式表）"""
+    out = set()
+    for name in names:
+        folded = fold_data_top_level(name)
+        if folded != str(name):
+            out.add(folded)
+    return sorted(out)
+
+
+def load_data_top_level_baseline(root: str) -> Dict[str, object]:
+    """读 data/ 顶层基线（缺失/坏文件 ⇒ names 空 + error 非空；闸按 fail-closed 判）"""
+    path = os.path.join(root, *DATA_TOP_LEVEL_BASELINE.split("/"))
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except OSError as exc:
+        reason = getattr(exc, "strerror", None) or type(exc).__name__
+        return {"names": [], "patterns": [], "error":
+                "读不到基线 %s（%s）" % (DATA_TOP_LEVEL_BASELINE, reason)}
+    except ValueError:
+        return {"names": [], "patterns": [], "error":
+                "基线不是合法 JSON：%s" % DATA_TOP_LEVEL_BASELINE}
+    if not isinstance(doc, Mapping):
+        return {"names": [], "patterns": [], "error":
+                "基线不是 JSON 对象：%s" % DATA_TOP_LEVEL_BASELINE}
+    raw_names = doc.get("names")
+    if not isinstance(raw_names, list):
+        return {"names": [], "patterns": [], "error":
+                "基线缺 names 数组：%s" % DATA_TOP_LEVEL_BASELINE}
+    names = sorted({str(n).strip() for n in raw_names if str(n).strip()})
+    fold = str(doc.get("fold") or "digits").strip().lower()
+    if fold in ("digits", "digit"):
+        patterns = data_top_level_patterns(names)
+    elif fold == "none":
+        patterns = []
+    else:
+        return {"names": names, "patterns": [], "error":
+                "基线 fold 只认 digits / none（当前 %r）" % fold}
+    return {"names": names, "patterns": patterns, "fold": fold, "error": ""}
+
+
+def takeaway_data_gate(root: str, *,
+                       baseline: Optional[Mapping[str, object]] = None) -> Dict[str, object]:
+    """构建前的 data/ 顶层归类闸（只给判据；拦不拦由调用方决定）
+
+    Returns:
+        ok：没有新增未归类名、且基线可读；
+        unclassified：新增名字（最多 50 个，够人看）；
+        counts / baseline / baseline_error / hint：给日志与状态用。
+    """
+    names = data_top_level_unclaimed(root)
+    base = dict(baseline) if baseline is not None else load_data_top_level_baseline(root)
+    known = {str(n) for n in (base.get("names") or [])}
+    patterns = [str(p) for p in (base.get("patterns") or [])]
+    new: List[str] = []
+    for name in names:
+        if name in known:
+            continue
+        folded = fold_data_top_level(name)
+        if patterns and any(fnmatch.fnmatch(folded, pat) for pat in patterns):
+            continue
+        new.append(name)
+    err = str(base.get("error") or "")
+    return {
+        "format": DATA_TOP_LEVEL_FORMAT,
+        "ok": bool(not new and not err),
+        "unclassified": new[:50],
+        "new_count": len(new),
+        "counts": {"unclaimed": len(names), "baseline": len(known), "new": len(new)},
+        "baseline": DATA_TOP_LEVEL_BASELINE,
+        "baseline_error": err,
+        "fold": "digits",
+        "hint": DATA_TOP_LEVEL_HINT,
+    }
+
+
 def is_secret_path(rel: str) -> bool:
     """密钥类文件：绝不当代码带走（.env 只走 env 条目；.example 除外）"""
     rel = _norm(rel)
@@ -1009,6 +1140,8 @@ def catalog_payload(root: str, *, sizes: Optional[Mapping[str, Mapping[str, obje
         "items": items_out,
         "profiles": profiles_out,
         "required": list(REQUIRED_IDS),
+        # data/ 顶层归类闸（只读判据；构建时按它提示"新增未归类会被兜底带走"）
+        "data_top_level": takeaway_data_gate(root),
         "measuring": is_measuring(root),
         "complete": all(e["bytes"] is not None for e in items_out),
         "ttl_seconds": int(ttl),
