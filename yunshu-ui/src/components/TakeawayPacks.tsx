@@ -46,6 +46,35 @@ interface ProfileMeta {
   defaults: Record<string, boolean>
 }
 
+interface BackupEntry {
+  at?: string
+  status?: string
+  name?: string
+  bytes?: number
+  duration_s?: number
+  files?: number
+  error_code?: string
+  error?: string
+  verify?: { ok?: boolean; checked?: number; mismatch_count?: number; missing_count?: number }
+}
+
+/** 每日备份读面（full 的 status.backups；后端 agent/subagent/takeaway_backup.py） */
+interface BackupStatus {
+  enabled?: boolean
+  valid?: boolean
+  config_error?: string
+  at?: string
+  dir?: string
+  keep_daily?: number
+  keep_weekly?: number
+  include_env?: boolean
+  next_at?: string
+  stale?: boolean
+  running?: boolean
+  last?: BackupEntry | null
+  history?: BackupEntry[]
+}
+
 interface TakeawayStatus {
   ok?: boolean
   status?: string
@@ -57,6 +86,7 @@ interface TakeawayStatus {
   artifact_name?: string
   size_bytes?: number
   options?: { items?: string[] }
+  backups?: BackupStatus
 }
 
 /** 一个内容条目（后端 takeaway_catalog.py 的投影；字段只增不改） */
@@ -565,6 +595,82 @@ export default function TakeawayPacks() {
           )
         })}
       </div>
+      {statuses.full?.backups && (() => {
+        const b = statuses.full.backups as BackupStatus
+        const last = b.last || null
+        const verifyOk = Boolean(last?.verify?.ok)
+        const history = (b.history || []).slice(0, 5)
+        return (
+          <Card className="mt-3 p-3" data-testid="takeaway-backup">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-ui font-medium text-slate-200">每日备份</span>
+              <Badge tone={b.enabled ? 'success' : 'neutral'} data-testid="takeaway-backup-enabled">
+                {b.enabled ? '已开启' : '未开启'}
+              </Badge>
+              <span className="text-caption text-slate-400">
+                每天 {b.at} · {b.dir}
+              </span>
+              <span className="text-micro text-slate-500">
+                保留 {b.keep_daily} 日 + {b.keep_weekly} 周{b.include_env ? ' · 含 .env' : ' · 不带 .env'}
+              </span>
+              {b.enabled && b.next_at && (
+                <span className="text-micro text-slate-500" data-testid="takeaway-backup-next">
+                  下次 {new Date(b.next_at).toLocaleString('zh-CN', { hour12: false })}
+                </span>
+              )}
+            </div>
+            {b.config_error && (
+              <p className="mt-1 text-caption text-red-300">配置错误：{b.config_error}</p>
+            )}
+            {b.stale && (
+              <p className="mt-1 text-caption text-amber-300" data-testid="takeaway-backup-stale">
+                超过 36 小时没有成功备份（检查开关 / 失败原因 / app 是否常驻）
+              </p>
+            )}
+            {last ? (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-caption" data-testid="takeaway-backup-last">
+                <Badge tone={last.status === 'success' ? 'success' : last.status === 'skipped' ? 'warning' : 'danger'}>
+                  {last.status === 'success' ? '上次成功' : last.status === 'skipped' ? '上次让路' : '上次失败'}
+                </Badge>
+                <span className="text-slate-500">
+                  {last.at ? new Date(last.at).toLocaleString('zh-CN', { hour12: false }) : '—'}
+                </span>
+                {last.name && <span className="text-slate-300">{last.name}</span>}
+                {Boolean(last.bytes) && <span className="text-slate-500">{human(last.bytes)}</span>}
+                {last.status === 'success' && (
+                  <span className={verifyOk ? 'text-emerald-300' : 'text-red-300'}>
+                    校验{verifyOk ? '通过' : '未通过'}（{last.files || 0} 文件）
+                  </span>
+                )}
+                {last.duration_s !== undefined && (
+                  <span className="text-slate-600">耗时 {last.duration_s}s</span>
+                )}
+                {last.error_code && (
+                  <span className="text-red-300">{last.error_code}</span>
+                )}
+                {last.error && <span className="text-slate-500">{last.error}</span>}
+              </div>
+            ) : (
+              <p className="mt-1 text-caption text-slate-500" data-testid="takeaway-backup-empty">
+                还没有备份记录（手动跑一次：python scripts/takeaway_backup.py --now）
+              </p>
+            )}
+            {history.length > 0 && (
+              <ul className="mt-1 space-y-0.5 text-micro text-slate-500" data-testid="takeaway-backup-history">
+                {history.map((h, i) => (
+                  <li key={(h.at || '') + i}>
+                    {h.at ? new Date(h.at).toLocaleString('zh-CN', { hour12: false }) : '—'}
+                    {' · '}
+                    {h.status === 'success' ? '成功' : h.status === 'skipped' ? '让路' : '失败'}
+                    {h.name ? ' · ' + h.name : ''}
+                    {h.error_code ? ' · ' + h.error_code : ''}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )
+      })()}
       <p className="mt-2 text-micro text-slate-600">
         安全：勾了「环境变量（.env）」的产物含明文密钥，只走离线介质；独立分身的 FLASK_API_TOKEN 会被轮换。
       </p>

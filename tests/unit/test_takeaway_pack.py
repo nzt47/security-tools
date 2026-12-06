@@ -265,6 +265,37 @@ def test_cli_带_items_但没勾离线时不复制离线包(tmp_path):
     assert man["dependencies"]["offline"]["parts"] == []
 
 
+def test_sqlite_走在线备份并跳过wal_shm(tmp_path):
+    """活动库文件级复制会页撕裂；构建必须用 sqlite3 backup，并丢掉旧 -wal/-shm。
+
+    还原时若把旧 WAL 套到新库上，会被当成"未提交事务"重放 ⇒ 必须排除。
+    """
+    import sqlite3
+
+    P = _cli()
+    repo = _make_repo(tmp_path)
+    db = repo / "data" / "feedback" / "feedback.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE t(a INTEGER)")
+    con.executemany("INSERT INTO t(a) VALUES(?)", [(i,) for i in range(50)])
+    con.commit()
+    con.close()
+    (db.parent / "feedback.db-wal").write_bytes(b"stale-wal")
+    (db.parent / "feedback.db-shm").write_bytes(b"stale-shm")
+    dest = tmp_path / "out"
+    rels = ["data/feedback/feedback.db", "data/feedback/feedback.db-wal",
+            "data/feedback/feedback.db-shm"]
+    n = P._copy_data(str(repo), rels, str(dest),
+                     sqlite_bases=["data/feedback/feedback.db"])
+    assert n == 1, "只复制库本身；-wal/-shm 必须跳过"
+    assert not (dest / "data/feedback/feedback.db-wal").exists()
+    assert not (dest / "data/feedback/feedback.db-shm").exists()
+    check = sqlite3.connect(dest / "data/feedback/feedback.db")
+    assert check.execute("SELECT COUNT(*) FROM t").fetchone()[0] == 50
+    check.close()
+
+
 def test_cli_bundle_json_写进包(tmp_path):
     repo = _make_repo(tmp_path)
     bundle = tmp_path / "bundle.json"

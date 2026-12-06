@@ -200,4 +200,68 @@ describe('TakeawayPacks 合并目录表', () => {
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByText(/读取带走包类型失败/)).toBeInTheDocument())
   })
+
+  it('每日备份条：开关/时刻/目录/保留/上次成功/校验/历史都上屏', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return CATALOG
+      if (url === '/api/takeaway/full/status') {
+        return {
+          status: 'idle',
+          backups: {
+            enabled: true, at: '03:00', dir: 'D:/yunshu-backups',
+            keep_daily: 7, keep_weekly: 4, include_env: true,
+            next_at: '2026-12-07T03:00:00+08:00', stale: false,
+            last: {
+              at: '2026-12-06T03:00:05+08:00', status: 'success',
+              name: 'full-20261206-030000', bytes: 500 * MB, duration_s: 72, files: 9257,
+              verify: { ok: true, checked: 9257, mismatch_count: 0 },
+            },
+            history: [
+              { at: '2026-12-06T03:00:05+08:00', status: 'success', name: 'full-20261206-030000' },
+              { at: '2026-12-05T03:00:04+08:00', status: 'success', name: 'full-20251205-030000' },
+            ],
+          },
+        }
+      }
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-backup')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-backup-enabled')).toHaveTextContent('已开启')
+    expect(screen.getByTestId('takeaway-backup')).toHaveTextContent('D:/yunshu-backups')
+    expect(screen.getByTestId('takeaway-backup')).toHaveTextContent('保留 7 日 + 4 周')
+    expect(screen.getByTestId('takeaway-backup-last')).toHaveTextContent('full-20261206-030000')
+    expect(screen.getByTestId('takeaway-backup-last')).toHaveTextContent('校验通过')
+    expect(screen.getByTestId('takeaway-backup-history').children.length).toBe(2)
+    expect(screen.queryByTestId('takeaway-backup-stale')).toBeNull()
+  })
+
+  it('备份失败/过期：错误码与 36h 提醒上屏', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return CATALOG
+      if (url === '/api/takeaway/full/status') {
+        return {
+          status: 'idle',
+          backups: {
+            enabled: true, at: '03:00', dir: 'D:/yunshu-backups',
+            keep_daily: 7, keep_weekly: 4, include_env: true, stale: true,
+            last: {
+              at: '2026-12-06T03:00:05+08:00', status: 'failed',
+              name: '', bytes: 0, duration_s: 1, files: 0,
+              error_code: 'E_BACKUP_NO_SPACE', verify: {},
+            },
+            history: [],
+          },
+        }
+      }
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-backup')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-backup-stale')).toHaveTextContent('超过 36 小时')
+    expect(screen.getByTestId('takeaway-backup-last')).toHaveTextContent('E_BACKUP_NO_SPACE')
+    expect(screen.getByTestId('takeaway-backup-last')).toHaveTextContent('上次失败')
+  })
 })

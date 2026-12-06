@@ -3059,6 +3059,19 @@ if __name__ == "__main__":
         except Exception as e:  # noqa: BLE001 注册失败不阻断主流程
             print(f"⚠️ 保留策略 dry-run 注册失败（不阻断）: {e}")
 
+        # 带走包每日备份（2026-12-06）：默认关闭（CP_TAKEAWAY_BACKUP_ENABLED）；
+        # 开启后每天 CP_TAKEAWAY_BACKUP_AT 触发一次 full 备份，校验后按保留策略清理。
+        # 失败由调度器记 task.failed（消息中心），last.json 另有 error_code。
+        try:
+            from agent.subagent import takeaway_backup as _takeaway_backup
+            _tb = _takeaway_backup.register_scheduler(scheduler)
+            if _tb.get("status") == "scheduled":
+                print(f"✅ 带走包每日备份已排程: {_tb}")
+            else:
+                print(f"ℹ️ 带走包每日备份未启用: {_tb.get('status')}")
+        except Exception as e:  # noqa: BLE001 注册失败不阻断启动
+            print(f"⚠️ 带走包每日备份注册失败（不阻断）: {e}")
+
         scheduler.start_daemon(check_interval=10)
         print("✅ 定时任务调度器已启动 (daemon)")
     except Exception as e:

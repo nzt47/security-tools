@@ -5,7 +5,7 @@
 | GET  | `/api/takeaway/profiles` | 两种 profile 的元信息（前端卡片；含默认选项） |
 | GET  | `/api/takeaway/catalog` | **内容目录**（全部条目 + 本机实测体积 + 两种 profile 的默认集） |
 | POST | `/api/takeaway/<profile>/build` | 提交后台构建（detached；单飞） |
-| GET  | `/api/takeaway/<profile>/status` | running / done / failed / idle + 阶段 + 日志尾 |
+| GET  | `/api/takeaway/<profile>/status` | running / done / failed / idle + 阶段 + 日志尾 + backups（full） |
 | POST | `/api/takeaway/<profile>/cancel` | 取消在跑的构建（按 pid 树） |
 | GET  | `/api/takeaway/<profile>/download` | 下载最近一次产物 tar.gz（受保护） |
 
@@ -156,6 +156,13 @@ def register_routes(app, state=None):
             doc = read_status(profile)
             if doc.get("status") == "invalid":
                 return _fail(str(doc.get("code") or "E_TAKEAWAY_BAD_PROFILE"), 400)
+            # 每日备份读面（只针对 full）：失败不能拖垮构建状态读面
+            if str(profile).strip().lower() == "full":
+                try:
+                    from agent.subagent import takeaway_backup as _backup
+                    doc["backups"] = _backup.status()
+                except Exception:  # noqa: BLE001 备份模块异常 ⇒ 只少这一块
+                    doc["backups"] = {}
             return jsonify({"ok": True, **doc}), 200
         except Exception as exc:  # noqa: BLE001
             logger.error(log_dict({"module_name": "routes_takeaway", "action": "status",

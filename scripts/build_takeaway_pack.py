@@ -31,6 +31,7 @@ import argparse
 import json
 import os
 import shutil
+import sqlite3
 import sys
 import tarfile
 from datetime import datetime
@@ -121,11 +122,44 @@ def _read_env(repo: str) -> str:
         return ""
 
 
+#: SQLite 库后缀（构建时走在线备份 API，而不是文件级复制）
+SQLITE_SUFFIXES = (".db", ".sqlite", ".sqlite3")
+#: SQLite 的旁路文件（-wal/-shm/-journal）：库走在线备份后，这些**不能**再进包
+SQLITE_SIDE_SUFFIXES = ("-wal", "-shm", "-journal")
+
+
+def _copy_sqlite(src: str, dst: str) -> bool:
+    """用 SQLite 在线备份 API 复制活动库（开着 WAL 时文件级复制会页撕裂）
+
+    返回 True = 已完成在线备份；False = 不是可识别的 SQLite 库（调用方回落 copyfile）。
+    【为什么不能用 copyfile】`agent/retention/archiver.py` 的既定口径：活动库开着 WAL
+    且有后台写线程，文件级复制会得到"能打开、行数不对"的副本。备份 API 会把一致性
+    快照写进目标文件，读端无需再套旧 WAL。
+    """
+    con = None
+    out = None
+    try:
+        con = sqlite3.connect(src, timeout=5)
+        out = sqlite3.connect(dst)
+        con.backup(out)
+        return True
+    except sqlite3.Error:
+        return False
+    finally:
+        for conn in (out, con):
+            try:
+                if conn is not None:
+                    conn.close()
+            except sqlite3.Error:
+                pass
+
+
 def _copy(src: str, dst: str) -> None:
     """复制单个文件（**不保留只读属性**）
 
     `shutil.copy2` 会连权限一起复制：审计链的签名私钥是只读的，复制后目标也是只读，
     下次重建/安装就会 `WinError 5 拒绝访问`（2026-12-05 实伤）。这里用 copyfile 只搬内容。
+    SQLite 库（.db/.sqlite/.sqlite3）改走在线备份 API（见 `_copy_sqlite`）。
     """
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     if os.path.exists(dst):
@@ -133,6 +167,8 @@ def _copy(src: str, dst: str) -> None:
             os.chmod(dst, 0o644)
         except OSError:
             pass
+    if dst.lower().endswith(SQLITE_SUFFIXES) and _copy_sqlite(src, dst):
+        return
     shutil.copyfile(src, dst)
 
 
@@ -145,6 +181,15 @@ def _force_rmtree(path: str) -> None:
             pass
         func(target)
     shutil.rmtree(path, onexc=_onexc) if sys.version_info >= (3, 12) else shutil.rmtree(path, onerror=_onexc)
+
+
+def _sqlite_sidecar_base(rel: str) -> str:
+    """-wal/-shm/-journal 文件 → 所属库的相对路径；不是旁路文件则返回空串"""
+    low = rel.lower()
+    for suffix in SQLITE_SIDE_SUFFIXES:
+        if low.endswith(suffix):
+            return rel[:-len(suffix)]
+    return ""
 
 
 def _copy_tree(root: str, rels: Sequence[str], dest_root: str, prefix: str,
@@ -170,15 +215,24 @@ def _copy_tree(root: str, rels: Sequence[str], dest_root: str, prefix: str,
     return n
 
 
-def _copy_data(root: str, rels: Sequence[str], dest_root: str) -> int:
+def _copy_data(root: str, rels: Sequence[str], dest_root: str,
+               sqlite_bases: Sequence[str] = ()) -> int:
     """数据桶按**仓库相对路径**落盘（data/… → data/…，knowledge/ 与 memory_data/ 留在根）
 
     【为什么不能一律 strip "data"】白名单里既有 data/… 也有仓库根的 knowledge/、memory_data/；
     以前统一套 data 前缀 ⇒ 目标机得到 data/knowledge/，而运行期读的是仓库根 knowledge/
     （2026-12-05 复核包内布局时发现的实伤，见 §11.84.7）。
     """
+    bases = {str(x) for x in sqlite_bases}
     n = 0
+    skipped = 0
     for rel in rels:
+        base = _sqlite_sidecar_base(rel)
+        if base and base in bases:
+            # 库已用在线备份写入（快照含 WAL 内容）；旧 -wal/-shm 再进包，
+            # 还原时会被当成"未提交事务"套到新库上 ⇒ 必须丢掉。
+            skipped += 1
+            continue
         src = os.path.join(root, rel)
         dst = os.path.join(dest_root, rel)
         try:
@@ -187,6 +241,8 @@ def _copy_data(root: str, rels: Sequence[str], dest_root: str) -> int:
         except OSError as exc:
             print("[takeaway] 复制失败 %s: %s" % (rel, exc), file=sys.stderr)
             raise
+    if skipped:
+        print("[takeaway] 跳过 %d 个 SQLite 旁路文件（-wal/-shm，已并入在线备份）" % skipped)
     return n
 
 
@@ -297,7 +353,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         n_code = _copy_tree(repo, sel.code, pack, "app")
         n_docs = _copy_tree(repo, sel.docs, pack, "docs", strip="docs")
         n_static = _copy_tree(repo, sel.static, pack, "static", strip="static")
-        n_data = _copy_data(repo, sel.data, pack)
+        sqlite_bases = [r for r in sel.data if r.lower().endswith(SQLITE_SUFFIXES)]
+        n_data = _copy_data(repo, sel.data, pack, sqlite_bases=sqlite_bases)
         print("[takeaway] 已复制 code=%d docs=%d static=%d data=%d" % (n_code, n_docs, n_static, n_data))
     except OSError:
         return 3

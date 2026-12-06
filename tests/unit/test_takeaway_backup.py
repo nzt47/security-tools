@@ -1,0 +1,262 @@
+"""带走包每日备份（takeaway_backup）单测（2026-12-06）
+
+判据（fail-closed）：
+  · 配置非法要显式失败（时刻/条目），不静默改默认；
+  · plan 只读（不建目录、不写文件）；
+  · verify 必须回读 tar 逐文件比对：篡改/缺文件 ⇒ ok=False；
+  · 保留策略永不删最新，日备/周备各留一份；
+  · 与 UI 手动构建互斥（手动在跑 ⇒ 本轮让路，不报失败）；
+  · 失败要落 last.json（带 error_code）；成功要落 last+index 并删锁。
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import sys
+import tarfile
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from agent.subagent import takeaway_backup as B  # noqa: E402
+
+
+def _env(tmp_path: Path) -> dict:
+    return {"CP_TAKEAWAY_BACKUP_DIR": str(tmp_path / "bk"),
+            "CP_TAKEAWAY_PACK_DIR": str(tmp_path / "packs")}
+
+
+def _make_pack(dest: Path, name: str, payloads: dict, *, bad_checksum: bool = False) -> Path:
+    """造一个带 manifest 的 tar（模拟构建产物）"""
+    pack = dest / name
+    checks = {}
+    for rel, data in payloads.items():
+        path = pack / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        checks[rel] = hashlib.sha256(data).hexdigest()
+    if bad_checksum:
+        first = sorted(checks)[0]
+        checks[first] = "0" * 64
+    manifest = {"checksums": checks, "checksums_truncated": False}
+    (pack / "pack_manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    tar = dest / (name + ".tar.gz")
+    with tarfile.open(tar, "w:gz") as tf:
+        for rel, data in payloads.items():
+            info = tarfile.TarInfo(name + "/" + rel)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+        body = json.dumps(manifest, ensure_ascii=False).encode("utf-8")
+        info = tarfile.TarInfo(name + "/pack_manifest.json")
+        info.size = len(body)
+        tf.addfile(info, io.BytesIO(body))
+    return tar
+
+
+class _Proc:
+    pid = 424242
+
+    def __init__(self, rc: int) -> None:
+        self.returncode = rc
+
+    def poll(self):
+        return self.returncode
+
+
+# ── 配置 ──────────────────────────────────────────────────
+def test_默认配置合法且可改(tmp_path):
+    cfg = B.config(_env(tmp_path))
+    assert cfg["valid"] and cfg["error"] == ""
+    assert cfg["at"] == "03:00" and cfg["hour"] == 3 and cfg["minute"] == 0
+    assert cfg["enabled"] is False, "默认关：手动成功一次后再开"
+    assert cfg["keep_daily"] == 7 and cfg["keep_weekly"] == 4
+    assert cfg["include_env"] is True
+    assert cfg["extra_items"] == ["health", "replays"]
+    assert cfg["dir"].endswith("bk")
+
+
+def test_非法时刻与未知条目显式报错(tmp_path):
+    env = _env(tmp_path)
+    env.update({"CP_TAKEAWAY_BACKUP_AT": "25:99", "CP_TAKEAWAY_BACKUP_EXTRA_ITEMS": "health,nope"})
+    cfg = B.config(env)
+    assert cfg["valid"] is False
+    assert "HH:MM" in cfg["error"] and "nope" in cfg["error"]
+
+
+def test_备份条目等于full默认加health与replays(tmp_path):
+    items = B.backup_items(B.config(_env(tmp_path)))
+    defaults = [i for i, on in B._cat.default_selection("full").items() if on]
+    assert set(defaults).issubset(set(items))
+    assert {"health", "replays"}.issubset(set(items))
+    assert "lifetrace" not in items, "lifetrace 不进日备"
+
+
+def test_不带env时条目里没有env(tmp_path):
+    env = _env(tmp_path)
+    env["CP_TAKEAWAY_BACKUP_INCLUDE_ENV"] = "false"
+    assert "env" not in B.backup_items(B.config(env))
+
+
+# ── plan（只读） ───────────────────────────────────────────
+def test_plan只读不建目录(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "data").mkdir(parents=True)
+    (repo / "data" / "ui_settings.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(B._cat, "repo_root", lambda: str(repo))
+    monkeypatch.setattr(B._cat, "tracked_files", lambda root: [])
+    env = _env(tmp_path)
+    doc = B.plan(env, now=datetime(2026, 12, 6, 12, 0))
+    assert doc["read_only"] is True
+    assert not (tmp_path / "bk").exists(), "plan 不许建目录"
+    assert doc["item_count"] >= 30
+    assert doc["next_at"].startswith("2026-12-07T03:00")
+
+
+# ── 校验 ──────────────────────────────────────────────────
+def test_verify通过(tmp_path):
+    tar = _make_pack(tmp_path, "full-20261206-030000", {"app/a.txt": b"hello"})
+    doc = B.verify(str(tar))
+    assert doc["ok"] is True and doc["checked"] == 1 and doc["mismatch"] == []
+
+
+def test_verify篡改一个字节必红(tmp_path):
+    tar = _make_pack(tmp_path, "full-20261206-030001", {"app/a.txt": b"hello"},
+                     bad_checksum=True)
+    doc = B.verify(str(tar))
+    assert doc["ok"] is False and doc["mismatch_count"] == 1
+
+
+def test_verify缺文件必红(tmp_path):
+    tar = _make_pack(tmp_path, "full-20261206-030002", {"app/a.txt": b"hello"})
+    # 去掉 staging 清单以外的真实文件：重写 tar 只留清单
+    with tarfile.open(tar, "w:gz") as tf:
+        body = json.dumps({"checksums": {"app/a.txt": "x" * 64},
+                           "checksums_truncated": False}).encode()
+        info = tarfile.TarInfo("full-20261206-030002/pack_manifest.json")
+        info.size = len(body)
+        tf.addfile(info, io.BytesIO(body))
+    import shutil
+    shutil.rmtree(tmp_path / "full-20261206-030002")
+    doc = B.verify(str(tar))
+    assert doc["ok"] is False and doc["missing_count"] == 1
+
+
+# ── 保留 ──────────────────────────────────────────────────
+def test_prune保留日与周且不删最新(tmp_path):
+    dest = tmp_path / "bk" / "full"
+    dest.mkdir(parents=True)
+    for day in range(1, 11):
+        name = "full-202612%02d-030000" % day
+        (dest / (name + ".tar.gz")).write_bytes(b"x")
+        (dest / name).mkdir()
+    doc = B.prune(_env(tmp_path), keep_daily=2, keep_weekly=1)
+    kept = sorted(doc["kept"])
+    assert "full-20261210-030000.tar.gz" in kept, "最新一份永不删"
+    assert len(kept) == 2, kept
+    assert len(doc["deleted"]) == 8
+    assert not (dest / "full-20261201-030000").exists(), "staging 跟着删"
+
+
+# ── 执行 ──────────────────────────────────────────────────
+def _fake_plan(environ=None, now=None):
+    return {"items": ["env"], "item_count": 1, "files": 1, "bytes": 1000,
+            "free_bytes": 10 ** 12, "required_bytes": 5 * B.GB, "space_ok": True,
+            "target": str(B.profile_dir(environ)), "prune_candidates": []}
+
+
+def test_加密开关fail_closed(tmp_path):
+    env = _env(tmp_path)
+    env["CP_TAKEAWAY_BACKUP_ENCRYPT"] = "true"
+    with pytest.raises(B.BackupError) as exc:
+        B.run(environ=env)
+    assert exc.value.code == B.E_BACKUP_ENCRYPT_UNSUPPORTED
+
+
+def test_手动构建在跑则让路不报失败(tmp_path, monkeypatch):
+    env = _env(tmp_path)
+    monkeypatch.setattr(B._build, "read_status",
+                        lambda *a, **k: {"status": "running"})
+    entry = B.run(environ=env)
+    assert entry["status"] == "skipped"
+    assert (tmp_path / "bk" / "last.json").exists()
+
+
+def test_空间不足落失败并带错误码(tmp_path, monkeypatch):
+    env = _env(tmp_path)
+    doc = _fake_plan(env)
+    doc.update({"space_ok": False, "required_bytes": 100 * B.GB, "free_bytes": B.GB})
+    monkeypatch.setattr(B, "plan", lambda environ=None, now=None: doc)
+    with pytest.raises(B.BackupError) as exc:
+        B.run(environ=env)
+    assert exc.value.code == B.E_BACKUP_NO_SPACE
+    last = json.loads((tmp_path / "bk" / "last.json").read_text(encoding="utf-8"))
+    assert last["status"] == "failed" and last["error_code"] == B.E_BACKUP_NO_SPACE
+
+
+def test_并发备份被锁拒绝(tmp_path, monkeypatch):
+    env = _env(tmp_path)
+    root = B.backup_root(env)
+    root.mkdir(parents=True)
+    (root / "backup.lock").write_text(json.dumps({"pid": os.getpid()}), encoding="utf-8")
+    with pytest.raises(B.BackupError) as exc:
+        B.run(environ=env)
+    assert exc.value.code == B.E_BACKUP_RUNNING
+
+
+def test_成功路径写last与index并删锁(tmp_path, monkeypatch):
+    env = _env(tmp_path)
+    monkeypatch.setattr(B, "plan", _fake_plan)
+
+    def fake_spawn(argv, log_path):
+        dest = Path(argv[argv.index("--dest") + 1])
+        name = argv[argv.index("--name") + 1]
+        dest.mkdir(parents=True, exist_ok=True)
+        _make_pack(dest, name, {"app/a.txt": b"hello"})
+        log_path.write_text("[takeaway] 已交付到下载目录\n", encoding="utf-8")
+        return _Proc(0)
+
+    monkeypatch.setattr(B, "_spawn", fake_spawn)
+    entry = B.run(environ=env, timeout=10, poll=0, sleep=lambda s: None)
+    assert entry["status"] == "success"
+    assert entry["files"] == 1 and entry["verify"]["ok"] is True
+    last = json.loads((tmp_path / "bk" / "last.json").read_text(encoding="utf-8"))
+    assert last["status"] == "success" and last["bytes"] > 0
+    index = json.loads((tmp_path / "bk" / "index.json").read_text(encoding="utf-8"))
+    assert len(index["entries"]) == 1
+    assert not (tmp_path / "bk" / "backup.lock").exists(), "锁必须释放"
+    st = B.status(env)
+    assert st["last"]["status"] == "success" and st["stale"] is False
+
+
+# ── 调度 ──────────────────────────────────────────────────
+class _Scheduler:
+    def __init__(self):
+        self.tasks = []
+
+    def add_cron_task(self, **kw):
+        self.tasks.append(kw)
+
+
+def test_调度默认关闭(tmp_path):
+    doc = B.register_scheduler(_Scheduler(), environ=_env(tmp_path))
+    assert doc["status"] == "disabled"
+
+
+def test_调度开启后按配置注册(tmp_path):
+    env = _env(tmp_path)
+    env.update({"CP_TAKEAWAY_BACKUP_ENABLED": "true", "CP_TAKEAWAY_BACKUP_AT": "04:05"})
+    sch = _Scheduler()
+    doc = B.register_scheduler(sch, environ=env)
+    assert doc["status"] == "scheduled"
+    task = sch.tasks[0]
+    assert task["hour"] == 4 and task["minute"] == 5
+    assert task["zero_token"] is True
+    assert task["name"] == B.TASK_NAME
