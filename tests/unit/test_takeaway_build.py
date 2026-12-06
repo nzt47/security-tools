@@ -191,6 +191,38 @@ class TestCancel:
         assert doc["status"] == "cancelled" and killed == [os.getpid()]
 
 
+class TestOfflinePacks:
+    def test_识别_pack_根的_wheelhouse_与_runtime(self, tmp_path, monkeypatch):
+        """构建工作区的 <name>/pack 就是离线包根（wheelhouse 直接在 pack 下）。
+
+        2026-12-06 真机端到端实伤：按 pack/offline/ 判会把刚构建好的包报成"依赖不完整"。
+        """
+        root = tmp_path / "build"
+        pack = root / "alice" / "pack"
+        (pack / "wheelhouse").mkdir(parents=True)
+        (pack / "wheelhouse" / "a.whl").write_bytes(b"x" * 8)
+        (pack / "requirements.lock").write_text("a==1\n", encoding="utf-8")
+        (pack / "runtime" / "python").mkdir(parents=True)
+        (pack / "runtime" / "python" / "python.exe").write_bytes(b"MZ")
+        (pack / "pack_manifest.json").write_text(json.dumps({
+            "built_at": "2026-12-06T00:00:00+08:00", "version": "1",
+            "runtime": {"embedded": True},
+        }), encoding="utf-8")
+        monkeypatch.setattr(B, "_offline_root", lambda: str(root))
+        packs = B.offline_packs()
+        assert len(packs) == 1
+        assert packs[0]["name"] == "alice"
+        assert packs[0]["wheelhouse_ready"] is True
+        assert packs[0]["runtime_embedded"] is True
+        assert packs[0]["bytes"] > 0
+
+    def test_失败构建留下的空_pack_不列出(self, tmp_path, monkeypatch):
+        root = tmp_path / "build"
+        (root / "alice" / "pack").mkdir(parents=True)  # 没有 manifest / wheelhouse
+        monkeypatch.setattr(B, "_offline_root", lambda: str(root))
+        assert B.offline_packs() == []
+
+
 class TestArtifact:
     def test_取最新_tar(self, env):
         paths = _write_status(env, "full", {"status": "idle"})

@@ -622,11 +622,12 @@ def assign_tracked(tracked: Sequence[str], *, section: str) -> Dict[str, List[st
 #  实测体积
 # ════════════════════════════════════════════════════════════════════
 
-def offline_pack_offline_dir(root: str) -> str:
-    """最近一次构建的离线包里的 offline/ 目录（没有 ⇒ ""）
+def offline_pack_source_dir(root: str) -> str:
+    """最近一次构建的离线包**根目录**（wheelhouse/runtime 所在层；没有 ⇒ ""）
 
-    离线包的产物在 data/exports/_offline_build/<分身>/pack/offline/。仓库根本身
-    通常没有 offline/，所以「离线依赖/随包运行时」两条的体积只能从这个目录量。
+    构建工作区是 data/exports/_offline_build/<分身>/pack：wheelhouse / requirements.lock /
+    runtime 直接在 pack 下（**不是** pack/offline/，2026-12-06 端到端实测纠正）。
+    仓库根本身通常没有 offline/，所以「离线依赖/随包运行时」两条的体积只能从这里量。
     """
     base = os.path.join(os.path.abspath(root), "data", "exports", "_offline_build")
     if not os.path.isdir(base):
@@ -637,8 +638,12 @@ def offline_pack_offline_dir(root: str) -> str:
     except OSError:
         return ""
     for name in names:
-        folder = os.path.join(base, name, "pack", "offline")
+        folder = os.path.join(base, name, "pack")
         if not os.path.isdir(folder):
+            continue
+        # 只认"真的像离线包"的目录：上次失败的构建可能留了空 pack
+        if not (os.path.isdir(os.path.join(folder, "wheelhouse"))
+                or os.path.isdir(os.path.join(folder, "runtime"))):
             continue
         try:
             stamp = os.path.getmtime(folder)
@@ -651,7 +656,7 @@ def offline_pack_offline_dir(root: str) -> str:
 
 def _offline_files(root: str, item: CatalogItem) -> List[str]:
     """离线条目 → 文件清单（绝对路径；从最近构建的离线包里量）"""
-    source = offline_pack_offline_dir(root)
+    source = offline_pack_source_dir(root)
     if not source:
         return []
     out: List[str] = []

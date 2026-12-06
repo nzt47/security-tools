@@ -185,9 +185,13 @@ def offline_packs() -> List[Dict[str, Any]]:
         manifest = _read_json(os.path.join(pack, "pack_manifest.json"))
         if not manifest:
             continue
-        offline = os.path.join(pack, "offline")
-        runtime_py = os.path.join(offline, "runtime", "python", "python.exe")
-        wheelhouse = os.path.join(offline, "wheelhouse")
+        # 【布局】构建工作区的 <name>/pack 就是"离线包根"：wheelhouse / requirements.lock /
+        # runtime 直接在这层（不是 pack/offline/…）。2026-12-06 真机端到端发现：按 pack/offline/
+        # 判会把刚构建好的包报成"依赖不完整"。
+        runtime_py = os.path.join(pack, "runtime", "python", "python.exe")
+        runtime_posix = os.path.join(pack, "runtime", "bin", "python3")
+        wheelhouse = os.path.join(pack, "wheelhouse")
+        lock = os.path.join(pack, "requirements.lock")
         size = 0
         for dirpath, _dirs, files in os.walk(pack):
             for f in files:
@@ -202,9 +206,9 @@ def offline_packs() -> List[Dict[str, Any]]:
             "bytes": int(size),
             "built_at": str(manifest.get("built_at") or ""),
             "version": str(manifest.get("version") or ""),
-            "runtime_embedded": bool(runtime.get("embedded")) and os.path.isfile(runtime_py),
-            "wheelhouse_ready": os.path.isdir(wheelhouse) and os.path.isfile(
-                os.path.join(offline, "requirements.lock")),
+            "runtime_embedded": bool(runtime.get("embedded")) and (
+                os.path.isfile(runtime_py) or os.path.isfile(runtime_posix)),
+            "wheelhouse_ready": os.path.isdir(wheelhouse) and os.path.isfile(lock),
         })
     out.sort(key=lambda x: str(x.get("built_at") or ""), reverse=True)
     return out

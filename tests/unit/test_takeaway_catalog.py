@@ -296,6 +296,18 @@ class TestCatalogPayload:
                 assert sel.items[iid]["bytes"] == by_id[iid]["bytes"], (prof, iid)
                 assert sel.items[iid]["files"] == by_id[iid]["files"], (prof, iid)
 
+    def test_离线条目从最近离线包的根目录量体积(self, tmp_path):
+        # 构建工作区 <name>/pack 就是离线包根：wheelhouse / requirements.lock 直接在这层
+        pack = tmp_path / "data" / "exports" / "_offline_build" / "alice" / "pack"
+        (pack / "wheelhouse").mkdir(parents=True)
+        (pack / "wheelhouse" / "a.whl").write_bytes(b"x" * 10)
+        (pack / "requirements.lock").write_bytes(b"a==1\n")  # 按字节写：Windows 文本模式会变 CRLF
+        measured = C.measure_items(str(tmp_path), items=[
+            C.ITEM_BY_ID["offline_wheelhouse"], C.ITEM_BY_ID["offline_runtime"]])
+        assert measured["offline_wheelhouse"]["files"] == 2
+        assert measured["offline_wheelhouse"]["bytes"] == 15
+        assert measured["offline_runtime"]["files"] == 0, "没勾运行时就是 0，不许把整包算进去"
+
     def test_没量过不许当_0(self, tmp_path):
         repo = _make_repo(tmp_path)
         payload = C.catalog_payload(str(repo), sizes={}, measure=False)
