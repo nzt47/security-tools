@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T15:20:00+08:00",
+ "updated_at": "2026-12-06T18:45:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1863,6 +1863,14 @@
    "title": "带走备份 Phase 2：恢复演练（--drill）+ 让 ENABLED 在开关中心可改",
    "criteria": "方案 §5 Phase 2 未做：① --drill 解包到临时目录 + 逐文件校验 + 每个 SQLite PRAGMA quick_check + 入口/清单检查（不启第二个服务），每月一次；② 把 CP_TAKEAWAY_BACKUP_ENABLED 改成覆盖层可改（当前 env 优先，UI 只读）——需要启动期不把 env 写回、或用独立 config 键；③ per-profile 离线包来源与 data 顶层归类闸仍按原条目。",
    "next": "Owner 要恢复演练或要在 UI 里改开关时再开工；先读 docs/plan/2026-12-06-带走备份器评估与方案.md §5 Phase 2 与交接 §11.96.4。"
+  },
+  {
+   "id": "takeaway-backup-manual-and-settings",
+   "status": "open",
+   "priority": "P2",
+   "title": "每日备份卡：手动备份按钮 + 修改跳转开关中心（搜 CP_TAKEAWAY_BACKUP_）",
+   "criteria": "在 TakeawayPacks 的每日备份条加：①手动备份（后台跑一次，不阻塞 HTTP；takeaway_backup.start_async 线程 + POST /api/takeaway/backup/run；409 E_BACKUP_RUNNING；状态复用 status.backups，不新增状态路由）；②修改（hubHref('governance/settings', {q: 'CP_TAKEAWAY_BACKUP_'})；SettingsPanel 挂载读 hash 的 q 预填 query+needle）。新路由同批在干净 worktree 重派生 reports/route_ui_coverage.json；endpoints.ts 加 TAKEAWAY_BACKUP_RUN；用例覆盖 202/409、跳转 hash 与搜索预填。",
+   "next": "按 docs/handoff/2026-12-06_独立提示词_备份按钮与会话转移.md 开工；先读交接 §11.98 / §11.97 与 TakeawayPacks 的 backups 字段。"
   }
  ]
 }
