@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -108,6 +109,7 @@ _MAX_HISTORY = 60
 _STALE_HOURS = 36
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+logger = logging.getLogger("agent.subagent.takeaway_backup")
 
 
 class BackupError(RuntimeError):
@@ -792,6 +794,11 @@ def register_scheduler(scheduler: Any = None,
         return {"status": "error", "error": type(exc).__name__}
 
     def _tick() -> Dict[str, Any]:
+        # 开关中心关掉后**下一次触发就不再跑**（不需要重启；任务仍留在调度器里，
+        # 只有开启状态才注册新任务）。
+        if not config(environ)["enabled"]:
+            logger.info("[TakeawayBackup] 已关闭（CP_TAKEAWAY_BACKUP_ENABLED=false），本轮跳过")
+            return {"status": "skipped", "reason": "backup disabled"}
         try:
             entry = run(environ=environ)
         except BackupError:

@@ -250,6 +250,20 @@ def test_调度默认关闭(tmp_path):
     assert doc["status"] == "disabled"
 
 
+def test_调度关闭后触发也不跑备份(tmp_path, monkeypatch):
+    env = _env(tmp_path)
+    env.update({"CP_TAKEAWAY_BACKUP_ENABLED": "true", "CP_TAKEAWAY_BACKUP_AT": "04:05"})
+    called = []
+    monkeypatch.setattr(B, "run", lambda **kw: called.append(1) or {"status": "success"})
+    sch = _Scheduler()
+    B.register_scheduler(sch, environ=env)
+    tick = sch.tasks[0]["func"]
+    env["CP_TAKEAWAY_BACKUP_ENABLED"] = "false"
+    out = tick()
+    assert out["status"] == "skipped"
+    assert not called, "关闭后触发不得真的去构建"
+
+
 def test_调度开启后按配置注册(tmp_path):
     env = _env(tmp_path)
     env.update({"CP_TAKEAWAY_BACKUP_ENABLED": "true", "CP_TAKEAWAY_BACKUP_AT": "04:05"})

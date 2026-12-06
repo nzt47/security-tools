@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T13:25:00+08:00",
+ "updated_at": "2026-12-06T15:20:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1850,11 +1850,19 @@
   },
   {
    "id": "takeaway-backup-job",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
-   "title": "带走备份层：定时备份 + 产物校验 + 保留清理 + 失败告警（待 Owner 拍板）",
-   "criteria": "评估结论见 docs/plan/2026-12-06-带走备份器评估与方案.md。不新增独立模块/插件/页面，复用 takeaway 构建器与现有 status 面。Phase 0：构建复制 SQLite 改 sqlite3 在线备份并排除 -wal/-shm；Phase 1：agent/subagent/takeaway_backup.py（plan/run/verify/prune/last.json）+ app_server 每日 03:00 默认关闭 + 空间闸 + 依赖闸 409 落失败 + 消息中心告警 + CLI；不新增路由/页面。",
-   "next": "Owner 2026-12-06 13:1x 已拍板：RPO 24h/03:00（可改）；dest 先 D:/yunshu-backups（可改）；定时包带 .env；保留 7 日+4 周（可改）；要 UI 历史条；加密暂不做但留开关（默认关，开启 fail-closed）；lifetrace 不进日备，health+replays 建议进日备（待 Owner 最后确认）。定稿见方案 §9。开工顺序 E0→E1→E2/E3；验收见 §7。"
+   "title": "带走备份层：定时备份 + 产物校验 + 保留清理 + 失败告警（已落地）",
+   "criteria": "评估见 docs/plan/2026-12-06-带走备份器评估与方案.md；实施见交接 §11.96。E0：构建复制 SQLite 改 sqlite3 在线备份并排除 -wal/-shm；E1：agent/subagent/takeaway_backup.py（plan/run/verify/prune/last.json/status/register_scheduler）+ app_server 每日 03:00 注册 + 空间闸 + 依赖闸 409 落失败 + 调度 task.failed 进消息中心 + CLI；读面并入 status.backups（不新增路由/页面）。",
+   "next": "2026-12-06 已落地并真机验证：真机 --now 108.9s / 539.6MB / 校验 9,969 文件 0 mismatch；部署 11e2b2e16 / index-DAzR8tlU.js / pid 18128；scheduler 29 个任务含「带走包每日备份」03:00；status.backups enabled=true / next=2026-12-07T03:00。仓库级离线包 repo（163 wheels/445.9MB，覆盖 155/155，gap=0）已建好。ENABLED 在 .env（开关中心只读，改 .env 后重启）。"
+  },
+  {
+   "id": "takeaway-backup-phase2",
+   "status": "open",
+   "priority": "P3",
+   "title": "带走备份 Phase 2：恢复演练（--drill）+ 让 ENABLED 在开关中心可改",
+   "criteria": "方案 §5 Phase 2 未做：① --drill 解包到临时目录 + 逐文件校验 + 每个 SQLite PRAGMA quick_check + 入口/清单检查（不启第二个服务），每月一次；② 把 CP_TAKEAWAY_BACKUP_ENABLED 改成覆盖层可改（当前 env 优先，UI 只读）——需要启动期不把 env 写回、或用独立 config 键；③ per-profile 离线包来源与 data 顶层归类闸仍按原条目。",
+   "next": "Owner 要恢复演练或要在 UI 里改开关时再开工；先读 docs/plan/2026-12-06-带走备份器评估与方案.md §5 Phase 2 与交接 §11.96.4。"
   }
  ]
 }
