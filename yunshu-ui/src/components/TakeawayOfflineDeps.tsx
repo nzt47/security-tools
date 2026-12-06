@@ -150,9 +150,9 @@ export default function TakeawayOfflineDeps({
   return (
     <div className="mt-3 rounded-md border border-border bg-slate-900/40 p-3" data-testid="takeaway-offline-deps">
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <span className="text-ui font-medium text-slate-200">离线依赖与运行时</span>
+        <span className="text-ui font-medium text-slate-200">离线包来源与管理</span>
         <span className="text-micro text-slate-500">
-          勾了目录里的「离线依赖 / 随包 CPython」时，从下面选一个**已构建的离线包**复制；
+          **带不带看上面的目录表**；这里只决定从哪个已构建离线包复制（默认自动复用最新可用包），
           没有就现场构建（联网下载依赖，几分钟）。
         </span>
       </div>

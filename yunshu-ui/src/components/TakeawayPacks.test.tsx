@@ -120,6 +120,25 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(screen.getByTestId('takeaway-total-clone')).toHaveTextContent('已选 2 项')
   })
 
+  it('带不带只看目录表：没有「身份与离线依赖」大块，只有一行来源 + 折叠按钮', async () => {
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-offline-source')).toBeInTheDocument())
+    expect(screen.queryByTestId('takeaway-identity')).toBeNull()
+    expect(screen.getByTestId('takeaway-offline-source')).toHaveTextContent('离线依赖来源')
+    // 没有已构建离线包时自动展开构建区（否则用户不知道要先生成包）
+    expect(screen.getByTestId('takeaway-offline-source')).toHaveTextContent('尚无已构建离线包')
+    expect(await screen.findByTestId('takeaway-offline-build')).toBeInTheDocument()
+  })
+
+  it('分身身份只在 clone 卡里（full 不再共用）', async () => {
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-card-clone')).toBeInTheDocument())
+    const cloneCard = screen.getByTestId('takeaway-card-clone')
+    const fullCard = screen.getByTestId('takeaway-card-full')
+    expect(within(cloneCard).getByTestId('takeaway-bundle-select')).toBeInTheDocument()
+    expect(within(fullCard).queryByTestId('takeaway-bundle-select')).toBeNull()
+  })
+
   it('必须项两列都禁用（前端不可取消）', async () => {
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-row-code_backend')).toBeInTheDocument())
