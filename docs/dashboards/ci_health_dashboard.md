@@ -289,6 +289,7 @@
 | 2026-12-06 | `2e9f3e4` | 100.0% (11/11) | 0 | 0 | 81.14 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-06 | `9b3f238` | 100.0% (11/11) | 0 | 0 | 54.69 | — | 0 | ↑ | test: bundle 面板守卫改读 SubagentBundlePanels（搬家用例失配修复） |
 | 2026-12-06 | `f6462fe` | 100.0% (11/11) | 0 | 0 | 80.29 | — | 0 | ↑ | chore(takeaway): 补 typing.List 导入（flake8 F821；注解是字符串所以运行期未炸） |
+| 2026-12-06 | `f835bff` | 92.3% (12/13) | 0 | 1 | 55.28 | — | 0 | ↑ | feat(backup): 恢复演练 --drill（解包+逐文件校验+SQLite quick_check+入口检查） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
