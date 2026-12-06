@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T12:50:00+08:00",
+ "updated_at": "2026-12-06T13:20:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1842,11 +1842,19 @@
   },
   {
    "id": "takeaway-backup-module-eval",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "评估是否开发专用「带走备份器」模块/插件（而非只用带走包按钮）",
    "criteria": "Owner 2026-12-06 新任务：判断是否应开发一个专用于备份的模块或插件。现阶段带走包（full/clone）+ 离线包已覆盖装完即用、离线依赖、data 兜底、依赖新鲜度闸；缺口候选：定时备份、增量、保留策略、校验/恢复演练、备份介质管理、失败告警、跨平台。",
-   "next": "先评估后开工：① 差集（现有 takeaway/offline_pack 已覆盖 vs 缺）；② 需求真实性（谁定时跑、RPO/RTO、与装完即用的边界）；③ 形态取舍（agent 模块+路由+UI / 插件 / CLI+计划任务）；④ 失败模式（lifetrace 31 万文件、SQLite 在写、只读密钥、磁盘水位、Windows 权限）；⑤ 交付 docs/plan 提案（方案/工作量/风险/是否开工建议），并回填本条目结论；评估阶段不改运行代码。"
+   "next": "2026-12-06 评估完成（只读实测，未改运行代码）：现有 takeaway full 已是可安装快照（9,257 文件 / 738.6 MB、tar 508.5 MB、约 70s），retention 已提供按类归档 + SQLite 在线备份 + 还原校验，scheduler/alarms 已具备底座；缺的是运行层五件事：定时、产物回读校验、保留清理、失败告警、恢复演练（另：活动库文件级复制、每个包含明文 .env、未提交代码不进包）。结论：不建独立插件/页面，做 takeaway 计划备份层（薄模块 + 调度 + status 字段 + 告警源）。建议开工 Phase 0（SQLite 一致性，0.5d）+ Phase 1（定时/校验/保留/告警/CLI，3d）；Phase 2（恢复演练 1.5d）另议。方案、差集与验收见 docs/plan/2026-12-06-带走备份器评估与方案.md。"
+  },
+  {
+   "id": "takeaway-backup-job",
+   "status": "open",
+   "priority": "P2",
+   "title": "带走备份层：定时备份 + 产物校验 + 保留清理 + 失败告警（待 Owner 拍板）",
+   "criteria": "评估结论见 docs/plan/2026-12-06-带走备份器评估与方案.md。不新增独立模块/插件/页面，复用 takeaway 构建器与现有 status 面。Phase 0：构建复制 SQLite 改 sqlite3 在线备份并排除 -wal/-shm；Phase 1：agent/subagent/takeaway_backup.py（plan/run/verify/prune/last.json）+ app_server 每日 03:00 默认关闭 + 空间闸 + 依赖闸 409 落失败 + 消息中心告警 + CLI；不新增路由/页面。",
+   "next": "待 Owner 拍板 7 项（RPO/目的地/定时包是否带 .env/保留策略/UI 历史/加密/lifetrace），然后按 E0→E1→E2/E3 开工；验收判据见方案 §7（--plan 只读、verify 0 mismatch、并发拒绝、空间不足不产半包、prune 保最新、失败进消息中心）。"
   }
  ]
 }
