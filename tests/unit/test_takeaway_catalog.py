@@ -308,6 +308,24 @@ class TestCatalogPayload:
         assert measured["offline_wheelhouse"]["bytes"] == 15
         assert measured["offline_runtime"]["files"] == 0, "没勾运行时就是 0，不许把整包算进去"
 
+    def test_离线包比缓存新时按未量处理(self, tmp_path):
+        import time  # noqa: PLC0415
+
+        pack = tmp_path / "data" / "exports" / "_offline_build" / "alice" / "pack"
+        (pack / "wheelhouse").mkdir(parents=True)
+        (pack / "wheelhouse" / "a.whl").write_bytes(b"x" * 10)
+        (pack / "requirements.lock").write_bytes(b"a==1\n")
+        stale = {iid: {"files": 0, "bytes": 0, "measured_epoch": time.time() - 3600}
+                 for iid in C.ITEM_IDS}
+        payload = C.catalog_payload(str(tmp_path), sizes=stale, measure=False)
+        by_id = {i["id"]: i for i in payload["items"]}
+        assert by_id["offline_wheelhouse"]["bytes"] is None
+        assert by_id["offline_wheelhouse"]["size_state"] == "pending", \
+            "包比缓存新时不许把旧值（0 B）当实测"
+        assert by_id["offline_runtime"]["bytes"] is None
+        # 非离线条目不受影响
+        assert by_id["code_backend"]["bytes"] == 0
+
     def test_没量过不许当_0(self, tmp_path):
         repo = _make_repo(tmp_path)
         payload = C.catalog_payload(str(repo), sizes={}, measure=False)

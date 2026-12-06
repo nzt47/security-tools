@@ -776,6 +776,22 @@ def _entry_fresh(entry: Mapping[str, object], ttl: int) -> bool:
     return (time.time() - measured) <= max(0, int(ttl))
 
 
+def _entry_epoch(entry: Mapping[str, object]) -> float:
+    try:
+        return float(entry.get("measured_epoch") or 0)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _offline_cache_stale(sizes: Mapping[str, Mapping[str, object]],
+                         newest_pack: float) -> bool:
+    """离线包比缓存新 ⇒ 离线两条的旧体积不可信（刚构建完曾显示 0 B）"""
+    if newest_pack <= 0:
+        return False
+    return any(_entry_epoch(sizes.get(iid, {})) < newest_pack
+               for iid in ("offline_wheelhouse", "offline_runtime"))
+
+
 def _measure_worker(root: str, ttl: int) -> None:
     try:
         tracked = tracked_files(root)
@@ -843,16 +859,25 @@ def catalog_payload(root: str, *, sizes: Optional[Mapping[str, Mapping[str, obje
         ttl: 缓存有效期（秒）
     """
     root = os.path.abspath(root)
+    # 离线包比缓存新 ⇒ 旧体积不可信（刚构建完曾显示 0 B / "本机无"）
+    source = offline_pack_source_dir(root)
+    try:
+        newest_pack = os.path.getmtime(source) if source else 0.0
+    except OSError:
+        newest_pack = 0.0
     if sizes is None:
         cached = load_size_cache(root)
         sizes = cached
-        if measure and (refresh or not cached or
+        offline_stale = _offline_cache_stale(cached, newest_pack)
+        if measure and (refresh or offline_stale or not cached or
                         not all(_entry_fresh(cached.get(iid, {}), ttl) for iid in ITEM_IDS)):
-            ensure_measurement(root, ttl=ttl, force=refresh)
+            ensure_measurement(root, ttl=ttl, force=refresh or offline_stale)
     items_out: List[Dict[str, object]] = []
     by_id: Dict[str, Dict[str, object]] = {}
     for item in ITEMS:
         raw = (sizes or {}).get(item.id) or {}
+        if item.group == "offline" and raw and _entry_epoch(raw) < newest_pack:
+            raw = {}  # 包比缓存新：按"没量过"下发（bytes=None ⇒ 前端轮询到重测完成）
         try:
             nbytes = int(raw.get("bytes")) if raw.get("bytes") is not None else None  # type: ignore[arg-type]
         except (TypeError, ValueError):
