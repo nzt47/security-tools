@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-05T23:05:01",
+  "generated_at": "2026-12-06T22:07:09",
   "totals": {
-    "routes": 568,
-    "live": 568,
+    "routes": 569,
+    "live": 569,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 508,
+    "ui": 509,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 508,
+      "ui": 509,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
@@ -18,11 +18,11 @@
     "by_intent": {
       "should_be_in_ui": 457,
       "should_not_be_in_ui": 80,
-      "unclassified": 31
+      "unclassified": 32
     },
     "by_domain": {
       "页面入口": 7,
-      "分身与主线": 36,
+      "分身与主线": 37,
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 50,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 512,
+  "frontend_endpoints": 513,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -63,7 +63,7 @@
         "scripts/_check_page.py"
       ],
       "where": [
-        "app_server.py:2240"
+        "app_server.py:2243"
       ],
       "description": "首页：重定向到统一工作台（2026-10-03 R0-b legacy 收敛）。",
       "description_source": "handler",
@@ -4073,14 +4073,14 @@
         "agent/modules_api.py",
         "agent/server_auth.py",
         "agent/settings/registry.py",
+        "agent/subagent/takeaway.py",
         "app_server.py",
         "scripts/deploy_workbench.py",
         "scripts/deployment_drill.py",
         "scripts/dev/graceful_shutdown_persist_probe.py",
         "scripts/full_alert_verify.py",
         "scripts/probe_prefix_cache_interaction.py",
-        "scripts/rollback.ps1",
-        "scripts/rotate_grafana_password.ps1"
+        "scripts/rollback.ps1"
       ],
       "where": [
         "plugins/status.py:237"
@@ -4289,7 +4289,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:1918"
+        "app_server.py:1921"
       ],
       "description": "混合检索器（embedding worker）健康状态（**只读**；永不 500）。",
       "description_source": "handler",
@@ -11235,7 +11235,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:795"
+        "agent/server_routes/routes_subagent.py:823"
       ],
       "description": "获取指定分身详情",
       "description_source": "handler",
@@ -11256,11 +11256,11 @@
       "dead_copy": false,
       "dead_defs": [],
       "ui_refs": [
-        "yunshu-ui/src/pages/hub/workshop/replicate.tsx"
+        "yunshu-ui/src/components/SubagentBundlePanels.tsx"
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:812"
+        "agent/server_routes/routes_subagent.py:840"
       ],
       "description": "导出可带走 bundle（只读；**导出前必经密钥闸**）",
       "description_source": "handler",
@@ -11285,7 +11285,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1268"
+        "agent/server_routes/routes_subagent.py:1276"
       ],
       "description": "**真委派**：把任务交给指定分身，经真实执行器跑（八要素 + 隔离 + Trace + 成本）",
       "description_source": "handler",
@@ -11310,7 +11310,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1214"
+        "agent/server_routes/routes_subagent.py:1222"
       ],
       "description": "销毁指定分身",
       "description_source": "handler",
@@ -11333,7 +11333,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1236"
+        "agent/server_routes/routes_subagent.py:1244"
       ],
       "description": "在指定分身中执行任务",
       "description_source": "handler",
@@ -11354,11 +11354,11 @@
       "dead_copy": false,
       "dead_defs": [],
       "ui_refs": [
-        "yunshu-ui/src/pages/hub/workshop/SubagentRowActions.tsx"
+        "yunshu-ui/src/components/TakeawayOfflineDeps.tsx"
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:859"
+        "agent/server_routes/routes_subagent.py:887"
       ],
       "description": "下载**预构建**的离线包（``<name>.tar.gz``）—— 把\"可带走\"交付到产品面",
       "description_source": "handler",
@@ -11380,12 +11380,12 @@
       "dead_copy": false,
       "dead_defs": [],
       "ui_refs": [
-        "yunshu-ui/src/pages/hub/workshop/SubagentRowActions.tsx"
+        "yunshu-ui/src/components/TakeawayOfflineDeps.tsx"
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:918",
-        "agent/server_routes/routes_subagent.py:964"
+        "agent/server_routes/routes_subagent.py:926",
+        "agent/server_routes/routes_subagent.py:972"
       ],
       "description": "在服务侧**后台构建**离线包（立即返回，状态用 GET 同路径查）",
       "description_source": "handler",
@@ -11406,11 +11406,11 @@
       "dead_copy": false,
       "dead_defs": [],
       "ui_refs": [
-        "yunshu-ui/src/pages/hub/workshop/SubagentRowActions.tsx"
+        "yunshu-ui/src/components/TakeawayOfflineDeps.tsx"
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:981"
+        "agent/server_routes/routes_subagent.py:989"
       ],
       "description": "取消在跑的构建（按 pid 树 kill；成功记 cancelled，**不显示成 failed**）",
       "description_source": "handler",
@@ -11435,7 +11435,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1509"
+        "agent/server_routes/routes_subagent.py:1517"
       ],
       "description": "热更新分身配置",
       "description_source": "handler",
@@ -11460,7 +11460,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1656"
+        "agent/server_routes/routes_subagent.py:1664"
       ],
       "description": "看板当前态（折叠后）+ 按状态分组计数",
       "description_source": "handler",
@@ -11485,7 +11485,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1743"
+        "agent/server_routes/routes_subagent.py:1751"
       ],
       "description": "标记任务「已处理」（不改 status；用于把历史 failed 清出待介入视图）",
       "description_source": "handler",
@@ -11510,7 +11510,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1695"
+        "agent/server_routes/routes_subagent.py:1703"
       ],
       "description": "认领任务（他人持有未过期租约 ⇒ 409；force=true 可运维抢占）",
       "description_source": "handler",
@@ -11535,7 +11535,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1783"
+        "agent/server_routes/routes_subagent.py:1791"
       ],
       "description": "交接给另一个人（to 必填；非持有者交接 ⇒ 409）",
       "description_source": "handler",
@@ -11560,7 +11560,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1720"
+        "agent/server_routes/routes_subagent.py:1728"
       ],
       "description": "释放认领（owner 非空且不是持有者 ⇒ 409）",
       "description_source": "handler",
@@ -11583,7 +11583,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1073"
+        "agent/server_routes/routes_subagent.py:1081"
       ],
       "description": "接收分身/远端的委派结果回调（**只落账，不执行任何工具、不建/改容器**）",
       "description_source": "handler",
@@ -11608,7 +11608,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:717"
+        "agent/server_routes/routes_subagent.py:745"
       ],
       "description": "主权分身能力投影（六层二十面 + 三态 + 证据）—— 组装台「主权清单」的数据源",
       "description_source": "handler",
@@ -11633,7 +11633,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1131"
+        "agent/server_routes/routes_subagent.py:1139"
       ],
       "description": "创建新分身",
       "description_source": "handler",
@@ -11658,7 +11658,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1403"
+        "agent/server_routes/routes_subagent.py:1411"
       ],
       "description": "**临时分身委派**：不要求先存在分身 —— 与模型侧 ``delegate`` 工具同一条链路",
       "description_source": "handler",
@@ -11685,7 +11685,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:739"
+        "agent/server_routes/routes_subagent.py:767"
       ],
       "description": "委派记录（最近 N 条，**最新在前**）——「子代理」下拉的历史数据源",
       "description_source": "handler",
@@ -11710,7 +11710,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1005"
+        "agent/server_routes/routes_subagent.py:1013"
       ],
       "description": "从 bundle 导入一个分身（非法 bundle ⇒ 400 且**不建容器**）",
       "description_source": "handler",
@@ -11735,7 +11735,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:685"
+        "agent/server_routes/routes_subagent.py:713"
       ],
       "description": "获取所有活跃分身列表（附带委派执行通道可用性，供 UI 提前提示）。",
       "description_source": "handler",
@@ -11760,7 +11760,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1584"
+        "agent/server_routes/routes_subagent.py:1592"
       ],
       "description": "正在运行的委派（运行期登记表只读视图）",
       "description_source": "handler",
@@ -11785,7 +11785,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1626"
+        "agent/server_routes/routes_subagent.py:1634"
       ],
       "description": "协作式打断（置位；执行器在每轮之间结束，已产出保留）",
       "description_source": "handler",
@@ -11810,7 +11810,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1599"
+        "agent/server_routes/routes_subagent.py:1607"
       ],
       "description": "给运行中的子代理追加一条指令（下一轮生效；不打断当前轮）",
       "description_source": "handler",
@@ -12040,7 +12040,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:133"
+        "agent/server_routes/routes_takeaway.py:183"
       ],
       "description": "提交一次后台构建（**不在请求里打包**；单飞）",
       "description_source": "handler",
@@ -12065,7 +12065,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:161"
+        "agent/server_routes/routes_takeaway.py:259"
       ],
       "description": "取消在跑的构建（按 pid 树；成功记 cancelled，不显示成 failed）",
       "description_source": "handler",
@@ -12090,7 +12090,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:176"
+        "agent/server_routes/routes_takeaway.py:274"
       ],
       "description": "下载最近一次产物（受保护；找不到就 409，不回空文件）",
       "description_source": "handler",
@@ -12115,9 +12115,34 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:118"
+        "agent/server_routes/routes_takeaway.py:161"
       ],
       "description": "当前构建状态 + 最近产物（只读）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
+      "path": "/api/takeaway/backup/run",
+      "norm": "/api/takeaway/backup/run",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_takeaway.py:234"
+      ],
+      "description": "立即跑一次每日备份（后台线程；HTTP 只负责\"已受理\"）",
       "description_source": "handler",
       "intent": "unclassified",
       "intent_area": "",
@@ -12140,7 +12165,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:99"
+        "agent/server_routes/routes_takeaway.py:142"
       ],
       "description": "内容目录：全部条目 + 实测体积 + 两种 profile 的默认集（前端不手写清单）",
       "description_source": "handler",
@@ -12165,7 +12190,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:82"
+        "agent/server_routes/routes_takeaway.py:125"
       ],
       "description": "两种「带走」包的定义（前端渲染两张卡）",
       "description_source": "handler",
@@ -12469,7 +12494,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2396"
+        "app_server.py:2399"
       ],
       "description": "测试端点：测试除法运算（正常情况）",
       "description_source": "handler",
@@ -12494,7 +12519,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2372"
+        "app_server.py:2375"
       ],
       "description": "测试端点：触发除零错误以验证堆栈捕获",
       "description_source": "handler",
@@ -12519,7 +12544,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2385"
+        "app_server.py:2388"
       ],
       "description": "测试端点：触发空指针错误以验证堆栈捕获",
       "description_source": "handler",
@@ -13188,9 +13213,9 @@
         "scripts/yunshu_observe.py"
       ],
       "where": [
-        "plugins/version_info.py:37"
+        "plugins/version_info.py:59"
       ],
-      "description": "返回本进程加载的后端版本 + 线上前端产物 + 进程信息（只读）。",
+      "description": "返回本进程加载的后端版本 + 线上前端产物 + 进程信息 + 界面 profile（只读）。",
       "description_source": "handler",
       "intent": "should_not_be_in_ui",
       "intent_area": "机器/内部面",
@@ -14138,7 +14163,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2287"
+        "app_server.py:2290"
       ],
       "description": "云枢 React SPA 入口（build:flask 同步自 yunshu-ui/dist → templates/yunshu.html）。",
       "description_source": "handler",
@@ -14499,7 +14524,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2351"
+        "app_server.py:2354"
       ],
       "description": "[简易] 用户行为回放页面",
       "description_source": "handler",
@@ -14524,7 +14549,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2343"
+        "app_server.py:2346"
       ],
       "description": "搜索引擎状态监控页面",
       "description_source": "handler",
@@ -14550,7 +14575,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2324"
+        "app_server.py:2327"
       ],
       "description": "云枢 Web 应用 — 感知底座 + 数字生命对话",
       "description_source": "module",
@@ -14561,5 +14586,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "f08d0763c37a9eff"
+  "content_hash": "fc013ab6ab5c2cbc"
 }
