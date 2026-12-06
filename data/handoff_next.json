@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T06:12:00+08:00",
+ "updated_at": "2026-12-06T12:45:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1831,6 +1831,14 @@
    "title": "完整备份还缺的 11 组状态条目（提示词/人格、治理策略、调度任务、会话索引、事件溯源、子代理台账、学习、上传、插件、UI 基线）",
    "criteria": "2026-12-06 盘点 data/ 与 24 条目录的差集（本机实测）：prompt_persona(<1MB)、governance(~1MB)、scheduled_tasks(~0.2MB)、session_index(~2.5MB)、event_sourcing(~6.3MB)、subagent_ledger(~1.7MB)、learning(~1.8MB)、uploads(~0.1MB)、extensions(<0.1MB)、ui_layout(<0.1MB)、knowledge_reports(0.2MB)。前四组是「丢了会疼」，后七组可选。等 Owner 选。",
    "next": "2026-12-06 Owner 勾选「全加」后落地（HEAD 见交接 §11.88）：目录 24 → 37 条，新增 prompt_persona / governance / scheduled_tasks / ui_layout / extensions / session_index / learning / uploads / knowledge_reports / event_sourcing / subagent_ledger（全部 default_full=True）；_expand 支持通配（summary*.txt / evolution*.jsonl / tool_router*.json）；FULL_DEFAULT 用例锁 31 项；docs §二/§三/§九 同步。实测 11 条约 13.1 MB（full 249 → 约 262 MB）。"
+  },
+  {
+   "id": "watchdog-task-disappears",
+   "status": "open",
+   "priority": "P1",
+   "title": "YunshuWorkbench 计划任务会自行消失（当天两次；事件日志无删除记录）",
+   "criteria": "2026-12-06 11:49 用 Register-ScheduledTask 重建（SYSTEM/5min），约 45 分钟后（12:41 部署前）Get-ScheduledTask 已找不到，C:\\Windows\\System32\\Tasks\\YunshuWorkbench 不存在；Microsoft-Windows-TaskScheduler/Operational 无匹配事件。此前 08:46 六步核对时还是 Ready。12:41 改用 schtasks /Create 重建，12:43 自动运行 LastTaskResult=0、12:44 仍 Ready。",
+   "next": "① 观察 schtasks 版本是否仍消失（若仍消失，查 AV/EDR 隔离、组策略、任务计划服务日志）；② 在 deploy_workbench.py 收尾加自愈：Windows 上检查任务存在，缺了就按 §11.66.6 重建并记日志；③ 交接六步核对第 6 条继续查 State（Ready），不要只看上次结论。"
   }
  ]
 }
