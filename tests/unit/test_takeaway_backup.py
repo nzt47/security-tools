@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import sqlite3
 import sys
 import tarfile
 import threading
@@ -302,6 +303,85 @@ def test_start_async配置非法或加密_起线程前就拒绝(tmp_path):
         B.start_async(environ=enc)
     assert exc2.value.code == B.E_BACKUP_ENCRYPT_UNSUPPORTED
     assert B._STARTING is False
+
+
+# ── 恢复演练（--drill） ────────────────────────────────────
+def _db_bytes(tmp_path: Path) -> bytes:
+    p = tmp_path / "_seed.db"
+    conn = sqlite3.connect(str(p))
+    conn.execute("CREATE TABLE t(x)")
+    conn.execute("INSERT INTO t VALUES (1)")
+    conn.commit()
+    conn.close()
+    data = p.read_bytes()
+    p.unlink()
+    return data
+
+
+def test_演练通过_逐文件校验与sqlite检查(tmp_path):
+    dest = tmp_path / "bk"
+    dest.mkdir()
+    tar = _make_pack(dest, "full-x", {
+        "app/app_server.py": b"print(1)",   # 真实包布局：app/ 下是入口
+        "start.ps1": b"# start",
+        "data/a.db": _db_bytes(tmp_path),
+        "data/note.txt": b"hi",
+    })
+    env = _env(tmp_path)
+    doc = B.drill(str(tar), environ=env)
+    assert doc["ok"] is True
+    assert doc["checked"] == 4 and doc["mismatch"] == 0 and doc["missing"] == 0
+    assert doc["sqlite"] and all(s["ok"] for s in doc["sqlite"]), "sqlite quick_check 应通过"
+    assert (dest / "drill.json").is_file(), "演练结果要落盘（status().last_drill）"
+    assert B.status(env)["last_drill"]["ok"] is True
+
+
+def test_演练_校验不一致判失败(tmp_path):
+    dest = tmp_path / "bk"
+    dest.mkdir()
+    tar = _make_pack(dest, "full-x", {
+        "app_server.py": b"print(1)", "start.ps1": b"", "data/a.txt": b"hi",
+    }, bad_checksum=True)
+    doc = B.drill(str(tar), environ=_env(tmp_path))
+    assert doc["ok"] is False and doc["mismatch"] >= 1
+
+
+def test_演练_sqlite坏库判失败(tmp_path):
+    dest = tmp_path / "bk"
+    dest.mkdir()
+    tar = _make_pack(dest, "full-x", {
+        "app_server.py": b"print(1)", "start.ps1": b"",
+        "data/bad.db": b"not a database",
+    })
+    doc = B.drill(str(tar), environ=_env(tmp_path))
+    assert doc["ok"] is False
+    assert doc["sqlite"] and doc["sqlite"][0]["ok"] is False
+
+
+def test_演练_拒绝路径穿越成员(tmp_path):
+    dest = tmp_path / "bk"
+    dest.mkdir()
+    tar = dest / "evil.tar.gz"
+    with tarfile.open(tar, "w:gz") as tf:
+        info = tarfile.TarInfo("../evil.txt")
+        data = b"x"
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    doc = B.drill(str(tar), environ=_env(tmp_path))
+    assert doc["ok"] is False
+    assert any("解包失败" in e for e in doc["errors"])
+
+
+def test_演练_产物不存在与缺入口(tmp_path):
+    env = _env(tmp_path)
+    doc = B.drill(str(tmp_path / "nope.tar.gz"), environ=env)
+    assert doc["ok"] is False and "不存在" in doc["errors"][0]
+
+    dest = tmp_path / "bk"
+    dest.mkdir(exist_ok=True)
+    tar = _make_pack(dest, "full-x", {"start.ps1": b"", "data/a.txt": b"x"})
+    doc2 = B.drill(str(tar), environ=env)
+    assert doc2["ok"] is False and "app_server.py" in " ".join(doc2["errors"])
 
 
 # ── 调度 ──────────────────────────────────────────────────

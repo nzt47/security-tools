@@ -35,9 +35,11 @@ import logging
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
 import time
 from datetime import datetime, timedelta
@@ -60,6 +62,7 @@ __all__ = [
     "verify",
     "prune",
     "status",
+    "drill",
     "register_scheduler",
     "E_BACKUP_RUNNING",
     "E_BACKUP_NO_SPACE",
@@ -231,6 +234,10 @@ def last_path(environ: Optional[Mapping[str, str]] = None) -> Path:
 
 def lock_path(environ: Optional[Mapping[str, str]] = None) -> Path:
     return backup_root(environ) / "backup.lock"
+
+
+def drill_path(environ: Optional[Mapping[str, str]] = None) -> Path:
+    return backup_root(environ) / "drill.json"
 
 
 # ════════════════════════════════════════════════════════════
@@ -551,6 +558,7 @@ def prune(environ: Optional[Mapping[str, str]] = None,
 def _rmtree(path: Path) -> None:
     if not path.exists():
         return
+
     def _onexc(func, target, _exc):
         try:
             os.chmod(target, 0o644)
@@ -613,6 +621,7 @@ def status(environ: Optional[Mapping[str, str]] = None,
         "next_at": _iso(next_run(cfg, now)) if next_run(cfg, now) else "",
         "running": bool(_lock_pid(environ)),
         "last": last or None,
+        "last_drill": _read_json(drill_path(environ)) or None,
         "history": entries[:10],
         "last_success_hours": hours,
         "stale": bool(not last_success or (hours is not None and hours > _STALE_HOURS)),
@@ -830,6 +839,154 @@ def start_async(*, environ: Optional[Mapping[str, str]] = None,
             _STARTING = False
         raise
     return {"status": "running", "profile": PROFILE, "started_at": started_at}
+
+
+# ════════════════════════════════════════════════════════════
+#  恢复演练（--drill）
+# ════════════════════════════════════════════════════════════
+
+DRILL_PREFIX = "yunshu-drill-"
+SQLITE_SUFFIXES = (".db", ".sqlite", ".sqlite3")
+#: 入口候选：安装布局把 app/ 的内容铺到目标根，包里则是 app/app_server.py
+ENTRY_FILES = ("app_server.py", "app/app_server.py")
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _sqlite_quick_check(path: Path, label: str = "") -> Dict[str, Any]:
+    """只读打开 + PRAGMA quick_check（坏库/半包在这里暴露，不碰现网库）"""
+    from urllib.parse import quote
+    uri = "file:" + quote(str(path).replace("\\", "/"), safe="/:") + "?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=15)
+        try:
+            row = conn.execute("PRAGMA quick_check").fetchone()
+        finally:
+            conn.close()
+        detail = str((row or [""])[0] or "")
+        return {"path": label or path.name, "ok": detail.lower() == "ok", "detail": detail[:200]}
+    except Exception as exc:  # noqa: BLE001 坏库就是演练失败，不抛
+        return {"path": label or path.name, "ok": False,
+                "detail": "%s: %s" % (type(exc).__name__, str(exc)[:160])}
+
+
+def _record_drill(doc: Dict[str, Any], environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+    doc["duration_s"] = round(float(doc.get("duration_s") or 0), 1)
+    try:
+        _write_json(drill_path(environ), doc)
+    except OSError:
+        pass
+    return doc
+
+
+def drill(artifact: str, *, environ: Optional[Mapping[str, str]] = None,
+          keep: bool = False, workdir: Optional[str] = None,
+          max_files: int = 500000) -> Dict[str, Any]:
+    """恢复演练：解包到临时目录 → 逐文件 sha256 → 每个 SQLite quick_check → 入口/清单检查。
+
+    **不启第二个服务、不动现网**（只读打开解出来的库）。判据 fail-closed：
+      · tar 解不开 / 含路径穿越成员 / 成员数超限 ⇒ ok=False（不假装演练过）；
+      · 清单里的文件缺失或 sha256 不一致 ⇒ ok=False；
+      · 任一 SQLite PRAGMA quick_check != ok ⇒ ok=False；
+      · 缺 app_server.py / 启动脚本 / pack_manifest.json ⇒ ok=False。
+    结果写 <备份根>/drill.json（status().last_drill 可读）；临时目录默认删除（keep=True 保留）。
+    """
+    started = _now()
+    art = Path(str(artifact or ""))
+    out: Dict[str, Any] = {"at": _iso(started), "artifact": str(art), "ok": False,
+                           "files": 0, "checked": 0, "mismatch": 0, "missing": 0,
+                           "sqlite": [], "entries": [], "errors": [],
+                           "duration_s": 0.0, "kept": ""}
+
+    def _fail(message: str) -> Dict[str, Any]:
+        out["errors"].append(message)
+        out["duration_s"] = (_now() - started).total_seconds()
+        return _record_drill(out, environ)
+
+    if not art.is_file():
+        return _fail("产物不存在：%s" % art)
+    try:
+        need = int(art.stat().st_size * 1.2) + (1 << 30)
+        usage = shutil.disk_usage(str(Path(workdir or tempfile.gettempdir())))
+        if usage.free < need:
+            return _fail("临时目录空间不足：需要约 %d MB，可用 %d MB"
+                         % (need // (1024 * 1024), usage.free // (1024 * 1024)))
+    except OSError:
+        pass
+
+    tmp = Path(tempfile.mkdtemp(prefix=DRILL_PREFIX, dir=workdir))
+    try:
+        try:
+            with tarfile.open(art, "r:gz") as tf:
+                members = tf.getmembers()
+                if len(members) > int(max_files):
+                    return _fail("成员数 %d 超过上限 %d" % (len(members), max_files))
+                try:
+                    tf.extractall(tmp, filter="data")   # Python 3.12：拒绝绝对路径/.. 成员
+                except TypeError:  # pragma: no cover 老解释器
+                    tf.extractall(tmp)
+        except Exception as exc:  # noqa: BLE001 坏包/路径穿越(filter)/权限都会在这里失败
+            return _fail("解包失败：%s" % type(exc).__name__)
+
+        roots = [p for p in tmp.iterdir() if p.is_dir()]
+        root = roots[0] if len(roots) == 1 else tmp
+        manifest = _read_json(root / "pack_manifest.json")
+        if not manifest:
+            return _fail("缺少 pack_manifest.json")
+
+        entries = []
+        for rel in ENTRY_FILES + ("start.ps1", "start.sh", "pack_manifest.json"):
+            if not (root / rel).is_file():
+                continue
+            entries.append({"path": rel, "ok": True})
+        out["entries"] = entries
+        if not any((root / rel).is_file() for rel in ENTRY_FILES):
+            out["errors"].append("缺少入口（app_server.py 或 app/app_server.py）")
+        if not ((root / "start.ps1").is_file() or (root / "start.sh").is_file()):
+            out["errors"].append("缺少启动脚本 start.ps1/start.sh")
+
+        checks = manifest.get("checksums")
+        checks = checks if isinstance(checks, Mapping) else {}
+        for rel, want in checks.items():
+            path = root / str(rel)
+            if not path.is_file():
+                out["missing"] += 1
+                continue
+            out["checked"] += 1
+            try:
+                if _sha256_file(path) != str(want):
+                    out["mismatch"] += 1
+            except OSError:
+                out["mismatch"] += 1
+
+        files = 0
+        for dirpath, _dirs, names in os.walk(root):
+            for name in names:
+                files += 1
+                low = name.lower()
+                if not low.endswith(SQLITE_SUFFIXES):
+                    continue
+                if low.endswith(("-wal", "-shm", "-journal")):
+                    continue
+                rel = os.path.relpath(os.path.join(dirpath, name), str(root))
+                out["sqlite"].append(_sqlite_quick_check(Path(dirpath) / name, rel))
+        out["files"] = files
+        out["ok"] = (not out["errors"] and out["mismatch"] == 0 and out["missing"] == 0
+                     and all(e["ok"] for e in out["entries"])
+                     and all(s["ok"] for s in out["sqlite"]))
+        out["duration_s"] = (_now() - started).total_seconds()
+        if keep:
+            out["kept"] = str(tmp)
+        return _record_drill(out, environ)
+    finally:
+        if not keep:
+            _rmtree(tmp)   # 成功/失败都清；keep=True 保留现场供人工看
 
 
 # ════════════════════════════════════════════════════════════
