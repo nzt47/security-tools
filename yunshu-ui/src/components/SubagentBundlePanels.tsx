@@ -207,13 +207,13 @@ export default function SubagentBundlePanels() {
     <div className="space-y-4" data-testid="subagent-bundle-panels">
       <Card title="种子：导出分身配置（bundle，几十 KB）">
         <p className="mb-2 text-caption text-slate-500">
-          只搬「一个分身的身份/装配/引用式密钥/启动协议」，**不含代码、环境与数据**；
+          只搬「一个分身的身份/装配/引用式密钥/启动协议」，<strong>不含代码、环境与数据</strong>；
           到新环境要先有云枢本体。真正带走云枢请到「带走 / 自复制」视图。
         </p>
         <p className="text-sm leading-6 text-slate-400">
           把一个分身的身份、装配、引用式密钥与启动协议导出为一个 JSON 包
           （<code className="rounded-sm bg-slate-800 px-1 text-xs text-cyan-400">GET /api/subagent/&lt;name&gt;/bundle</code>）。
-          导出前整包过一次密钥闸：任何长期密钥形态都会被**拒绝导出**（只存引用，不存值）。
+          导出前整包过一次密钥闸：任何长期密钥形态都会被<strong>拒绝导出</strong>（只存引用，不存值）。
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} data-testid="replicate-name" placeholder="分身名称（如 sa-1）" size="md" className="w-64" />
@@ -256,7 +256,7 @@ export default function SubagentBundlePanels() {
           <p className="text-sm leading-6 text-slate-400">
             选择或粘贴一个 bundle JSON → 调
             <code className="mx-1 rounded-sm bg-slate-800 px-1 text-xs text-cyan-400">POST {SUBAGENT_IMPORT}</code>
-            。bundle 的合法性（结构 / 版本 / 引用式密钥 / 后端词表）**一律由后端裁定**：
+            。bundle 的合法性（结构 / 版本 / 引用式密钥 / 后端词表）<strong>一律由后端裁定</strong>：
             非法即 400 且不建容器，前端只如实展示错误与 problems。
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -329,7 +329,7 @@ export default function SubagentBundlePanels() {
               共用同一份 task_file-jsonl 协议。wheelhouse 需运维在联网机用
               <code className="rounded-sm bg-slate-800 px-1 text-xs text-cyan-400">scripts/build_offline_pack.py</code>
               预构建，<code className="rounded-sm bg-slate-800 px-1 text-xs text-cyan-400">environment.offline_ready</code>
-              为**覆盖判定**（声明依赖缺 wheel 即 false）。
+              为<strong>覆盖判定</strong>（声明依赖缺 wheel 即 false）。
             </p>
           </div>
         </Card>
@@ -337,7 +337,7 @@ export default function SubagentBundlePanels() {
 
       <Card title="能力对照：三种包分别带什么">
         <p className="mb-2 text-caption text-slate-500" data-testid="subagent-compare-hint">
-          三种东西经常被当成一件事；差别是**带不带代码/数据/依赖**。下面按「两种真包 / 离线包 / bundle」三段对照。
+          三种东西经常被当成一件事；差别是<strong>带不带代码/数据/依赖</strong>。下面按「两种真包 / 离线包 / bundle」三段对照。
           口径来源：docs/ui/带走与自复制说明.md §八。
         </p>
         <div data-testid="subagent-compare">

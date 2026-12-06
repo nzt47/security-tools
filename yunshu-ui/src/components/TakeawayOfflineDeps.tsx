@@ -139,20 +139,20 @@ export default function TakeawayOfflineDeps({
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <span className="text-ui font-medium text-slate-200">离线包来源与管理（两种包都用）</span>
         <span className="text-micro text-slate-500">
-          **带不带看上面的目录表**；这里只负责构建/下载离线包，构建完在**每张卡里各自选**从哪个包复制。
+          <strong>带不带看上面的目录表</strong>；这里只负责构建/下载离线包，构建完在<strong>每张卡里各自选</strong>从哪个包复制。
           没有就现场构建（联网下载依赖，几分钟）。
         </span>
       </div>
 
       {packs.length === 0 && (
         <p className="mb-2 text-micro leading-5 text-amber-300/90">
-          还没有已构建的离线包。full（母体完整迁移）默认要带**依赖与运行时**，现在构建会失败；
+          还没有已构建的离线包。full（母体完整迁移）默认要带<strong>依赖与运行时</strong>，现在构建会失败；
           先在下面选一个分身构建（目标机免装 Python 请勾「随包带运行时」）。
         </p>
       )}
       {packs.length > 0 && !packs.some((p) => p.runtime_embedded) && (
         <p className="mb-2 text-micro leading-5 text-amber-300/90">
-          现有离线包都**不含 CPython 运行时**：full 默认带「随包 CPython」，构建会失败；
+          现有离线包都<strong>不含 CPython 运行时</strong>：full 默认带「随包 CPython」，构建会失败；
           请勾「随包带运行时」重建一个，或取消勾选离线条目。
         </p>
       )}
