@@ -33156,7 +33156,7 @@
       "source_layer": "subagent",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 787,
+      "line": 789,
       "source_file": "agent/subagent/takeaway_backup.py",
       "is_cross_layer": true,
       "is_violation": false,
