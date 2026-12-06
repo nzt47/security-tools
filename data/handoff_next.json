@@ -1834,11 +1834,11 @@
   },
   {
    "id": "watchdog-task-disappears",
-   "status": "open",
+   "status": "done",
    "priority": "P1",
    "title": "YunshuWorkbench 计划任务会自行消失（当天两次；事件日志无删除记录）",
    "criteria": "2026-12-06 11:49 用 Register-ScheduledTask 重建（SYSTEM/5min），约 45 分钟后（12:41 部署前）Get-ScheduledTask 已找不到，C:\\Windows\\System32\\Tasks\\YunshuWorkbench 不存在；Microsoft-Windows-TaskScheduler/Operational 无匹配事件。此前 08:46 六步核对时还是 Ready。12:41 改用 schtasks /Create 重建，12:43 自动运行 LastTaskResult=0、12:44 仍 Ready。",
-   "next": "① 观察 schtasks 版本是否仍消失（若仍消失，查 AV/EDR 隔离、组策略、任务计划服务日志）；② 在 deploy_workbench.py 收尾加自愈：Windows 上检查任务存在，缺了就按 §11.66.6 重建并记日志；③ 交接六步核对第 6 条继续查 State（Ready），不要只看上次结论。"
+   "next": "2026-12-06 23:4x 收口（交接 §11.100）：① 查因：TaskScheduler/Operational 当时 **enabled=false**（不是被清日志），删除不可能留痕；已 wevtutil 打开并实测能记录 106/141/142 与操作者。仓库内只有 service_install --uninstall 会删；System/Defender 无相关事件。② 自愈：service_install.ensure_task（缺失→MINUTE/5 + /RU SYSTEM 重建并复查；禁用→/Change /ENABLE；不抛）+ deploy_workbench 收尾 ensure_watchdog_task（logs/deploy_last.json 的 watchdog 字段，四态日志）；顺带修 _schtasks 的 UTF-16/GBK 解码（/XML 是 UTF-16，原固定 gbk 导致 task_enabled 恒 None）。③ 真机：部署收尾打印「存在且启用」；schtasks /Delete 后 ensure_task → created=true / Ready / SYSTEM；用例 +8。④ 继续观察：若再消失，看 Operational 的 141（删除）事件里的操作者。边界：只在部署时自愈，任务消失且后端不重启时仍无人拉起。"
   },
   {
    "id": "takeaway-backup-module-eval",
@@ -1862,7 +1862,7 @@
    "priority": "P3",
    "title": "带走备份 Phase 2：恢复演练（--drill）+ 让 ENABLED 在开关中心可改",
    "criteria": "方案 §5 Phase 2 未做：① --drill 解包到临时目录 + 逐文件校验 + 每个 SQLite PRAGMA quick_check + 入口/清单检查（不启第二个服务），每月一次；② 把 CP_TAKEAWAY_BACKUP_ENABLED 改成覆盖层可改（当前 env 优先，UI 只读）——需要启动期不把 env 写回、或用独立 config 键；③ per-profile 离线包来源与 data 顶层归类闸仍按原条目。",
-   "next": "Owner 要恢复演练或要在 UI 里改开关时再开工；先读 docs/plan/2026-12-06-带走备份器评估与方案.md §5 Phase 2 与交接 §11.96.4。"
+   "next": "2026-12-06 ① 已落地（交接 §11.101）：takeaway_backup.drill（解包+逐文件 sha256+SQLite quick_check+入口/清单；不启第二个服务）+ CLI --drill + <备份根>/drill.json + status().last_drill；真机 full-20261206-222308 9,978 文件/9,972 校验/0 mismatch/25 库全 ok/64.1s。剩：② ENABLED 改成覆盖层可改（env 优先 ⇒ 需启动期不写回 env 或独立 config 键）；③ 每月自动演练注册（当前仅 CLI）；④ per-profile 离线包来源、data 顶层归类闸按各自条目。"
   },
   {
    "id": "takeaway-backup-manual-and-settings",
