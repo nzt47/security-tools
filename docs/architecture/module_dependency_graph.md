@@ -749,6 +749,7 @@ flowchart LR
         agent_subagent_scoped_memory_gate["agent.subagent.scoped_memory_gate"]
         agent_subagent_summarizer["agent.subagent.summarizer"]
         agent_subagent_takeaway["agent.subagent.takeaway"]
+        agent_subagent_takeaway_backup["agent.subagent.takeaway_backup"]
         agent_subagent_takeaway_build["agent.subagent.takeaway_build"]:::crosslayer
         agent_subagent_takeaway_catalog["agent.subagent.takeaway_catalog"]
         agent_subagent_task_board["agent.subagent.task_board"]:::crosslayer
@@ -2604,6 +2605,7 @@ flowchart LR
     agent_server_routes_routes_takeaway -.-> agent_subagent_takeaway_build
     agent_server_routes_routes_takeaway --> agent_server_routes_routes_subagent
     agent_server_routes_routes_takeaway -.-> agent_subagent_credentials
+    agent_server_routes_routes_takeaway -.-> agent_subagent
     agent_server_routes_routes_ui_guard -.-> agent_server_auth
     agent_server_routes_routes_ui_guard --> agent_server_routes__errors
     agent_server_routes_routes_ui_guard --> agent_server_routes_tracing_decorator
@@ -2959,6 +2961,10 @@ flowchart LR
     agent_subagent_scoped_memory_gate -.-> agent_memory_quota
     agent_subagent_summarizer -.-> agent_logging_utils
     agent_subagent_takeaway --> agent_subagent
+    agent_subagent_takeaway_backup --> agent_subagent
+    agent_subagent_takeaway_backup --> agent_subagent
+    agent_subagent_takeaway_backup -.-> agent_utils
+    agent_subagent_takeaway_backup -.-> agent_task_scheduler
     agent_subagent_takeaway_build --> agent_subagent
     agent_subagent_takeaway_build -.-> agent_utils
     agent_subagent_takeaway_catalog -.-> agent_utils
@@ -3371,9 +3377,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 855
-- 模块节点数: 738
-- 依赖边数: 2495
-- 跨层调用数: 1582
+- 扫描文件数: 856
+- 模块节点数: 739
+- 依赖边数: 2500
+- 跨层调用数: 1585
 - 违规调用数: 0
 - 动态 import 数: 1

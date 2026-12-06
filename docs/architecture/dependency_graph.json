@@ -174,7 +174,7 @@
       "name": "task_scheduler",
       "layer": "core",
       "file_path": "",
-      "in_degree": 33,
+      "in_degree": 34,
       "out_degree": 21
     },
     {
@@ -446,7 +446,7 @@
       "name": "utils",
       "layer": "utils",
       "file_path": "",
-      "in_degree": 37,
+      "in_degree": 38,
       "out_degree": 0
     },
     {
@@ -3614,7 +3614,7 @@
       "name": "subagent",
       "layer": "subagent",
       "file_path": "",
-      "in_degree": 6,
+      "in_degree": 9,
       "out_degree": 10
     },
     {
@@ -5015,7 +5015,7 @@
       "layer": "server_routes",
       "file_path": "agent/server_routes/routes_takeaway.py",
       "in_degree": 0,
-      "out_degree": 8
+      "out_degree": 9
     },
     {
       "path": "agent.subagent.takeaway_build",
@@ -5568,6 +5568,14 @@
       "file_path": "agent/subagent/takeaway.py",
       "in_degree": 0,
       "out_degree": 1
+    },
+    {
+      "path": "agent.subagent.takeaway_backup",
+      "name": "takeaway_backup",
+      "layer": "subagent",
+      "file_path": "agent/subagent/takeaway_backup.py",
+      "in_degree": 0,
+      "out_degree": 4
     },
     {
       "path": "agent.subagent.takeaway_catalog",
@@ -28455,7 +28463,7 @@
       "source_layer": "server_routes",
       "target_layer": "server_routes",
       "import_type": "from_import",
-      "line": 186,
+      "line": 193,
       "source_file": "agent/server_routes/routes_takeaway.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -28468,7 +28476,20 @@
       "source_layer": "server_routes",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 187,
+      "line": 194,
+      "source_file": "agent/server_routes/routes_takeaway.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_takeaway",
+      "target": "agent.subagent",
+      "source_layer": "server_routes",
+      "target_layer": "subagent",
+      "import_type": "from_import",
+      "line": 162,
       "source_file": "agent/server_routes/routes_takeaway.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -29352,7 +29373,7 @@
       "source_layer": "settings",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 3794,
+      "line": 3822,
       "source_file": "agent/settings/registry.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -29365,7 +29386,7 @@
       "source_layer": "settings",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 3914,
+      "line": 3942,
       "source_file": "agent/settings/registry.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -33086,6 +33107,58 @@
       "line": 43,
       "source_file": "agent/subagent/takeaway.py",
       "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.subagent.takeaway_backup",
+      "target": "agent.subagent",
+      "source_layer": "subagent",
+      "target_layer": "subagent",
+      "import_type": "from_import",
+      "line": 45,
+      "source_file": "agent/subagent/takeaway_backup.py",
+      "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.subagent.takeaway_backup",
+      "target": "agent.subagent",
+      "source_layer": "subagent",
+      "target_layer": "subagent",
+      "import_type": "from_import",
+      "line": 46,
+      "source_file": "agent/subagent/takeaway_backup.py",
+      "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.subagent.takeaway_backup",
+      "target": "agent.utils",
+      "source_layer": "subagent",
+      "target_layer": "utils",
+      "import_type": "from_import",
+      "line": 47,
+      "source_file": "agent/subagent/takeaway_backup.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.subagent.takeaway_backup",
+      "target": "agent.task_scheduler",
+      "source_layer": "subagent",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 787,
+      "source_file": "agent/subagent/takeaway_backup.py",
+      "is_cross_layer": true,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
@@ -38344,10 +38417,10 @@
     }
   ],
   "stats": {
-    "total_files": 855,
-    "total_nodes": 738,
-    "total_edges": 2495,
-    "cross_layer_edges": 1582,
+    "total_files": 856,
+    "total_nodes": 739,
+    "total_edges": 2500,
+    "cross_layer_edges": 1585,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
@@ -38380,7 +38453,7 @@
       "digestion": 18,
       "workflow_learning": 9,
       "process_distill": 9,
-      "subagent": 46,
+      "subagent": 47,
       "self_healing": 6,
       "model_router": 4,
       "memory": 26,
