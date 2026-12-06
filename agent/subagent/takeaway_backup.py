@@ -743,6 +743,8 @@ def run(*, environ: Optional[Mapping[str, str]] = None,
                   % (check.get("mismatch_count", 0), check.get("missing_count", 0)),
                   started, environ, {"verify": check, "name": name,
                                      "artifact": str(artifact)})
+        # 校验通过后 staging（约 730 MB）没有保留价值：tar 已自证，删掉省盘
+        _rmtree(artifact.with_name(name))
         pruned = prune(environ, cfg["keep_daily"], cfg["keep_weekly"])
         entry = {
             "at": _iso(_now()),

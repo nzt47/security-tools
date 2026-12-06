@@ -89,6 +89,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--strict-verify", action="store_true",
                         help="自证未通过即失败（默认只记录，不挡出货）")
     # ── 随包带运行时（2026-12-03：回答「目标机还要不要装 Python」） ──
+    parser.add_argument("--reuse-runtime", action="store_true",
+                        help="复用 dest/runtime 里已解压的 CPython（配合 --skip-download 组包；不重新下载）")
     parser.add_argument("--bundle-python", action="store_true",
                         help="把 CPython embeddable 运行时打进包（仅 Windows 目标）：目标机无需预装 Python")
     parser.add_argument("--python-runtime-version", default="3.12.10",
@@ -640,7 +642,15 @@ def main(argv=None) -> int:
 
     # ── 可选：把 CPython embeddable + pip 打进包（目标机零预装） ──
     runtime_info: Dict[str, Any] = {}
-    if args.bundle_python:
+    reused = bool(getattr(args, "reuse_runtime", False)) and os.path.isfile(
+        os.path.join(args.dest, "runtime", "python", "python.exe"))
+    if reused:
+        # 复用已解压的运行时（例如从旧包整份复制过来）：只登记清单，不再联网下载
+        runtime_info = {"python": str(args.python_runtime_version or "3.12.10"),
+                        "embedded": True, "platform": "win_amd64",
+                        "dir": "runtime/python", "pip": ""}
+        print("[offline-pack] 复用已有 CPython 运行时（%s），未重新下载" % runtime_info["python"])
+    elif args.bundle_python:
         if not str(target.get("platform") or "").startswith("win"):
             print("--bundle-python 只支持 Windows 目标（当前 %s）：其它平台请用目标机自带解释器"
                   % (target.get("platform") or "?"), file=sys.stderr)
