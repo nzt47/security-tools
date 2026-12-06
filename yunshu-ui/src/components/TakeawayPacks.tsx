@@ -310,7 +310,10 @@ export default function TakeawayPacks() {
       const body: Record<string, unknown> = { items: selectionOf(profile) }
       const who = bundleName[profile]
       if (who) body.bundle = who
-      const pack = offlinePack[profile]
+      // 只有真勾了离线条目才带 offline_pack：否则服务端会去解析一个用不上的包
+      const sel = selectionOf(profile)
+      const needsOffline = Boolean(sel.offline_wheelhouse || sel.offline_runtime)
+      const pack = needsOffline ? offlinePack[profile] : ''
       if (pack) body.offline_pack = pack
       await hubPost(TAKEAWAY_BUILD(profile), body)
       void refresh(profile)
