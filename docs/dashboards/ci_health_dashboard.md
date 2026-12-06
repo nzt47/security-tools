@@ -292,6 +292,7 @@
 | 2026-12-06 | `f835bff` | 92.3% (12/13) | 0 | 1 | 55.28 | — | 0 | ↑ | feat(backup): 恢复演练 --drill（解包+逐文件校验+SQLite quick_check+入口检查） |
 | 2026-12-06 | `36a9d97` | 92.3% (12/13) | 0 | 1 | 55.28 | — | 0 | ↑ | feat(ui): 分身页页头标题改为「分身与带走」（与导航叶子一致） |
 | 2026-12-06 | `1fcabcf` | 92.3% (12/13) | 0 | 1 | 64.76 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-06 | `e8dcfff` | 92.3% (12/13) | 0 | 1 | 60.55 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
