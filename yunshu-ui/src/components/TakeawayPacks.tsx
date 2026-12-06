@@ -440,11 +440,11 @@ export default function TakeawayPacks() {
         <Package size={14} className="text-primary" />
         <span className="text-ui font-medium text-slate-200">带走：两种包</span>
         <span className="text-caption text-slate-500">
-          母体完整迁移（装完等价原机）/ 独立分身（能独立干活）。两种包**共用同一份目录**，只是默认勾选不同。
+          母体完整迁移（装完等价原机）/ 独立分身（能独立干活）。两种包<strong>共用同一份目录</strong>，只是默认勾选不同。
         </span>
       </div>
       <p className="mb-2 text-micro leading-5 text-slate-500">
-        两种包共用这一张目录表；构建时**各自**选离线包（来源两种包都用同一个）与分身身份。
+        两种包共用这一张目录表；构建时<strong>各自</strong>选离线包（来源两种包都用同一个）与分身身份。
         条目清单与体积由后端下发（本机实测），详细口径见
         <code className="text-cyan-400">docs/ui/带走与自复制说明.md</code>。
       </p>
@@ -531,6 +531,7 @@ export default function TakeawayPacks() {
                     value={bundleName[p.profile] || ''}
                     onChange={(v) => setBundleName((prev) => ({ ...prev, [p.profile]: v }))}
                     aria-label="选择独立分身包里的分身身份"
+                    placeholder="仓库根 bundle.json（没有则由目标机自建）"
                     data-testid="takeaway-bundle-select"
                     options={[
                       { label: '仓库根 bundle.json（没有则由目标机自建）', value: '' },
@@ -541,7 +542,7 @@ export default function TakeawayPacks() {
                 </div>
               ) : (
                 <details className="mt-1 text-micro text-slate-400" data-testid="takeaway-bundle-full-fold">
-                  <summary className="cursor-pointer text-slate-500">用某个分身作样本 bundle（可选）</summary>
+                  <summary className="cursor-pointer text-slate-500">▸ 用某个分身作样本 bundle（可选）</summary>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     <span>分身身份（样本）</span>
                     <Select
@@ -550,6 +551,7 @@ export default function TakeawayPacks() {
                       value={bundleName[p.profile] || ''}
                       onChange={(v) => setBundleName((prev) => ({ ...prev, [p.profile]: v }))}
                       aria-label="选择母体包里的样本分身身份"
+                      placeholder="不带样本（用仓库根 bundle.json）"
                       data-testid="takeaway-bundle-full"
                       options={[
                         { label: '不带样本（仓库根 bundle.json，没有就不带）', value: '' },
