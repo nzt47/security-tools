@@ -1053,10 +1053,11 @@ def register_routes(app, state):
             limit = max(1, min(request.args.get("limit", 100, type=int), 300))
             offset = max(0, request.args.get("offset", 0, type=int))
             skill_id = request.args.get("skill_id", "").strip()
-            records = _svc().assessment_feed(limit=limit, offset=offset,
-                                             skill_id=skill_id)
-            return jsonify({"ok": True, "records": records,
-                            "total": len(records),
+            # total 是**过滤后的全量行数**（不是本页条数）；与 records 出自同一份过滤
+            page = _svc().assessment_feed_page(limit=limit, offset=offset,
+                                               skill_id=skill_id)
+            return jsonify({"ok": True, "records": page["records"],
+                            "total": page["total"],
                             "offset": offset, "limit": limit,
                             "skill_id": skill_id})
         except Exception as e:  # noqa: BLE001
@@ -1341,9 +1342,10 @@ def register_routes(app, state):
             offset = max(0, request.args.get("offset", 0, type=int))
             skill_id = request.args.get("skill_id", "", type=str).strip()
             since = request.args.get("since", "", type=str).strip()
-            records = _svc().audit_log(limit=limit, skill_id=skill_id,
-                                       offset=offset, since=since)
-            return jsonify({"ok": True, "records": records, "total": len(records)})
+            page = _svc().audit_log_page(limit=limit, offset=offset,
+                                         skill_id=skill_id, since=since)
+            return jsonify({"ok": True, "records": page["records"],
+                            "total": page["total"]})
         except Exception as e:  # noqa: BLE001
             return _fail(e)
 

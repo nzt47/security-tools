@@ -1110,3 +1110,64 @@ def test_rules_draft_uses_first_sentence_of_existing_description():
 
     desc = "Fast headless browser for QA testing. Also supports screenshots."
     assert _rules_draft_description(desc, "") == "Fast headless browser for QA testing."
+
+
+class TestFeedTotal:
+    """动态流 / 审计的 total 必须是**过滤后的全量**行数（口径 §21），不是本页条数。
+
+    反例（本轮修）：路由里写 `total: len(records)` ⇒ 界面永远只显示「本页 N 条」，
+    加载更多也靠 `recs.length === PAGE` 猜；改后加 `*_page()` 让**列表与总数出自同一份过滤**。
+    """
+
+    @pytest.fixture(autouse=True)
+    def _disable_future_filter(self, monkeypatch):
+        from agent.skills_mgmt import service as _service
+        monkeypatch.setattr(_service, "is_future_timestamp", lambda _ts: False)
+
+    @staticmethod
+    def _wire(svc, events, audit):
+        svc.assessment_events = lambda limit=50: events[-limit:][::-1]  # type: ignore[assignment]
+        svc.audit_log = lambda limit=100, skill_id="", offset=0, since="": audit  # type: ignore[assignment]
+
+    def test_feed_page_total_是全量而非本页(self, svc):
+        events = [
+            {"ts": "2026-01-01T11:00:00", "kind": "auto", "skill_id": "a",
+             "verdict": "ok", "summary": "e1"},
+            {"ts": "2026-01-01T10:00:00", "kind": "auto", "skill_id": "b",
+             "verdict": "block", "summary": "e2"},
+            {"ts": "2026-01-01T08:00:00", "kind": "auto", "skill_id": "a",
+             "verdict": "ok", "summary": "e3"},
+        ]
+        audit = [
+            {"ts": "2026-01-01T09:30:00", "kind": "review", "skill_id": "a",
+             "actor": "admin", "reason": "放行", "verdict": ""},
+            {"ts": "2026-01-01T07:00:00", "kind": "review", "skill_id": "b",
+             "actor": "admin", "reason": "复核", "verdict": ""},
+        ]
+        self._wire(svc, events, audit)
+        page = svc.assessment_feed_page(limit=2, offset=0)
+        assert len(page["records"]) == 2
+        assert page["total"] == 5, "total 是全量 5 条，不是本页 2 条"
+        # 过滤后的 total 只算命中：a 有 2 条事件 + 1 条审计
+        by_skill = svc.assessment_feed_page(limit=2, offset=0, skill_id="a")
+        assert by_skill["total"] == 3
+        assert all(r["skill_id"] == "a" for r in by_skill["records"])
+
+    def test_audit_log_page_total_是全量(self, svc):
+        audit = [
+            {"ts": f"2026-01-01T0{i}:00:00", "kind": "review", "skill_id": "a",
+             "actor": "admin", "reason": f"r{i}", "verdict": ""}
+            for i in range(5)
+        ]
+        self._wire(svc, [], audit)
+        page = svc.audit_log_page(limit=2, offset=0)
+        assert len(page["records"]) == 2 and page["total"] == 5
+        assert svc.audit_log_page(limit=10, offset=2)["total"] == 5
+
+    def test_assessment_feed_仍返回列表(self, svc):
+        """旧调用方（返回 list）保持兼容：分页切片语义不变。"""
+        events = [{"ts": f"2026-01-01T0{i}:00:00", "kind": "auto", "skill_id": "a",
+                   "verdict": "ok", "summary": f"e{i}"} for i in range(3)]
+        self._wire(svc, events, [])
+        page = svc.assessment_feed(limit=2, offset=1)
+        assert [r["detail"] for r in page] == ["e1", "e0"]

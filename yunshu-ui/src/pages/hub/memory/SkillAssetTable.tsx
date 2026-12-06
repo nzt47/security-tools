@@ -265,7 +265,7 @@ export default function SkillAssessManager() {
   const exportOverview = async () => {
     try {
       const [a, e] = await Promise.all([
-        hubGet<{ records?: { ts?: string; event?: string; skill_id?: string; actor?: string; reason?: string }[] }>(`${SKILLS_MGMT_REVIEW_AUDIT}?limit=500`),
+        hubGet<{ records?: { ts?: string; event?: string; skill_id?: string; actor?: string; reason?: string }[]; total?: number }>(`${SKILLS_MGMT_REVIEW_AUDIT}?limit=500`),
         hubGet<{ records?: AssessmentEv[] }>(`${SKILLS_MGMT_ASSESS_EVENTS}?limit=200`),
       ])
       const esc = (s?: string) => `"${String(s ?? '').replace(/"/g, '""')}"`
@@ -279,6 +279,11 @@ export default function SkillAssessManager() {
       el.download = `skills-assess-overview-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`
       el.click()
       URL.revokeObjectURL(el.href)
+      // 审计上限 500：被截断时如实说（真 total 由后端给，不再拿本页条数冒充）
+      const auditTotal = typeof a.total === 'number' ? a.total : (a.records?.length ?? 0)
+      if (auditTotal > (a.records?.length ?? 0)) {
+        setMsg(`已导出：审计仅含最近 ${a.records?.length ?? 0} 条（共 ${auditTotal} 条，单次上限 500）`)
+      }
     } catch (err) {
       setMsg(`导出总览失败：${err instanceof Error ? err.message : String(err)}`)
     }
@@ -1723,6 +1728,7 @@ function FeedModal({ onClose, onPick }: { onClose: () => void; onPick?: (skillId
   type FeedItem = { kind?: string; ts?: string; skill_id?: string; tag?: string; detail?: string }
   const PAGE = 60
   const [items, setItems] = useState<FeedItem[]>([])
+  const [total, setTotal] = useState<number | null>(null)
   const [busy, setBusy] = useState(true)
   const [hasMore, setHasMore] = useState(false)
   const [err, setErr] = useState('')
@@ -1734,12 +1740,15 @@ function FeedModal({ onClose, onPick }: { onClose: () => void; onPick?: (skillId
     if (!append) setBusy(true)
     try {
       const q = filterId.trim() ? `&skill_id=${encodeURIComponent(filterId.trim())}` : ''
-      const r = await hubGet<{ records?: FeedItem[] }>(`${SKILLS_MGMT_ASSESS_FEED}?limit=${PAGE}&offset=${offset}${q}`)
+      const r = await hubGet<{ records?: FeedItem[]; total?: number }>(`${SKILLS_MGMT_ASSESS_FEED}?limit=${PAGE}&offset=${offset}${q}`)
       const recs = Array.isArray(r.records) ? r.records : []
+      // total = 过滤后的**全量**行数（后端真计数，不是本页条数）；缺字段时退回旧判据
+      const totalRows = typeof r.total === 'number' ? r.total : null
       const next = append ? [...baseRef.current, ...recs] : recs
       baseRef.current = next
       setItems(next)
-      setHasMore(recs.length === PAGE)
+      setTotal(totalRows)
+      setHasMore(totalRows != null ? next.length < totalRows : recs.length === PAGE)
     } catch (e) { setErr(`动态加载失败：${e instanceof Error ? e.message : String(e)}`) }
     finally { setBusy(false) }
   }, [filterId])
@@ -1755,7 +1764,9 @@ function FeedModal({ onClose, onPick }: { onClose: () => void; onPick?: (skillId
   return (
     <ModalShell title="动态中心（评估 + 人工复核）" onClose={onClose}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <span className="text-caption text-slate-500">已加载 {items.length} 条（时间倒序，分页加载）</span>
+        <span className="text-caption text-slate-500">
+          {total != null ? `共 ${total} 条 · 已加载 ${items.length} 条` : `已加载 ${items.length} 条`}（时间倒序，分页加载）
+        </span>
         <div className="flex items-center gap-1" role="tablist" aria-label="动态类型">
           {([
             ['all', '全部', items.length],

@@ -1316,16 +1316,19 @@ class SkillsMgmtService:
                 })
         return records[-max(1, limit):][::-1]
 
-    def assessment_feed(self, limit: int = 100, offset: int = 0,
-                        skill_id: str = "") -> List[Dict[str, Any]]:
-        """“全部动态”聚合流：评估事件 + 人工复核审计，按时间倒序 + 分页。
+    #: 动态流「全量计数」的扫描上限（源是**当天**事件文件 + 审计文件，实测都在 MB 以内；
+    #: 设上限只为防御异常膨胀，不让一次请求把内存吃光）
+    FEED_SCAN_LIMIT = 100000
 
-        skill_id 非空时仅保留该技能（精确 id 或包含匹配）相关记录。
-        术语纪律（TASK-S0-01）：记录 kind 由旧 digest 更名 assess（评审语义）。
+    def _assessment_feed_rows(self, skill_id: str = "") -> List[Dict[str, Any]]:
+        """动态流的**全部**行（评估事件 + 人工复核审计，时间倒序）——分页与 total 共用一份
+
+        【为什么要把"全量行"和"分页"拆开】此前 total 直接写 len(本页) ⇒ 界面永远只能显示
+        「本页 N 条」（口径 §21）。真 total 必须对**过滤后的全量行**计数，且与列表共用
+        同一份过滤条件（同一函数产出），否则两个数会各说一套。
         """
-        need = max(1, limit) + max(0, offset)
-        events = self.assessment_events(limit=need)
-        audit = self.audit_log(limit=need)
+        events = self.assessment_events(limit=self.FEED_SCAN_LIMIT)
+        audit = self.audit_log(limit=self.FEED_SCAN_LIMIT)
         feed: List[Dict[str, Any]] = []
         for e in events:
             feed.append({"kind": "assess", "ts": e.get("ts", ""),
@@ -1343,7 +1346,30 @@ class SkillsMgmtService:
         # 读侧防御：丢掉未来时间戳（存量污染的 2027 记录见 is_future_timestamp 的说明）
         feed = [r for r in feed if not is_future_timestamp(r.get("ts", ""))]
         feed.sort(key=lambda r: str(r.get("ts", "")), reverse=True)
-        return feed[offset: offset + max(1, limit)]
+        return feed
+
+    def assessment_feed(self, limit: int = 100, offset: int = 0,
+                        skill_id: str = "") -> List[Dict[str, Any]]:
+        """“全部动态”聚合流：评估事件 + 人工复核审计，按时间倒序 + 分页。
+
+        skill_id 非空时仅保留该技能（精确 id 或包含匹配）相关记录。
+        术语纪律（TASK-S0-01）：记录 kind 由旧 digest 更名 assess（评审语义）。
+        """
+        rows = self._assessment_feed_rows(skill_id)
+        return rows[offset: offset + max(1, limit)]
+
+    def assessment_feed_page(self, limit: int = 100, offset: int = 0,
+                             skill_id: str = "") -> Dict[str, Any]:
+        """动态流的一页 + **真 total**（过滤后的全量行数，不是本页条数）"""
+        rows = self._assessment_feed_rows(skill_id)
+        return {"records": rows[offset: offset + max(1, limit)], "total": len(rows)}
+
+    def audit_log_page(self, limit: int = 100, offset: int = 0,
+                       skill_id: str = "", since: str = "") -> Dict[str, Any]:
+        """人工复核审计的一页 + **真 total**（与本页共用同一份过滤条件）"""
+        rows = self.audit_log(limit=self.FEED_SCAN_LIMIT, skill_id=skill_id,
+                              offset=0, since=since)
+        return {"records": rows[offset: offset + max(1, limit)], "total": len(rows)}
 
     def digest_feed(self, limit: int = 100, offset: int = 0,
                     skill_id: str = "") -> List[Dict[str, Any]]:

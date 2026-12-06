@@ -170,6 +170,28 @@ describe('SkillAssetTable（LLM 统一表）', () => {
     expect(screen.getByText(/强发理由/)).toBeTruthy()
   })
 
+  it('动态中心：显示后端全量 total（不是本页条数），加载更多按真总数判断', async () => {
+    setup()
+    api.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/skills-mgmt') return { items: [{ id: 'alpha', name: 'Alpha', status: 'published', enabled: true }] }
+      if (url.includes('/assess/events')) return { records: [] }
+      if (url.startsWith('/api/skills-mgmt/assess/feed')) {
+        return {
+          records: [
+            { kind: 'assess', skill_id: 'alpha', tag: 'ok', detail: '自动评估通过', ts: '2026-10-28T10:00:00+08:00' },
+          ],
+          total: 5,
+        }
+      }
+      if (url === '/api/skills-mgmt/classes') return { groups: [] }
+      return { ok: true, records: [] }
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '动态中心' }))
+    // total 来自信封顶层（后端全量计数）；只加载了 1 条也必须显示 5
+    expect(await screen.findByText(/共 5 条 · 已加载 1 条/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /加载更多/ })).toBeTruthy()
+  })
+
   it('近 7 日使用列：命中/注入/执行来自台账统计（带脚本技能）', async () => {
     api.getEnvelope.mockResolvedValue({ installed: [{ id: 'alpha', name: 'Alpha', enabled: true }], available: [] })
     api.hubGet.mockImplementation(async (url: string) => {
