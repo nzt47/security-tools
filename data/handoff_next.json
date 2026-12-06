@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-06T13:20:00+08:00",
+ "updated_at": "2026-12-06T13:25:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1854,7 +1854,7 @@
    "priority": "P2",
    "title": "带走备份层：定时备份 + 产物校验 + 保留清理 + 失败告警（待 Owner 拍板）",
    "criteria": "评估结论见 docs/plan/2026-12-06-带走备份器评估与方案.md。不新增独立模块/插件/页面，复用 takeaway 构建器与现有 status 面。Phase 0：构建复制 SQLite 改 sqlite3 在线备份并排除 -wal/-shm；Phase 1：agent/subagent/takeaway_backup.py（plan/run/verify/prune/last.json）+ app_server 每日 03:00 默认关闭 + 空间闸 + 依赖闸 409 落失败 + 消息中心告警 + CLI；不新增路由/页面。",
-   "next": "待 Owner 拍板 7 项（RPO/目的地/定时包是否带 .env/保留策略/UI 历史/加密/lifetrace），然后按 E0→E1→E2/E3 开工；验收判据见方案 §7（--plan 只读、verify 0 mismatch、并发拒绝、空间不足不产半包、prune 保最新、失败进消息中心）。"
+   "next": "Owner 2026-12-06 13:1x 已拍板：RPO 24h/03:00（可改）；dest 先 D:/yunshu-backups（可改）；定时包带 .env；保留 7 日+4 周（可改）；要 UI 历史条；加密暂不做但留开关（默认关，开启 fail-closed）；lifetrace 不进日备，health+replays 建议进日备（待 Owner 最后确认）。定稿见方案 §9。开工顺序 E0→E1→E2/E3；验收见 §7。"
   }
  ]
 }
