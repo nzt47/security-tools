@@ -295,6 +295,7 @@
 | 2026-12-06 | `e8dcfff` | 92.3% (12/13) | 0 | 1 | 60.55 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-06 | `fab7bed` | 92.3% (12/13) | 0 | 1 | 80.84 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-06 | `a530ea2` | 92.3% (12/13) | 0 | 1 | 55.88 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-07 | `3e2ba47` | 100.0% (10/10) | 0 | 0 | 83.85 | — | 0 | ↑ | feat(ui): 「消息与通道」移入操作桶（key 不变）+ 通道只出不进的注释纠偏 |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
