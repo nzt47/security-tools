@@ -550,3 +550,23 @@ class TestExport:
         from agent.server_auth import REQUIRES_TOKEN_ATTR
         view = client.application.view_functions["api_assets_export"]
         assert getattr(view, REQUIRES_TOKEN_ATTR, False) is True
+
+
+class TestWriteRoutesProtected:
+    """写路由：`@require_token` 必须在 `@trace_route` **外层**（口径 §21）
+
+    `trace_route` 的 wrapper 不用 `functools.wraps`（只手工拷 `__name__/__doc__`）⇒ 放内层会把
+    `REQUIRES_TOKEN_ATTR` 丢掉：运行期仍拦得住，但 `find_shadowed_exemptions` 对这条路由**静默失明**。
+    2026-12-08 加 PUT 时发现本模块 6 条写路由里 5 条是反的，一并修正并用例钉住。
+    """
+
+    def test_所有写路由都带_REQUIRES_TOKEN_ATTR(self, client):
+        from agent.server_auth import REQUIRES_TOKEN_ATTR
+
+        app = client.application
+        writes = [r for r in app.url_map.iter_rules()
+                  if r.rule.startswith("/api/assets") and (r.methods & {"POST", "PUT", "DELETE"})]
+        assert writes, "至少要覆盖 add / update / delete"
+        missing = [r.endpoint for r in writes
+                   if not getattr(app.view_functions[r.endpoint], REQUIRES_TOKEN_ATTR, False)]
+        assert missing == [], f"这些写路由的 require_token 放错层：{missing}"

@@ -328,8 +328,8 @@ def register_routes(app, state):
             return jsonify({"ok": False, "error": _internal_error(e)}), 500
 
     @app.route("/api/assets/<category>/<item_id>", methods=["DELETE"])
-    @trace_route("Assets")
     @require_token
+    @trace_route("Assets")
     def api_assets_delete(category, item_id):
         """删除指定资产项"""
         try:
@@ -356,8 +356,8 @@ def register_routes(app, state):
             return jsonify({"ok": False, "error": _internal_error(e)}), 500
 
     @app.route("/api/assets/<category>/<item_id>", methods=["PUT"])
-    @trace_route("Assets")
     @require_token
+    @trace_route("Assets")
     def api_assets_update(category, item_id):
         """编辑本地账本里的资产条目（子系统条目只读）
 
@@ -403,8 +403,8 @@ def register_routes(app, state):
             return jsonify({"ok": False, "error": _internal_error(e)}), 500
 
     @app.route("/api/assets/<category>", methods=["POST"])
-    @trace_route("Assets")
     @require_token
+    @trace_route("Assets")
     def api_assets_add(category):
         """添加资产项到指定类别"""
         try:
@@ -433,8 +433,8 @@ def register_routes(app, state):
             return jsonify({"ok": False, "error": _internal_error(e)}), 500
 
     @app.route("/api/assets/backup", methods=["POST"])
-    @trace_route("Assets")
     @require_token
+    @trace_route("Assets")
     def api_assets_backup():
         """创建资产备份"""
         try:
@@ -485,8 +485,8 @@ def register_routes(app, state):
             return jsonify({"ok": False, "error": _internal_error(e)}), 500
 
     @app.route("/api/assets/backup/<backup_id>", methods=["DELETE"])
-    @trace_route("Assets")
     @require_token
+    @trace_route("Assets")
     def api_assets_backup_delete(backup_id):
         """删除指定备份"""
         try:
@@ -501,8 +501,8 @@ def register_routes(app, state):
             return jsonify({"ok": False, "error": _internal_error(e)}), 500
 
     @app.route("/api/assets/restore", methods=["POST"])
-    @trace_route("Assets")
     @require_token
+    @trace_route("Assets")
     def api_assets_restore():
         """从备份恢复资产数据"""
         try:
