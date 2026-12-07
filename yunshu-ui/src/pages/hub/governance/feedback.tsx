@@ -18,9 +18,9 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  BookOpen, CheckCircle2, FileText, Loader2, MessageSquare, RefreshCw, Save, Send, Star,
+  BookOpen, CheckCircle2, FileText, Loader2, MessageSquare, Pencil, RefreshCw, Save, Send, Star,
 } from 'lucide-react'
-import { Button, CodeBlock, ErrorBox, hubGet, hubPost, Input, ModalBase, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
+import { Button, CodeBlock, ErrorBox, hubGet, hubPost, hubPut, Input, ModalBase, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
 import {
   FEEDBACK_LIST,
   FEEDBACK_QUALITY_CASES,
@@ -62,6 +62,11 @@ interface Summary {
 // 现在一个列表 + 「分类」筛选（全部 / 开发随记）+ 就地记一条；不再单开 Tab。
 type Tab = 'list' | 'report' | 'cases' | 'submit'
 
+//: 编辑时可选分类（与后端 FeedbackCategory 枚举一致，外加工作台自用的 dev-note）
+const EDIT_CATEGORIES = [
+  'other', 'quality', 'accuracy', 'relevance', 'completeness', 'speed', 'safety', 'usability', 'dev-note',
+]
+
 export default function FeedbackCenter() {
   const [tab, setTab] = useState<Tab>('list')
   const [busy, setBusy] = useState('')
@@ -77,6 +82,8 @@ export default function FeedbackCenter() {
   const [categoryFilter, setCategoryFilter] = useState('')
   const [noteText, setNoteText] = useState('')
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null)
+  //: 「未解决可再编辑」的编辑态（Owner 反馈 #56）。已解决的条目不给入口，后端也会 409。
+  const [editing, setEditing] = useState<{ id: string; comment: string; category: string; rating: string } | null>(null)
 
   const [report, setReport] = useState<Record<string, unknown> | null>(null)
   const [cases, setCases] = useState<Record<string, unknown>[]>([])
@@ -164,6 +171,33 @@ export default function FeedbackCenter() {
       const d = pickData<Record<string, unknown>>(r)
       setDetail((d ?? r) as Record<string, unknown>)
     } catch (e) { fail('读取反馈详情失败', e) } finally { setBusy('') }
+  }
+
+  const startEdit = (r: FeedbackRow) => {
+    const id = String(r.feedback_id ?? r.id ?? '')
+    setEditing({
+      id,
+      comment: String(r.comment ?? ''),
+      category: String(r.category ?? 'other'),
+      rating: String(r.rating ?? 0),
+    })
+    setErr(''); setMsg('')
+  }
+
+  const saveEdit = async () => {
+    if (!editing) return
+    setBusy('edit:' + editing.id); setErr(''); setMsg('')
+    try {
+      const r = await hubPut<{ success?: boolean; error?: string }>(feedbackById(editing.id), {
+        comment: editing.comment,
+        category: editing.category,
+        rating: Number(editing.rating || 0),
+      })
+      if (r?.success === false) { setErr('保存失败：' + (r.error || 'success=false')); return }
+      setMsg('已保存修改：' + editing.id)
+      setEditing(null)
+      await loadList()
+    } catch (e) { fail('保存失败', e) } finally { setBusy('') }
   }
 
   const resolve = async (id: string) => {
@@ -311,6 +345,11 @@ export default function FeedbackCenter() {
                     <span className="font-mono text-micro text-slate-600">{r.created_at_iso ?? ''}</span>
                     <span className="ml-auto flex items-center gap-1">
                       <Button type="button" variant="default" size="xs" onClick={() => void openDetail(id)} disabled={loading} aria-label={'查看反馈 ' + id}>详情</Button>
+                      {r.status !== 'resolved' && (
+                        <Button type="button" variant="default" size="xs" onClick={() => startEdit(r)} disabled={loading} aria-label={'编辑反馈 ' + id}>
+                          <Pencil size={11} /> 编辑
+                        </Button>
+                      )}
                       <Button type="button" variant="accent" size="xs" onClick={() => void resolve(id)} disabled={loading || r.status === 'resolved'} aria-label={'解决反馈 ' + id}>
                         {busy === 'resolve:' + id ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle2 size={11} />} 标记已解决
                       </Button>
@@ -336,6 +375,59 @@ export default function FeedbackCenter() {
               bodyClassName="space-y-2"
             >
               <CodeBlock maxH={400}>{JSON.stringify(detail, null, 2)}</CodeBlock>
+            </ModalBase>
+          )}
+
+          {/* 未解决可再编辑：改评论/分类/评分；已解决走 409（结论不能被事后改写） */}
+          {editing && (
+            <ModalBase
+              open
+              onClose={() => setEditing(null)}
+              title="编辑反馈"
+              closeButton
+              width="max-w-2xl"
+              scrollable
+              bodyClassName="space-y-2"
+              footer={(
+                <>
+                  <Button type="button" variant="default" size="sm" onClick={() => setEditing(null)}>取消</Button>
+                  <Button type="button" variant="primary" size="sm" onClick={() => void saveEdit()} disabled={loading}>
+                    {busy === 'edit:' + editing.id ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 保存
+                  </Button>
+                </>
+              )}
+            >
+              <div className="text-micro text-slate-500">只改这一条的内容；标记已解决后不可再编辑（要补充请新提一条）。</div>
+              <Textarea
+                size="md"
+                rows={6}
+                aria-label="编辑反馈内容"
+                value={editing.comment}
+                onChange={(e) => setEditing({ ...editing, comment: e.target.value })}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1 text-caption text-slate-400">
+                  分类
+                  <Select
+                    size="sm"
+                    value={editing.category}
+                    onChange={(v) => setEditing({ ...editing, category: v })}
+                    aria-label="编辑反馈分类"
+                    hidePlaceholder
+                    options={EDIT_CATEGORIES.map((c) => ({ label: c, value: c }))}
+                  />
+                </label>
+                <label className="flex items-center gap-1 text-caption text-slate-400">
+                  评分(0-5)
+                  <Input
+                    size="sm"
+                    className="w-16"
+                    value={editing.rating}
+                    onChange={(e) => setEditing({ ...editing, rating: e.target.value })}
+                    aria-label="编辑反馈评分"
+                  />
+                </label>
+              </div>
             </ModalBase>
           )}
         </div>

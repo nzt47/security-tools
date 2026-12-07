@@ -30,6 +30,8 @@ SYSTEM_ROOT = Path(os.environ.get("SystemRoot", r"C:\Windows"))
 WSCRIPT = SYSTEM_ROOT / "System32" / "wscript.exe"
 POWERSHELL = SYSTEM_ROOT / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 PYTHON_EXE = Path(sys.executable)
+#: 无控制台解释器（反馈快照这类"生成完就退出"的入口用它，双击不闪黑窗）
+PYTHONW_EXE = PYTHON_EXE.with_name("pythonw.exe")
 
 #: 观察窗入口（可见窗口，只读）—— 与隐藏启动器分开，因为它是**故意**可见的那一个
 OBSERVER_BAT = REPO_ROOT / "observe_yunshu.bat"
@@ -43,6 +45,11 @@ SHORTCUTS = [
      "打开云枢后台观察窗（只读：健康/版本/单位/覆盖/最近错误；关掉不影响后端）", OBSERVER_BAT),
     ("云枢看护.lnk", "watchdog",
      "手动启动云枢看护进程（每 30s 探活，连续 3 次失败自动重启后端；无控制台窗口）", None),
+    # 【2026-12-08】反馈中心离线只读快照：不启动后端也能看（Owner 反馈 #56）。
+    # 目标用 pythonw（生成完就退出，不留控制台）；(exe, args) 形态见 build_command。
+    ("云枢反馈快照.lnk", None,
+     "生成并打开反馈中心只读快照（不需要云枢在跑；只读 data/feedback/feedback.db）",
+     (PYTHONW_EXE, r'scripts\offline_snapshot.py --open')),
 ]
 
 #: 快捷方式窗口样式：1 = 常规窗口（wscript 自身没有控制台 ⇒ 不会出现黑窗）
@@ -61,7 +68,10 @@ def build_command(desktop: Path) -> str:
     parts = ["$ws = New-Object -ComObject WScript.Shell"]
     for name, mode, desc, target in SHORTCUTS:
         link = desktop / name
-        if target is None:
+        if isinstance(target, tuple):
+            # (exe, args)：给"非 wscript 启动器"的一类入口（如 pythonw 跑一个脚本）
+            exe, args = str(target[0]), str(target[1])
+        elif target is None:
             exe, args = WSCRIPT, '"%s" %s' % (LAUNCHER, mode)
         else:
             exe, args = target, ""
@@ -104,8 +114,11 @@ def main(argv=None) -> int:
         print("[ERROR] 创建快捷方式失败：%s" % ((proc.stderr or "").strip()[:500] or proc.returncode))
         return 1
     for name, mode, _desc, target in SHORTCUTS:
-        what = (target or LAUNCHER).name
-        print("[OK] %s -> %s %s" % (desktop / name, what, mode if target is None else ""))
+        if isinstance(target, tuple):
+            what, extra = Path(str(target[0])).name, str(target[1])
+        else:
+            what, extra = (target or LAUNCHER).name, (mode if target is None else "")
+        print("[OK] %s -> %s %s" % (desktop / name, what, extra))
     return 0
 
 

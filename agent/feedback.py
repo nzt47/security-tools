@@ -26,6 +26,18 @@ from agent.logging_utils import log_dict
 logger = logging.getLogger(__name__)
 
 
+class FeedbackNotFound(ValueError):
+    """反馈不存在（路由翻 404）"""
+
+
+class FeedbackAlreadyResolved(PermissionError):
+    """已标记解决 ⇒ 不允许再编辑（路由翻 409）
+
+    【为什么不是"静默放过"】已解决意味着结论已经落地（可能进了知识/优质案例），
+    再改原文会让"当时的结论"和"现在的内容"对不上；要改就新提一条反馈。
+    """
+
+
 class FeedbackType(Enum):
     """反馈类型枚举"""
     LIKE = "like"           # 点赞（正面反馈）
@@ -899,6 +911,75 @@ class FeedbackManager:
         except Exception as e:
             logger.error(log_dict({'module_name': 'feedback', 'action': 'resolve_feedback', 'error': str(e), 'level': 'ERROR'}))
             raise
+
+    #: 可编辑字段 → 数据库列（**白名单**：列名是拼进 SQL 的，绝不接受调用方给的列名）
+    EDITABLE_COLUMNS: Dict[str, str] = {
+        "comment": "comment",
+        "category": "category",
+        "rating": "rating",
+    }
+
+    def update_feedback(self, feedback_id: str, *,
+                        comment: Optional[str] = None,
+                        category: Optional[str] = None,
+                        rating: Optional[int] = None) -> FeedbackRecord:
+        """编辑一条**未解决**的反馈（评论 / 分类 / 评分）
+
+        Args:
+            feedback_id: 反馈 id
+            comment/category/rating: 只更新传了的字段（None = 不动）
+
+        Raises:
+            FeedbackNotFound: 不存在
+            FeedbackAlreadyResolved: 已解决（含并发：更新语句本身带 status != 'resolved' 条件）
+            ValueError: 没有可更新字段 / rating 非法
+        """
+        self.initialize()
+        feedback = self.get_feedback(feedback_id)
+        if not feedback:
+            raise FeedbackNotFound("反馈不存在: %s" % feedback_id)
+        if feedback.status == FeedbackStatus.RESOLVED.value:
+            raise FeedbackAlreadyResolved("已标记解决的反馈不能再编辑（要补充请新提一条）")
+
+        sets: List[str] = []
+        params: List[Any] = []
+        if comment is not None:
+            sets.append(self.EDITABLE_COLUMNS["comment"] + " = ?")
+            params.append(str(comment))
+        if category is not None:
+            sets.append(self.EDITABLE_COLUMNS["category"] + " = ?")
+            params.append(str(category))
+        if rating is not None:
+            try:
+                value = int(rating)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("rating 必须是 0-5 的整数") from exc
+            if value < 0 or value > 5:
+                raise ValueError("rating 必须是 0-5 的整数")
+            sets.append(self.EDITABLE_COLUMNS["rating"] + " = ?")
+            params.append(value)
+        if not sets:
+            raise ValueError("没有可更新的字段（只支持 comment / category / rating）")
+
+        with self._write_lock, self._get_conn() as conn:
+            cursor = conn.cursor()
+            # 条件里再判一次 status：并发"先编辑后标记解决"时，后到的编辑不许覆盖结论
+            cursor.execute(
+                "UPDATE feedback SET " + ", ".join(sets) + ", updated_at = ? "
+                "WHERE feedback_id = ? AND status != ?",
+                (*params, time.time(), feedback_id, FeedbackStatus.RESOLVED.value),
+            )
+            conn.commit()
+            if cursor.rowcount == 0:
+                raise FeedbackAlreadyResolved("已标记解决的反馈不能再编辑（要补充请新提一条）")
+
+        updated = self.get_feedback(feedback_id)
+        logger.info(log_dict({'module_name': 'feedback', 'action': 'update_feedback',
+                              'feedback_id': feedback_id, 'fields': sorted(
+                                  k for k, v in (("comment", comment), ("category", category),
+                                                 ("rating", rating)) if v is not None),
+                              'level': 'INFO'}))
+        return updated
 
     def generate_feedback_report(self, days: int = 7) -> Dict[str, Any]:
         """生成反馈分析报告

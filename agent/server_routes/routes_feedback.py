@@ -200,6 +200,51 @@ def register_routes(app, state):
                 "code": "INTERNAL_ERROR"
             }), 500
 
+    @app.route('/api/feedback/<feedback_id>', methods=['PUT'])
+    @require_token
+    @trace_route("Feedback")
+    def update_feedback_route(feedback_id):
+        """编辑一条**未解决**的反馈（comment / category / rating）
+
+        【为什么只认这三个字段】已解决之后 status/resolved_at/analysis_result 都是"结论"，
+        允许编辑它们等于让结论可被事后改写；要补充就新提一条（409 会这么说）。
+        """
+        from agent.feedback import (
+            FeedbackAlreadyResolved,
+            FeedbackNotFound,
+            get_feedback_manager,
+        )
+
+        try:
+            data = request.get_json(silent=True) or {}
+            payload = {k: data[k] for k in ('comment', 'category', 'rating') if k in data}
+            if not payload:
+                return jsonify({
+                    "success": False,
+                    "error": "没有可更新的字段（只支持 comment / category / rating）",
+                    "code": "NO_FIELDS"
+                }), 400
+
+            manager = get_feedback_manager()
+            record = manager.update_feedback(feedback_id, **payload)
+            return jsonify({"success": True, "data": record.to_dict()}), 200
+
+        except FeedbackNotFound as e:
+            return jsonify({"success": False, "error": _safe(e, logger),
+                            "code": "NOT_FOUND"}), 404
+        except FeedbackAlreadyResolved as e:
+            # 409：结论已落地，再编辑会让"当时的结论"和"现在的内容"对不上
+            return jsonify({"success": False, "error": _safe(e, logger),
+                            "code": "ALREADY_RESOLVED"}), 409
+        except ValueError as e:
+            return jsonify({"success": False, "error": _safe(e, logger),
+                            "code": "INVALID"}), 400
+        except Exception as e:
+            logger.error(log_dict({'module_name': 'routes_feedback', 'action': 'update_feedback',
+                                   'error': str(e), 'level': 'ERROR'}))
+            return jsonify({"success": False, "error": _safe(e, logger),
+                            "code": "INTERNAL_ERROR"}), 500
+
     @app.route('/api/feedback/<feedback_id>/resolve', methods=['POST'])
     @trace_route("Feedback")
     @require_token
