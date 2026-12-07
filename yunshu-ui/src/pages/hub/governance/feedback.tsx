@@ -328,6 +328,8 @@ export default function FeedbackCenter() {
               {busy === 'list' ? <Loader2 size={11} className="animate-spin" /> : null} 查询
             </Button>
             <span className="text-micro text-slate-600">共 {total} 条（最多显示 50）</span>
+            {/* Owner #56：云枢没启动时也能看 —— 就地告诉入口，别让人去翻文档 */}
+            <span className="text-micro text-slate-500">云枢没启动时：双击桌面「云枢反馈快照」看只读快照（反馈 + 本地资产）</span>
           </div>
 
           <div className="flex flex-col gap-1">
