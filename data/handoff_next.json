@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-08T00:35:00+08:00",
+ "updated_at": "2026-12-08T02:20:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1914,11 +1914,11 @@
   },
   {
    "id": "assets-offline-readonly-viewer",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "反馈中心 / 资产管理 想在云枢不启动时也能打开（需要独立只读查看器）",
    "criteria": "Owner 反馈 #56（2026-12-07 23:34）。现状两者都是仓内 Flask 页面（/api/assets/*、/api/notification/* 需令牌 + 后端进程），后端没起就打不开。",
-   "next": "待 Owner 选形态：① 单文件 HTML（读导出快照）② 本地 EXE/脚本（直读 sqlite/jsonl，只读）③ 托盘小程序。选定后按新页面交付（页面说明 + 联机帮助 + ui:check），并明确「只读、不启第二个后端」。"
+   "next": "待 Owner 选形态：① 单文件 HTML（读导出快照）② 本地 EXE/脚本（直读 sqlite/jsonl，只读）③ 托盘小程序。选定后按新页面交付（页面说明 + 联机帮助 + ui:check），并明确「只读、不启第二个后端」。 2026-12-08 落地反馈中心的只读快照（scripts/offline_snapshot.py + 桌面「云枢反馈快照」，自包含 HTML、只读 feedback.db）；资产/提示词/记忆的扩展见 offline-snapshot-assets。"
   },
   {
    "id": "assets-edit-local-items",
@@ -1927,6 +1927,22 @@
    "title": "资产管理：本地条目可编辑（PUT）+ 添加框改多行（Owner 反馈 #54）",
    "criteria": "Owner 2026-12-07 反馈：添加框能否拉大、已有条目能否编辑。原实现只有单行 Input + 添加/删除，既不能多行也不能改。",
    "next": "2026-12-08 落地 2f1082825：PUT /api/assets/<cat>/<id>（只认 title/name/description，其余字段丢弃）+ 前端 Textarea(3 行、Ctrl+Enter 提交) + 行内「编辑」进同一草稿区；切类别放弃未保存编辑。用例：后端 48 passed（+5）、前端 assets.test.tsx 2 passed；ui:check 全绿。真机 CDP 走通 添加→编辑→保存→删除，截图 data/_shots/91-assets-edit.png，探针数据已删。部署 2f1082825 / index-CIb_AS8a.js / pid 45328（Ctrl+F5）。"
+  },
+  {
+   "id": "feedback-edit-unresolved",
+   "status": "done",
+   "priority": "P3",
+   "title": "反馈中心：未标记已解决的反馈可再编辑（Owner 反馈 #56）",
+   "criteria": "原实现只有 提交/详情/标记已解决，没有任何编辑入口；已解决后也不该再改（结论会被事后改写）。",
+   "next": "2026-12-08 落地 d4d2558ac：PUT /api/feedback/<id>（comment/category/rating 白名单，UPDATE 自带 status != resolved 条件）+ 前端弹窗编辑（已解决行不渲染入口）；用例后端 11 + 前端 1；真机 pending 200 / resolved 409；部署 d4d2558ac / index-C4SdClxK.js / pid 46284。"
+  },
+  {
+   "id": "offline-snapshot-assets",
+   "status": "open",
+   "priority": "P3",
+   "title": "离线只读快照扩展到资产/提示词/记忆（现在只覆盖反馈表）",
+   "criteria": "feedback 快照已落地并可双击打开；资产（data/assets/*.json + 记忆/提示词的真实子系统读数）、通知中心还没进快照。",
+   "next": "按 scripts/offline_snapshot.py 的同一形态扩：新增 --section assets 之类，读各自真源（不是读页面接口），仍保持自包含 HTML + 只读 + 不造库；每节加一条转义/无库用例。等 Owner 说要不要做。"
   }
  ]
 }
