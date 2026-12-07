@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-07T23:40:00+08:00",
+ "updated_at": "2026-12-08T00:05:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1903,6 +1903,22 @@
    "title": "看护任务运行期再次被删（141 操作者 AdminWT / 7 秒前刚跑完）：已补每日自检 + 开 4688",
    "criteria": "2026-12-07 21:05 服务看护脚本报 task=MISSING；Operational 141：操作者 DESKTOP-CN00D5I\\AdminWT，删除发生在任务自身跑完 7 秒后（20:59:00 触发→20:59:08 完成→20:59:15 删除）。当时服务仍在跑（端口在听、owner AdminWT），部署收尾自愈只在部署时跑 ⇒ 运行期没人重建。Defender 无命中；当时未开进程创建审计，无法定位具体进程。",
    "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。"
+  },
+  {
+   "id": "assets-memory-source-truth",
+   "status": "open",
+   "priority": "P3",
+   "title": "资产管理「记忆数据」显示的是对话缓冲（18 条），不是长期记忆：等 Owner 定真源",
+   "criteria": "Owner 反馈 #53（2026-12-07 23:34）问「为什么记忆数据只有 18 条」。核对：/api/assets/memory 与 /api/memory/overview 同源（MemoryManager 的消息缓冲），18 条是压缩前的最近消息（memory_cleared=557 次）；长期记忆另有三份且互相不一致：data/memory/agent_memory.json 1,659 条（最后写 9-30）、agent_memory_vec.db 的 meta_agent_memory 837 行（最后写 12-01）、long_term.db 5 行、holographic.db memory_items 0 行。",
+   "next": "等 Owner 定「记忆数据」指哪一份（1,659 旧 JSON / 837 向量 / 含 long_term 的合并口径）。定了再改 routes_assets 的真源 + 用例 + docs/ui/页面说明（不动记忆子系统本身）；未定前保持只读、不改语义。"
+  },
+  {
+   "id": "assets-offline-readonly-viewer",
+   "status": "open",
+   "priority": "P3",
+   "title": "反馈中心 / 资产管理 想在云枢不启动时也能打开（需要独立只读查看器）",
+   "criteria": "Owner 反馈 #56（2026-12-07 23:34）。现状两者都是仓内 Flask 页面（/api/assets/*、/api/notification/* 需令牌 + 后端进程），后端没起就打不开。",
+   "next": "待 Owner 选形态：① 单文件 HTML（读导出快照）② 本地 EXE/脚本（直读 sqlite/jsonl，只读）③ 托盘小程序。选定后按新页面交付（页面说明 + 联机帮助 + ui:check），并明确「只读、不启第二个后端」。"
   }
  ]
 }
