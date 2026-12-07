@@ -111,6 +111,34 @@ class TestGate:
         assert gate["ok"] is False and "JSON" in gate["baseline_error"]
 
 
+class TestSqliteSidecars:
+    """SQLite 边车（-wal / -shm）必须跟所属 db 同属一个条目
+
+    【2026-12-07 真机实伤】`data/orchestrator_config.db` 进 WAL 模式后长出
+    `-wal` / `-shm` 两个**顶层名** ⇒ 闸在真机报「新增未归类 2 个」（本机 CI 干净
+    checkout 看不到，因为它们是运行期文件）。边车不是"新种类"，也不能甩给
+    `data_rest` 兜底 —— 把 db 条目写成 `db*` 就同时认领三件，**文件集不变**
+    （它们原本就被兜底带走），只是归属从"兜底"变成"显式"。
+    """
+
+    def test_同库的_wal_shm_跟_db_同条目(self):
+        for rel in ("data/orchestrator_config.db",
+                    "data/orchestrator_config.db-wal",
+                    "data/orchestrator_config.db-shm"):
+            assert C.claimed_by_other_items(rel) is True, rel
+
+    def test_边车不算未归类(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        _scripts().main(["--repo", str(repo), "--write"])
+        for rel in ("data/orchestrator_config.db", "data/orchestrator_config.db-wal",
+                    "data/orchestrator_config.db-shm"):
+            p = tmp_path / rel
+            p.write_bytes(b"")
+        gate = C.takeaway_data_gate(str(repo))
+        assert gate["ok"] is True, gate
+        assert gate["unclassified"] == []
+
+
 class TestScript:
     def test_check_有新增时_exit1_干净时_exit0(self, tmp_path):
         repo = _make_repo(tmp_path)

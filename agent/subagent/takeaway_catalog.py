@@ -381,7 +381,7 @@ ITEMS: Tuple[CatalogItem, ...] = (
         SOURCE_FS, ("data/orchestration", "data/saga", "data/healing_incidents",
                     "data/transforms", "data/subagents", "data/liveshare",
                     "data/session_import", "data/inbox", "data/descriptors",
-                    "data/orchestrator_config.db", "data/task_history.jsonl",
+                    "data/orchestrator_config.db*", "data/task_history.jsonl",
                     "data/async_tasks.jsonl", "data/subagent_runs.json",
                     "data/approval_records.jsonl", "data/context_session_compress_base.json",
                     "data/cost_brake_state.json", "data/heartbeat_history.json",

@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-07T21:20:00+08:00",
+ "updated_at": "2026-12-07T23:40:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1902,7 +1902,7 @@
    "priority": "P1",
    "title": "看护任务运行期再次被删（141 操作者 AdminWT / 7 秒前刚跑完）：已补每日自检 + 开 4688",
    "criteria": "2026-12-07 21:05 服务看护脚本报 task=MISSING；Operational 141：操作者 DESKTOP-CN00D5I\\AdminWT，删除发生在任务自身跑完 7 秒后（20:59:00 触发→20:59:08 完成→20:59:15 删除）。当时服务仍在跑（端口在听、owner AdminWT），部署收尾自愈只在部署时跑 ⇒ 运行期没人重建。Defender 无命中；当时未开进程创建审计，无法定位具体进程。",
-   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。"
+   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。"
   }
  ]
 }
