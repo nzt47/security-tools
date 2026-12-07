@@ -301,6 +301,7 @@
 | 2026-12-07 | `7fff059` | 100.0% (10/10) | 0 | 0 | 54.59 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-07 | `37f5d56` | 100.0% (11/11) | 0 | 0 | 44.36 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-07 | `89c5dd5` | 100.0% (11/11) | 0 | 0 | 79.63 | — | 0 | ↑ | fix(ci): 重派生 route_ui_coverage（新增 PUT 改了 methods）+ ci_flake_rerun 编码崩溃 |
+| 2026-12-07 | `61c880b` | 100.0% (15/15) | 0 | 0 | 54.90 | — | 0 | ↑ | feat(snapshot): 离线快照扩到「本地资产」一节（反馈 + data/assets/*.json） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
