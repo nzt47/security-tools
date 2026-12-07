@@ -48,7 +48,7 @@ SHORTCUTS = [
     # 【2026-12-08】反馈中心离线只读快照：不启动后端也能看（Owner 反馈 #56）。
     # 目标用 pythonw（生成完就退出，不留控制台）；(exe, args) 形态见 build_command。
     ("云枢反馈快照.lnk", None,
-     "生成并打开反馈中心只读快照（不需要云枢在跑；只读 data/feedback/feedback.db）",
+     "生成并打开离线只读快照（反馈中心 + 本地资产；不需要云枢在跑，只读 data/feedback/feedback.db 与 data/assets/*.json）",
      (PYTHONW_EXE, r'scripts\offline_snapshot.py --open')),
 ]
 
