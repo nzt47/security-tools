@@ -55,6 +55,8 @@ describe('AssetsPage', () => {
 
     // 等列表上屏
     expect(await screen.findByText('本地补录')).toBeTruthy()
+    // 「记忆数据」标题必须自证口径：这是对话缓冲，不是长期记忆库（Owner 反馈 #53）
+    expect(screen.getByText(/对话记忆缓冲/)).toBeTruthy()
     expect(screen.getByText('系统记忆')).toBeTruthy()
     // 系统条目只显示「系统」，可编辑/删除的按钮只有一个（本地那条）
     expect(screen.getAllByText('系统').length).toBe(1)

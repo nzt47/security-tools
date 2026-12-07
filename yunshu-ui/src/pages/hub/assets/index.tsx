@@ -222,7 +222,7 @@ export default function AssetsPage({ initialCategory = 'memory' }: AssetsPagePro
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <Card title={`${activeCat?.icon ?? ''} ${activeCat?.label ?? active}（${items.length}${total > items.length ? ` / 共 ${total}` : ''}）`}>
+          <Card title={`${activeCat?.icon ?? ''} ${activeCat?.label ?? active}（${items.length}${total > items.length ? ` / 共 ${total}` : ''}）${active === 'memory' ? ' · 对话记忆缓冲，摘要压缩后清空重建' : ''}`}>
             {loading ? <Loading /> : (
               <>
                 <DataTable
