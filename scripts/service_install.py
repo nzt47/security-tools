@@ -166,3 +166,51 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(main())
+
+
+#: 每日自检任务名（进程内调度器里显示的名字；与计划任务名区分）
+DAILY_CHECK_NAME = "维护·看护任务自检"
+
+
+def register_daily_check(scheduler: Any = None, *, hour: int = 7, minute: int = 40,
+                         interval: int = 5, system: bool = True) -> Dict[str, Any]:
+    """把「每天检查看护任务是否还在」注册进进程内调度器（零 token；失败不抛）。
+
+    【为什么需要（2026-12-07 复发）】YunshuWorkbench 会在**服务运行期间**被删除
+    （Operational 141：操作者 AdminWT@DESKTOP-CN00D5I，删除发生在任务自身跑完 7 秒后）。
+    部署收尾的 ensure_task 只在部署时跑 ⇒ 任务没了之后，再也没人拉起后端，直到下一次部署。
+    这里补一个**运行期**自检：每天 07:40 检查一次，缺失就重建、被禁用就启用；
+    修不好则抛 RuntimeError，让调度器记 task.failed（进消息中心，不再静默）。
+
+    返回结构化结果（便于 app_server 打印 / 用例断言）；scheduler 注入用于测试。
+    """
+    try:
+        if scheduler is None:
+            from agent.task_scheduler import get_scheduler
+            scheduler = get_scheduler()
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error": type(exc).__name__}
+
+    def _tick() -> Dict[str, Any]:
+        heal = ensure_task(interval=interval, system=system)
+        if not heal.get("ok"):
+            raise RuntimeError("看护任务自检失败：%s" % (heal.get("error") or "unknown"))
+        return {"status": "ok", "created": bool(heal.get("created")),
+                "repaired": bool(heal.get("repaired")), "exists": bool(heal.get("exists"))}
+
+    try:
+        scheduler.add_cron_task(
+            name=DAILY_CHECK_NAME, func=_tick, hour=int(hour), minute=int(minute),
+            zero_token=True, owner="scripts/service_install.py",
+            zero_token_note="只跑 schtasks /Query（必要时 /Create、/Change），不调 LLM",
+            description=("每天 %02d:%02d 检查 YunshuWorkbench 是否存在且启用；"
+                         "缺失即按 SYSTEM/每 %d 分钟重建（P1 看护任务消失）" % (hour, minute, interval)),
+        )
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error": type(exc).__name__}
+    task_id = ""
+    for task in reversed(getattr(scheduler, "tasks", []) or []):
+        if task.get("name") == DAILY_CHECK_NAME:
+            task_id = str(task.get("task_id") or "")
+            break
+    return {"status": "scheduled", "task_id": task_id, "at": "%02d:%02d" % (hour, minute)}

@@ -90,3 +90,55 @@ def test_非_windows_跳过(monkeypatch):
     out = S.ensure_task(platform="linux")
     assert out["skipped"] == "not-windows" and out["ok"] is True
     assert fake.calls == []
+
+
+# ── 每日自检（2026-12-07 P1 复发：任务在服务运行期间被删）──
+class _Sched:
+    def __init__(self):
+        self.tasks = []
+
+    def add_cron_task(self, **kw):
+        self.tasks.append(kw)
+
+
+def test_每日自检注册_零token与时刻():
+    sch = _Sched()
+    out = S.register_daily_check(sch, hour=7, minute=40)
+    assert out["status"] == "scheduled"
+    task = sch.tasks[0]
+    assert task["name"] == S.DAILY_CHECK_NAME
+    assert task["hour"] == 7 and task["minute"] == 40
+    assert task["zero_token"] is True, "自检只跑 schtasks，不调 LLM"
+
+
+def test_每日自检_健康时_ok(monkeypatch):
+    sch = _Sched()
+    S.register_daily_check(sch)
+    monkeypatch.setattr(
+        S, "ensure_task",
+        lambda **kw: {"ok": True, "exists": True, "created": False, "repaired": False},
+    )
+    out = sch.tasks[0]["func"]()
+    assert out["status"] == "ok" and out["created"] is False
+
+
+def test_每日自检_缺失会重建(monkeypatch):
+    sch = _Sched()
+    S.register_daily_check(sch)
+    monkeypatch.setattr(
+        S, "ensure_task",
+        lambda **kw: {"ok": True, "exists": True, "created": True, "repaired": False},
+    )
+    assert sch.tasks[0]["func"]()["created"] is True
+
+
+def test_每日自检_修不好就抛_进消息中心(monkeypatch):
+    sch = _Sched()
+    S.register_daily_check(sch)
+    monkeypatch.setattr(S, "ensure_task", lambda **kw: {"ok": False, "error": "access denied"})
+    try:
+        sch.tasks[0]["func"]()
+    except RuntimeError as exc:
+        assert "看护任务自检失败" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("自检失败必须抛（调度器才会记 task.failed）")

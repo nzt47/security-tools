@@ -3083,6 +3083,19 @@ if __name__ == "__main__":
         except Exception as e:  # noqa: BLE001 注册失败不阻断
             print(f"⚠️ 带走备份每月恢复演练注册失败（不阻断）: {e}")
 
+        # 看护任务每日自检（2026-12-07 P1 复发）：YunshuWorkbench 会在**服务运行期间**被删除
+        # （Operational 141：操作者 AdminWT，删除发生在任务自身跑完 7 秒后）；部署收尾的自愈只在
+        # 部署时跑 ⇒ 这里每天 07:40 补一次：缺失重建、被禁用启用，修不好进消息中心。
+        try:
+            from scripts import service_install as _svc_install
+            _wd = _svc_install.register_daily_check(scheduler)
+            if _wd.get("status") == "scheduled":
+                print(f"✅ 看护任务每日自检已排程: {_wd}")
+            else:
+                print(f"ℹ️ 看护任务每日自检未排程: {_wd}")
+        except Exception as e:  # noqa: BLE001 注册失败不阻断
+            print(f"⚠️ 看护任务每日自检注册失败（不阻断）: {e}")
+
         scheduler.start_daemon(check_interval=10)
         print("✅ 定时任务调度器已启动 (daemon)")
     except Exception as e:
