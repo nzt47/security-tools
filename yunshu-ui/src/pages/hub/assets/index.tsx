@@ -9,8 +9,8 @@
  */
 import AssetsMigration from './MigrationPanel'
 import { useEffect, useState } from 'react'
-import { Archive, Database, Plus, Trash2 } from 'lucide-react'
-import { Badge, Button, Card, DataTable, ErrorBox, hubDelete, hubGet, hubPost, Input, Loading, PageHeader, RowButton } from '../components/ui'
+import { Archive, Database, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Badge, Button, Card, DataTable, ErrorBox, hubDelete, hubGet, hubPost, hubPut, Loading, PageHeader, RowButton, Textarea } from '../components/ui'
 import {
   ASSETS_OVERVIEW,
   ASSETS_BACKUP,
@@ -90,7 +90,9 @@ export default function AssetsPage({ initialCategory = 'memory' }: AssetsPagePro
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
-  const [newTitle, setNewTitle] = useState('')
+  // 添加/编辑共用一个草稿区：编辑时把条目内容灌进来，保存走 PUT（本地账本才可改）
+  const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState<AssetItem | null>(null)
 
   const loadOverview = () => {
     hubGet<AssetsOverview>(ASSETS_OVERVIEW).then((r) => {
@@ -126,14 +128,36 @@ export default function AssetsPage({ initialCategory = 'memory' }: AssetsPagePro
 
   const switchCat = (cat: string) => {
     setActive(cat)
+    // 切类别时放弃未保存的编辑，避免"改了 A 类却存到 B 类"
+    setEditing(null)
+    setDraft('')
     loadList(cat)
   }
 
-  const addItem = async () => {
-    if (!newTitle.trim()) return
+  const startEdit = (item: AssetItem) => {
+    setEditing(item)
+    setDraft(String(item.title ?? item.name ?? ''))
+    setError('')
+  }
+
+  const cancelEdit = () => {
+    setEditing(null)
+    setDraft('')
+  }
+
+  // 一个入口两种动作：编辑态 ⇒ PUT 同一条目；否则 ⇒ POST 新增。
+  // 用 Ctrl+Enter / ⌘+Enter 保存（多行文本里回车仍然是换行，不能抢）。
+  const submit = async () => {
+    const text = draft.trim()
+    if (!text) return
     try {
-      await hubPost(assetsByCategory(active), { title: newTitle.trim() })
-      setNewTitle('')
+      if (editing) {
+        await hubPut(assetById(active, String(editing.id)), { title: text })
+        cancelEdit()
+      } else {
+        await hubPost(assetsByCategory(active), { title: text })
+        setDraft('')
+      }
       loadList(active)
       loadOverview()
     } catch (e) { setError(String(e)) }
@@ -219,19 +243,52 @@ export default function AssetsPage({ initialCategory = 'memory' }: AssetsPagePro
                         r.source === 'system' ? (
                           <span className="text-micro text-slate-500" title="来自子系统，只读；请到对应页面处理">系统</span>
                         ) : (
-                          <Button onClick={() => delItem(String(r.id))} variant="danger-outline" size="xs">
-                            <Trash2 size={11} /> 删除
-                          </Button>
+                          <div className="flex gap-2">
+                            <Button onClick={() => startEdit(r)} variant="accent" size="xs">
+                              <Pencil size={11} /> 编辑
+                            </Button>
+                            <Button onClick={() => delItem(String(r.id))} variant="danger-outline" size="xs">
+                              <Trash2 size={11} /> 删除
+                            </Button>
+                          </div>
                         )
                       ),
                     },
                   ]}
                 />
-                <div className="mt-3 flex gap-2">
-                  <Input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addItem()} placeholder={`添加${activeCat?.label ?? active}条目…`} size="md" className="flex-1" />
-                  <Button variant="primary" size="md" onClick={addItem}>
-                    <Plus size={14} /> 添加
-                  </Button>
+                <div className="mt-3 space-y-2">
+                  {editing && (
+                    <div className="flex items-center justify-between rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                      <span>正在编辑「{String(editing.title ?? editing.name ?? editing.id)}」</span>
+                      <span className="text-amber-400/80">保存后写回本地账本；子系统条目不可编辑</span>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <Textarea
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        // 多行输入：回车保留换行，Ctrl/⌘+Enter 才提交
+                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                          e.preventDefault()
+                          submit()
+                        }
+                      }}
+                      rows={3}
+                      placeholder={editing
+                        ? '修改条目内容…（可多行，Ctrl+Enter 保存）'
+                        : `添加${activeCat?.label ?? active}条目…（可多行，Ctrl+Enter 保存）`}
+                      className="flex-1"
+                    />
+                    <div className="flex flex-col gap-2">
+                      <Button variant="primary" size="md" onClick={submit}>
+                        {editing ? '保存' : <><Plus size={14} /> 添加</>}
+                      </Button>
+                      {editing && (
+                        <Button variant="ghost" size="md" onClick={cancelEdit}>取消</Button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </>
             )}

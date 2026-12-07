@@ -316,6 +316,47 @@ class TestDelete:
         assert resp.status_code == 500
 
 
+class TestUpdate:
+    """PUT /api/assets/<category>/<item_id>（编辑本地账本条目）"""
+
+    def test_update_local_item(self, client, tmp_path):
+        """改 title/description 后落盘，并写入 updated_at"""
+        _write_asset(tmp_path, "habits", [{"id": "h1", "title": "旧", "source": "local"}])
+        resp = client.put("/api/assets/habits/h1", json={"title": "新", "description": "说明"})
+        assert resp.status_code == 200
+        assert resp.get_json()["item"]["title"] == "新"
+        saved = json.loads((tmp_path / "assets" / "habits.json").read_text(encoding="utf-8"))
+        assert saved[0]["title"] == "新"
+        assert saved[0]["description"] == "说明"
+        assert saved[0]["updated_at"], "编辑必须留 updated_at（与 created_at 区分）"
+
+    def test_update_only_whitelisted_fields(self, client, tmp_path):
+        """source / id / created_at 不可被编辑（否则本地条目能伪装成子系统条目）"""
+        _write_asset(tmp_path, "habits", [{"id": "h1", "title": "旧", "source": "local"}])
+        resp = client.put("/api/assets/habits/h1",
+                          json={"title": "新", "source": "system", "id": "hacked"})
+        assert resp.status_code == 200
+        saved = json.loads((tmp_path / "assets" / "habits.json").read_text(encoding="utf-8"))
+        assert saved[0]["source"] == "local" and saved[0]["id"] == "h1"
+
+    def test_update_requires_a_field(self, client, tmp_path):
+        """空 body / 只有未知字段 ⇒ 400，不去动账本"""
+        _write_asset(tmp_path, "habits", [{"id": "h1", "title": "旧"}])
+        assert client.put("/api/assets/habits/h1", json={}).status_code == 400
+        assert client.put("/api/assets/habits/h1", json={"source": "system"}).status_code == 400
+
+    def test_update_not_found(self, client, tmp_path):
+        """子系统条目 / 不存在的 id ⇒ 404（只读，去对应页面改）"""
+        _write_asset(tmp_path, "habits", [{"id": "h1"}])
+        resp = client.put("/api/assets/habits/nope", json={"title": "x"})
+        assert resp.status_code == 404
+        assert "只读" in resp.get_json()["error"]
+
+    def test_update_unknown_category(self, client):
+        """未知类别 ⇒ 400"""
+        assert client.put("/api/assets/nope/x", json={"title": "x"}).status_code == 400
+
+
 # ═══════════════════════════════════════════════════════════
 #  backup / restore / export
 # ═══════════════════════════════════════════════════════════

@@ -355,6 +355,53 @@ def register_routes(app, state):
             logger.error("[AssetsAPI] delete 失败: %s", e)
             return jsonify({"ok": False, "error": _internal_error(e)}), 500
 
+    @app.route("/api/assets/<category>/<item_id>", methods=["PUT"])
+    @trace_route("Assets")
+    @require_token
+    def api_assets_update(category, item_id):
+        """编辑本地账本里的资产条目（子系统条目只读）
+
+        【为什么只认三个字段】条目是"用户补录的自由文本"，POST 时 **data 全量落账本；
+        编辑只允许改展示用的 title/name/description —— 让调用方能改 source/created_at
+        等于把"本地条目"改成"子系统条目"，前端据此隐藏删除按钮的判据就失效了。
+        """
+        try:
+            if category not in ALL_CATEGORIES:
+                return jsonify({"ok": False, "error": f"未知类别 {category}"}), 400
+
+            data = request.get_json(silent=True) or {}
+            editable = ("title", "name", "description")
+            patch = {k: str(data[k]).strip() for k in editable if k in data}
+            if not patch:
+                return jsonify({"ok": False,
+                                "error": "没有可更新的字段（只支持 title / name / description）"}), 400
+
+            filepath = _asset_file(category)
+            if filepath is None:
+                return jsonify({"ok": False, "error": f"未知类别 {category}"}), 400
+            items = _read_json_file(filepath)
+            target = None
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                if item_id in (str(it.get("id") or ""), str(it.get("name") or ""),
+                               str(it.get("title") or "")):
+                    target = it
+                    break
+            if target is None:
+                # 真实子系统条目不在本地账本里 ⇒ 只读，不能在这里改
+                return jsonify({"ok": False,
+                                "error": "本地账本中未找到该条目（来自子系统的只读条目请到对应页面处理）"}), 404
+
+            target.update(patch)
+            target["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            _write_json_file(filepath, items)
+            logger.info("[AssetsAPI] 已更新 %s/%s", category, item_id)
+            return jsonify({"ok": True, "item": target})
+        except Exception as e:
+            logger.error("[AssetsAPI] update 失败: %s", e)
+            return jsonify({"ok": False, "error": _internal_error(e)}), 500
+
     @app.route("/api/assets/<category>", methods=["POST"])
     @trace_route("Assets")
     @require_token
