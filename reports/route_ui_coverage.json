@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08T01:27:41",
+  "generated_at": "2026-12-08T02:04:54",
   "totals": {
     "routes": 569,
     "live": 569,
@@ -3607,7 +3607,8 @@
       "path": "/api/feedback/<feedback_id>",
       "norm": "/api/feedback/*",
       "methods": [
-        "GET"
+        "GET",
+        "PUT"
       ],
       "category": "ui",
       "live": true,
@@ -3618,7 +3619,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:175"
+        "agent/server_routes/routes_feedback.py:175",
+        "agent/server_routes/routes_feedback.py:203"
       ],
       "description": "获取单个反馈详情",
       "description_source": "handler",
@@ -3643,7 +3645,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:203"
+        "agent/server_routes/routes_feedback.py:248"
       ],
       "description": "标记反馈为已解决",
       "description_source": "handler",
@@ -3693,7 +3695,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:274"
+        "agent/server_routes/routes_feedback.py:319"
       ],
       "description": "获取优质案例列表",
       "description_source": "handler",
@@ -3718,7 +3720,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:317"
+        "agent/server_routes/routes_feedback.py:362"
       ],
       "description": "生成反馈分析报告",
       "description_source": "handler",
@@ -3768,7 +3770,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_feedback.py:246"
+        "agent/server_routes/routes_feedback.py:291"
       ],
       "description": "获取反馈汇总统计",
       "description_source": "handler",
@@ -14588,5 +14590,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "bf9a44835357d8f6"
+  "content_hash": "bb92e25998a8a6fc"
 }
