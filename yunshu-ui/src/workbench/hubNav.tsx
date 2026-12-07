@@ -198,6 +198,11 @@ export const HUB_NAV: HubNavItem[] = [
     children: [
       { key: 'governance/approvals', label: '审批收件箱', icon: ListChecks, component: GovernancePanels },
       { key: 'governance/feedback', label: '反馈中心', icon: MessageSquare, component: FeedbackCenter },
+      // 【2026-12-07 Owner 提问后的 IA 复核】「消息与通道」从配置桶移入操作桶：
+      // 通知 / 告警是**日常处置面**（与审批、反馈同频），"配置一次、长期不变"的是账号 / 实例 / 安全；
+      // 通道配置（含密钥）仍在同页「通道」Tab，仍由 AdminGuard + 审计保护 ⇒ 换桶不减少任何闸。
+      // key 不变 ⇒ 旧深链 ?panel=admin/notifications 与顶栏 AlarmBell「查看全部」跳转全部照旧。
+      { key: 'admin/notifications', label: '消息与通道', icon: Bell, component: NotificationsPage },
       // 规范守卫：只读检查 + 受控自动修复（POST /api/ui-guard/fix，默认 dry_run）
       { key: 'governance/ui-guard', label: '规范守卫', icon: ShieldCheck, component: UiGuardPage },
       // 调度与开关 = 引擎（心跳/定时任务/执行历史/任务队列/编排与蒸馏/开关中心）
@@ -207,17 +212,18 @@ export const HUB_NAV: HubNavItem[] = [
   // 【第三轮 IA】原顶层叶子「资产管理」已并入上面的「记忆与资产」桶；
   // 原顶层分组「装配车间」的两个子项已并入「会话与能力」。二者不再占顶层槽位。
   // ═══ 配置（低频·危险）═════════════════════════════════════════════════
-  // 【2026-11-21 导航重组】"配置一次、长期不变"的写操作：账号、实例/网络、消息通道、
+  // 【2026-11-21 导航重组】"配置一次、长期不变"的写操作：账号、实例/网络、
   // 本机资源、安全与权限。原来这一桶还混着 4 个纯只读页（仪表盘/操作审计/系统日志/数据导出），
   // 它们已迁到观测桶（系统总览 / 日志与审计），本桶现在**整桶可写**。
+  // 【2026-12-07】消息通道移出本桶（→ 操作）：它的"通知"Tab 是日常要看的动态面，
+  // 只有"通道"Tab 是低频配置；整叶留在配置桶会让日常看告警多跳一层。
   {
     key: 'admin', label: '配置（低频·危险）', icon: Settings,
     children: [
       // 账号与权限 = 用户 / 角色 / 菜单（三 Tab）
       { key: 'admin/accounts', label: '账号与权限', icon: Users, component: AccountsPage },
       { key: 'admin/instances', label: '实例与网络', icon: Cpu, component: InstancesPanel },
-      // 消息与通道 = 通知（只读）/ 通道（可改）两 Tab
-      { key: 'admin/notifications', label: '消息与通道', icon: Bell, component: NotificationsPage },
+      // 【2026-12-07】「消息与通道」已迁到操作桶（通知/告警是日常面）；配置桶只留"配一次长期不变"的写操作。
       // 【2026-10-27 IA · §11.12】本地资源：文件浏览 / 工作区 / 进程（本机级能力）。key 不变 ⇒ ?panel=local 仍有效。
       { key: 'local', label: '本地资源', icon: HardDrive, component: LocalResources },
       { key: 'governance/security', label: '安全与权限', icon: ShieldAlert, component: SecurityPanel },

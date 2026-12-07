@@ -1,13 +1,17 @@
 """通道安装器 — 管理通信输出通道
 
-通道是云枢向外部世界发送消息的"出口"。
-每个通道封装了一种通信协议/平台：
-  - Webhook:     通过 HTTP Webhook 发送消息
+通道是云枢向外部世界发送消息的"出口"（**只出**，没有入站）。
+内置处理器只有两个（2026-12-07 复核）：
+  - Webhook:      HTTP POST，按主机自动选方言 —— 飞书（msg_type+content+加签）/ 钉钉
+                  （msgtype+text+URL 加签）/ 通用（{"text": ...}，Slack 兼容端点可用）
   - Email (SMTP): 通过 SMTP 发送电子邮件
-  - Slack:        发送消息到 Slack 频道
-  - Discord:      发送消息到 Discord
-  - Telegram:     通过 Telegram Bot 发送消息
-  - 等等...
+Slack / Discord / Telegram 等**没有内置处理器**：要么由通道扩展自带 handler
+（`register_handler`），要么用通用 Webhook 指向对方的 incoming webhook（仅限 Slack 兼容形状）。
+没有 handler 的通道会在发送时如实回「通道无处理器」，不假装成功。
+
+**【只出不进】** 收消息不在本模块的职责里：全仓没有 IM 回调 / 长轮询 / IMAP 入站端点，
+「消息中心」的通知全部由内部事件产生（告警源 / 任务事件）。要接收入站消息需另立条目
+（验签、幂等、限流、消息→会话映射、审计，见交接 §11.106 的评估）。
 
 设计：
   - 每个通道是一个可插拔的模块

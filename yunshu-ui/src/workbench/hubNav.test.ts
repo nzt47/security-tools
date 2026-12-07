@@ -247,11 +247,23 @@ describe('hubNav 顶层收敛（阶段 3 → 第三轮 IA 6 桶 → 第四轮 IA
 })
 
 describe('hubNav 导航结构（2026-10-27 · §11.12 两个叶子的 IA 搬迁）', () => {
+  it('「消息与通道」在操作桶（2026-12-07 Owner 提问后迁移）：告警/通知是日常处置面', () => {
+    const gov = HUB_NAV.find((i) => i.key === 'governance')
+    const govKeys = (gov?.children ?? []).map((c) => c.key)
+    const admin = HUB_NAV.find((i) => i.key === 'admin')
+    const adminKeys = (admin?.children ?? []).map((c) => c.key)
+    expect(govKeys).toContain('admin/notifications')
+    expect(adminKeys).not.toContain('admin/notifications')
+    // key 不变 ⇒ 旧深链与顶栏 AlarmBell「查看全部」照旧
+    expect(resolveNavKey('admin/notifications')).toBe('admin/notifications')
+    expect(findNavItem('admin/notifications')?.component).toBeDefined()
+  })
+
   it('「本地资源」留在配置桶（admin），与实例与网络同列（2026-11-21 起整桶可写）', () => {
     const admin = HUB_NAV.find((i) => i.key === 'admin')
     const adminKeys = (admin?.children ?? []).map((c) => c.key)
     expect(adminKeys).toContain('local')
-    // 【2026-11-21 重组】配置桶整桶可写：账号 → 实例 → 消息 → 本地资源 → 安全
+    // 【2026-11-21 重组】配置桶整桶可写：账号 → 实例 → 本地资源 → 安全（消息 2026-12-07 迁操作）
     expect(adminKeys.indexOf('local')).toBeGreaterThan(adminKeys.indexOf('admin/instances'))
     expect(adminKeys.indexOf('local')).toBeLessThan(adminKeys.indexOf('governance/security'))
     expect(adminKeys).not.toContain('admin/export')
@@ -324,10 +336,11 @@ describe('hubNav 导航结构（2026-11-21 · 按「看/改」重组：观测 / 
     'panorama/health', 'panorama/runtime', 'observability/logs',
     'replay', 'governance/board', 'governance/business',
   ]
-  /** 可写叶子白名单（审批 / 反馈 / 修复 / 调度 / 账号 / 实例 / 消息 / 资源 / 安全） */
+  /** 可写叶子白名单（审批 / 反馈 / 消息 / 修复 / 调度 / 账号 / 实例 / 资源 / 安全） */
   const WRITABLE = [
-    'governance/approvals', 'governance/feedback', 'governance/ui-guard', 'engine',
-    'admin/accounts', 'admin/instances', 'admin/notifications', 'local', 'governance/security',
+    'governance/approvals', 'governance/feedback', 'admin/notifications',
+    'governance/ui-guard', 'engine',
+    'admin/accounts', 'admin/instances', 'local', 'governance/security',
   ]
 
   it('三个桶的标题改成能力轴：观测（只读）/ 操作（可改）/ 配置（低频·危险）', () => {
@@ -353,8 +366,8 @@ describe('hubNav 导航结构（2026-11-21 · 按「看/改」重组：观测 / 
       return flattenNav(bucket?.children ?? []).filter((n) => !n.children).map((n) => n.key)
     }
     expect(leavesOf('panorama').sort()).toEqual([...READ_ONLY].sort())
-    expect(leavesOf('governance').sort()).toEqual([...WRITABLE.slice(0, 4)].sort())
-    expect(leavesOf('admin').sort()).toEqual([...WRITABLE.slice(4)].sort())
+    expect(leavesOf('governance').sort()).toEqual([...WRITABLE.slice(0, 5)].sort())
+    expect(leavesOf('admin').sort()).toEqual([...WRITABLE.slice(5)].sort())
   })
 
   it('被合并的 17 个旧叶子 key 全部落到新叶子（深链不落空白页）', () => {

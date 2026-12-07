@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-07T18:45:00+08:00",
+ "updated_at": "2026-12-07T20:05:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1887,6 +1887,14 @@
    "title": "data/ 逐条归类：174 个未归类顶层名 → 显式条目或 DATA_NEVER（基线归零）",
    "criteria": "data 顶层归类闸只挡住「新名字」，老问题仍在：174 个名字继续由 data_rest 静默兜底。要求逐个判「该带 / 噪声」，并保证 full 的文件集合只减不增（带的东西不能因归类而变）。",
    "next": "2026-12-07 已交付：174 个未归类 data/ 顶层名全部归类 —— 6 个新条目（runtime_state / skill_ledgers / tool_learning / experiment_state / handoff_state / media_outputs，均 full 默认带、clone 不带）+ learning 补 3 个 glob + DATA_NEVER 增补（test_* / 演示库 / 备份·锁 / 评估报告 / 0 引用 demo 用户），基线归零（names=[]），_is_excluded 支持通配。证据：full data 3375→3302（-73/+0，减少项全在 NEVER 里）、clone 117→117；FULL_DEFAULT 显式 +6 id、用例 TestClassificationComplete.test_基线为空 钉住。文档：带走说明 §十一、口径 §27。"
+  },
+  {
+   "id": "inbound-message-channel",
+   "status": "open",
+   "priority": "P3",
+   "title": "入站消息通道（IM → 云枢）：现在完全没有，先定安全模型再开",
+   "criteria": "现状（2026-12-07 复核）：通道只出不进 —— 内置处理器只有 Webhook（飞书/钉钉/通用方言）与 SMTP；全仓没有 IM 回调 / 长轮询 / IMAP 入站端点；/api/notification/* 只有 list/types/unread-count/read/read-all，没有创建或接收端点；消息中心的通知全部由内部事件（告警源 / 任务事件）产生。",
+   "next": "若要接收入站消息，按通道分别设计：① Telegram getUpdates 长轮询（不需要公网入口，最小切片；需 bot token，已有配置语境）；② 飞书/钉钉回调（verification token / 加签 + 重放防护 + 公网反代；服务默认只 bind 127.0.0.1，需反代与限流）；③ Slack Events API（signing secret + url_verification challenge）或 Socket Mode（需 app token）；④ Discord Gateway（bot token）；⑤ SMTP 入站需 IMAP 轮询（不建议）。共同前置：白名单（谁能给云枢发消息）、幂等（message_id）、限流、审计留痕、消息→会话/通知中心映射、附件落盘与安全扫描。建议先做 Telegram getUpdates + 指定会话的 POC，再评估飞书回调。"
   }
  ]
 }
