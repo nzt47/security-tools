@@ -144,6 +144,10 @@ def _version() -> Dict[str, Any]:
         "frontend": str(frontend.get("build_commit") or "")[:9],
         "bundle": frontend.get("bundle") or "",
         "pid": proc.get("pid"),
+        # 运行身份（口径 §18）：SYSTEM 实例的 commit/bundle 可以与目标完全一致，
+        # "身份错了"只能靠读面看到，不能靠三处一致推断。
+        "user": proc.get("user") or "",
+        "service_account": bool(proc.get("service_account")),
     }
 
 
@@ -391,9 +395,11 @@ def render_card(state: Dict[str, Any]) -> str:
         "- 仓库：%s · HEAD %s · origin/master %s · tracked 改动 %d 行" % (
             repo.get("branch"), repo.get("head"), repo.get("origin_master"),
             repo.get("tracked_dirty_lines") or 0),
-        "- 服务：%s / %s（%s）· bundle %s · pid %s" % (
+        "- 服务：%s / %s（%s）· bundle %s · pid %s · 身份 %s%s" % (
             svc.get("backend") or "（未起）", svc.get("frontend") or "-",
-            "三处一致" if same else "**不一致**", svc.get("bundle") or "-", svc.get("pid") or "-"),
+            "三处一致" if same else "**不一致**", svc.get("bundle") or "-", svc.get("pid") or "-",
+            svc.get("user") or "-",
+            "（**服务账号：缺用户凭据，口径 §18**）" if svc.get("service_account") else ""),
         "- 技能：文件轨 %s · 能力卡 %s" % (skills.get("file_track", "-"), skills.get("cards", "-")),
         "- 调度：%s 个 / 启用 %s" % (sched.get("total", "-"), sched.get("enabled", "-")),
         "- 工具：%s 条 · 停用 %s" % (tools.get("total", "-"),

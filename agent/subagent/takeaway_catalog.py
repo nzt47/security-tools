@@ -113,6 +113,19 @@ DATA_NEVER = (
     "data/test_enhanced_recorder", "data/events_demo", "data/simulation", "data/monitoring",
     "data/blackbox", "data/skill_merge_backups", "data/llm_monitor_last",
     "data/skills_digest_events", "data/capability_manifest.json.bak",
+    # ── 2026-12-07 逐条归类（174 个未归类顶层名）：测试/演示/备份/派生报告一律永不带走 ──
+    # 通配条目见 _is_excluded：`*` 也匹配 `/`，所以 `data/test_*` 同时覆盖目录与里面的文件。
+    "data/test_*", "data/baseline_test", "data/quality", "data/descriptors_s1_02",
+    "data/trace_v2_demo.db", "data/s2_03_demo_trace.db",        # demo 脚本产物
+    "data/manager_users.json", "data/manager_notifications.json",  # 早期 demo 用户/通知（全仓 0 引用）
+    "data/llm_monitor_last.json",   # 监控缓存（原条目是目录前缀，实际从未命中 .json）
+    "data/audit_chain.db",          # 0 字节残留；真链在 data/audit/audit_chain.db
+    "data/stress_report_*", "data/extreme_alias_test_report.json", "data/leak_test_history.jsonl",
+    "data/cicd_report.json",
+    "data/eval_report.json", "data/eval_scores.json", "data/eval_set*", "data/last_eval*",
+    "data/reranker_*.jsonl", "data/rag_manifest.json", "data/rag_probe",
+    "data/.embedding_probe", "data/evolution_lineage_export.csv",
+    "data/*.bak*", "data/*.lock",   # 备份/锁（含 .bak / .bak. 时间戳 / .bak_时间戳 三种写法）
 )
 
 #: 分组（UI 按此顺序展示；id 进 payload，label 给用户看）
@@ -334,7 +347,8 @@ ITEMS: Tuple[CatalogItem, ...] = (
     CatalogItem(
         "learning", "学习与进化台账（learning / reflection / evolution）", "history",
         SOURCE_FS, ("data/learning", "data/reflection", "data/evolution",
-                    "data/evolution*.jsonl"),
+                    "data/evolution*.jsonl", "data/learned_workflows*",
+                    "data/visual_workflows.json", "data/workflow_rules.json"),
         default_full=True, default_clone=False,
         notes="不带则能跑，但「从零开始学」：反思/进化历史为空",
     ),
@@ -361,11 +375,62 @@ ITEMS: Tuple[CatalogItem, ...] = (
         default_full=True, default_clone=False,
         notes="不带则任务板、委派历史、计划模式记录全部丢",
     ),
+    # ── 运行期状态（2026-12-07 逐条归类：原来都靠 data_rest 静默兜底）──
+    CatalogItem(
+        "runtime_state", "编排 / 自愈 / 子代理运行态（orchestration、saga、healing…）", "ops",
+        SOURCE_FS, ("data/orchestration", "data/saga", "data/healing_incidents",
+                    "data/transforms", "data/subagents", "data/liveshare",
+                    "data/session_import", "data/inbox", "data/descriptors",
+                    "data/orchestrator_config.db", "data/task_history.jsonl",
+                    "data/async_tasks.jsonl", "data/subagent_runs.json",
+                    "data/approval_records.jsonl", "data/context_session_compress_base.json",
+                    "data/cost_brake_state.json", "data/heartbeat_history.json",
+                    "data/resource_monitor_history.jsonl", "data/search_performance.json",
+                    "data/trace_stats.json", "data/acr_snapshot.json", "data/utc_snapshot.json",
+                    "data/status_config.json", "data/dynamic_tools.json"),
+        default_full=True, default_clone=False,
+        notes="不带则编排/自愈事故/子代理运行记录与成本刹车状态全丢（告警源也会读不到）",
+    ),
+    CatalogItem(
+        "tool_learning", "工具检索资产（负样本 / few-shot / 审批用量）", "ops",
+        SOURCE_FS, ("data/tool_negative_samples.json", "data/tool_negative_samples_expanded.json",
+                    "data/tool_fewshot.db", "data/tool_approval_uses.jsonl"),
+        default_full=True, default_clone=False,
+        notes="工具检索的负样本与 few-shot 样本；不带会让工具命中率退回出厂水平",
+    ),
+    CatalogItem(
+        "experiment_state", "实验与调参状态（auto_tuning / ab_testing）", "ops",
+        SOURCE_FS, ("data/auto_tuning", "data/ab_testing"),
+        default_full=True, default_clone=False,
+        notes="自动调参与 A/B 实验库；不带则调参结果/实验分组历史归零",
+    ),
+    CatalogItem(
+        "skill_ledgers", "技能台账与动态（使用/评估/合并/复核）", "history",
+        SOURCE_FS, ("data/skill_usage_events*.jsonl", "data/skills_assessment_events*.jsonl",
+                    "data/skills_digest_events*.jsonl", "data/skills_mgmt_review_audit*.jsonl",
+                    "data/skills_descriptions_overlay.json", "data/skill_conflict_decisions.jsonl",
+                    "data/skill_conflict_plan.json", "data/skill_few_shot",
+                    "data/skill_merge_backups.jsonl", "data/feedback_agent_audit.jsonl",
+                    "data/ui_guard_history.jsonl", "data/slo_report_audit.jsonl"),
+        default_full=True, default_clone=False,
+        notes="技能中心的「动态中心」与评估/合并/复核历史；不带则迁移后只剩空时间线",
+    ),
+    CatalogItem(
+        "handoff_state", "交接台账（handoff_next / handoff_state）", "settings",
+        SOURCE_FS, ("data/handoff_next.json", "data/handoff_state.json"),
+        default_full=True, default_clone=False,
+        notes="交接卡与未完成清单的机器可读状态（新会话接手先读它）",
+    ),
+    CatalogItem(
+        "media_outputs", "语音合成产物（data/audio）", "history",
+        SOURCE_FS, ("data/audio",), default_full=True, default_clone=False,
+        notes="TTS 生成的音频文件；不带则历史语音消息只有文本",
+    ),
     CatalogItem(
         "data_rest", "其余运行期状态（data/ 兜底）", "history", SOURCE_FS, ("data/",),
         default_full=True, default_clone=False,
-        notes="**兜底条目**：未列出的 data/ 文件自动带走（排除日志/导出/测试/备份）；"
-              "以后新增状态目录不用再改目录，full 也不会漏",
+        notes="**兜底条目**：只接「没被任何条目认领、且不在 DATA_NEVER」的 data/ 文件；"
+              "顶层新增名会先被归类闸点名（构建告警 / CI 硬闸），别把它当长期归宿",
     ),
     # ── 离线与运行时（默认不带：体积大、且取决于目标平台）──
     CatalogItem(
@@ -416,16 +481,25 @@ def _norm(path: str) -> str:
 
 
 def _is_excluded(rel: str, prefixes: Iterable[str]) -> bool:
-    """路径是否落在某个前缀下
+    """路径是否落在某个前缀（或通配模式）下
 
     【下划线前缀的例外】`data/_` 这类"临时文件统称"要匹配 `data/_sh3.log`、
     `data/_ciart…/`（文件名本身以 _ 开头，不是"目录 + /"），所以前缀以 `_` 结尾时
     按纯 startswith 判。否则噪声会绕过黑名单进包（2026-12-06 实测 509 MB）。
+
+    【通配条目（2026-12-07）】黑名单此前只认**字面前缀** ⇒ `data/llm_monitor_last`
+    永远匹配不到 `data/llm_monitor_last.json`（条目形同虚设，噪声照样进包）。
+    含 `* ? [` 的条目按 fnmatch 判：fnmatch 的 `*` 也匹配 `/`，所以
+    `data/test_*` 同时命中目录本身与它下面的文件，不必逐个拼祖先。
     """
     rel = _norm(rel)
     for raw in prefixes:
         p = _norm(raw)
         if not p:
+            continue
+        if _has_glob(p):
+            if fnmatch.fnmatch(rel, p):
+                return True
             continue
         if p.endswith("_"):
             if rel == p or rel.startswith(p):

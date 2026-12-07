@@ -520,6 +520,13 @@ def restart_verify_smoke(repo: Path, args: argparse.Namespace, target: str) -> i
         frontend = (data or {}).get("frontend", {}) or {}
         log("运行中后端 commit: %s  %s" % (str(backend.get("commit"))[:12], backend.get("commit_subject")))
         log("线上前端 bundle : %s  built_at=%s" % (frontend.get("bundle"), frontend.get("built_at")))
+        proc = (data or {}).get("process", {}) or {}
+        if proc.get("service_account"):
+            # 口径 §18：服务账号缺用户凭据（gh keyring / SSH key），三处一致也说明不了身份对
+            log("警告：后端运行在服务账号 %s 下（缺用户凭据：gh / git push 会静默退化；"
+                "先停看护再以交互用户重启）" % (proc.get("user") or "?"))
+        elif proc.get("user"):
+            log("后端运行身份 : %s" % proc["user"])
         if backend.get("commit") and backend.get("commit") != target:
             log("警告：运行进程的 commit 与目标不一致（%s != %s）"
                 % (str(backend.get("commit"))[:12], target[:12]))

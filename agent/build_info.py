@@ -156,13 +156,70 @@ def frontend_info(repo_root: Path = REPO_ROOT) -> Dict[str, Any]:
     return out
 
 
+#: 服务账号判据（口径 §18）：这些账号**没有用户凭据**（gh keyring / SSH key / 用户级配置），
+#: 依赖凭据的能力（gh、git push、用户级证书）会静默退化。
+_SERVICE_ACCOUNT_NAMES = frozenset({
+    "SYSTEM", "LOCAL SYSTEM", "LOCALSYSTEM", "NETWORK SERVICE", "LOCAL SERVICE",
+})
+
+_IDENTITY_CACHE: Optional[Dict[str, Any]] = None
+
+
+def identity_from_username(user: str) -> Dict[str, Any]:
+    """把进程 owner 判成「交互用户 / 服务账号」（纯函数，用例直接打这个）
+
+    服务账号必须能被**读面**看出来：2026-12-07 实伤——机器睡眠唤醒后看护（SYSTEM）
+    把后端拉起来，commit/bundle 三处仍然一致（同一份文件），身份错了却看不出来；
+    只有人工 GetOwner 才能发现。
+    """
+    text = str(user or "").strip()
+    account = text.rsplit("\\", 1)[-1].strip().upper()
+    service = account in _SERVICE_ACCOUNT_NAMES
+    return {
+        "user": text,
+        "account": account,
+        "service_account": service,
+        "note": ("服务账号：没有用户凭据（gh keyring / SSH key / 用户级配置不可用），"
+                 "依赖凭据的能力会静默退化（口径 §18）") if service else "",
+    }
+
+
+def process_identity() -> Dict[str, Any]:
+    """本进程的运行身份（psutil 读一次并缓存；读不到如实给 error，不抛）"""
+    global _IDENTITY_CACHE
+    if _IDENTITY_CACHE is not None:
+        return dict(_IDENTITY_CACHE)
+    user = ""
+    err = ""
+    try:
+        import psutil
+
+        user = str(psutil.Process().username() or "")
+    except Exception as e:  # noqa: BLE001 读不到身份不许拖垮 /api/version
+        err = "%s（详见服务日志）" % type(e).__name__
+        logger.warning("[build_info] 读取进程 owner 失败: %s", e)
+    out = identity_from_username(user)
+    out["error"] = err
+    if out["service_account"]:
+        logger.warning("[build_info] 运行身份是服务账号 %s：缺少用户凭据（口径 §18）", user)
+    _IDENTITY_CACHE = out
+    return dict(out)
+
+
 def process_info() -> Dict[str, Any]:
-    """本进程信息（用于区分"同名但不同进程/不同启动时间"）。"""
+    """本进程信息（区分"同名但不同进程/不同启动时间"；含运行身份，口径 §18）。"""
+    ident = process_identity()
     return {
         "pid": os.getpid(),
         "python": sys.version.split()[0],
         "started_at": PROCESS_STARTED_AT,
         "cwd": os.getcwd(),
+        # 身份进读面：SYSTEM 实例的 commit/bundle 仍可与目标一致，"身份错了"必须能被看到
+        "user": ident.get("user") or "",
+        "account": ident.get("account") or "",
+        "service_account": bool(ident.get("service_account")),
+        "identity_note": ident.get("note") or "",
+        "identity_error": ident.get("error") or "",
     }
 
 

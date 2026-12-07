@@ -43,6 +43,10 @@ FULL_DEFAULT = {
     "env", "offline_wheelhouse", "offline_runtime",
     # 2026-12-06：data/ 兜底（未列出的运行期状态自动带走；新增状态不用再改目录）
     "data_rest",
+    # 2026-12-07 逐条归类：原来靠 data_rest 静默兜底的六组运行期状态，现在有显式条目
+    # （**文件集合不变**——它们本来就被 data_rest 带走；改的是"归属可见"与"新名字先点名"）
+    "runtime_state", "tool_learning", "experiment_state", "skill_ledgers",
+    "handoff_state", "media_outputs",
 }
 #: 升级前 clone 的白名单并集
 CLONE_DEFAULT = {
@@ -370,3 +374,56 @@ class TestCatalogPayload:
         assert [g["id"] for g in payload["groups"]] == [gid for gid, _ in C.GROUPS]
         for item in payload["items"]:
             assert item["group_label"] == C.GROUP_LABELS[item["group"]]
+
+
+class TestDataNeverGlob:
+    """DATA_NEVER 的通配语义（2026-12-07 逐条归类引入）。
+
+    反例（本轮修）：`data/llm_monitor_last` 是**目录前缀**写法，永远匹配不到
+    `data/llm_monitor_last.json` ⇒ 条目形同虚设、噪声照进包。
+    """
+
+    @pytest.mark.parametrize("rel,expected", [
+        ("data/test_batch/test_batch.json", True),     # 目录通配要覆盖里面的文件
+        ("data/test_batch", True),
+        ("data/testimony.json", False),                # 不许误伤 test 开头的非夹具名
+        ("data/skills_mgmt.json.bak.20261030-225318", True),
+        ("data/scheduled_tasks.json.bak_20260901_215540", True),
+        ("data/skill_usage_events.jsonl.lock", True),
+        ("data/llm_monitor_last.json", True),
+        ("data/data_rest.json", False),                # 普通文件不受通配影响
+    ])
+    def test_通配排除(self, rel, expected):
+        assert C._is_excluded(rel, C.DATA_NEVER) is expected
+
+    def test_字面前缀语义不变(self):
+        assert C._is_excluded("data/logs/x.log", ("data/logs",)) is True
+        assert C._is_excluded("data/logs_extra/x.log", ("data/logs",)) is False
+        assert C._is_excluded("data/_probe.py", ("data/_",)) is True
+
+
+class TestClassificationComplete:
+    """逐条归类（2026-12-07）：**没有名字再留给 data_rest 静默兜底**。
+
+    基线文件是"允许 data_rest 兜底"的白名单；本机实测 174 个名字全部有了归宿
+    （显式条目或 DATA_NEVER）⇒ 基线必须为空。以后真出现"就该兜底"的名字，
+    要么加条目/进 DATA_NEVER，要么同时改基线与本用例（写明原因）——不许静默。
+    """
+
+    def test_基线为空(self):
+        base = C.load_data_top_level_baseline(str(ROOT))
+        assert base["error"] == ""
+        assert base["names"] == [], "基线必须为空：新增 data/ 顶层名先归类，别留给 data_rest"
+
+    def test_归类后的名字都能被认领(self, tmp_path):
+        """显式条目覆盖的家族（含按日期滚动的台账）不再算"未归类"。"""
+        data = tmp_path / "data"
+        for rel in ("skill_usage_events-2026-12-07.jsonl",
+                    "skills_assessment_events-2026-12-07.jsonl",
+                    "learned_workflows.json", "auto_tuning/auto_tuning.db",
+                    "tool_fewshot.db", "handoff_next.json", "audio/a.wav",
+                    "test_batch/x.json", "quality/defects.json"):
+            p = data / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{}", encoding="utf-8")
+        assert C.data_top_level_unclaimed(str(tmp_path)) == []

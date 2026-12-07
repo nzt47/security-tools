@@ -30,6 +30,8 @@ def test_plugin_registered_and_route_served(monkeypatch):
     assert "backend" in payload
     assert "frontend" in payload
     assert payload["process"]["pid"] == os.getpid()
+    # 运行身份必须进读面（口径 §18）：SYSTEM 实例的三处一致照样一致，身份只能靠这里看
+    assert "user" in payload["process"] and "service_account" in payload["process"]
     # 界面 profile：本仓库没有 data/ui_profile.json ⇒ 按 full（独立分身包里是 clone）
     assert payload["ui"]["profile"] in ("full", "clone")
 

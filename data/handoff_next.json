@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-07T02:20:00+08:00",
+ "updated_at": "2026-12-07T18:45:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1879,6 +1879,14 @@
    "title": "data/ 顶层归类闸：新增未归类名构建前点名（committed baseline + 数字折叠 glob）",
    "criteria": "data_rest 按**顶层目录**兜底 ⇒ 新长出来的目录/文件被静默带走（本机实测 2329 个顶层名里 174 个未归类、28 个目录，实带 222 个文件）。要求：新增 data/ 顶层路径必须显式 include 或进 DATA_NEVER（构建前提示）。",
    "next": "2026-12-07 已交付：config/takeaway_data_top_level.json（committed 基线 174 名，fold=digits ⇒ 按日期滚动的台账折成 * 模式、同族不重复报）+ takeaway_catalog.takeaway_data_gate（缺/坏基线 fail-closed）+ 构建脚本告警与 --strict-data-classify（exit 2）+ 闸结论写进 pack_manifest.data_gate 与 构建状态 status.json.data_gate + catalog payload.data_top_level + scripts/data_top_level_baseline.py --write/--check + 用例 13 条。边界：默认只告警（不拦构建）；174 个名字仍由 data_rest 兜底，逐条搬进目录是另一步（要同批写死默认集合用例）。"
+  },
+  {
+   "id": "takeaway-data-classification",
+   "status": "done",
+   "priority": "P3",
+   "title": "data/ 逐条归类：174 个未归类顶层名 → 显式条目或 DATA_NEVER（基线归零）",
+   "criteria": "data 顶层归类闸只挡住「新名字」，老问题仍在：174 个名字继续由 data_rest 静默兜底。要求逐个判「该带 / 噪声」，并保证 full 的文件集合只减不增（带的东西不能因归类而变）。",
+   "next": "2026-12-07 已交付：174 个未归类 data/ 顶层名全部归类 —— 6 个新条目（runtime_state / skill_ledgers / tool_learning / experiment_state / handoff_state / media_outputs，均 full 默认带、clone 不带）+ learning 补 3 个 glob + DATA_NEVER 增补（test_* / 演示库 / 备份·锁 / 评估报告 / 0 引用 demo 用户），基线归零（names=[]），_is_excluded 支持通配。证据：full data 3375→3302（-73/+0，减少项全在 NEVER 里）、clone 117→117；FULL_DEFAULT 显式 +6 id、用例 TestClassificationComplete.test_基线为空 钉住。文档：带走说明 §十一、口径 §27。"
   }
  ]
 }

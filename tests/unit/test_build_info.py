@@ -165,3 +165,52 @@ class TestFrontendBuildStamp:
         assert info["build_commit"] is None
         assert info["built_at"]
         assert info["built_at_source"] == "mtime"
+
+
+class TestProcessIdentity:
+    """运行身份必须进读面（口径 §18）。
+
+    2026-12-07 实伤：机器睡眠唤醒后看护以 SYSTEM 拉起后端，commit/bundle 三处仍然一致
+    （同一份文件），身份错了却看不出来 —— 只能靠 /api/version 的 process.user 暴露。
+    """
+
+    @pytest.mark.parametrize("user,expected_account,service", [
+        ("DESKTOP-CN00D5I\\AdminWT", "ADMINWT", False),
+        ("NT AUTHORITY\\SYSTEM", "SYSTEM", True),
+        ("SYSTEM", "SYSTEM", True),
+        ("NT AUTHORITY\\NETWORK SERVICE", "NETWORK SERVICE", True),
+        ("", "", False),
+    ])
+    def test_身份判定(self, user, expected_account, service):
+        out = bi.identity_from_username(user)
+        assert out["account"] == expected_account
+        assert out["service_account"] is service
+        assert bool(out["note"]) is service, "服务账号必须带一句原因，交互用户不带"
+
+    def test_process_info_带身份字段(self, monkeypatch):
+        monkeypatch.setattr(bi, "_IDENTITY_CACHE", None)
+        monkeypatch.setattr(bi, "process_identity",
+                            lambda: bi.identity_from_username("DESKTOP-CN00D5I\\AdminWT"))
+        info = bi.process_info()
+        assert info["user"].endswith("AdminWT")
+        assert info["service_account"] is False
+        assert info["identity_error"] == ""
+        for key in ("pid", "python", "started_at", "cwd"):
+            assert key in info
+
+    def test_读不到身份不抛且如实给_error(self, monkeypatch):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def _fake_import(name, *args, **kwargs):
+            if name == "psutil":
+                raise ImportError("no psutil")
+            return real_import(name, *args, **kwargs)
+
+        monkeypatch.setattr(bi, "_IDENTITY_CACHE", None)
+        monkeypatch.setattr(builtins, "__import__", _fake_import)
+        out = bi.process_identity()
+        assert out["user"] == "" and out["service_account"] is False
+        assert "ImportError" in out["error"]
+        monkeypatch.setattr(bi, "_IDENTITY_CACHE", None)
