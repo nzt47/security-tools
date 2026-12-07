@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T22:07:09",
+  "generated_at": "2026-12-08T01:27:41",
   "totals": {
     "routes": 569,
     "live": 569,
@@ -832,7 +832,7 @@
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_assets.py:303",
-        "agent/server_routes/routes_assets.py:358"
+        "agent/server_routes/routes_assets.py:405"
       ],
       "description": "获取指定类别的资产列表",
       "description_source": "handler",
@@ -846,7 +846,8 @@
       "path": "/api/assets/<category>/<item_id>",
       "norm": "/api/assets/*/*",
       "methods": [
-        "DELETE"
+        "DELETE",
+        "PUT"
       ],
       "category": "ui",
       "live": true,
@@ -857,7 +858,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:330"
+        "agent/server_routes/routes_assets.py:330",
+        "agent/server_routes/routes_assets.py:358"
       ],
       "description": "删除指定资产项",
       "description_source": "handler",
@@ -882,7 +884,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:388"
+        "agent/server_routes/routes_assets.py:435"
       ],
       "description": "创建资产备份",
       "description_source": "handler",
@@ -907,7 +909,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:440"
+        "agent/server_routes/routes_assets.py:487"
       ],
       "description": "删除指定备份",
       "description_source": "handler",
@@ -932,7 +934,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:416"
+        "agent/server_routes/routes_assets.py:463"
       ],
       "description": "获取备份列表",
       "description_source": "handler",
@@ -957,7 +959,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:500"
+        "agent/server_routes/routes_assets.py:547"
       ],
       "description": "导出所有资产为 JSON 文件",
       "description_source": "handler",
@@ -1007,7 +1009,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:456"
+        "agent/server_routes/routes_assets.py:503"
       ],
       "description": "从备份恢复资产数据",
       "description_source": "handler",
@@ -9097,8 +9099,8 @@
         "agent/audit/ui_middleware.py"
       ],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1469",
-        "agent/server_routes/routes_skills_mgmt.py:1484",
+        "agent/server_routes/routes_skills_mgmt.py:1471",
+        "agent/server_routes/routes_skills_mgmt.py:1486",
         "agent/server_routes/routes_skills_mgmt.py:720"
       ],
       "description": "部分更新技能字段 (白名单: name/description/tags/content/...)",
@@ -9150,7 +9152,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1851"
+        "agent/server_routes/routes_skills_mgmt.py:1853"
       ],
       "description": "找出与指定技能重复的其他技能",
       "description_source": "handler",
@@ -9175,7 +9177,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:2185"
+        "agent/server_routes/routes_skills_mgmt.py:2187"
       ],
       "description": "Layer 3: 沙箱执行技能脚本",
       "description_source": "handler",
@@ -9200,7 +9202,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1602"
+        "agent/server_routes/routes_skills_mgmt.py:1604"
       ],
       "description": "上报一次技能执行结果 (用于性能追踪)",
       "description_source": "handler",
@@ -9226,8 +9228,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1671",
-        "agent/server_routes/routes_skills_mgmt.py:1745"
+        "agent/server_routes/routes_skills_mgmt.py:1673",
+        "agent/server_routes/routes_skills_mgmt.py:1747"
       ],
       "description": "提交针对某技能的用户反馈",
       "description_source": "handler",
@@ -9252,7 +9254,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1219"
+        "agent/server_routes/routes_skills_mgmt.py:1220"
       ],
       "description": "云枢自动完成评审改进（确定性补丁 + 重新评审）：",
       "description_source": "handler",
@@ -9277,7 +9279,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:2049"
+        "agent/server_routes/routes_skills_mgmt.py:2051"
       ],
       "description": "Layer 2: 按需加载技能使用说明 (skill.md 正文)",
       "description_source": "handler",
@@ -9353,7 +9355,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1588"
+        "agent/server_routes/routes_skills_mgmt.py:1590"
       ],
       "description": "基于使用指标推荐参数调整",
       "description_source": "handler",
@@ -9378,7 +9380,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1773"
+        "agent/server_routes/routes_skills_mgmt.py:1775"
       ],
       "description": "一键式：拉取反馈统计 + 触发参数优化",
       "description_source": "handler",
@@ -9403,7 +9405,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1640"
+        "agent/server_routes/routes_skills_mgmt.py:1642"
       ],
       "description": "获取技能的参数级执行统计 (Item 4)",
       "description_source": "handler",
@@ -9431,7 +9433,7 @@
         "scripts/audit/contract_diff.py"
       ],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1382"
+        "agent/server_routes/routes_skills_mgmt.py:1384"
       ],
       "description": "发布技能（TASK-04 Step 3 强制审核链；S2-02：显式审计动作 skill.publish）",
       "description_source": "handler",
@@ -9456,7 +9458,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1159"
+        "agent/server_routes/routes_skills_mgmt.py:1160"
       ],
       "description": "生成「再定义」草稿（LLM 可选，失败回退确定性）：中文说明/展示名，供确认后应用",
       "description_source": "handler",
@@ -9481,7 +9483,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1175"
+        "agent/server_routes/routes_skills_mgmt.py:1176"
       ],
       "description": "把「再定义」草稿写回 skill.md（中文说明/展示名），供 UI 确认后应用。",
       "description_source": "handler",
@@ -9532,7 +9534,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:2171"
+        "agent/server_routes/routes_skills_mgmt.py:2173"
       ],
       "description": "Layer 3: 列出技能的脚本文件 (元信息，不加载代码)",
       "description_source": "handler",
@@ -9557,7 +9559,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1205"
+        "agent/server_routes/routes_skills_mgmt.py:1206"
       ],
       "description": "评审发现 → 自动修复建议（规则化对策，可手动应用后重新评审）",
       "description_source": "handler",
@@ -9583,7 +9585,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1499"
+        "agent/server_routes/routes_skills_mgmt.py:1501"
       ],
       "description": "切换启用状态 (防连点 — 由后端权威决定)",
       "description_source": "handler",
@@ -9609,7 +9611,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1519"
+        "agent/server_routes/routes_skills_mgmt.py:1521"
       ],
       "description": "列出技能的所有历史版本",
       "description_source": "handler",
@@ -9635,7 +9637,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1535"
+        "agent/server_routes/routes_skills_mgmt.py:1537"
       ],
       "description": "升级技能版本",
       "description_source": "handler",
@@ -9661,7 +9663,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1563"
+        "agent/server_routes/routes_skills_mgmt.py:1565"
       ],
       "description": "回滚到指定历史版本",
       "description_source": "handler",
@@ -9686,7 +9688,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:2068"
+        "agent/server_routes/routes_skills_mgmt.py:2070"
       ],
       "description": "从云枢记忆中自动抽象新技能草稿",
       "description_source": "handler",
@@ -9711,7 +9713,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1245"
+        "agent/server_routes/routes_skills_mgmt.py:1246"
       ],
       "description": "对单个技能执行权威评审（完整审核链 + 扩展评估）",
       "description_source": "handler",
@@ -9762,7 +9764,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1350"
+        "agent/server_routes/routes_skills_mgmt.py:1352"
       ],
       "description": "读取最近评估结果事件（轻量推送/通知源；最新在前）",
       "description_source": "handler",
@@ -9863,7 +9865,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1143"
+        "agent/server_routes/routes_skills_mgmt.py:1144"
       ],
       "description": "按 merge_id 撤销安全合并（恢复被删技能 + 回滚保留方）",
       "description_source": "handler",
@@ -9914,7 +9916,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1363"
+        "agent/server_routes/routes_skills_mgmt.py:1365"
       ],
       "description": "评估事件实时推送（长轮询）：返回 ts > since 的新增事件，超时返回空。",
       "description_source": "handler",
@@ -9939,7 +9941,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1935"
+        "agent/server_routes/routes_skills_mgmt.py:1937"
       ],
       "description": "自动合并高相似度技能对（Jaccard ≥ 阈值）",
       "description_source": "handler",
@@ -10016,7 +10018,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1077"
+        "agent/server_routes/routes_skills_mgmt.py:1078"
       ],
       "description": "技能分类视图：自动归类 + 按类分组（同类折叠浏览的数据源）。",
       "description_source": "handler",
@@ -10041,7 +10043,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1104"
+        "agent/server_routes/routes_skills_mgmt.py:1105"
       ],
       "description": "人工移动技能到指定分类（后续自动重判不再覆盖人工选择）。",
       "description_source": "handler",
@@ -10066,7 +10068,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1092"
+        "agent/server_routes/routes_skills_mgmt.py:1093"
       ],
       "description": "全量自动分类：为尚未归类的技能自动判定（可自动新建类；人工移动不受影响）。",
       "description_source": "handler",
@@ -10166,7 +10168,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1279"
+        "agent/server_routes/routes_skills_mgmt.py:1280"
       ],
       "description": "执行计划里 action=disable 的项：**只停用 + 打 auto_dormant 标签**，从不删除。",
       "description_source": "handler",
@@ -10191,7 +10193,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1319"
+        "agent/server_routes/routes_skills_mgmt.py:1320"
       ],
       "description": "最近 N 次自动处置（最新在前，供界面「撤销」用）。",
       "description_source": "handler",
@@ -10216,7 +10218,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1265"
+        "agent/server_routes/routes_skills_mgmt.py:1266"
       ],
       "description": "只读：给出「建议停用 / 保持 / 待人工」清单（不写任何状态、不调 LLM）。",
       "description_source": "handler",
@@ -10241,7 +10243,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1298"
+        "agent/server_routes/routes_skills_mgmt.py:1299"
       ],
       "description": "撤销一次自动停用（恢复 enabled 与标签，写审计）。",
       "description_source": "handler",
@@ -10316,7 +10318,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1822"
+        "agent/server_routes/routes_skills_mgmt.py:1824"
       ],
       "description": "扫描整个技能库，列出 Jaccard≥阈值的重复对",
       "description_source": "handler",
@@ -10471,7 +10473,7 @@
         "scripts/verify_observability_metrics.py"
       ],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1989"
+        "agent/server_routes/routes_skills_mgmt.py:1991"
       ],
       "description": "Layer 1: 意图匹配 — 在元数据索引上做快速检索",
       "description_source": "handler",
@@ -10496,7 +10498,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1875"
+        "agent/server_routes/routes_skills_mgmt.py:1877"
       ],
       "description": "合并两个重复技能",
       "description_source": "handler",
@@ -10521,7 +10523,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1798"
+        "agent/server_routes/routes_skills_mgmt.py:1800"
       ],
       "description": "列出所有分类与标签 (供前端过滤面板)",
       "description_source": "handler",
@@ -10596,7 +10598,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1403"
+        "agent/server_routes/routes_skills_mgmt.py:1405"
       ],
       "description": "批量放行待放行队列（显式 ids；force 豁免必须带原因）",
       "description_source": "handler",
@@ -10622,7 +10624,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1332"
+        "agent/server_routes/routes_skills_mgmt.py:1333"
       ],
       "description": "读取人工复核/强制发布审计记录（技能中心可视化；最新在前）",
       "description_source": "handler",
@@ -10673,7 +10675,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1436"
+        "agent/server_routes/routes_skills_mgmt.py:1438"
       ],
       "description": "获取或更新审核阈值",
       "description_source": "handler",
@@ -10724,7 +10726,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1065"
+        "agent/server_routes/routes_skills_mgmt.py:1066"
       ],
       "description": "斜杠命令注册表：已发布+启用技能 → 会话可输入 /skill:<id> 提示",
       "description_source": "handler",
@@ -10749,7 +10751,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:2227"
+        "agent/server_routes/routes_skills_mgmt.py:2229"
       ],
       "description": "Slash 命令解析器 — 统一技能操作入口",
       "description_source": "handler",
@@ -10774,7 +10776,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:1975"
+        "agent/server_routes/routes_skills_mgmt.py:1977"
       ],
       "description": "三层架构统计摘要 — 供前端可视化",
       "description_source": "handler",
@@ -11053,7 +11055,7 @@
         "agent/modules_api.py"
       ],
       "where": [
-        "agent/server_routes/routes_skills_mgmt.py:2030"
+        "agent/server_routes/routes_skills_mgmt.py:2032"
       ],
       "description": "技能使用台账聚合（match / load / exec，默认近 7 天）",
       "description_source": "handler",
@@ -14586,5 +14588,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "fc013ab6ab5c2cbc"
+  "content_hash": "bf9a44835357d8f6"
 }

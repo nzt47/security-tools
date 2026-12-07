@@ -274,6 +274,15 @@ def _print_report(run: Dict[str, Any], verdict: Dict[str, Any], plan: Dict[str, 
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    # 【2026-12-08 实伤】判读文案里有「⇒」等非 GBK 字符：Windows 控制台默认 cp936，
+    # _print_report 在 **执行重跑之前** 就抛 UnicodeEncodeError ⇒ 文档里那条
+    # `--execute` 一键处置**从未真正执行**（exit 1，run_attempt 仍为 1）。
+    # 统一把 stdout 钉成 utf-8（errors=replace 保证再遇到生僻字符也不炸）。
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # noqa: BLE001 老环境/被替换的流：保持原样
+            pass
     parser = argparse.ArgumentParser(description="已知 CI flake 一键处置（判读 + 取消/重跑）")
     parser.add_argument("--run", type=int, default=0, help="run id（默认取最近一次 %s）" % WORKFLOW_FILE)
     parser.add_argument("--execute", action="store_true", help="真的执行（默认只判读）")
