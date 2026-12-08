@@ -392,7 +392,9 @@ export function addPanelToLayout(
   if (!node) return panelId;
   if (layoutHasPanel(node, panelId)) return node;
   if (panelId === PANEL.CODE) return addDockToLayout(node, percent ?? 22);
-  const pct = panelId === PANEL.NAV ? NAV_DEFAULT_PERCENT : 100 - NAV_DEFAULT_PERCENT;
+  // 导航的默认宽度按"刚好放得下"给（180px 折成视口百分比），而不是写死的 11%：
+  // 否则"隐藏导航 → 再打开"会把 180px 变成 154px，一来一回就比原来窄。
+  const pct = panelId === PANEL.NAV ? (percent ?? NAV_DEFAULT_PERCENT) : 100 - NAV_DEFAULT_PERCENT;
   const rest = 100 - pct;
   const index = panelId === PANEL.NAV ? 0 : 1;
   // 单个叶子：包一层横向 split 即可（导航在前 / 主内容在后）
@@ -405,6 +407,16 @@ export function addPanelToLayout(
     const children = [...node.children];
     const oldPcts = splitPercentagesOf(node);
     const at = Math.min(index, children.length);
+    // 【2026-12-08】插回**导航**时，宽度从**主内容**身上拿（与"摘除时给主内容"对称）：
+    // 只缩放主内容那一格，右坞宽度保持不变 —— 否则关一次再开一次，右坞也跟着缩水。
+    const chatIdx = children.indexOf(PANEL.CHAT);
+    if (panelId === PANEL.NAV && chatIdx >= 0 && oldPcts[chatIdx] > pct + 1e-6) {
+      const next = oldPcts.slice();
+      next[chatIdx] = Number((next[chatIdx] - pct).toFixed(4));
+      children.splice(at, 0, panelId);
+      next.splice(at, 0, pct);
+      return { type: 'split', direction: 'row', children, splitPercentages: next };
+    }
     const sum = oldPcts.reduce((a, b) => a + b, 0);
     const scaled = oldPcts.map((p) => (p * (100 - pct)) / sum);
     children.splice(at, 0, panelId);

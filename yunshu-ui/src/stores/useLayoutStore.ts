@@ -19,6 +19,7 @@ import {
   addPanelToLayout,
   defaultLayoutFor,
   layoutHasPanel,
+  navPercentFor,
   removePanelFromLayout,
   sanitizeLayout,
   shrinkNavToFit,
@@ -268,7 +269,11 @@ export const useLayoutStore = create<LayoutStore>()(
         set((state) => {
           // layout 为 null 表示"用默认布局" ⇒ 以默认树为基准插入，避免把另一个面板弄丢
           const base = state.layout ?? DEFAULT_LAYOUT;
-          return { layout: addPanelToLayout(base, panelId, percent) };
+          // 【2026-12-08】导航按"刚好放得下"的视口百分比插回（180px），不写死 11%：
+          // 否则隐藏再打开，导航从 180px 变 154px，一来一回就窄了。
+          const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
+          const pct = percent ?? (panelId === PANEL.NAV ? navPercentFor(vw) : undefined);
+          return { layout: addPanelToLayout(base, panelId, pct) };
         }),
 
       hidePanel: (panelId) =>
