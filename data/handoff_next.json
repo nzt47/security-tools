@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-09T03:50:00+08:00",
+ "updated_at": "2026-12-09T05:05:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1983,6 +1983,14 @@
    "title": "带走包口径补齐：clone 默认不带离线包的原因 / 数字何时变 / data 兜底为 0 的解释",
    "criteria": "clone 卡写明“离线包默认不带（约 459 MB），空机可跑要手勾”；data_rest 0 B 时标“（无未归类文件）”；文档一节说清 6h TTL、data 顶层归类闸、依赖新鲜度闸。",
    "next": "2026-12-09 完成 791ef4a5e + 98b582572：clone 卡说明行、data_rest 0 标注、notes 去 ** 标记；文档补一节。实测 data_rest=0 文件/0 B（2590 个顶层名全被 44 条目 + 67 条 DATA_NEVER 覆盖）。vitest 18 passed / ui:check 全绿。判绿看 run 48053022890。"
+  },
+  {
+   "id": "settings-text-save-1209",
+   "status": "done",
+   "priority": "P1",
+   "title": "开关中心文本型 A 级设置全部存不了（269 个）——补「保存」按钮与回车提交",
+   "criteria": "任意文本型 A 级设置（int/float/str/路径/时刻）改完出现「保存」，点它或回车都能提交并回读；B 级仍走二次确认弹窗。",
+   "next": "2026-12-09 完成 d4c050331：SettingRow 文本分支补 dirty 时才出现的保存按钮 + onKeyDown Enter → onSubmitConfirm（同一 coerce/校验口）；提交成功清草稿。实测 680 行/319 文本输入/0 保存按钮 → A 级 269 个全存不了，B 级 50 个靠弹窗能存；真机 UI 已把 CP_TAKEAWAY_BACKUP_AT/DIR/KEEP_DAILY 改回原值并回读确认。settings.test 42 passed / ui:check 全绿。判绿看 run 48065354882（若被 schedule run 抢并发取消，需重跑）。"
   }
  ]
 }
