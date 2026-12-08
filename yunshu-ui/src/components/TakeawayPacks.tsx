@@ -424,7 +424,8 @@ export default function TakeawayPacks() {
           <div className="text-micro leading-4 text-slate-500">
             {/* 分组并进条目标题行：少一列宽，窄屏（右侧坞打开时约 800px）才不会横向滚动 */}
             <span className="text-slate-600">{item.group_label}</span>
-            {item.notes ? ' · ' + item.notes : ''}
+            {/* 后端 notes 里用 **…** 标重点（给文档/CLI 看）；表格里原样渲染会露出星号，这里去掉标记只留文字 */}
+            {item.notes ? ' · ' + item.notes.replace(/\*\*/g, '') : ''}
           </div>
         </div>
       ),
