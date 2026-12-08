@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-09T03:10:00+08:00",
+ "updated_at": "2026-12-09T03:50:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1975,6 +1975,14 @@
    "title": "带走包体积口径：合计=未压缩、产物=gzip、完成态显示包内项数/原始体积/含不含离线包",
    "criteria": "卡片上同屏可见「默认集约 X（未压缩）」「已选 N 项·约 Y」「已生成 …（压缩后 Z）」「包内 N 项·原始约 X·含/不含离线包」；三者对得上，不用翻 manifest。",
    "next": "2026-12-09 完成 673dbb246 + 21c3331b9：取证两张真包（full 38 项 973.9MB→529.5MB、clone 14 项 518.1MB→453.6MB，均含离线包 wheelhouse+runtime）；后端 artifact() 附 manifest 摘要（mtime 缓存）；前端三处标注；文档「体积口径」小节。pytest takeaway_build 29 passed / routes+catalog 51 passed；vitest TakeawayPacks 16 passed；ui:check 全绿；部署 pid 见交接卡。判绿看 run 48045742873。"
+  },
+  {
+   "id": "takeaway-clone-offline-default-1209",
+   "status": "done",
+   "priority": "P3",
+   "title": "带走包口径补齐：clone 默认不带离线包的原因 / 数字何时变 / data 兜底为 0 的解释",
+   "criteria": "clone 卡写明“离线包默认不带（约 459 MB），空机可跑要手勾”；data_rest 0 B 时标“（无未归类文件）”；文档一节说清 6h TTL、data 顶层归类闸、依赖新鲜度闸。",
+   "next": "2026-12-09 完成 791ef4a5e + 98b582572：clone 卡说明行、data_rest 0 标注、notes 去 ** 标记；文档补一节。实测 data_rest=0 文件/0 B（2590 个顶层名全被 44 条目 + 67 条 DATA_NEVER 覆盖）。vitest 18 passed / ui:check 全绿。判绿看 run 48053022890。"
   }
  ]
 }
