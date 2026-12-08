@@ -127,6 +127,25 @@ class TestManifest:
         assert "\r" not in sh, "POSIX 安装脚本不能有 CRLF"
 
 
+def test_启动脚本先判端口占用_并用_pid_证明是自己(tmp_path):
+    """实伤预防（2026-12-09）：5678 是固定端口，母体/分身不能同时跑。
+
+    旧脚本直接起进程再探 /api/health —— 端口被另一个实例占着时探到的是**别人的** 200
+    （还会触发后端端口守卫杀掉旧实例）。新脚本必须：①启动前判占用，占了 exit 2；
+    ②用 /api/version 的 process.pid 核对"这个 200 是我拉起的进程"。
+    """
+    ps = T.takeaway_start_ps1()
+    sh = T.takeaway_start_sh()
+    for script in (ps, sh):
+        assert "5678 已被另一个云枢实例占用" in script
+        assert "/api/version" in script
+        assert "process" in script and "pid" in script
+    assert "exit 2" in ps and "exit 2" in sh
+    readme = T.takeaway_readme_md(T.takeaway_resolve_selection(
+        str(_make_repo(tmp_path)), "clone", tracked=TRACKED))
+    assert "端口与并发" in readme and "5678" in readme
+
+
 def test_cli_dry_run_and_build(tmp_path, capsys):
     repo = _make_repo(tmp_path)
     sys.path.insert(0, str(ROOT / "scripts"))

@@ -567,6 +567,22 @@ if (Test-Path $envFile) {
   }
 }
 
+# 【2026-12-09】5678 是固定端口（app_server.py 写死）：**母体与分身、两个分身之间都不能同时跑**。
+# 旧版直接起进程再探 /api/health —— 端口被另一个实例占着时探到的是**别人的** 200，
+# 于是"首跑自检通过"却打开别人的工作台；更糟：app_server 的端口守卫会**杀掉**旧实例来抢端口。
+# 这里先看端口是否已被占：占了就明确报错退出（绝不顶掉别人）；起来后再用 /api/version 的
+# process.pid 证明"这个 200 是我拉起的进程"，不是别人的。
+$busy = $false
+try {
+  # 用"谁在 LISTEN"判占用（比 TcpClient 探测稳：连接被拒/超时不会把占用误判成空闲）
+  $busy = [bool](Get-NetTCPConnection -State Listen -LocalPort 5678 -ErrorAction Stop | Select-Object -First 1)
+} catch { $busy = $false }
+if ($busy) {
+  Write-Host '[takeaway] 5678 已被另一个云枢实例占用（母体或另一个分身）。同一台机器上只能跑一个：' -ForegroundColor Red
+  Write-Host '           先停掉那个实例（它自己的窗口 Ctrl+C，或任务管理器结束对应 python.exe），再启动本实例。' -ForegroundColor Red
+  exit 2
+}
+
 $logDir = Join-Path $target 'data\logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logFile = Join-Path $logDir 'start.log'
@@ -580,12 +596,20 @@ for ($i = 0; $i -lt 90; $i++) {
   try {
     $headers = @{}
     if ($token) { $headers['X-API-Token'] = $token }
-    $resp = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5678/api/health' -Headers $headers -TimeoutSec 5
-    if ($resp.StatusCode -eq 200) { $ready = $true; break }
+    # 先证明"是我"：/api/version 里的 process.pid 必须等于 $proc.Id。
+    # 没有令牌时退一步只看 /api/health（端口已确认没被别人占，误判风险可接受）。
+    if ($token) {
+      $ver = Invoke-RestMethod -Uri 'http://127.0.0.1:5678/api/version' -Headers $headers -TimeoutSec 5
+      $servedPid = $ver.data.process.pid
+      if ($servedPid -and ([int]$servedPid -eq [int]$proc.Id)) { $ready = $true; break }
+    } else {
+      $resp = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5678/api/health' -Headers $headers -TimeoutSec 5
+      if ($resp.StatusCode -eq 200) { $ready = $true; break }
+    }
   } catch { }
 }
 if (-not $ready) {
-  Write-Host '[takeaway] 首跑自检失败：/api/health 未在 180s 内返回 200（端口 5678 被占用 / 依赖缺失 / 见日志）' -ForegroundColor Red
+  Write-Host '[takeaway] 首跑自检失败：180s 内没有等到"本进程"在 5678 上提供 /api/version（依赖缺失 / 启动报错 / 见日志）' -ForegroundColor Red
   if (Test-Path $logFile) { Get-Content -LiteralPath $logFile -Tail 20 | ForEach-Object { Write-Host "  | $_" } }
   if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
   exit 1
@@ -615,6 +639,13 @@ token=''
 if [ -f "$target/.env" ]; then
   token=$(sed -n 's/^[[:space:]]*FLASK_API_TOKEN[[:space:]]*=[[:space:]]*//p' "$target/.env" | head -n 1 | tr -d '"')
 fi
+# 【2026-12-09】5678 固定端口：母体 / 分身不能同时跑。旧版直接起进程再探 /api/health，
+# 端口被别的实例占着时探到的是**别人的** 200（还会触发端口守卫杀掉旧实例）。这里先判占用。
+if "$py" -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); sys.exit(0 if s.connect_ex(('127.0.0.1',5678))==0 else 1)" 2>/dev/null; then
+  echo "[takeaway] 5678 已被另一个云枢实例占用（母体或另一个分身）。同一台机器上只能跑一个：" >&2
+  echo "           先停掉那个实例（它自己的窗口 Ctrl+C），再启动本实例。" >&2
+  exit 2
+fi
 mkdir -p "$target/data/logs"
 log="$target/data/logs/start.log"
 echo "[takeaway] 启动 $target（$py app_server.py；日志 $log）"
@@ -627,14 +658,11 @@ while [ "$i" -lt 90 ]; do
   sleep 2
   i=$((i + 1))
   if ! kill -0 "$pid" 2>/dev/null; then break; fi
-  if command -v curl >/dev/null 2>&1; then
-    if curl -fsS -m 5 -H "X-API-Token: $token" http://127.0.0.1:5678/api/health >/dev/null 2>&1; then ready=1; break; fi
-  else
-    if "$py" -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5678/api/health', timeout=5)" 2>/dev/null; then ready=1; break; fi
-  fi
+  # 证明"这个 200 是我"：/api/version 的 process.pid 必须等于我们拉起的 $pid
+  if "$py" -c "import json,sys,urllib.request; req=urllib.request.Request('http://127.0.0.1:5678/api/version', headers={'X-API-Token': sys.argv[1]}); d=json.load(urllib.request.urlopen(req, timeout=5)); sys.exit(0 if int(d['data']['process']['pid'])==int(sys.argv[2]) else 1)" "$token" "$pid" 2>/dev/null; then ready=1; break; fi
 done
 if [ "$ready" -ne 1 ]; then
-  echo "[takeaway] 首跑自检失败：/api/health 未在 180s 内返回 200（端口 5678 被占用 / 依赖缺失 / 见日志）" >&2
+  echo "[takeaway] 首跑自检失败：180s 内没有等到本进程在 5678 上提供 /api/version（依赖缺失 / 启动报错 / 见日志）" >&2
   tail -n 20 "$log" 2>/dev/null || true
   kill "$pid" 2>/dev/null || true
   exit 1
@@ -668,6 +696,7 @@ def takeaway_readme_md(sel: TakeawaySelection) -> str:
 app/          代码（agent / plugins / scripts / yunshu-ui 源 / config.yaml …）
               ——安装时内容铺到目标根（target 根下就有 app_server.py），不是 target/app/
 static/       已构建的前端产物（工作台直接可用）
+templates/    前端**入口 HTML**（yunshu.html）：/chat 读它；缺了只会提示「工作台尚未构建」
 docs/         设计记忆与页面说明
 data/         运行期状态（按内容目录勾选挑选）
 knowledge/ memory_data/  只有勾了「知识库 / 记忆」时才有（保持在仓库根，不塞进 data/）
@@ -692,6 +721,15 @@ start.ps1 / start.sh       启动（先 Set-Location 到目标根，再拉起 ap
 sh install.sh ~/yunshu
 sh start.sh ~/yunshu
 ```
+
+## 端口与并发（重要）
+
+- 端口**固定 5678**（后端写死；没有"自动换端口"）。因此**同一台机器上只能跑一个云枢实例**：
+  母体与分身不能同时跑，两个分身也不能同时跑。
+- `start.ps1` / `start.sh` 启动前会先看 5678 是否已被占用：**被占就报错退出（exit 2），不会顶掉正在跑的那个**。
+  要跑这个实例，先把另一个停掉（它自己的窗口 Ctrl+C，或结束对应的 python 进程）。
+- 起来之后脚本用 `/api/version` 里的 `process.pid` 核对"这个 200 是我拉起的进程"，不是别人的。
+- 想两个一起跑 ⇒ 自己改后端端口（`app_server.py` 的 `serve(..., port=5678)`），目前不作为默认支持。
 
 ## 校验
 
