@@ -228,32 +228,32 @@ export default function AssetsPage({ initialCategory = 'memory' }: AssetsPagePro
                 <DataTable
                   data={items}
                   keyField="id"
+                  // 【2026-12-08】创建时间不再单占一列（"2026-12-07T18:36:12.812424" 这种长串把
+                  // 「条目」挤窄、右边还要空出一列）。改成**条目块内的页脚行**：时间在左、按钮在右，
+                  // 一条目一行，纵向看整齐，横向不浪费。
                   columns={[
                     { key: 'title', title: '条目', render: (r) => (
                       <div>
                         <div className="text-slate-200">{String(r.title ?? r.name ?? r.id)}</div>
                         {r.description && <div className="max-w-md truncate text-xs text-slate-500">{String(r.description)}</div>}
+                        <div className="mt-1 flex items-center justify-between gap-3">
+                          <span className="truncate font-mono text-micro text-slate-500" title={String(r.created_at ?? '')}>{String(r.created_at ?? '')}</span>
+                          {/* 真实子系统条目只读：不给删除按钮，避免点了必然 404 */}
+                          {r.source === 'system' ? (
+                            <span className="shrink-0 text-micro text-slate-500" title="来自子系统，只读；请到对应页面处理">系统</span>
+                          ) : (
+                            <span className="flex shrink-0 gap-2">
+                              <Button onClick={() => startEdit(r)} variant="accent" size="xs">
+                                <Pencil size={11} /> 编辑
+                              </Button>
+                              <Button onClick={() => delItem(String(r.id))} variant="danger-outline" size="xs">
+                                <Trash2 size={11} /> 删除
+                              </Button>
+                            </span>
+                          )}
+                        </div>
                       </div>
                     ) },
-                    { key: 'created_at', title: '创建时间', render: (r) => <span className="font-mono text-xs text-slate-500">{String(r.created_at ?? '')}</span> },
-                    {
-                      key: 'actions', title: '',
-                      render: (r) => (
-                        // 真实子系统条目只读：不给删除按钮，避免点了必然 404
-                        r.source === 'system' ? (
-                          <span className="text-micro text-slate-500" title="来自子系统，只读；请到对应页面处理">系统</span>
-                        ) : (
-                          <div className="flex gap-2">
-                            <Button onClick={() => startEdit(r)} variant="accent" size="xs">
-                              <Pencil size={11} /> 编辑
-                            </Button>
-                            <Button onClick={() => delItem(String(r.id))} variant="danger-outline" size="xs">
-                              <Trash2 size={11} /> 删除
-                            </Button>
-                          </div>
-                        )
-                      ),
-                    },
                   ]}
                 />
                 <div className="mt-3 space-y-2">
