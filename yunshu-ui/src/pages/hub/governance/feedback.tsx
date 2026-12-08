@@ -16,11 +16,12 @@
  * 【注意信封】这一族返回 {data, success}（不是 {ok, data}），与 /api/skills-mgmt
  * 等返回 {ok:true,...} 的端点不同。此处按真实契约读 data/success，不做"猜键"。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  BookOpen, CheckCircle2, FileText, Loader2, MessageSquare, Pencil, RefreshCw, Save, Send, Star,
+  BookOpen, CheckCircle2, Copy, FileText, Loader2, MessageSquare, Pencil, RefreshCw, Save, Send, Star,
 } from 'lucide-react'
 import { Button, CodeBlock, ErrorBox, hubGet, hubPost, hubPut, Input, ModalBase, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
+import { copyText } from '@/utils/clipboard'
 import {
   FEEDBACK_LIST,
   FEEDBACK_QUALITY_CASES,
@@ -83,7 +84,12 @@ export default function FeedbackCenter() {
   const [noteText, setNoteText] = useState('')
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null)
   //: 「未解决可再编辑」的编辑态（Owner 反馈 #56）。已解决的条目不给入口，后端也会 409。
-  const [editing, setEditing] = useState<{ id: string; comment: string; category: string; rating: string } | null>(null)
+  //: 【2026-12-08】正文不再进 state（改成非受控，见下方 Textarea）：只留预填原文 + 两个枚举/数值字段。
+  const [editing, setEditing] = useState<{ id: string; initialComment: string; category: string; rating: string } | null>(null)
+  //: 非受控正文输入框：保存时直接读 DOM，React 不在组词期间回写 value
+  const commentRef = useRef<HTMLTextAreaElement | null>(null)
+  //: 受控输入（就地记随记）的组词保护：IME 组词期间不把中间态写回 state
+  const composingRef = useRef(false)
 
   const [report, setReport] = useState<Record<string, unknown> | null>(null)
   const [cases, setCases] = useState<Record<string, unknown>[]>([])
@@ -177,7 +183,7 @@ export default function FeedbackCenter() {
     const id = String(r.feedback_id ?? r.id ?? '')
     setEditing({
       id,
-      comment: String(r.comment ?? ''),
+      initialComment: String(r.comment ?? ''),
       category: String(r.category ?? 'other'),
       rating: String(r.rating ?? 0),
     })
@@ -187,9 +193,12 @@ export default function FeedbackCenter() {
   const saveEdit = async () => {
     if (!editing) return
     setBusy('edit:' + editing.id); setErr(''); setMsg('')
+    // 【2026-12-08】正文从 DOM 读（非受控）。原先 value 绑 state、每次按键回写一遍：
+    // 中文输入法组词提交与 React 回写各插一次 ⇒「打一个符号出现两个」。
+    const comment = commentRef.current?.value ?? ''
     try {
       const r = await hubPut<{ success?: boolean; error?: string }>(feedbackById(editing.id), {
-        comment: editing.comment,
+        comment,
         category: editing.category,
         rating: Number(editing.rating || 0),
       })
@@ -208,6 +217,16 @@ export default function FeedbackCenter() {
       setMsg('已标记为已解决：' + id)
       await loadList()
     } catch (e) { fail('标记失败', e) } finally { setBusy('') }
+  }
+
+  /** 【2026-12-08】复制一条反馈的正文（Owner：条目上要能复制）。
+   *  正文明文照抄即可；正文为空时退回整条 JSON，别复制一个空串出去。 */
+  const copyRow = async (r: FeedbackRow) => {
+    const id = String(r.feedback_id ?? r.id ?? '')
+    const body = String(r.comment ?? '').trim()
+    const ok = await copyText(body || JSON.stringify(r))
+    if (ok) { setMsg('已复制反馈内容：' + id); setErr('') }
+    else setErr('复制失败：浏览器拒绝了剪贴板写入（可选中文本手动复制）')
   }
 
   /** 就地记一条开发随记（不再单开 Tab）：约定 category=dev-note + type=suggestion，
@@ -314,22 +333,27 @@ export default function FeedbackCenter() {
               aria-label="记录问题或想法"
               placeholder="用着用着发现的问题、突然想到的做法……记在这里（分类=开发随记，可在下方筛选查看）"
               value={noteText}
-              onChange={(e) => setNoteText(e.target.value)}
+              onChange={(e) => { if (!composingRef.current) setNoteText(e.target.value) }}
+              onCompositionStart={() => { composingRef.current = true }}
+              onCompositionEnd={(e) => { composingRef.current = false; setNoteText(e.currentTarget.value) }}
             />
             <Button type="button" onClick={() => void saveNote()} disabled={loading || !noteText.trim()} aria-label="记下来" variant="accent" size="xs" className="shrink-0">
               {busy === 'note' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 记下来
             </Button>
           </div>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Select value={statusFilter} onChange={(v) => setStatusFilter(v)} aria-label="反馈状态" size="sm" placeholder="全部状态" placeholderOptionDisabled={false} options={[{ label: '待处理', value: 'pending' }, { label: '已分析', value: 'analyzed' }, { label: '已解决', value: 'resolved' }]} />
-            <Select value={typeFilter} onChange={(v) => setTypeFilter(v)} aria-label="反馈类型" size="sm" placeholder="全部类型" placeholderOptionDisabled={false} options={[{ label: 'like', value: 'like' }, { label: 'dislike', value: 'dislike' }, { label: 'report', value: 'report' }, { label: 'suggestion', value: 'suggestion' }]} />
-            <Select value={categoryFilter} onChange={(v) => setCategoryFilter(v)} aria-label="反馈分类" size="sm" placeholder="全部分类" placeholderOptionDisabled={false} options={[{ label: '开发随记', value: 'dev-note' }]} />
-            <Button type="button" variant="accent" size="xs" onClick={() => void loadList()} disabled={loading} aria-label="按条件查询反馈">
+          {/* 【2026-12-08】三个筛选放**一行**：Select 的根节点是 w-full，裸放进 flex-wrap
+              时每个都占满整行 ⇒ 折成三行。这里给每个 Select 套固定宽容器 + nowrap，
+              窗口再窄也是横向滚动，不再往上叠行。 */}
+          <div className="mb-2 flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
+            <div className="w-28 shrink-0"><Select value={statusFilter} onChange={(v) => setStatusFilter(v)} aria-label="反馈状态" size="sm" placeholder="全部状态" placeholderOptionDisabled={false} options={[{ label: '待处理', value: 'pending' }, { label: '已分析', value: 'analyzed' }, { label: '已解决', value: 'resolved' }]} /></div>
+            <div className="w-28 shrink-0"><Select value={typeFilter} onChange={(v) => setTypeFilter(v)} aria-label="反馈类型" size="sm" placeholder="全部类型" placeholderOptionDisabled={false} options={[{ label: 'like', value: 'like' }, { label: 'dislike', value: 'dislike' }, { label: 'report', value: 'report' }, { label: 'suggestion', value: 'suggestion' }]} /></div>
+            <div className="w-28 shrink-0"><Select value={categoryFilter} onChange={(v) => setCategoryFilter(v)} aria-label="反馈分类" size="sm" placeholder="全部分类" placeholderOptionDisabled={false} options={[{ label: '开发随记', value: 'dev-note' }]} /></div>
+            <Button type="button" variant="accent" size="xs" className="shrink-0" onClick={() => void loadList()} disabled={loading} aria-label="按条件查询反馈">
               {busy === 'list' ? <Loader2 size={11} className="animate-spin" /> : null} 查询
             </Button>
-            <span className="text-micro text-slate-600">共 {total} 条（最多显示 50）</span>
+            <span className="shrink-0 text-micro text-slate-600">共 {total} 条（最多显示 50）</span>
             {/* Owner #56：云枢没启动时也能看 —— 就地告诉入口，别让人去翻文档 */}
-            <span className="text-micro text-slate-500">云枢没启动时：双击桌面「云枢反馈快照」看只读快照（反馈 + 本地资产）</span>
+            <span className="ml-auto shrink-0 text-micro text-slate-500">云枢没启动时：双击桌面「云枢反馈快照」看只读快照（反馈 + 本地资产）</span>
           </div>
 
           <div className="flex flex-col gap-1">
@@ -346,6 +370,9 @@ export default function FeedbackCenter() {
                     <span className={'text-micro ' + (r.status === 'resolved' ? 'text-emerald-400' : 'text-amber-400')}>{r.status ?? ''}</span>
                     <span className="font-mono text-micro text-slate-600">{r.created_at_iso ?? ''}</span>
                     <span className="ml-auto flex items-center gap-1">
+                      <Button type="button" variant="default" size="xs" onClick={() => void copyRow(r)} disabled={loading} aria-label={'复制反馈 ' + id}>
+                        <Copy size={11} /> 复制
+                      </Button>
                       <Button type="button" variant="default" size="xs" onClick={() => void openDetail(id)} disabled={loading} aria-label={'查看反馈 ' + id}>详情</Button>
                       {r.status !== 'resolved' && (
                         <Button type="button" variant="default" size="xs" onClick={() => startEdit(r)} disabled={loading} aria-label={'编辑反馈 ' + id}>
@@ -400,12 +427,17 @@ export default function FeedbackCenter() {
               )}
             >
               <div className="text-micro text-slate-500">只改这一条的内容；标记已解决后不可再编辑（要补充请新提一条）。</div>
+              {/* 非受控：defaultValue 预填原文，保存时读 commentRef。
+                  【2026-12-08】原先是受控（value + onChange 回写 state），中文输入法组词提交后
+                  React 又把上一版 value 写回 DOM，输入法再提交一次 ⇒ 一个符号出现两个。 */}
               <Textarea
+                key={editing.id}
+                ref={commentRef}
                 size="md"
                 rows={6}
                 aria-label="编辑反馈内容"
-                value={editing.comment}
-                onChange={(e) => setEditing({ ...editing, comment: e.target.value })}
+                defaultValue={editing.initialComment}
+                spellCheck={false}
               />
               <div className="flex flex-wrap items-center gap-2">
                 <label className="flex items-center gap-1 text-caption text-slate-400">

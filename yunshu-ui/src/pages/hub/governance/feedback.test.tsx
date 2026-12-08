@@ -12,6 +12,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 const api = vi.hoisted(() => ({
   hubGet: vi.fn(), hubPost: vi.fn(), hubPut: vi.fn(), hubDelete: vi.fn(), hubDownload: vi.fn(),
 }))
+const clip = vi.hoisted(() => ({ copyText: vi.fn() }))
+vi.mock('@/utils/clipboard', () => ({ copyText: clip.copyText }))
 vi.mock('../components/ui', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   hubGet: api.hubGet,
@@ -41,6 +43,7 @@ const ROWS = {
 afterEach(() => {
   cleanup()
   Object.values(api).forEach((fn) => fn.mockReset())
+  clip.copyText.mockReset()
 })
 
 describe('FeedbackCenter', () => {
@@ -63,6 +66,9 @@ describe('FeedbackCenter', () => {
     fireEvent.click(editButtons[0])
     const box = (await screen.findByLabelText('编辑反馈内容')) as HTMLTextAreaElement
     expect(box.value).toBe('待办内容')
+    // 2026-12-08：正文框是**非受控**的（defaultValue + ref 读值）。
+    // 受控写法在中文输入法组词提交时会被 React 回写上一版 value，出现「一个符号变两个」。
+    expect(box.defaultValue).toBe('待办内容')
 
     fireEvent.change(box, { target: { value: '改后的内容' } })
     fireEvent.click(screen.getByRole('button', { name: /保存/ }))
@@ -72,5 +78,25 @@ describe('FeedbackCenter', () => {
     ))
     // 编辑绝不能变成"再提交一条"
     expect(api.hubPost).not.toHaveBeenCalled()
+  })
+
+  it('每个条目都有「复制」，复制的是正文而不是 id', async () => {
+    api.hubGet.mockImplementation((url: string) => {
+      if (url.startsWith('/api/feedback/summary')) return Promise.resolve(SUMMARY)
+      if (url.startsWith('/api/feedback/list')) return Promise.resolve(ROWS)
+      return Promise.resolve({ success: true, data: [] })
+    })
+    clip.copyText.mockResolvedValue(true)
+
+    render(<FeedbackCenter />)
+    expect(await screen.findByText('待办内容')).toBeTruthy()
+
+    // 两条都在（含已解决的那条）——复制是只读动作，不受状态限制
+    const copyButtons = screen.getAllByRole('button', { name: /复制反馈/ })
+    expect(copyButtons.length).toBe(2)
+    fireEvent.click(copyButtons[0])
+
+    await waitFor(() => expect(clip.copyText).toHaveBeenCalledWith('待办内容'))
+    expect(await screen.findByText(/已复制反馈内容：f1/)).toBeTruthy()
   })
 })
