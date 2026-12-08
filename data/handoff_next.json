@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-09T07:40:00+08:00",
+ "updated_at": "2026-12-09T09:40:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2023,6 +2023,14 @@
    "title": "独立分身默认带离线依赖与运行时（端口固定 ⇒ 分身不在母体机器上跑）",
    "criteria": "clone 默认集含 offline_wheelhouse + offline_runtime（14 项 / ~516 MB）；取消两条可退回 ~58 MB；无可用离线包时构建报 E_TAKEAWAY_OFFLINE_REQUIRED 且文案说明「两种包默认都带」。",
    "next": "2026-12-09 完成 d68b5d623：default_clone 改 True（原理由「同机同环境」在端口固定 5678 下不成立）；UI clone 卡说明改为「默认带（约 460 MB）」并写明端口原因；文档三处同步；clone 构建现在也要先有离线包。顺带修 deploy_workbench.log() 的 GBK 崩溃（commit subject 带 ⇒ 时崩在冒烟前）。takeaway 四套 103 passed / vitest 20 passed / ui:check 全绿；部署 index-DVDWL_f_.js / pid 43848 / AdminWT。判绿看 run 48096141494。"
+  },
+  {
+   "id": "takeaway-new-changes-autopilot-1209",
+   "status": "open",
+   "priority": "P1",
+   "title": "新增自动处理流水线：只报新增 → 问是否用 LLM → 确认后一键处理（默认不调 LLM）",
+   "criteria": "造一个假 data 顶层名：界面红标 → 跑「按建议处理」→ 自动归类/重生成基线/按需重建离线包与带走包 → 绿标；全程不调 LLM。规则判不了的才列出来问人。",
+   "next": "设计见 docs/handoff/2026-12-09_独立提示词_新会话_5.md 第四节：① scripts/takeaway_new_report.py 出人话清单（新 data 顶层名/新依赖/条目体积变化>N%）；② 规则建议（噪声→DATA_NEVER；被现有条目 globs 认领→归该条目；其余→重生成基线并打印影响面）；③ 确认后执行（改 takeaway_catalog.py → data_top_level_baseline.py --write → 依赖变了重建离线包 → 重建带走包）；④ UI「新增提醒」卡加「按建议处理」按钮（先确认再后台执行）。已有底座：catalog.alerts、data 归类闸、离线包新鲜度闸、deploy/build 脚本。"
   }
  ]
 }
