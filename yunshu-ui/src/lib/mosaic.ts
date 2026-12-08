@@ -296,12 +296,43 @@ function splitPercentagesOf(node: { children: MosaicNode<PanelId>[]; splitPercen
 }
 
 /**
+ * 摘掉一格后重新分配占比：**被摘掉的宽度归最后一个幸存者**，其余原样不动。
+ *
+ * 为什么不是等比放大：导航是"刚好放得下就够了"的框架列（NAV_FIT_WIDTH=180px），
+ * 收起右坞时把它按比例放大 = 用户什么都没拖、导航自己变宽（Owner 实测就是这个）。
+ * 为什么不是均分：均分会把「16 / 56 / 28」变成 50 / 50，用户以为布局被重置了。
+ * 极端兜底：最后一个幸存者加上 freed 后不为正（畸形历史布局）⇒ 退回等比放大。
+ */
+function redistributeRemovedShare(keptPcts: number[], count: number): number[] {
+  if (count <= 0) return [];
+  const sum = keptPcts.reduce((a, b) => a + b, 0);
+  if (!(sum > 0)) return Array.from({ length: count }, () => 100 / count);
+  const freed = 100 - sum;
+  if (Math.abs(freed) < 1e-9) return keptPcts.slice();
+  const last = keptPcts.length - 1;
+  const lastNext = keptPcts[last] + freed;
+  if (lastNext > 0) {
+    const next = keptPcts.slice();
+    next[last] = Number(lastNext.toFixed(4));
+    return next;
+  }
+  return keptPcts.map((v) => Number(((v * 100) / sum).toFixed(4)));
+}
+
+/**
  * 从布局树中摘除指定面板（面板被分离为独立窗口 / 被开关隐藏时调用）。
  * 规则：
  *  - split 节点删除后剩 1 个子节点 → 上提为父级；剩 0 个 → null
  *  - tabs 节点删除后剩 1 个 tab → 折叠为叶子
- *  - 剩下多个子节点时，被删掉的占比**按剩余占比等比放大**（而不是一律均分）：
- *    均分会把「导航 16% / 主内容 84%」悄悄变成 50/50，用户会以为布局被改了。
+ *  - 剩下多个子节点时，被删掉的占比**归最后一个幸存者**，其余子节点占比原样不动
+ *    （与 stripPanels / addDockToLayout 同口径）。
+ *
+ * 【2026-12-08 口径修正（Owner：按 ① 改）】原来是"按剩余占比等比放大"：
+ * 默认 [nav 16, chat 56, code 28] 收起右坞 ⇒ [nav 22.2, chat 77.8]，
+ * 导航从 180px 变成 ~250px —— Owner 实测"点隐藏右坞，导航栏自动变宽"。
+ * 均分同样错（会变 50/50）。正确语义：右坞让出来的宽度归**主内容**，
+ * 导航是"刚好放得下就够了"的框架列，开关右坞不该改变它的宽度。
+ * 例：[nav 16, chat 56, code 28] → 收起 → [nav 16, chat 84]。
  */
 export function removePanelFromLayout(
   node: MosaicNode<PanelId> | null,
@@ -324,8 +355,7 @@ export function removePanelFromLayout(
     });
     if (kept.length === 0) return null;
     if (kept.length === 1) return kept[0];
-    const sum = keptPcts.reduce((a, b) => a + b, 0);
-    const splitPercentages = sum > 0 ? keptPcts.map((p) => (p * 100) / sum) : kept.map(() => 100 / kept.length);
+    const splitPercentages = redistributeRemovedShare(keptPcts, kept.length);
     return { type: 'split', direction: node.direction, children: kept, splitPercentages };
   }
   if (node.type === 'tabs') {

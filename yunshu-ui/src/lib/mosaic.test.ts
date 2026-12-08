@@ -91,7 +91,9 @@ describe('面板显隐算子（顶栏开关用）', () => {
     expect(layoutHasPanel(null, 'nav')).toBe(false)
   })
 
-  it('removePanelFromLayout：剩多个子节点时按原占比等比放大（不偷偷变成均分）', () => {
+  it('removePanelFromLayout：被摘掉的宽度归最后一个幸存者（导航不动）', () => {
+    // 【2026-12-08 口径】收起右坞 ⇒ 导航 20% 原样、主内容 50% → 80%。
+    // 等比放大（(20/70)*100=28.6）会让导航自己变宽 —— Owner 实测"点隐藏右坞，导航栏变宽"。
     const three = {
       type: 'split' as const,
       direction: 'row' as const,
@@ -103,8 +105,27 @@ describe('面板显隐算子（顶栏开关用）', () => {
       splitPercentages: number[]
     }
     expect(out.children).toEqual(['nav', 'chat'])
-    expect(out.splitPercentages[0]).toBeCloseTo((20 / 70) * 100, 5)
-    expect(out.splitPercentages[1]).toBeCloseTo((50 / 70) * 100, 5)
+    expect(out.splitPercentages[0]).toBeCloseTo(20, 5)   // 导航宽度不变
+    expect(out.splitPercentages[1]).toBeCloseTo(80, 5)   // 省下的 30% 全给主内容
+    expect(out.splitPercentages[0] + out.splitPercentages[1]).toBeCloseTo(100, 5)
+  })
+
+  it('开关右坞来回：导航百分比始终不变（180px 不会被"归一化"放大）', () => {
+    // 1440 屏默认：[nav 12.5, chat 59.5, code 28]
+    const three = {
+      type: 'split' as const,
+      direction: 'row' as const,
+      children: ['nav', 'chat', 'code'] as ('nav' | 'chat' | 'code')[],
+      splitPercentages: [12.5, 59.5, 28],
+    }
+    const closed = removePanelFromLayout(three, 'code') as { children: string[]; splitPercentages: number[] }
+    expect(closed.splitPercentages[0]).toBeCloseTo(12.5, 5)
+    expect(closed.splitPercentages[1]).toBeCloseTo(87.5, 5)
+    const reopened = addPanelToLayout(closed as never, 'code', 28) as { children: string[]; splitPercentages: number[] }
+    expect(reopened.children).toEqual(['nav', 'chat', 'code'])
+    expect(reopened.splitPercentages[0]).toBeCloseTo(12.5, 5)  // 再打开也不动导航
+    expect(reopened.splitPercentages[2]).toBeCloseTo(28, 5)
+    expect(reopened.splitPercentages[1]).toBeCloseTo(59.5, 5)
   })
 
   it('addPanelToLayout(右坞)：插到最右，主内容让出宽度、导航不动', () => {
