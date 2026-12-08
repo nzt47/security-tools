@@ -14,7 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import WorkbenchApp from '../../WorkbenchApp'
-import { DEFAULT_LAYOUT, LAYOUT_STORAGE_KEY, PANEL_TITLES } from '../../lib/mosaic'
+import { DEFAULT_LAYOUT, LAYOUT_STORAGE_KEY, PANEL_TITLES, navPercentFor } from '../../lib/mosaic'
 import { useLayoutStore } from '../../stores/useLayoutStore'
 
 /** 收集布局树里的全部叶子面板 ID */
@@ -173,7 +173,9 @@ describe('顶栏「导航 / 右栏」开关', () => {
     const back = useLayoutStore.getState().layout as { children: string[]; splitPercentages: number[] }
     expect(back.children).toEqual(['nav', 'chat', 'code'])
     expect(back.splitPercentages).toHaveLength(3)
-    expect(back.splitPercentages[0]).toBe(11) // 导航回到默认 11%
+    // 【2026-12-08 口径】导航插回时按"刚好放得下"的视口百分比（180px）给，不再写死 11%：
+    // 否则隐藏→再打开一次，导航就从 180px 掉到 154px（jsdom 的 innerWidth 与 CI 不同，按函数算）。
+    expect(back.splitPercentages[0]).toBeCloseTo(navPercentFor(window.innerWidth), 3)
   })
 
   it('右栏默认打开（终端 · 实时活动）；顶栏开关可关掉，再点插回最右一列', async () => {
@@ -186,10 +188,11 @@ describe('顶栏「导航 / 右栏」开关', () => {
     // 右坞默认落在「终端」Tab，且默认是「实时活动」视图
     expect(screen.getByRole('tab', { name: /终端/ })).toHaveAttribute('aria-selected', 'true')
 
-    // 关之前把 nav/chat 的占比记下来：右坞宽度是按**当前视口**折算的（jsdom innerWidth 与 CI 不同），
+    // 关之前把 nav 的占比记下来：右坞宽度是按**当前视口**折算的（jsdom innerWidth 与 CI 不同），
     // 断言"关掉再打开后导航不变"要用相对值，不能写死 11/75。
+    // 【2026-12-08 口径】收起右坞时导航比例**原样不动**（省下的宽度给主内容），所以期望值就是 before[0]。
     const before = (useLayoutStore.getState().layout as { splitPercentages: number[] }).splitPercentages
-    const expectedNav = (before[0] / (before[0] + before[1])) * 100
+    const expectedNav = before[0]
 
     fireEvent.click(toggle)
     expect(leaves(useLayoutStore.getState().layout)).toEqual(['nav', 'chat'])
@@ -203,7 +206,7 @@ describe('顶栏「导航 / 右栏」开关', () => {
     }
     expect(layout.children).toEqual(['nav', 'chat', 'code'])
     expect(layout.splitPercentages).toHaveLength(3)
-    // 关掉时剩余两栏按原比例放大，再插回时导航保持这个（放大后的）比例
+    // 关掉时导航比例不动（宽度归主内容），再插回右坞时导航依然不动
     expect(layout.splitPercentages[0]).toBeCloseTo(expectedNav, 3)
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getAllByTestId('wb-panel-grip')).toHaveLength(3)
