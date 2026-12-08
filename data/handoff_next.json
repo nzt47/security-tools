@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-09T05:50:00+08:00",
+ "updated_at": "2026-12-09T06:35:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1999,6 +1999,14 @@
    "title": "带走/自复制里做「新开发之后的新增怎么处理」的说明 + 提醒",
    "criteria": "视图顶部有卡片：四条处理口径 + 状态行（data/ 新增未归类 N 个、离线依赖新鲜/需重建/没有离线包）；有新增时红标与明细；无新增时绿标。",
    "next": "2026-12-09 完成 bf7d6e5c3 + 4f431d72a：后端 catalog 增 alerts（data_top_level 复用 takeaway_data_gate、dependencies 复用 offline_packs 的 stale/gap；无离线包时 stale=null 不假装新鲜）；前端卡片 + alertsNeedAction。真机实测：data 新增 0、依赖 stale=true 缺 six（demo-verify）→ 红标「有 1 处要处置」+ 明细。pytest routes 18 passed / vitest 20 passed / ui:check 全绿。判绿看 run 48073674780。"
+  },
+  {
+   "id": "takeaway-entry-html-1209",
+   "status": "done",
+   "priority": "P1",
+   "title": "带走包漏带 templates/yunshu.html（装完 /chat 提示「工作台尚未构建」）",
+   "criteria": "full/clone 包内都有 <pack>/templates/yunshu.html，且 HTML 引用的 /static/* 在包内都找得到；缺入口时构建 stderr 告警。",
+   "next": "2026-12-09 完成 1191bf132：static 条目扩为 static/ + templates/yunshu.html；打包器按仓库相对路径落盘（不再套 static 前缀）；缺入口 stderr 告警。重建 clone 包验证 templates 存在且 missing refs=0；takeaway 四套 102 passed。已给 D:\\yunshu 与 D:\\clone-20261208-210655 按各自 assets 生成入口 HTML 急救。判绿看 run 48081894540。"
   }
  ]
 }
