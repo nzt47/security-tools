@@ -48,11 +48,14 @@ FULL_DEFAULT = {
     "runtime_state", "tool_learning", "experiment_state", "skill_ledgers",
     "handoff_state", "media_outputs",
 }
-#: 升级前 clone 的白名单并集
+#: clone 默认集（2026-12-09 口径修正：离线依赖 + 运行时**也默认带**）
+#: 原来 clone 不带离线包，理由是"分身与母体同机/同环境"；但端口固定 5678 ⇒ 两者不能同机同时跑，
+#: 分身的正常用法是拿到另一台机器独立跑 —— 不带离线包就是"装完还得联网 pip"。
 CLONE_DEFAULT = {
     "code_backend", "code_entry", "code_scripts", "code_ui_src", "static",
     "code_other", "docs_ui", "docs_handoff",
     "settings_ui", "tool_definitions", "bundle", "env",
+    "offline_wheelhouse", "offline_runtime",
 }
 
 FILES = {
@@ -153,12 +156,17 @@ class TestCatalogShape:
             for glob in item.globs:
                 assert not C._is_excluded(glob, C.DATA_NEVER), (item.id, glob)
 
-    def test_离线两条_full_默认带_clone_默认不带(self):
+    def test_离线两条_两种包都默认带(self):
+        """2026-12-09 口径修正：分身默认也带离线依赖与运行时。
+
+        理由：端口固定 5678 ⇒ 母体与分身不能同机同时跑，分身就是"拿到另一台机器独立跑"，
+        那台机器没有母体的 Python 环境；不带离线包 = 装完还得联网 pip，违背"装完能独立干活"。
+        """
         for iid in ("offline_wheelhouse", "offline_runtime"):
             item = C.ITEM_BY_ID[iid]
             assert item.source == C.SOURCE_OFFLINE
-            assert item.default_full is True and item.default_clone is False
-            assert iid in FULL_DEFAULT and iid not in CLONE_DEFAULT
+            assert item.default_full is True and item.default_clone is True
+            assert iid in FULL_DEFAULT and iid in CLONE_DEFAULT
 
     def test_env_两种包都默认带(self):
         item = C.ITEM_BY_ID["env"]

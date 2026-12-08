@@ -669,8 +669,9 @@ export default function TakeawayPacks() {
               <p className="text-caption leading-5 text-slate-400">{p.desc}</p>
               {p.profile === 'clone' ? (
                 <p className="mt-1 text-micro leading-4 text-slate-500" data-testid="takeaway-clone-offline-note">
-                  离线包默认不带（约 459 MB）：分身通常与母体同机/同环境，不必重复带一份 Python 依赖；
-                  要让分身在空机上直接跑，就在下面的目录表里勾「离线依赖 / 随包 CPython」。
+                  离线包<b className="text-slate-300">默认带</b>（约 460 MB）：端口固定 5678 ⇒ 分身与母体不能同机同时跑，分身就是拿到另一台机器
+                  独立跑的，那台机器没有母体的 Python 环境。目标机本来就有依赖环境、想省这 460 MB 时，再在下面
+                  目录表里取消「离线依赖 / 随包 CPython」。
                 </p>
               ) : null}
               {p.profile === 'clone' ? (

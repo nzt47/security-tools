@@ -163,12 +163,14 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(screen.getByTestId('takeaway-alert-deps-detail')).toHaveTextContent('newpkg')
   })
 
-  it('clone 卡写明「离线包默认不带」的原因与代价（Owner 2026-12-09）', async () => {
+  it('clone 卡写明「离线包默认带」的原因与代价（2026-12-09 口径修正）', async () => {
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-clone-offline-note')).toBeInTheDocument())
     const note = screen.getByTestId('takeaway-clone-offline-note')
-    expect(note).toHaveTextContent('离线包默认不带')
-    expect(note).toHaveTextContent('459 MB')
+    expect(note).toHaveTextContent('默认带')
+    expect(note).toHaveTextContent('460 MB')
+    // 口径：端口固定 ⇒ 分身不在母体机器上跑 ⇒ 必须自带依赖
+    expect(note).toHaveTextContent('5678')
     // full 卡不写这句（母体默认就是带的）
     const fullCard = screen.getByTestId('takeaway-card-full')
     expect(within(fullCard).queryByTestId('takeaway-clone-offline-note')).toBeNull()

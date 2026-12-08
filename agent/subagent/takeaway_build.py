@@ -498,8 +498,9 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
             offline_pack = str(picked.get("name") or "")
     if offline_ids and not offline_dir:
         raise TakeawayBuildError(
-            "没有可用离线包（full 默认要带依赖与运行时）：先在「离线依赖与运行时」里构建一个"
-            "（要运行时请勾「随包带运行时」）", code=E_TAKEAWAY_OFFLINE_REQUIRED)
+            "没有可用离线包（两种包默认都带依赖与运行时，2026-12-09 起）："
+            "先在「离线依赖与运行时」里构建一个（要运行时请勾「随包带运行时」），"
+            "或在目录表里取消这两条再构建", code=E_TAKEAWAY_OFFLINE_REQUIRED)
     if offline_dir and not os.path.isdir(offline_dir):
         raise TakeawayBuildError("离线包目录不存在（先构建或刷新列表）",
                                  code=E_TAKEAWAY_OFFLINE_NOT_FOUND)

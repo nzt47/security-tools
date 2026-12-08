@@ -158,8 +158,10 @@ def test_cli_dry_run_and_build(tmp_path, capsys):
     assert doc["dry_run"] is True and doc["profile"] == "clone"
 
     dest = tmp_path / "out"
+    # clone 默认带离线依赖/运行时（2026-12-09 口径）⇒ 本用例只验其它东西，显式排除离线两条
     assert CLI.main(["--profile", "clone", "--repo", str(repo), "--dest", str(dest),
-                     "--no-tar", "--include-env", "--name", "demo"]) == 0
+                     "--no-tar", "--include-env", "--name", "demo",
+                     "--exclude", "offline_wheelhouse,offline_runtime"]) == 0
     pack = dest / "demo"
     assert (pack / "pack_manifest.json").is_file()
     assert (pack / "install.ps1").is_file() and (pack / "start.sh").is_file()
@@ -345,7 +347,8 @@ def test_cli_bundle_json_写进包(tmp_path):
     bundle.write_text('{"identity": {"name": "alice"}}', encoding="utf-8")
     dest = tmp_path / "out"
     rc = _cli().main(["--profile", "clone", "--repo", str(repo), "--dest", str(dest),
-                      "--no-tar", "--name", "d", "--bundle-json", str(bundle)])
+                      "--no-tar", "--name", "d", "--bundle-json", str(bundle),
+                      "--exclude", "offline_wheelhouse,offline_runtime"])
     assert rc == 0
     saved = json.loads((dest / "d" / "bundle.json").read_text(encoding="utf-8"))
     assert saved["identity"]["name"] == "alice"

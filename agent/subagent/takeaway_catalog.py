@@ -440,14 +440,20 @@ ITEMS: Tuple[CatalogItem, ...] = (
     CatalogItem(
         "offline_wheelhouse", "离线依赖（wheelhouse + requirements.lock）", "offline",
         SOURCE_OFFLINE, ("offline/wheelhouse", "offline/requirements.lock"),
-        default_full=True, default_clone=False,
-        notes="**full 默认带**（母体装完即用）；构建时自动复用最新可用离线包；clone 默认不带",
+        # 【2026-12-09 口径修正（Owner 指出原理由不成立）】原来 clone 默认不带，理由是
+        # "分身与母体同机/同环境，重复带一份依赖只是体积翻倍"。但端口固定 5678 ⇒ 母体与分身
+        # **不能同机同时跑**，分身的正常用法就是拿到另一台机器上独立跑 —— 那里没有母体的
+        # Python 环境，不带离线包就等于"装完还得联网 pip"。
+        default_full=True, default_clone=True,
+        notes="**两种包都默认带**（装完即用，空机可跑）；构建时自动复用最新可用离线包；"
+              "目标机本来就有环境、想省 460 MB 时再手动取消",
     ),
     CatalogItem(
         "offline_runtime", "随包 CPython（offline/runtime，仅 Windows x64）", "offline",
         SOURCE_OFFLINE, ("offline/runtime",),
-        default_full=True, default_clone=False,
-        notes="**full 默认带**：目标机免装 Python；缺 python.exe 的包按「半包」报错，不假装可用",
+        # 同上：分身默认也带运行时 —— 否则目标机还得先装 Python 3.12，才算"装完能独立干活"。
+        default_full=True, default_clone=True,
+        notes="**两种包都默认带**：目标机免装 Python；缺 python.exe 的包按「半包」报错，不假装可用",
     ),
     # ── 环境与密钥 ──
     CatalogItem(
