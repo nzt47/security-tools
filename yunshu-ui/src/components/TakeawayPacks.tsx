@@ -24,7 +24,7 @@
  * 浏览器 <a href download> 不带 Authorization ⇒ 必 401（口径 §21）。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Loader2, Package, Play, RefreshCw, Settings2, Square, X } from 'lucide-react'
+import { Download, Info, Loader2, Package, Play, RefreshCw, Settings2, Square, X } from 'lucide-react'
 import { Badge, Button, Card, Checkbox, Select, Table } from './ui'
 import type { TableColumn } from './ui'
 import { ErrorBox, hubDownload, hubGet, hubPost } from '@/pages/hub/components/ui'
@@ -138,6 +138,12 @@ interface CatalogDoc {
   measuring?: boolean
   complete?: boolean
   error?: string
+  /** 【2026-12-09】「新开发之后的新增」的机读提醒（后端 routes_takeaway._takeaway_alerts）：
+   *  data/ 顶层新增未归类 + 离线包依赖是否过期。其它新增按条目 globs 自动计入，不在这里编数字。 */
+  alerts?: {
+    data_top_level?: { ok?: boolean; new_count?: number; unclassified?: string[]; hint?: string }
+    dependencies?: { stale?: boolean | null; missing?: string[]; pack?: string | null; built_at?: string | null }
+  }
 }
 
 const STATUS_TEXT: Record<string, string> = {
@@ -155,6 +161,14 @@ function human(n?: number | null): string {
   if (v < 1024) return v.toFixed(0) + ' B'
   if (v < 1024 * 1024) return (v / 1024).toFixed(0) + ' KB'
   return (v / 1024 / 1024).toFixed(1) + ' MB'
+}
+
+/** 有几处"需要人处置"的新增：data 顶层未归类 + 依赖过期（没有离线包不算） */
+function alertsNeedAction(alerts?: CatalogDoc['alerts']): number {
+  let n = 0
+  if ((alerts?.data_top_level?.new_count ?? 0) > 0) n += 1
+  if (alerts?.dependencies?.stale === true) n += 1
+  return n
 }
 
 function tone(status?: string): string {
@@ -499,6 +513,78 @@ export default function TakeawayPacks() {
         <code className="text-cyan-400">docs/ui/带走与自复制说明.md</code>。
       </p>
       {err && <ErrorBox message={err} />}
+
+      {/* 【2026-12-09 Owner】把「新开发之后新增的东西会怎么处理」写进界面，并在有新增时给提醒。
+          说明是静态口径（与 docs/ui/带走与自复制说明.md 同源）；提醒只用**有数据可依**的两类：
+          data/ 顶层新增未归类、离线包依赖是否过期 —— 不编"看起来像检测"的数字。 */}
+      <Card className="mb-3 p-3" data-testid="takeaway-alerts">
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <Info size={13} className="text-cyan-400" />
+          <span className="text-ui font-medium text-slate-200">新开发之后的新增，会怎么处理</span>
+          {alertsNeedAction(catalog?.alerts) > 0 ? (
+            <Badge tone="danger">有 {alertsNeedAction(catalog?.alerts)} 处要处置</Badge>
+          ) : (
+            <Badge tone="success">没有新增待处置</Badge>
+          )}
+        </div>
+        <ul className="mb-2 space-y-0.5 text-micro leading-5 text-slate-400">
+          <li>
+            · <span className="text-slate-300">已在条目目录里的目录新增文件/代码</span>：自动计入该条目
+            （体积按 6 小时缓存后台重量，也可点「重新测量」立即量）——不用做任何事。
+          </li>
+          <li>
+            · <span className="text-slate-300">data/ 下新的顶层名字</span>：顶层归类闸会点名（构建告警 / CI 硬闸）。
+            三选一：① 加一条目录条目；② 进 DATA_NEVER（噪声）；③ 确认就该由兜底带走后重生成基线
+            （python scripts/data_top_level_baseline.py --write）。
+          </li>
+          <li>
+            · <span className="text-slate-300">新增依赖</span>：旧离线包不能复用（requirements 新鲜度闸），
+            要重建离线包，母体包才会带新的 wheelhouse —— 否则目标机装到一半才失败。
+          </li>
+          <li>
+            · <span className="text-slate-300">新的一整类内容</span>：要改登记表（takeaway_catalog.ITEMS）才会出现，
+            不会自己冒出来（这是设计审查点，防止"悄悄多带一堆东西"）。
+          </li>
+        </ul>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-slate-500">
+          <span data-testid="takeaway-alert-data-top">
+            data/ 新增未归类：{catalog?.alerts?.data_top_level?.new_count ?? 0} 个
+          </span>
+          <span data-testid="takeaway-alert-deps">
+            离线依赖：
+            {catalog?.alerts?.dependencies?.stale == null
+              ? '没有已构建离线包'
+              : catalog.alerts.dependencies.stale
+                ? '需重建（与当前 requirements 不一致）'
+                : '新鲜'}
+          </span>
+          {catalog?.alerts?.dependencies?.pack && (
+            <span className="font-mono">
+              {catalog.alerts.dependencies.pack}
+              {catalog.alerts.dependencies.built_at ? ' · ' + catalog.alerts.dependencies.built_at : ''}
+            </span>
+          )}
+        </div>
+        {(catalog?.alerts?.data_top_level?.new_count ?? 0) > 0 && (
+          <div className="mt-2 rounded-sm border border-amber-800 bg-amber-500/10 px-2 py-1 text-micro text-amber-300" data-testid="takeaway-alert-data-top-detail">
+            发现 {catalog?.alerts?.data_top_level?.new_count} 个新的 data/ 顶层名：
+            <span className="font-mono">
+              {(catalog?.alerts?.data_top_level?.unclassified || []).slice(0, 8).join('、')}
+              {(catalog?.alerts?.data_top_level?.new_count ?? 0) > 8 ? ' …' : ''}
+            </span>
+            —— 先归类再构建，否则会被兜底条目整目录带走。
+          </div>
+        )}
+        {catalog?.alerts?.dependencies?.stale && (
+          <div className="mt-2 rounded-sm border border-amber-800 bg-amber-500/10 px-2 py-1 text-micro text-amber-300" data-testid="takeaway-alert-deps-detail">
+            离线包依赖过期：manifest 里缺
+            <span className="font-mono">
+              {(catalog?.alerts?.dependencies?.missing || []).slice(0, 6).join('、') || '若干新依赖'}
+            </span>
+            —— 重建一次离线包（勾「随包带运行时」）后再构建带走包。
+          </div>
+        )}
+      </Card>
 
       <Card className="p-3" data-testid="takeaway-catalog">
         <div className="mb-1 flex flex-wrap items-center gap-2">

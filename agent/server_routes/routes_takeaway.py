@@ -139,6 +139,33 @@ def register_routes(app, state=None):
                                    "msg": _safe(exc, logger, "takeaway.profiles")}))
             return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.profiles")}), 500
 
+    def _takeaway_alerts(doc: dict) -> dict:
+        """「新开发之后的新增」的机读提醒（2026-12-09 Owner 要求做到界面里）
+
+        只报**有数据可依**的两类新增，其余（已有条目目录内新增的文件）按条目 globs 自动计入，
+        在前端用静态说明讲清楚 —— 不在这里编一个"看起来像检测"的数字。
+        """
+        gate = doc.get("data_top_level") or {}
+        try:
+            packs = offline_packs()
+        except Exception:  # noqa: BLE001 离线包清单异常 ⇒ 只少这一块，不拖垮目录
+            packs = []
+        latest = packs[0] if packs else None
+        return {
+            "data_top_level": {
+                "ok": bool(gate.get("ok")),
+                "new_count": int(gate.get("new_count") or 0),
+                "unclassified": list(gate.get("unclassified") or [])[:20],
+                "hint": str(gate.get("hint") or ""),
+            },
+            "dependencies": {
+                "stale": bool(latest.get("stale")) if latest else None,
+                "missing": list((latest or {}).get("gap") or [])[:10],
+                "pack": (latest or {}).get("name"),
+                "built_at": (latest or {}).get("built_at"),
+            },
+        }
+
     @app.route("/api/takeaway/catalog", methods=["GET"])
     @require_token
     @trace_route("Takeaway")
@@ -152,7 +179,8 @@ def register_routes(app, state=None):
         try:
             refresh = str(request.args.get("refresh") or "").lower() in ("1", "true", "yes")
             doc = _cat.catalog_payload(_cat.repo_root(), refresh=refresh)
-            return jsonify({"ok": True, **doc, "resources": _resources()}), 200
+            return jsonify({"ok": True, **doc, "resources": _resources(),
+                            "alerts": _takeaway_alerts(doc)}), 200
         except Exception as exc:  # noqa: BLE001
             logger.error(log_dict({"module_name": "routes_takeaway", "action": "catalog",
                                    "msg": _safe(exc, logger, "takeaway.catalog")}))

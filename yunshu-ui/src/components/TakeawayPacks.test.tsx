@@ -69,6 +69,11 @@ const CATALOG = {
       secret: true, default_clone: true, bytes: 38 * 1024, files: 1, size_text: '38 KB',
       notes: '含 .env 明文' }),
   ],
+  // 【2026-12-09】新增提醒（后端 routes_takeaway._takeaway_alerts）：默认"没有新增待处置"
+  alerts: {
+    data_top_level: { ok: true, new_count: 0, unclassified: [], hint: '' },
+    dependencies: { stale: false, missing: [], pack: 'repo', built_at: '2026-12-06T20:32:00+08:00' },
+  },
   profiles: {
     full: { items: ['code_backend', 'sessions', 'audit'], total_bytes: 131 * MB,
       total_text: '131.0 MB', complete: true, has_secret: true },
@@ -121,6 +126,41 @@ describe('TakeawayPacks 合并目录表', () => {
     // 【2026-12-09】合计必须写明「未压缩」：它和 tar.gz 的差就是 gzip 压缩率，
     // Owner 曾按它对比产物大小以为算错（full 973.9 MB 原始 → 529.5 MB 压缩包）。
     expect(screen.getByTestId('takeaway-card-full')).toHaveTextContent('默认集约 131.0 MB（未压缩）')
+  })
+
+  it('新增提醒：没有新增时是绿标，并写清「新开发之后新增会怎么处理」四条', async () => {
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-alerts')).toBeInTheDocument())
+    const card = screen.getByTestId('takeaway-alerts')
+    expect(card).toHaveTextContent('没有新增待处置')
+    expect(card).toHaveTextContent('data/ 新增未归类：0 个')
+    expect(card).toHaveTextContent('离线依赖：新鲜')
+    // 四条口径必须都在（这是 Owner 要的"说明"）
+    expect(card).toHaveTextContent('自动计入该条目')
+    expect(card).toHaveTextContent('DATA_NEVER')
+    expect(card).toHaveTextContent('requirements 新鲜度闸')
+    expect(card).toHaveTextContent('takeaway_catalog.ITEMS')
+  })
+
+  it('新增提醒：有未归类 data 顶层名 + 依赖过期时给红标与明细', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') {
+        return {
+          ...CATALOG,
+          alerts: {
+            data_top_level: { ok: false, new_count: 2, unclassified: ['newdir_a', 'newdir_b'], hint: 'x' },
+            dependencies: { stale: true, missing: ['newpkg'], pack: 'repo', built_at: '2026-12-06T20:32:00+08:00' },
+          },
+        }
+      }
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-alert-data-top-detail')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-alerts')).toHaveTextContent('有 2 处要处置')
+    expect(screen.getByTestId('takeaway-alert-data-top-detail')).toHaveTextContent('newdir_a')
+    expect(screen.getByTestId('takeaway-alert-deps-detail')).toHaveTextContent('newpkg')
   })
 
   it('clone 卡写明「离线包默认不带」的原因与代价（Owner 2026-12-09）', async () => {

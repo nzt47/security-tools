@@ -64,6 +64,38 @@ def test_目录_envelope_与_refresh_透传(client, monkeypatch):
     assert seen["kwargs"].get("refresh") is True, "?refresh=1 必须透传（强制重量）"
 
 
+def test_目录带新增提醒_alerts_含_data_顶层与依赖死活(client, monkeypatch):
+    """Owner 2026-12-09：新增提醒要做到界面里 —— 后端必须给出机读判据，前端不自己编。"""
+    monkeypatch.setattr(routes_takeaway._cat, "catalog_payload", lambda *a, **k: {
+        "items": [], "profiles": {}, "complete": True, "measuring": False,
+        "data_top_level": {"ok": False, "new_count": 2,
+                           "unclassified": ["newdir_a", "newdir_b"],
+                           "hint": "加条目或进 DATA_NEVER"},
+    })
+    monkeypatch.setattr(routes_takeaway, "offline_packs", lambda *a, **k: [{
+        "name": "repo", "stale": True, "gap": ["newpkg"], "built_at": "2026-12-06T20:32:00",
+    }])
+    body = client.get("/api/takeaway/catalog").get_json()
+    alerts = body["alerts"]
+    assert alerts["data_top_level"]["new_count"] == 2
+    assert alerts["data_top_level"]["unclassified"] == ["newdir_a", "newdir_b"]
+    assert alerts["dependencies"]["stale"] is True
+    assert alerts["dependencies"]["missing"] == ["newpkg"]
+    assert alerts["dependencies"]["pack"] == "repo"
+
+
+def test_没有离线包时依赖死活是_None_不假装新鲜(client, monkeypatch):
+    monkeypatch.setattr(routes_takeaway._cat, "catalog_payload", lambda *a, **k: {
+        "items": [], "profiles": {}, "complete": True, "measuring": False,
+        "data_top_level": {"ok": True, "new_count": 0, "unclassified": []},
+    })
+    monkeypatch.setattr(routes_takeaway, "offline_packs", lambda *a, **k: [])
+    alerts = client.get("/api/takeaway/catalog").get_json()["alerts"]
+    assert alerts["data_top_level"]["new_count"] == 0
+    assert alerts["dependencies"]["stale"] is None, "没有已构建离线包 ≠ 新鲜"
+    assert alerts["dependencies"]["pack"] is None
+
+
 def test_构建把_items_与_exclude_透传(client, monkeypatch):
     seen = {}
 
