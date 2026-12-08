@@ -512,6 +512,12 @@ export default function TakeawayPacks() {
         条目清单与体积由后端下发（本机实测），详细口径见
         <code className="text-cyan-400">docs/ui/带走与自复制说明.md</code>。
       </p>
+      {/* 【2026-12-09】Owner 问「分身与母体都 5678 会不会冲突」：端口是写死的，同机只能跑一个；
+          启动脚本已改成占用即拒绝启动（不顶掉别人），这里把口径写在入口处。 */}
+      <p className="mb-2 text-micro leading-5 text-amber-300/80" data-testid="takeaway-port-note">
+        端口固定 <code className="text-amber-200">5678</code>：<strong>同一台机器上只能跑一个</strong>
+        （母体与分身、两个分身之间都不行）。启动脚本会先看端口，被占就报错退出、不会顶掉正在跑的那个。
+      </p>
       {err && <ErrorBox message={err} />}
 
       {/* 【2026-12-09 Owner】把「新开发之后新增的东西会怎么处理」写进界面，并在有新增时给提醒。
