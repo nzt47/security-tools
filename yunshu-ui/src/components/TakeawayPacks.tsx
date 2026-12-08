@@ -577,7 +577,7 @@ export default function TakeawayPacks() {
         )}
         {catalog?.alerts?.dependencies?.stale && (
           <div className="mt-2 rounded-sm border border-amber-800 bg-amber-500/10 px-2 py-1 text-micro text-amber-300" data-testid="takeaway-alert-deps-detail">
-            离线包依赖过期：manifest 里缺
+            离线包依赖过期：manifest 里缺{' '}
             <span className="font-mono">
               {(catalog?.alerts?.dependencies?.missing || []).slice(0, 6).join('、') || '若干新依赖'}
             </span>
