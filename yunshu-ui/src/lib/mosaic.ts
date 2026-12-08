@@ -296,24 +296,31 @@ function splitPercentagesOf(node: { children: MosaicNode<PanelId>[]; splitPercen
 }
 
 /**
- * 摘掉一格后重新分配占比：**被摘掉的宽度归最后一个幸存者**，其余原样不动。
+ * 摘掉一格后重新分配占比：**被摘掉的宽度归主内容**（没有主内容时归最后一个幸存者），其余原样不动。
  *
  * 为什么不是等比放大：导航是"刚好放得下就够了"的框架列（NAV_FIT_WIDTH=180px），
  * 收起右坞时把它按比例放大 = 用户什么都没拖、导航自己变宽（Owner 实测就是这个）。
  * 为什么不是均分：均分会把「16 / 56 / 28」变成 50 / 50，用户以为布局被重置了。
- * 极端兜底：最后一个幸存者加上 freed 后不为正（畸形历史布局）⇒ 退回等比放大。
+ * 为什么优先 `chat`：Owner 口径 ① 是"省下的宽度全给主内容"。默认 [nav, chat, code] 里最后一个
+ * 幸存者就是 chat，两者等价；但**隐藏导航**时最后一位是右坞 —— 按"最后一个"会把导航的宽度
+ * 送给终端（右坞），主内容反而不动，那不是"给主内容"。所以显式指定吸收者。
+ * 极端兜底：吸收者加上 freed 后不为正（畸形历史布局）⇒ 退回等比放大。
  */
-function redistributeRemovedShare(keptPcts: number[], count: number): number[] {
+function redistributeRemovedShare(
+  keptPcts: number[],
+  count: number,
+  absorberIndex: number,
+): number[] {
   if (count <= 0) return [];
   const sum = keptPcts.reduce((a, b) => a + b, 0);
   if (!(sum > 0)) return Array.from({ length: count }, () => 100 / count);
   const freed = 100 - sum;
   if (Math.abs(freed) < 1e-9) return keptPcts.slice();
-  const last = keptPcts.length - 1;
-  const lastNext = keptPcts[last] + freed;
-  if (lastNext > 0) {
+  const at = absorberIndex >= 0 && absorberIndex < keptPcts.length ? absorberIndex : keptPcts.length - 1;
+  const nextValue = keptPcts[at] + freed;
+  if (nextValue > 0) {
     const next = keptPcts.slice();
-    next[last] = Number(lastNext.toFixed(4));
+    next[at] = Number(nextValue.toFixed(4));
     return next;
   }
   return keptPcts.map((v) => Number(((v * 100) / sum).toFixed(4)));
@@ -355,7 +362,9 @@ export function removePanelFromLayout(
     });
     if (kept.length === 0) return null;
     if (kept.length === 1) return kept[0];
-    const splitPercentages = redistributeRemovedShare(keptPcts, kept.length);
+    // 吸收者：优先主内容（chat），没有就把宽度给最后一个幸存者
+    const absorber = kept.findIndex((k) => k === PANEL.CHAT);
+    const splitPercentages = redistributeRemovedShare(keptPcts, kept.length, absorber);
     return { type: 'split', direction: node.direction, children: kept, splitPercentages };
   }
   if (node.type === 'tabs') {

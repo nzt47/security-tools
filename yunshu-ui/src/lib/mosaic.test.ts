@@ -128,6 +128,19 @@ describe('面板显隐算子（顶栏开关用）', () => {
     expect(reopened.splitPercentages[1]).toBeCloseTo(59.5, 5)
   })
 
+  it('隐藏导航：省下的宽度给主内容，不是给右坞', () => {
+    const three = {
+      type: 'split' as const,
+      direction: 'row' as const,
+      children: ['nav', 'chat', 'code'] as ('nav' | 'chat' | 'code')[],
+      splitPercentages: [12.5, 59.5, 28],
+    }
+    const out = removePanelFromLayout(three, 'nav') as { children: string[]; splitPercentages: number[] }
+    expect(out.children).toEqual(['chat', 'code'])
+    expect(out.splitPercentages[0]).toBeCloseTo(72, 5)   // 59.5 + 12.5，主内容吸收
+    expect(out.splitPercentages[1]).toBeCloseTo(28, 5)   // 右坞不动
+  })
+
   it('addPanelToLayout(右坞)：插到最右，主内容让出宽度、导航不动', () => {
     // 默认树里已有右坞 ⇒ 幂等（2026-11-19 起右坞默认打开）
     expect(addPanelToLayout(DEFAULT_LAYOUT, 'code', 22)).toBe(DEFAULT_LAYOUT)
