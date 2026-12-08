@@ -179,6 +179,9 @@ export default function TakeawayPacks() {
   const [profiles, setProfiles] = useState<ProfileMeta[]>([])
   const [catalog, setCatalog] = useState<CatalogDoc | null>(null)
   const [picked, setPicked] = useState<Record<string, Record<string, boolean>>>({})
+  //: 本次点「构建」那一刻的勾选原始体积（未压缩）——用于在完成态显示「原始 → 压缩后」，
+  //: 免得只看到一个 tar.gz 大小，以为和「默认合计」对不上就是算错了。
+  const [lastRaw, setLastRaw] = useState<Record<string, number>>({})
   const [statuses, setStatuses] = useState<Record<string, TakeawayStatus>>({})
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -314,6 +317,8 @@ export default function TakeawayPacks() {
   }
 
   const build = async (profile: string) => {
+    // 先把"这次勾了多少原始字节"记下来：构建完成后与压缩后的 tar.gz 并排显示
+    setLastRaw((prev) => ({ ...prev, [profile]: selectedBytes(profile).bytes }))
     setBusy(profile); setErr('')
     try {
       // 只带用户真选的东西；离线包/身份都按 profile 取（互不影响）
@@ -545,8 +550,11 @@ export default function TakeawayPacks() {
               <div className="mb-1 flex flex-wrap items-center gap-2">
                 <span className="text-ui font-medium text-slate-200">{p.label}</span>
                 {catalog?.profiles?.[p.profile]?.total_text && (
-                  <span className="text-micro text-slate-500">
-                    默认合计约 {catalog.profiles[p.profile].total_text}
+                  <span
+                    className="text-micro text-slate-500"
+                    title="默认勾选项在磁盘上的原始大小之和（未压缩）。打成 tar.gz 后会明显变小（gzip 一般压到 50%~85%）；也不含打包附带的清单/安装脚本。改了勾选请看下方「已选 N 项 · 约 …」那一行。"
+                  >
+                    默认集约 {catalog.profiles[p.profile].total_text}（未压缩）
                   </span>
                 )}
               </div>
@@ -627,9 +635,14 @@ export default function TakeawayPacks() {
                 </span>
                 {st.artifact_name && (
                   <span className="text-slate-500">
-                    {st.artifact_name}（{human(st.size_bytes)}）
+                    {st.artifact_name}（压缩后 {human(st.size_bytes)}）
                   </span>
                 )}
+                {st.status === 'done' && lastRaw[p.profile] ? (
+                  <span className="text-slate-500" data-testid={'takeaway-raw-' + p.profile}>
+                    本次勾选原始约 {human(lastRaw[p.profile])}（未压缩）
+                  </span>
+                ) : null}
                 {/* idle 的 detail 与状态文案同义（"尚未构建"），别重复显示两遍 */}
                 {!running && st.detail && st.detail !== (STATUS_TEXT[st.status || 'idle'] || '') && (
                   <span className="text-slate-500">{st.detail}</span>

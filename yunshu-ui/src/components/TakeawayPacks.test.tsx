@@ -118,6 +118,9 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(screen.getAllByText('含密钥').length).toBeGreaterThan(0)
     expect(screen.getByTestId('takeaway-total-full')).toHaveTextContent('已选 3 项')
     expect(screen.getByTestId('takeaway-total-clone')).toHaveTextContent('已选 2 项')
+    // 【2026-12-09】合计必须写明「未压缩」：它和 tar.gz 的差就是 gzip 压缩率，
+    // Owner 曾按它对比产物大小以为算错（full 973.9 MB 原始 → 529.5 MB 压缩包）。
+    expect(screen.getByTestId('takeaway-card-full')).toHaveTextContent('默认集约 131.0 MB（未压缩）')
   })
 
   it('带不带只看目录表：没有「身份与离线依赖」大块，只有一行来源 + 折叠按钮', async () => {
@@ -189,6 +192,9 @@ describe('TakeawayPacks 合并目录表', () => {
     })
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-status-clone')).toHaveTextContent('已生成'))
+    // 产物大小标明「压缩后」；勾选原始体积要能对上「已选 · 约 …」那一行
+    const cloneCard = screen.getByTestId('takeaway-card-clone')
+    expect(cloneCard).toHaveTextContent('压缩后 16.0 MB')
     fireEvent.click(screen.getByTestId('takeaway-download-clone'))
     await waitFor(() => expect(hub.hubDownload).toHaveBeenCalledWith(
       '/api/takeaway/clone/download', 'yunshu-clone-takeaway.tar.gz',
