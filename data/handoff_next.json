@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-08T07:45:00+08:00",
+ "updated_at": "2026-12-08T12:14:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1943,6 +1943,14 @@
    "title": "离线只读快照扩展到资产/提示词/记忆（现在只覆盖反馈表）",
    "criteria": "feedback 快照已落地并可双击打开；资产（data/assets/*.json + 记忆/提示词的真实子系统读数）、通知中心还没进快照。",
    "next": "按 scripts/offline_snapshot.py 的同一形态扩：新增 --section assets 之类，读各自真源（不是读页面接口），仍保持自包含 HTML + 只读 + 不造库；每节加一条转义/无库用例。等 Owner 说要不要做。"
+  },
+  {
+   "id": "feedback-ux-polish-1208",
+   "status": "done",
+   "priority": "P3",
+   "title": "反馈中心：筛选并一行 / 条目复制 / 编辑框输入法「一个符号变两个」",
+   "criteria": "三条 Owner 口径可见可验：三个筛选同 top（单行）；每行有「复制」且复制的是正文；编辑弹窗正文框非受控（React 不回写 value）。",
+   "next": "2026-12-08 完成 78d8fe390：flex-nowrap + w-28 定宽容器（Select 根节点是 w-full，裸放 flex-wrap 必折三行）；copyText 复制正文（空则整条 JSON）；正文框改 defaultValue + ref 读值（原受控在中文输入法提交后回写上一版 value ⇒ 双字）；随记框补 compositionend 收口。ui:check 全绿 / 部署 pid 49248 / index-009Wfe-p.js / AdminWT / 判绿看 run 47984809224。"
   }
  ]
 }
