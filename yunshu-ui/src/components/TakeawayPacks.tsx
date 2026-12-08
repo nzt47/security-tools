@@ -440,6 +440,13 @@ export default function TakeawayPacks() {
           {item.files != null && item.files > 0 && (
             <span className="text-micro text-slate-600"> · {item.files} 文件</span>
           )}
+          {/* 【2026-12-09】data/ 兜底条目量出 0 不是坏了：它只接"没被任何条目认领"的 data/ 文件，
+              现在所有顶层名都已显式归类（12-07 归类后），所以实带 0。写明一句，免得被当成统计错误。 */}
+          {item.id === 'data_rest' && item.bytes === 0 && (
+            <span className="ml-1 text-micro text-slate-600" data-testid="takeaway-datarest-empty">
+              （无未归类文件）
+            </span>
+          )}
         </span>
       ),
     },
@@ -567,6 +574,12 @@ export default function TakeawayPacks() {
                 )}
               </div>
               <p className="text-caption leading-5 text-slate-400">{p.desc}</p>
+              {p.profile === 'clone' ? (
+                <p className="mt-1 text-micro leading-4 text-slate-500" data-testid="takeaway-clone-offline-note">
+                  离线包默认不带（约 459 MB）：分身通常与母体同机/同环境，不必重复带一份 Python 依赖；
+                  要让分身在空机上直接跑，就在下面的目录表里勾「离线依赖 / 随包 CPython」。
+                </p>
+              ) : null}
               {p.profile === 'clone' ? (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-slate-400">
                   <span>分身身份</span>

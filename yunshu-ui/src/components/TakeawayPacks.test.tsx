@@ -123,6 +123,37 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(screen.getByTestId('takeaway-card-full')).toHaveTextContent('默认集约 131.0 MB（未压缩）')
   })
 
+  it('clone 卡写明「离线包默认不带」的原因与代价（Owner 2026-12-09）', async () => {
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-clone-offline-note')).toBeInTheDocument())
+    const note = screen.getByTestId('takeaway-clone-offline-note')
+    expect(note).toHaveTextContent('离线包默认不带')
+    expect(note).toHaveTextContent('459 MB')
+    // full 卡不写这句（母体默认就是带的）
+    const fullCard = screen.getByTestId('takeaway-card-full')
+    expect(within(fullCard).queryByTestId('takeaway-clone-offline-note')).toBeNull()
+  })
+
+  it('data/ 兜底条目量出 0 时注明「无未归类文件」（不是统计坏了）', async () => {
+    const withRest = {
+      ...CATALOG,
+      items: [
+        ...CATALOG.items,
+        item({ id: 'data_rest', label: '其余运行期状态（data/ 兜底）', group: 'history',
+          default_full: true, bytes: 0, files: 0, size_text: '0 B',
+          notes: '兜底条目：只接没被任何条目认领的 data/ 文件' }),
+      ],
+    }
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return withRest
+      return { status: 'idle' }
+    })
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-datarest-empty')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-datarest-empty')).toHaveTextContent('无未归类文件')
+  })
+
   it('带不带只看目录表：没有「身份与离线依赖」大块，只有一行来源 + 折叠按钮', async () => {
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-offline-source')).toBeInTheDocument())
