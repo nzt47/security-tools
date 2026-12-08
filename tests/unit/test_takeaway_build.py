@@ -132,7 +132,12 @@ class TestStart:
             captured["kwargs"] = kwargs
             return _Proc()
 
-        doc = B.start("clone", options={"items": {"env": True, "lifetrace": False}},
+        # clone 默认带离线依赖/运行时（2026-12-09）⇒ 本机装了离线包时能过、CI 上没有就会报
+        # E_TAKEAWAY_OFFLINE_REQUIRED（用例本身不该依赖本机产物）。显式排除离线两条。
+        doc = B.start("clone", options={
+                          "items": {"env": True, "lifetrace": False},
+                          "exclude": ["offline_wheelhouse", "offline_runtime"],
+                      },
                       environ=env, spawn=_spawn)
         assert doc["status"] == "running" and doc["pid"] == 424242
         argv = captured["argv"]
@@ -225,12 +230,14 @@ class TestStart:
         assert json.loads(saved.read_text(encoding="utf-8"))["identity"]["name"] == "alice"
 
     def test_非法_bundle_文本拒绝(self, env):
+        # 同上：排除默认带的离线两条，否则先报 OFFLINE_REQUIRED，测不到 bundle 校验
+        base = {"exclude": ["offline_wheelhouse", "offline_runtime"]}
         with pytest.raises(B.TakeawayBuildError) as ei:
-            B.start("clone", options={"bundle_text": "["}, environ=env,
+            B.start("clone", options={**base, "bundle_text": "["}, environ=env,
                     spawn=lambda *a, **k: None)
         assert ei.value.code == B.E_TAKEAWAY_BAD_BUNDLE
         with pytest.raises(B.TakeawayBuildError) as ei2:
-            B.start("clone", options={"bundle_text": "[1, 2]"}, environ=env,
+            B.start("clone", options={**base, "bundle_text": "[1, 2]"}, environ=env,
                     spawn=lambda *a, **k: None)
         assert ei2.value.code == B.E_TAKEAWAY_BAD_BUNDLE
 
