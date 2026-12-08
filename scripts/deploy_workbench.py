@@ -77,7 +77,18 @@ DEFAULT_SMOKE_PATHS: Tuple[str, ...] = ("/api/health", "/api/version", "/chat")
 
 
 def log(msg: str) -> None:
-    print("[deploy] " + str(msg), flush=True)
+    """打印部署日志（**不许因为编码把部署搞挂**）。
+
+    2026-12-09 实伤：commit subject 里带了「⇒」（U+21E2/U+21D2 这类符号），Windows 控制台
+    默认 GBK ⇒ print 抛 UnicodeEncodeError，部署在"服务已重启、冒烟还没跑"的位置崩掉。
+    这里统一走 UTF-8 输出 + errors='replace'，真编不了也不会中断部署。
+    """
+    text = "[deploy] " + str(msg)
+    try:
+        print(text, flush=True)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+        print(text.encode(enc, "replace").decode(enc, "replace"), flush=True)
 
 
 def now_iso() -> str:
