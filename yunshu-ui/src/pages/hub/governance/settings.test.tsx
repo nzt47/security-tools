@@ -73,6 +73,22 @@ const base = (over: Item): Item => ({
 /** A 级、config 生效来源 */
 const A_ITEM = base({ key: 'PLANNING_WIRE_ENABLED', value: false, display_value: 'false' })
 
+/** 【2026-12-09】A 级**文本型**（str）：此前只有输入框、没有任何提交动作（改完存不了） */
+const TEXT_A_ITEM = base({
+  key: 'CP_TAKEAWAY_BACKUP_AT',
+  type: 'str',
+  validator: { kind: 'regex', pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$' },
+  value: '03:00',
+  display_value: '03:00',
+  default: '03:00',
+  source: 'config',
+  source_label: 'config.yaml',
+  description: '每日备份触发时刻（HH:MM，本地时区）',
+  effect: 'hot',
+  effect_label: '下次读取即生效',
+  needs_restart: false,
+})
+
 /** ★ env 锁定项（locked=true ⇒ editable=false，且必须显示 locked_reason） */
 const LOCKED_ITEM = base({
   key: 'SAFETY_KERNEL_ENFORCE',
@@ -334,6 +350,30 @@ describe('2. 锁定项（env 锁定）', () => {
     const reason = row.querySelector(`[data-cp-locked-reason="${LOCKED_ITEM.key}"]`)
     expect(reason).not.toBeNull()
     expect(reason?.textContent).toContain(LOCKED_ITEM.locked_reason as string)
+  })
+
+  it('A 级文本型：改完出现「保存」，点它 / 按回车都能提交（2026-12-09 实伤）', async () => {
+    api.fetchSettings.mockResolvedValue({ ...VIEW, items: [TEXT_A_ITEM] })
+    renderPanel()
+    await screen.findByText('CP_TAKEAWAY_BACKUP_AT')
+
+    const input = screen.getByLabelText('CP_TAKEAWAY_BACKUP_AT 的值') as HTMLInputElement
+    expect(input.value).toBe('03:00')
+    // 没改动时不出现「保存」（避免误点）
+    expect(screen.queryByRole('button', { name: 'CP_TAKEAWAY_BACKUP_AT 保存' })).toBeNull()
+
+    fireEvent.change(input, { target: { value: '04:30' } })
+    const save = await screen.findByRole('button', { name: 'CP_TAKEAWAY_BACKUP_AT 保存' })
+    fireEvent.click(save)
+    await waitFor(() => expect(api.changeSetting).toHaveBeenCalledWith('CP_TAKEAWAY_BACKUP_AT',
+      expect.objectContaining({ value: '04:30' })))
+
+    // 回车同样能提交
+    api.changeSetting.mockClear()
+    fireEvent.change(input, { target: { value: '05:15' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(api.changeSetting).toHaveBeenCalledWith('CP_TAKEAWAY_BACKUP_AT',
+      expect.objectContaining({ value: '05:15' })))
   })
 
   it('锁定时该行没有任何提交入口（不是"看起来禁用"）', async () => {

@@ -415,6 +415,8 @@ interface RowCtx {
   onToggle: (item: SettingsItem, next: boolean) => void
   /** 枚举项（choices 非空）＝排它单选：选中即提交（B 级仍走确认块） */
   onSelect: (item: SettingsItem, next: string) => void
+  /** 文本型（int/float/str/json/list/regex）**A 级**的显式提交：回车或点「保存」 */
+  onSubmitText: (item: SettingsItem) => void
   onOpenConfirm: (item: SettingsItem) => void
   onCloseConfirm: () => void
   onSubmitConfirm: (item: SettingsItem) => void
@@ -520,9 +522,39 @@ function SettingRow({ item, ctx }: { item: SettingsItem; ctx: RowCtx }) {
       </div>
     )
   } else {
+    // 【2026-12-09 实伤】此前文本型 A 级设置**只有输入框、没有任何提交动作**：
+    // 改完既没有「保存」按钮、回车也不提交（B 级有二次确认弹窗兜住，A 级 269 个全存不了，
+    // 包括 CP_TAKEAWAY_BACKUP_AT / CP_TAKEAWAY_BACKUP_DIR）。这里补：回车提交 + 改动后出现「保存」。
+    const draft = ctx.drafts[item.key]
+    const dirty = draft !== undefined && draft !== String(item.display_value ?? '')
     control = (
       <div className="flex items-center gap-1.5">
-        <Input type="text" aria-label={`${item.key} 的值`} data-cp-setting-input={item.key} value={ctx.drafts[item.key] ?? String(item.display_value ?? '')} onChange={(e) => ctx.onDraft(item.key, e.target.value)} disabled={busy || confirmFirst} size="xs" className="w-40" inputClassName="font-mono" />
+        <Input
+          type="text"
+          aria-label={`${item.key} 的值`}
+          data-cp-setting-input={item.key}
+          value={draft ?? String(item.display_value ?? '')}
+          onChange={(e) => ctx.onDraft(item.key, e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); ctx.onSubmitText(item) } }}
+          disabled={busy || confirmFirst}
+          size="xs"
+          className="w-40"
+          inputClassName="font-mono"
+        />
+        {dirty && (
+          <Button
+            type="button"
+            variant="accent"
+            size="xs"
+            data-cp-setting-save={item.key}
+            disabled={busy}
+            onClick={() => ctx.onSubmitText(item)}
+            hint="保存这一项（等同按回车）；A 级设置直接生效"
+            aria-label={`${item.key} 保存`}
+          >
+            保存
+          </Button>
+        )}
       </div>
     )
   }
@@ -941,7 +973,16 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
       setFeedback((prev) => ({ ...prev, [item.key]: resp }))
       setEditingKey('')
       // 只有"真的生效了"才回读登记表（202 待确认时保持现场，等第二人确认）
-      if (resp.applied) reload()
+      if (resp.applied) {
+        // 【2026-12-09】提交成功后清掉草稿：否则输入框仍显示旧草稿，把刚生效的新值盖住
+        setDrafts((prev) => {
+          if (!(item.key in prev)) return prev
+          const next = { ...prev }
+          delete next[item.key]
+          return next
+        })
+        reload()
+      }
     } catch (e) {
       const code = settingsDenialCode(e)
       setErrors((prev) => ({
@@ -1082,6 +1123,8 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
     errors,
     onToggle: (item, next) => void submitValue(item, next),
     onSelect: (item, next) => void submitValue(item, next),
+    // 文本型 A 级：回车/保存 → 同一个提交口（内部做 coerce + 校验报错）
+    onSubmitText: (item) => onSubmitConfirm(item),
     onOpenConfirm,
     onCloseConfirm: () => setEditingKey(''),
     onSubmitConfirm,
