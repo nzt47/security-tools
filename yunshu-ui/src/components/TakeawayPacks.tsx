@@ -87,6 +87,14 @@ interface TakeawayStatus {
   pid?: number
   artifact_name?: string
   size_bytes?: number
+  /** 【2026-12-09】产物目录里 pack_manifest.json 的摘要：这个包实际装了几项、原始多大、含不含离线包。
+   *  没有（老包/构建中断）就是空对象 —— 界面不显示这一段，不猜。 */
+  manifest?: {
+    included_count?: number
+    raw_bytes?: number
+    contains_offline?: boolean
+    built_at?: string
+  }
   options?: { items?: string[] }
   backups?: BackupStatus
 }
@@ -638,6 +646,12 @@ export default function TakeawayPacks() {
                     {st.artifact_name}（压缩后 {human(st.size_bytes)}）
                   </span>
                 )}
+                {st.status === 'done' && st.manifest?.included_count != null ? (
+                  <span className="text-slate-500" data-testid={'takeaway-manifest-' + p.profile}>
+                    包内 {st.manifest.included_count} 项 · 原始约 {human(st.manifest.raw_bytes)}（未压缩）·
+                    {st.manifest.contains_offline ? ' 含离线包' : ' 不含离线包'}
+                  </span>
+                ) : null}
                 {st.status === 'done' && lastRaw[p.profile] ? (
                   <span className="text-slate-500" data-testid={'takeaway-raw-' + p.profile}>
                     本次勾选原始约 {human(lastRaw[p.profile])}（未压缩）

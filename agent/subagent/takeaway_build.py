@@ -344,11 +344,52 @@ def infer_stage(tail: str) -> str:
     return best_stage or "构建中"
 
 
+#: 包内 manifest 摘要缓存：路径 → (mtime, 摘要)。5 秒一次的轮询不该反复解析 2.6 MB JSON。
+_MANIFEST_CACHE: Dict[str, Any] = {}
+
+
+def manifest_summary(pack_dir: str) -> Dict[str, Any]:
+    """读一次产物目录里的 pack_manifest.json，给出"这个包到底装了什么"的摘要。
+
+    为什么需要（2026-12-09 Owner 提问）：界面上的「默认合计」是**勾选项的未压缩原始大小**，
+    与 tar.gz 的实际体积差着压缩率；而"这次到底勾了哪些、含不含离线包"只有包内 manifest 说得清。
+    没有 manifest ⇒ 返回空 dict（老包/构建中断），前端据此不显示这一段，**不猜**。
+    """
+    path = os.path.join(pack_dir, "pack_manifest.json")
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return {}
+    cached = _MANIFEST_CACHE.get(path)
+    if cached and cached[0] == mtime:
+        return dict(cached[1])
+    doc = _read_json(path)
+    if not doc:
+        return {}
+    items = ((doc.get("items") or {}).get("included")) or []
+    deps = ((doc.get("dependencies") or {}).get("offline")) or {}
+    try:
+        raw = int((doc.get("bytes") or {}).get("total") or 0)
+    except (TypeError, ValueError):
+        raw = 0
+    offline_parts = [str(p) for p in (deps.get("parts") or [])]
+    out = {
+        "included_count": len(items),
+        "raw_bytes": raw,
+        "contains_offline": bool(deps.get("embedded")) and bool(offline_parts),
+        "offline_parts": offline_parts,
+        "built_at": str(doc.get("built_at") or ""),
+    }
+    _MANIFEST_CACHE[path] = (mtime, out)
+    return dict(out)
+
+
 def artifact(profile: str, *, environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
     """最近一次产物 tar.gz（没有 ⇒ 空 dict）
 
     构建脚本把 tar 放在 `<dest>/<name>.tar.gz`；这里只扫 dest 一层（不递归，
-    避免把旧目录里的包当成这次产物）。
+    避免把旧目录里的包当成这次产物）。产物旁边的同名目录里有 pack_manifest.json，
+    一并给出摘要（装了几项 / 原始多大 / 含不含离线包），让"已生成"能自己说明白。
     """
     paths = pack_paths(profile, environ=environ)
     base = paths["dest"]
@@ -365,7 +406,13 @@ def artifact(profile: str, *, environ: Optional[Mapping[str, str]] = None) -> Di
     if not candidates:
         return {}
     _, name, full, size = max(candidates)
-    return {"artifact_name": name, "artifact_path": full, "size_bytes": int(size)}
+    stem = name[: -len(".tar.gz")] if name.endswith(".tar.gz") else name
+    return {
+        "artifact_name": name,
+        "artifact_path": full,
+        "size_bytes": int(size),
+        "manifest": manifest_summary(os.path.join(base, stem)),
+    }
 
 
 def read_status(profile: str, *, environ: Optional[Mapping[str, str]] = None,

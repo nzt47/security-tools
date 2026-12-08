@@ -67,6 +67,35 @@ class TestStatus:
         assert doc["artifact_name"] == "clone-x.tar.gz"
         assert doc["size_bytes"] == 32
 
+    def test_产物带_manifest_摘要_装了几项_原始多大_含不含离线包(self, env):
+        paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
+        _write_log(paths, "[takeaway] 已交付到下载目录\n")
+        _touch_artifact(paths)
+        pack = Path(paths["dest"]) / "clone-x"
+        pack.mkdir(parents=True, exist_ok=True)
+        (pack / "pack_manifest.json").write_text(json.dumps({
+            "built_at": "2026-12-07T08:59:34+08:00",
+            "bytes": {"total": 518 * 1024 * 1024},
+            "items": {"included": [{"id": "code_backend"}, {"id": "offline_wheelhouse"}]},
+            "dependencies": {"offline": {"embedded": True, "parts": ["wheelhouse", "runtime"]}},
+        }), encoding="utf-8")
+        doc = B.read_status("clone", environ=env)
+        assert doc["status"] == "done"
+        m = doc["manifest"]
+        # 判据：界面要能回答"已生成和已选是否一致"——项数、原始体积、是否含离线包
+        assert m["included_count"] == 2
+        assert m["raw_bytes"] == 518 * 1024 * 1024
+        assert m["contains_offline"] is True
+        assert m["offline_parts"] == ["wheelhouse", "runtime"]
+
+    def test_没有_manifest_时摘要为空_不猜(self, env):
+        paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
+        _write_log(paths, "[takeaway] 已交付到下载目录\n")
+        _touch_artifact(paths)
+        doc = B.read_status("clone", environ=env)
+        assert doc["status"] == "done"
+        assert doc["manifest"] == {}
+
     def test_日志说已交付但没产物是_failed(self, env):
         paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
         _write_log(paths, "[takeaway] 已交付到下载目录\n")

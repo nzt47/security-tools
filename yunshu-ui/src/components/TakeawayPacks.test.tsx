@@ -186,7 +186,11 @@ describe('TakeawayPacks 合并目录表', () => {
       if (url === '/api/takeaway/profiles') return PROFILES
       if (url === '/api/takeaway/catalog') return CATALOG
       if (url.includes('/clone/status')) {
-        return { status: 'done', artifact_name: 'clone-x.tar.gz', size_bytes: 16 * MB }
+        return {
+          status: 'done', artifact_name: 'clone-x.tar.gz', size_bytes: 16 * MB,
+          // 【2026-12-09】产物 manifest 摘要：项数/原始体积/含不含离线包（后端 artifact() 附带）
+          manifest: { included_count: 14, raw_bytes: 518.1 * MB, contains_offline: true },
+        }
       }
       return { status: 'idle' }
     })
@@ -195,6 +199,9 @@ describe('TakeawayPacks 合并目录表', () => {
     // 产物大小标明「压缩后」；勾选原始体积要能对上「已选 · 约 …」那一行
     const cloneCard = screen.getByTestId('takeaway-card-clone')
     expect(cloneCard).toHaveTextContent('压缩后 16.0 MB')
+    // 「已生成」要能自己解释体积差：包内多少项 / 原始多大 / 含不含离线包
+    expect(screen.getByTestId('takeaway-manifest-clone')).toHaveTextContent('包内 14 项')
+    expect(screen.getByTestId('takeaway-manifest-clone')).toHaveTextContent('含离线包')
     fireEvent.click(screen.getByTestId('takeaway-download-clone'))
     await waitFor(() => expect(hub.hubDownload).toHaveBeenCalledWith(
       '/api/takeaway/clone/download', 'yunshu-clone-takeaway.tar.gz',
