@@ -88,8 +88,6 @@ export default function FeedbackCenter() {
   const [editing, setEditing] = useState<{ id: string; initialComment: string; category: string; rating: string } | null>(null)
   //: 非受控正文输入框：保存时直接读 DOM，React 不在组词期间回写 value
   const commentRef = useRef<HTMLTextAreaElement | null>(null)
-  //: 受控输入（就地记随记）的组词保护：IME 组词期间不把中间态写回 state
-  const composingRef = useRef(false)
 
   const [report, setReport] = useState<Record<string, unknown> | null>(null)
   const [cases, setCases] = useState<Record<string, unknown>[]>([])
@@ -333,9 +331,11 @@ export default function FeedbackCenter() {
               aria-label="记录问题或想法"
               placeholder="用着用着发现的问题、突然想到的做法……记在这里（分类=开发随记，可在下方筛选查看）"
               value={noteText}
-              onChange={(e) => { if (!composingRef.current) setNoteText(e.target.value) }}
-              onCompositionStart={() => { composingRef.current = true }}
-              onCompositionEnd={(e) => { composingRef.current = false; setNoteText(e.currentTarget.value) }}
+              // 【2026-12-08 回退】这里曾加过"组词期间不写 state"的保护，实测会把输入框**锁死**：
+              // 一次输入法组词（compositionend 没按预期到达）之后 composingRef 一直是 true，
+              // 后续 onChange 全被跳过 ⇒ 框里什么都留不下（Owner："反馈中心目前不能录入"）。
+              // 双字问题的根因在**编辑弹窗**（受控回写），已用非受控修掉；这里不需要保护，还原成直通。
+              onChange={(e) => setNoteText(e.target.value)}
             />
             <Button type="button" onClick={() => void saveNote()} disabled={loading || !noteText.trim()} aria-label="记下来" variant="accent" size="xs" className="shrink-0">
               {busy === 'note' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 记下来
