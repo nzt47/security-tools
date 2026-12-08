@@ -182,8 +182,10 @@ class TestWiring:
             sys.path.insert(0, str(ROOT / "scripts"))
         import build_takeaway_pack as CLI  # noqa: PLC0415
         dest = tmp_path / "out"
+        # clone 默认带离线依赖/运行时（2026-12-09）⇒ 本用例只验 data 闸，显式排除离线两条
         rc = CLI.main(["--profile", "clone", "--repo", str(repo), "--dest", str(dest),
-                       "--name", "d", "--no-tar", "--include-env"])
+                       "--name", "d", "--no-tar", "--include-env",
+                       "--exclude", "offline_wheelhouse,offline_runtime"])
         assert rc == 0
         man = json.loads((dest / "d" / "pack_manifest.json").read_text(encoding="utf-8"))
         assert man["data_gate"]["ok"] is True
