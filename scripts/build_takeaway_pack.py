@@ -368,10 +368,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         n_code = _copy_tree(repo, sel.code, pack, "app")
         n_docs = _copy_tree(repo, sel.docs, pack, "docs", strip="docs")
-        n_static = _copy_tree(repo, sel.static, pack, "static", strip="static")
+        # static/ 去掉前缀落到 <pack>/static/；同条目里的 templates/yunshu.html 必须保留仓库相对路径
+        # （落到 <pack>/templates/…），否则 /chat 找不到入口 HTML（2026-12-09 实伤）。
+        _static_only = [r for r in sel.static
+                        if r == "static" or r.startswith("static/")]
+        _static_extra = [r for r in sel.static if r not in _static_only]
+        n_static = _copy_tree(repo, _static_only, pack, "static", strip="static")
+        if _static_extra:
+            n_static += _copy_tree(repo, _static_extra, pack, "")
         sqlite_bases = [r for r in sel.data if r.lower().endswith(SQLITE_SUFFIXES)]
         n_data = _copy_data(repo, sel.data, pack, sqlite_bases=sqlite_bases)
         print("[takeaway] 已复制 code=%d docs=%d static=%d data=%d" % (n_code, n_docs, n_static, n_data))
+        # 入口 HTML 缺失 = 包"看起来有前端、实际打不开"（/chat 只回"工作台尚未构建"）：
+        # 本机没跑过 npm run build:flask 时如实告警，别让用户在目标机上才发现。
+        if "static" in (sel.items or {}) and not os.path.isfile(
+                os.path.join(pack, "templates", "yunshu.html")):
+            print("[takeaway] 警告：包里没有 templates/yunshu.html —— 目标机打开 /chat 会提示"
+                  "「工作台尚未构建」。先在本机 cd yunshu-ui && npm run build:flask 再重新构建带走包。",
+                  file=sys.stderr)
     except OSError:
         return 3
 

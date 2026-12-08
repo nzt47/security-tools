@@ -192,9 +192,13 @@ ITEMS: Tuple[CatalogItem, ...] = (
         default_clone=True, notes="只在要改界面时需要；直接运行用的是 static/ 构建产物",
     ),
     CatalogItem(
-        "static", "前端构建产物（static/）", "frontend", SOURCE_FS, ("static/",),
+        # 【2026-12-09 实伤】只带 static/ 不带 templates/yunshu.html ⇒ 装完打开 /chat 得到
+        # 「工作台尚未构建」：/chat 读的是 templates/yunshu.html（自 2026-10-14 起不进版本控制），
+        # 而 static/ 里只有 assets。两者必须同进同出，否则包"看起来有前端、实际打不开"。
+        "static", "前端构建产物（static/ + templates/yunshu.html）", "frontend", SOURCE_FS,
+        ("static/", "templates/yunshu.html"),
         required=True, default_full=True, default_clone=True,
-        notes="工作台直接可用，目标机不必再 npm build",
+        notes="工作台直接可用，目标机不必再 npm build；缺 templates/yunshu.html 时 /chat 只会提示「工作台尚未构建」",
     ),
     CatalogItem(
         "code_other", "其余仓库文件（部署/监控/工作区/工具链）", "code", SOURCE_TRACKED,

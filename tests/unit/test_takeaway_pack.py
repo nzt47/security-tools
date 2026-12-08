@@ -29,6 +29,9 @@ def _make_repo(tmp: Path) -> Path:
         "docs/ui/a.md": "# a\n",
         "docs/zh/b.md": "# b\n",
         "static/index.html": "<html></html>\n",
+        # 【2026-12-09】前端入口 HTML（构建产物，不进版本控制）：必须和 static/ 一起进包，
+        # 否则目标机打开 /chat 只得到「工作台尚未构建」。
+        "templates/yunshu.html": "<html><script src=\"/static/assets/index-x.js\"></script></html>\n",
         ".env": "FLASK_API_TOKEN=old-token\nMODEL_API_KEY=keep-me\n",
         ".env.example": "FLASK_API_TOKEN=\n",
         "data/ui_settings.json": "{}",
@@ -70,6 +73,12 @@ class TestSelection:
         assert "data/ui_settings.json" in sel.data
         assert "data/messages.jsonl" not in sel.data, "clone 不带会话历史"
         assert "data/messages.jsonl" in sel.excluded
+
+    def test_前端产物条目同时收_static_与入口_html(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        sel = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
+        assert "static/index.html" in sel.static
+        assert "templates/yunshu.html" in sel.static, "入口 HTML 必须跟 static 同进同出"
 
     def test_include_env_口径不同(self, tmp_path):
         repo = _make_repo(tmp_path)
@@ -140,6 +149,21 @@ def test_cli_dry_run_and_build(tmp_path, capsys):
     manifest = json.loads((pack / "pack_manifest.json").read_text(encoding="utf-8"))
     assert manifest["profile"] == "clone"
     assert manifest["env"]["action"] == "rotate_token"
+
+
+def test_cli_入口_html_落在包的_templates_下不是_static_下(tmp_path):
+    """实伤回归：曾把 templates/yunshu.html 按 static 前缀落成 <pack>/static/templates/…，
+    目标机 /chat 仍提示「工作台尚未构建」。"""
+    repo = _make_repo(tmp_path)
+    dest = tmp_path / "out"
+    rc = _cli().main(["--profile", "clone", "--repo", str(repo), "--dest", str(dest),
+                      "--no-tar", "--name", "d",
+                      "--exclude", "offline_wheelhouse,offline_runtime"])
+    assert rc == 0
+    pack = dest / "d"
+    assert (pack / "templates" / "yunshu.html").is_file(), "入口 HTML 必须在 <pack>/templates/"
+    assert (pack / "static" / "index.html").is_file(), "static/ 仍要落到 <pack>/static/"
+    assert not (pack / "static" / "templates").exists()
 
 
 def test_cli_full_默认带_env(tmp_path):
