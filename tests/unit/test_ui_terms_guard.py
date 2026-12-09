@@ -73,12 +73,24 @@ def test_只扫ts与tsx_且排除用例文件(tmp_path):
     assert files == ["a.tsx"]
 
 
-def test_真实术语表可读且含吞噬映射():
+def test_真实术语表可读且映射合法():
+    """判据放在"映射是否合法"上，不逐字钉某个替换值 —— 替换值会被产品口径微调
+    （例：本机能力获取源 → 能力获取源，因为 7 字在窄列折行），钉死它只会让用例
+    跟着改文案一起红，反而掩盖真正的错误。
+    """
     rows = G.load_forbidden()
     mapping = {t: r for t, r, _ in rows}
-    assert mapping.get("吞噬") == "能力获取"
-    assert mapping.get("本机可吞噬源") == "本机能力获取源"
+    assert mapping.get("吞噬") == "能力获取"      # 主映射是稳定的
+    assert "本机可吞噬源" in mapping               # 关键短语必须登记
+    assert mapping["本机可吞噬源"]                 # 且必须有替换
     assert len(rows) >= 5
+    # 替换值自身不许再含退役词（否则"改了等于没改"，这是这类映射最常见的错）
+    terms = set(mapping)
+    for term, repl in mapping.items():
+        for other in terms:
+            if other == term:
+                continue
+            assert other not in repl, "替换值 %r 里仍含退役词 %r（%r）" % (repl, other, term)
 
 
 def test_真实仓库当前是干净的():
