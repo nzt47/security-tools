@@ -177,8 +177,14 @@ PROTECTED_RISKS: Tuple[str, ...] = ("high", "critical")
 #: 【为什么按名字保护】预算/名额不足时，这四个一旦被裁掉，模型要么无法跑测试/lint、
 #: 要么无法向人提问或交付卡片 —— 损失远大于多带几个辅助工具。它们多半是 low/L0，
 #: 靠 risk/confirm 推断**永远保不住**，所以单独列名单；且**优先于**"显式声明可裁"的逃逸口。
+#: 【2026-12-10 加 read_spill】它是 E0-2「大输出落盘」的**唯一读回入口**：
+#: 裁掉它，模型就再也读不回被自己溢出到盘上的结果 —— 用"省一点 token"换"机制自伤"，
+#: 这不是权衡，是缺陷。实测（2026-12-10，同口径必须同量具）：
+#:   真实分词器 tools_tokens = 9033；pruner 自己的估算 全量 = 7217、
+#:   裁掉 [compress, read_spill] 后 = 6898 ⇒ 这两个只值 **~319 估算 token（≈4%）**，
+#:   而窗口是 65536 ⇒ 省下的是 0.5%。为这点收益丢文件打包 + 溢出读回，明显亏。
 ALWAYS_KEEP: frozenset[str] = frozenset({
-    "run_tests", "run_lint", "ask_user_question", "present",
+    "run_tests", "run_lint", "ask_user_question", "present", "read_spill",
 })
 
 #: 受保护的确认级别序号（v1.4 §7：`confirm_level >= L2`）

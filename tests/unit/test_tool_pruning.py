@@ -180,7 +180,7 @@ class Test真实数据两个口径:
         assert prot == (high | cl2 | always)
 
     def test_口径二_生产实际上限与截断(self, meta):
-        """**生产实际口径**：激活主线 `engineering` 的 27 个工具里 9 个受保护
+        """**生产实际口径**：激活主线 `engineering` 的 37 个工具里 14 个受保护
 
         同时如实记录一件重要事实：**当前 7 条内置主线的名额截断一次都没发生**
         （`truncated` 恒空 —— 见 `Test装配层裁剪::test_名额截断路径当前不可达`），
@@ -214,7 +214,9 @@ class Test真实数据两个口径:
         # 【2026-11-28】10 → 11：terminal（execute/high ⇒ 受保护）
         # 【2026-11-29】11 → 13：run_tests / run_lint 进永不裁名单（按名字保护；
         #   ask_user_question / present 是装配后追加的交互原语，不在 res.tools 里）
-        assert len(in_line) == 13
+        # 【2026-12-10】13 → 14：read_spill 进永不裁名单（它是大输出落盘的**唯一读回入口**，
+        #   被裁 = 模型读不回自己溢出的结果；实测 37 工具 9033 tok、预算 7000 时它正好在 would_drop 里）
+        assert len(in_line) == 14
         assert res.truncated == []
         assert res.token_pruned == []
 
@@ -545,3 +547,30 @@ class TestToken估算口径:
         class Weird:
             pass
         assert estimate_def_tokens({"x": Weird()}) >= 1
+# ============================================================
+#  永不裁名单：read_spill（2026-12-10）
+# ============================================================
+
+
+def test_read_spill_预算极小也不裁_同预算下compress确实被裁(meta):
+    """read_spill 是 E0-2「大输出落盘」的唯一读回入口，进 ALWAYS_KEEP。
+
+    这条用例同时钉住反例方向：同一个极小预算里，可裁的 compress 确实被裁掉
+    —— 否则"read_spill 没被裁"可能只是"预算根本没生效"，那是最容易骗过 review 的绿。
+    """
+    assert "read_spill" in P.ALWAYS_KEEP
+    defs = [_def_for("read_spill", meta), _def_for("compress", meta)]
+    kept, plan = prune_tool_defs_for_budget(defs, budget_tokens=1, protect=True)
+    assert plan.applied is True, "预算没生效（这条用例就失去意义）"
+    assert "compress" in plan.dropped, "反例对照：可裁工具应被裁"
+    assert "read_spill" not in plan.dropped
+    assert "read_spill" in plan.protected_kept
+    assert "read_spill" in [P.tool_def_name(d) for d in kept]
+
+
+def test_read_spill_保护优先于显式声明可裁(meta):
+    """逃逸口（prunable=...）不能把 read_spill 重新变成可裁工具"""
+    v = P.lookup_protection("read_spill", meta=meta, prunable={"read_spill"})
+    assert v.protected is True
+    assert ("永不裁" in v.reason) or ("ALWAYS_KEEP" in v.reason)
+

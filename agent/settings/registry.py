@@ -2188,6 +2188,10 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "**可裁**工具；≤0（默认）= 不裁剪。受保护工具（risk >= high 或 "
        "confirm_level >= L2）一律不裁，故实际占用可能略超预算",
        owner="agent/capregistry/pruning.py",
+       # 【2026-12-10】pruning 在**模块导入时**把该值读成常量（default_token_budget
+       #   返回的是常量），改覆盖层只写 os.environ ⇒ 不重启就是"显示已改、实际没变"。
+       #   如实标成 needs_restart，避免下一次踩假生效。
+       needs_restart=True,
        validator=Validator("int")),
     # 【A 级理由】影子模式**不改变任何裁剪结果**（工具集与不开时逐字相同），只是多记一份账；
     #   属于"先观察再开"的迁移手段，不改变风险姿态 ⇒ A 级。
@@ -2199,6 +2203,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        impact="影响面：开启=工具集与裁剪结果不变，仅多一条计划日志与一个只读读数；"
               "关闭=无变化",
        rollback="回滚：置 CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW=0",
+       needs_restart=True,   # 同 BUDGET：shadow_enabled() 读模块常量，重启才换档
        validator=BOOL_V),
     _c("MEMORY_IDENTITY_ROOT", CAT_SKILLS, None,
        "身份记忆根目录（只读）", owner="agent/memory/identity.py"),
