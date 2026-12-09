@@ -186,7 +186,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         pack_dir = str(selected.get("path") or "")
         for profile in profiles:
             stage("build_" + profile, "重建 %s 包" % profile)
-            cmd = [sys.executable, "scripts/build_takeaway_pack.py", "--profile", profile]
+            paths = _build.pack_paths(profile)
+            cmd = [sys.executable, "scripts/build_takeaway_pack.py", "--profile", profile,
+                   "--dest", paths["dest"],
+                   "--name", "%s-%s" % (profile, datetime.now().strftime("%Y%m%d-%H%M%S"))]
             if pack_dir:
                 cmd += ["--offline-pack-dir", pack_dir]
             code = _run(cmd, root)

@@ -394,6 +394,15 @@ def register_routes(app, state=None):
         """一键到底的进度（纯读状态文件；运行中 pid 没了按 failed，不猜成功）"""
         try:
             doc = read_autopilot(_cat.repo_root())
+            # autopilot 是独立进程：它改了 DATA_NEVER 源码后，本进程要重新读一次，
+            # 否则状态已 done、目录读面还在报旧红标（2026-12-09 真机踩到）。
+            if str(doc.get("status") or "") == "done" and doc.get("data_never"):
+                try:
+                    _cat.reload_data_never()
+                except Exception:  # noqa: BLE001 重载失败不回滚已完成的任务，只记日志
+                    logger.warning(log_dict({"module_name": "routes_takeaway",
+                                             "action": "new.autopilot.reload_never",
+                                             "msg": "reload DATA_NEVER failed", "level": "WARNING"}))
         except Exception as exc:  # noqa: BLE001
             logger.error(log_dict({"module_name": "routes_takeaway",
                                    "action": "new.autopilot.status",

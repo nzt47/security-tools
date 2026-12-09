@@ -72,6 +72,7 @@ __all__ = [
     "data_top_level_unclaimed",
     "fold_data_top_level",
     "load_data_top_level_baseline",
+    "reload_data_never",
     "takeaway_data_gate",
     "CatalogItem",
     "SelectionError",
@@ -126,6 +127,7 @@ DATA_NEVER = (
     "data/reranker_*.jsonl", "data/rag_manifest.json", "data/rag_probe",
     "data/.embedding_probe", "data/evolution_lineage_export.csv",
     "data/*.bak*", "data/*.lock",   # 备份/锁（含 .bak / .bak. 时间戳 / .bak_时间戳 三种写法）
+    # 2026-12-09 新增盘点一键处理（Owner 确认）：
 )
 
 #: 分组（UI 按此顺序展示；id 进 payload，label 给用户看）
@@ -1101,6 +1103,26 @@ def apply_new_top_level(root: str, names: Optional[Sequence[str]] = None, *,
         "commit_required": True,
         "verify": after,
     }
+
+def reload_data_never() -> Tuple[str, ...]:
+    """从磁盘重新读取 DATA_NEVER（一键到底在**另一个进程**里改了源码，本进程要跟上）
+
+    只做 AST 常量提取，不 exec 整个模块；失败时保留旧值并抛错，由调用方决定是否忽略。
+    """
+    global DATA_NEVER
+    import ast as _ast
+    with open(os.path.abspath(__file__), "r", encoding="utf-8", newline="") as fh:
+        tree = _ast.parse(fh.read())
+    for node in tree.body:
+        if (isinstance(node, _ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], _ast.Name)
+                and node.targets[0].id == "DATA_NEVER"
+                and isinstance(node.value, _ast.Tuple)):
+            values = tuple(str(e.value) for e in node.value.elts
+                           if isinstance(e, _ast.Constant) and isinstance(e.value, str))
+            DATA_NEVER = values
+            return values
+    raise ValueError("DATA_NEVER 不是顶层元组赋值")
 
 def is_secret_path(rel: str) -> bool:
     """密钥类文件：绝不当代码带走（.env 只走 env 条目；.example 除外）"""

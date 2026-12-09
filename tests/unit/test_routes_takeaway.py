@@ -392,3 +392,15 @@ def test_一键到底_状态读面(client, monkeypatch):
     assert resp.status_code == 200
     assert resp.get_json()["stage"] == "build_full"
 
+
+def test_一键到底_done_时重载_DATA_NEVER(client, monkeypatch):
+    called = []
+    monkeypatch.setattr(routes_takeaway, "read_autopilot", lambda root: {
+        "status": "done", "stage": "done", "data_never": ["tmp_x"],
+    })
+    monkeypatch.setattr(routes_takeaway._cat, "reload_data_never",
+                        lambda: called.append(1) or ())
+    resp = client.get("/api/takeaway/new/autopilot/status")
+    assert resp.status_code == 200
+    assert called == [1]
+
