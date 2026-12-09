@@ -124,6 +124,8 @@ export default function IngestionHelp({ open, onClose, onGo }: Props) {
             评审 → 登记 → 启用在后两站。全链路 {STATIONS.length} 站，其中
             <strong className="text-emerald-300"> {autoCount} 站自动</strong>、
             <strong className="text-amber-300">{manualCount} 站需要你点</strong>。
+            另外，「过程蒸馏」Tab 是另一条路：内部知识/素材 → workflow/skill，
+            不经过这里的草稿评审。
           </p>
 
           <h3 className="mt-3 text-body font-medium text-slate-100">工作过程（7 站）</h3>

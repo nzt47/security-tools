@@ -205,7 +205,7 @@ export const HUB_NAV: HubNavItem[] = [
       { key: 'admin/notifications', label: '消息与通道', icon: Bell, component: NotificationsPage },
       // 规范守卫：只读检查 + 受控自动修复（POST /api/ui-guard/fix，默认 dry_run）
       { key: 'governance/ui-guard', label: '规范守卫', icon: ShieldCheck, component: UiGuardPage },
-      // 调度与开关 = 引擎（心跳/定时任务/执行历史/任务队列/编排与蒸馏/开关中心）
+      // 调度与开关 = 引擎（心跳/定时任务/执行历史/任务队列/语义与规划/开关中心）
       { key: 'engine', label: '调度与开关', icon: Activity, component: EngineHub },
     ],
   },

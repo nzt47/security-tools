@@ -31,7 +31,7 @@ const TAB_HINT: Record<Tab, string> = {
   scheduler: '启停与改时刻只在这里',
   history: '最近的调度执行记录',
   tasks: '后台任务（DAG）',
-  orchestration: '语义层热更 / 过程蒸馏',
+  orchestration: '语义层热更 / 规划引擎运行期开关',
   settings: '开关中心：登记表全量 + 生效来源 + 风险分级（2026-11-21 并入）',
 }
 
@@ -40,7 +40,7 @@ const TABS: Array<{ key: Tab; label: string; icon: typeof HeartPulse }> = [
   { key: 'scheduler', label: '定时任务', icon: CalendarClock },
   { key: 'history', label: '执行历史', icon: HistoryIcon },
   { key: 'tasks', label: '任务队列', icon: ListChecks },
-  { key: 'orchestration', label: '编排与蒸馏', icon: Settings2 },
+  { key: 'orchestration', label: '语义与规划', icon: Settings2 },
   // 【2026-11-21 导航重组】原独立叶子 governance/settings（开关中心）并入本页：
   // 与「定时任务 / 编排」同属"改系统行为"，且都是低频高危配置；同页免去跨桶跳转。
   { key: 'settings', label: '开关中心', icon: SlidersHorizontal },

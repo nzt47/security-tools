@@ -745,7 +745,7 @@ export const SCHEDULER_TOGGLE = '/api/scheduler/toggle';
 export const SCHEDULER_EXECUTE_NOW = '/api/scheduler/execute-now';
 // 另一族调度器（agent.scheduling）的执行历史 —— 与上面的 task_scheduler 不是同一个调度器
 export const SCHEDULES_HISTORY = '/api/schedules/history';
-// 编排与蒸馏
+// 语义与规划 / 过程蒸馏
 export const ORCHESTRATOR_SEMANTIC_CONFIG = '/api/orchestrator/semantic-config';
 export const PLANNING_TOGGLE = '/api/planning/toggle';
 export const PROCESS_DISTILL = '/api/process-distill/distill';

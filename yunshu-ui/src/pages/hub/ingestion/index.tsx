@@ -10,10 +10,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   AlertTriangle, ArrowRight, BookOpen, CheckCircle2, FileText, FolderOpen, GitBranch,
-  Layers, Loader2, PackagePlus, RefreshCw, Search, ShieldCheck,
+  Layers, Loader2, PackagePlus, RefreshCw, Search, ShieldCheck, Wand2,
 } from 'lucide-react'
 import { Badge, Button, Card, Checkbox, ErrorBox, Input, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
 import GovernancePanel from './governance'
+import DistillPanel from './DistillPanel'
 import ReviewPanel from './ReviewPanel'
 import MemoryDraftPanel from './MemoryDraftPanel'
 import TransformQueueDialog from '../../../components/TransformQueueDialog'
@@ -62,7 +63,7 @@ function dedupeTone(item: DedupeItem): 'green' | 'amber' | 'red' | 'cyan' | 'sla
   return 'slate'
 }
 
-type IngestionTab = 'acquire' | 'review' | 'queue' | 'governance'
+type IngestionTab = 'acquire' | 'distill' | 'review' | 'queue' | 'governance'
 
 /** 批量获取的单条结果（逐条预览 + 逐条生成草稿；不安装/不注册/不启用）*/
 type BatchRow = { path: string; state: string; id?: string; note?: string }
@@ -78,13 +79,14 @@ const TAB_HINT: Record<IngestionTab, string> = {
   review: '草稿评审：看计划、改步骤绑定、登记为能力（只在这里登记）',
   queue: '转化队列：已归档 / 待归档 / 二次确认彻底删除',
   governance: '存量治理：重复 / 过期 / 冲突的既有能力',
+  distill: '过程蒸馏：内部知识/素材 → workflow / skill（把过程固化成能力；与外来获取并列）',
 }
 
 export default function IngestionPage() {
   // 深链：?panel=ingestion&tab=queue|review|governance（其它页的「转化队列」跳转都落到这里）
   const [tab, setTab] = useState<IngestionTab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    return (t === 'review' || t === 'queue' || t === 'governance') ? t : 'acquire'
+    return (t === 'review' || t === 'queue' || t === 'governance' || t === 'distill') ? t : 'acquire'
   })
   const [mode, setMode] = useState<'path' | 'text'>('path')
   const [pathInput, setPathInput] = useState('')
@@ -294,6 +296,7 @@ export default function IngestionPage() {
           onChange={(v) => setTab(v as IngestionTab)}
           items={[
             { value: 'acquire', label: <><PackagePlus size={12} /> 获取外来能力</> },
+            { value: 'distill', label: <><Wand2 size={12} /> 过程蒸馏</> },
             { value: 'review', label: <><ShieldCheck size={12} /> 草稿评审</> },
             { value: 'queue', label: <><GitBranch size={12} /> 转化队列</> },
             { value: 'governance', label: <><Layers size={12} /> 存量治理</> },
@@ -302,6 +305,18 @@ export default function IngestionPage() {
       )}
     />
   )
+
+  if (tab === 'distill') {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        {pageHeader}
+        <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+          <DistillPanel />
+        </div>
+        {helpNode}
+      </div>
+    )
+  }
 
   if (tab === 'review') {
     return (
