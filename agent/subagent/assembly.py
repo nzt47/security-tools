@@ -549,7 +549,8 @@ def narrow_tools_for_line(
         note = f"按主线 {lid} 收窄：本次未申请任何工具（纯推理委派），无需裁剪"
     elif not kept:
         note = (f"按主线 {lid} 收窄：该线对分身开放的 {len(allowed)} 项与本次申请的 "
-                f"{len(requested)} 项**零交集** ⇒ 分身无工具可用（如实失败，不回退成全授）")
+                f"{len(requested)} 项**零交集** ⇒ 本次委派没有任何工具可用"
+                f"（子代理一旦声称调用工具即判越界 E_TOOL_NOT_AUTHORIZED；不回退成全授）")
     elif dropped:
         note = (f"按主线 {lid} 收窄：保留 {len(kept)}/{len(requested)}，"
                 f"被该线挡下 {len(dropped)} 项 {list(dropped)}")

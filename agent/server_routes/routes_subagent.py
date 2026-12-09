@@ -1504,6 +1504,10 @@ def register_routes(app, state):
             )
             payload = _outcome_payload(outcome, ctx)
             payload["name"] = name
+            # 主线收窄的实况（钉了线才出现）：钉了就必须看得见少给了什么
+            line_view = getattr(outcome, "line_narrow", None)
+            if line_view:
+                payload["line"] = line_view
             payload["elements"] = _elements_view(ctx)
             fork_view = _fork_view(ctx)
             if fork_view:
@@ -1618,6 +1622,9 @@ def register_routes(app, state):
             # 容器名由 lifecycle 生成消歧，界面只需知道"这不是用户选的具名分身"
             payload["name"] = "临时分身"
             payload["ephemeral"] = True
+            line_view = getattr(outcome, "line_narrow", None)
+            if line_view:
+                payload["line"] = line_view
             payload["elements"] = _elements_view(ctx)
             fork_view = _fork_view(ctx)
             if fork_view:

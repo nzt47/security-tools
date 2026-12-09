@@ -324,18 +324,21 @@ class SubagentContainer:
         """
         line_id = str(getattr(self.config, "line_id", "") or "").strip()
         if not line_id:
-            return tools, authorized
+            return tools, authorized, {}
         from agent.subagent.assembly import narrow_tools_for_line
 
         requested = tuple(str(t).strip() for t in (tools or ()) if str(t).strip())
-        kept, _dropped, note = narrow_tools_for_line(line_id, requested)
+        kept, dropped, note = narrow_tools_for_line(line_id, requested)
         logger.info("[Subagent] %s", note)
         kept_set = set(kept)
         narrowed_tools = tuple(t for t in (tools or ()) if str(t).strip() in kept_set)
+        # 回显用：前端/接口必须看得见"钉了线到底少给了什么"，否则就是"填了看不出生效"
+        view = {"line": line_id, "requested": list(requested),
+                "kept": list(kept), "dropped": list(dropped), "note": note}
         if authorized is None:
-            return narrowed_tools, None
+            return narrowed_tools, None, view
         narrowed_auth = tuple(t for t in (authorized or ()) if str(t).strip() in kept_set)
-        return narrowed_tools, narrowed_auth
+        return narrowed_tools, narrowed_auth, view
 
     def run_delegation(
         self,
@@ -401,8 +404,9 @@ class SubagentContainer:
         # ── 主线收窄（A2：只减不增；未点名 line 时逐字旧行为）──
         # 为什么放在容器这一层：``delegate`` 工具、具名委派、临时分身三条入口最终都走
         # run_delegation；放在这里才只有一份纪律，而不是每个路由各抄一遍。
+        line_narrow: dict = {}
         try:
-            tools, authorized_capabilities = self._narrow_tools_by_line(
+            tools, authorized_capabilities, line_narrow = self._narrow_tools_by_line(
                 tools, authorized_capabilities)
         except Exception as e:  # noqa: BLE001  领域异常（LineUnavailable）统一转委派失败
             line_error = getattr(e, "message", "") or "模板指定的主线不可用"
@@ -459,6 +463,12 @@ class SubagentContainer:
             input_text=input_text or getattr(ctx, "goal", ""),
             system_prompt=system_prompt, role_tier=role_tier,
         )
+        # 主线收窄的实况随结果回显（钉了线就必须看得见"少给了什么"，否则等于"填了看不出生效"）
+        if line_narrow:
+            try:
+                outcome.line_narrow = dict(line_narrow)
+            except Exception:  # noqa: BLE001  结果对象不可写时只丢回显，不影响委派结果
+                logger.info("[Subagent] 主线收窄回显挂载失败（结果不可写），仅日志留痕")
         # 容器侧留痕（独立于执行器 Trace；仅供容器自省，不改 execute() 的上下文语义）
         self.context.append({
             "role": "delegation",
@@ -604,6 +614,9 @@ class SubagentContainer:
             "memory_provider": self.config.memory_provider,
             # 自主权档位（""=未接入）；界面/审计据此显示
             "autonomy_level": str(getattr(self.config, "autonomy_level", "") or ""),
+            # 模板/创建期钉住的主线（""=未点名）。界面必须看得见"这个分身被钉在哪条线上"，
+            # 否则"模板钉主线"只剩一次性的创建参数，事后查不出来。
+            "line_id": str(getattr(self.config, "line_id", "") or ""),
             "tool_sources": list(self.config.tool_sources),
             "permissions": list(self.config.permissions),
             "tags": list(self.config.tags),

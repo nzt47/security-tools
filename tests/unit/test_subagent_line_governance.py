@@ -79,6 +79,36 @@ class TestNarrowOnlyShrinks:
         assert kept == () and dropped == ()
 
 
+class TestContainerView:
+    """容器层：钉线时必须回显"少给了什么"（否则等于填了看不出生效）"""
+
+    def _container(self, line_id: str):
+        from types import SimpleNamespace
+
+        from agent.subagent.container import SubagentContainer
+
+        c = SubagentContainer.__new__(SubagentContainer)  # 不跑 __init__（无 IO 副作用）
+        c.config = SimpleNamespace(line_id=line_id, name="probe")
+        return c
+
+    def test_未钉线_view为空(self):
+        c = self._container("")
+        tools, auth, view = c._narrow_tools_by_line(("read_file",), ("read_file",))
+        assert tools == ("read_file",) and auth == ("read_file",)
+        assert view == {}
+
+    def test_钉线_回显kept与dropped(self):
+        if not _known("recon"):
+            pytest.skip("本机没有 recon 主线")
+        c = self._container("recon")
+        tools, auth, view = c._narrow_tools_by_line(("read_file", "grep"), ("read_file", "grep"))
+        assert tools == () and auth == ()
+        assert view["line"] == "recon"
+        assert view["requested"] == ["read_file", "grep"]
+        assert view["dropped"] == ["read_file", "grep"]
+        assert "零交集" in view["note"]
+
+
 class TestTemplateCapabilityLine:
     def _payload(self, line: str) -> dict:
         return {"schema_version": 1, "id": "t-line", "version": 1, "title": "带线模板",
