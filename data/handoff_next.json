@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-09T20:26:52+08:00",
+ "updated_at": "2026-12-09T21:12:32+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2031,6 +2031,14 @@
    "title": "新增自动处理流水线：只报新增 → 问是否用 LLM → 确认后一键处理（默认不调 LLM）",
    "criteria": "造一个假 data 顶层名：界面红标 → 跑「按建议处理」→ 自动归类/重生成基线/按需重建离线包与带走包 → 绿标；全程不调 LLM。规则判不了的才列出来问人。",
    "next": "已完成（2026-12-09 晚）：scripts/takeaway_autopilot.py（预演/--yes）+ 后端 start_autopilot/read_autopilot/cancel_autopilot + POST /api/takeaway/new/autopilot、GET .../status、POST .../cancel；UI「一键到底（N）」确认后后台跑，轮询阶段/日志、可取消。阶段：classify→offline（仅当没有 fresh 包）→build_full→build_clone→done；done 时主进程重载 DATA_NEVER，目录红标立即消。真机 E2E：造 2 个假新增 → 按钮 → full+clone 两包 done、状态目录 new_count=0；已还原。后续只需观察 CI 与真实构建耗时。 另：一键入口常驻（无新增时可只重建）；ask_owner 逐条给「纳入基线/永不带走」（POST /api/takeaway/new/decide），处置完按钮恢复可用。"
+  },
+  {
+   "id": "healing-incident-inc49-archive-1209",
+   "status": "done",
+   "priority": "P3",
+   "title": "历史 L4 自愈事故归档 + Saga 工具调用 trace 要素修复",
+   "criteria": "inc-49fb8defd8b6 归档至 data/healing_incidents/_archive/20261209-210736（审计 seq 94251），治理看板未闭合=0；Saga 开账本时记录 call() 的 trace_id，后续事故卡不再缺 trace_ids。",
+   "next": "已完成。处置口径：缺要素的卡不伪造六要素；能补齐才 resolve，不能补齐则 --archive 保留 JSON。再遇到 L4 先看 saga journal 的 trace/命令（只读检索多为误报）再决定补齐或归档。"
   }
  ]
 }
