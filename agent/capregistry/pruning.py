@@ -569,8 +569,9 @@ def prune_tool_defs_for_budget(tool_defs: Sequence[Any], *,
 # 回滚 = 删掉该 JSONL；没有它只是"又回到攒不住"，不影响工具集。
 
 #: 台账相对仓库根的路径（运行期数据，随 data/ 一起被带走、不进 git）。
-#: 【为什么放 data/monitoring】它已在带走目录里；新开一个 data/context 会被
-#: data 顶层归类闸当「新增名」点名（口径 §24/§27），为一个旁路账目不值得动基线。
+#: 【为什么放 data/monitoring】它在 DATA_NEVER 里（**不进带走包**）且已归类：既不会被
+#: data 顶层归类闸当「新增名」点名（口径 §24/§27），也不会把运行期观测塞进产物。
+#: 代价 = clone 不带历史观测；可接受，这是运行期观测，不是产品资产。
 SHADOW_LEDGER_RELPATH = os.path.join("data", "monitoring", "toolset_budget_shadow.jsonl")
 #: 超过这个字节数就裁剪（保留最近 SHADOW_LEDGER_KEEP_LINES 行）
 SHADOW_LEDGER_MAX_BYTES = 4 * 1024 * 1024
