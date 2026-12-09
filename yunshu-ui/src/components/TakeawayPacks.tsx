@@ -592,6 +592,10 @@ export default function TakeawayPacks() {
             </Button>
           )}
         </div>
+        <p className="mb-2 text-micro leading-5 text-slate-500" data-testid="takeaway-apply-policy">
+          默认<strong className="text-slate-300">不调用 LLM</strong>：噪声与业务目录按规则直接处理；
+          只有规则判不了的名字（含代码/空目录）才需要在下面点名后由你拍板，必要时再让 LLM 分析。
+        </p>
         <ul className="mb-2 space-y-0.5 text-micro leading-5 text-slate-400">
           <li>
             · <span className="text-slate-300">已在条目目录里的目录新增文件/代码</span>：自动计入该条目
