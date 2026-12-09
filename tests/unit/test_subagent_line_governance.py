@@ -88,7 +88,11 @@ class TestContainerView:
         from agent.subagent.container import SubagentContainer
 
         c = SubagentContainer.__new__(SubagentContainer)  # 不跑 __init__（无 IO 副作用）
-        c.config = SimpleNamespace(line_id=line_id, name="probe")
+        # 只补 run_delegation 在"收窄"之前会读到的字段：memory/autonomy 桥在默认档下是空操作
+        c.config = SimpleNamespace(line_id=line_id, name="probe",
+                                   memory_mode="none", memory_scope=None,
+                                   autonomy_level="")
+        c._is_destroyed = False
         return c
 
     def test_未钉线_view为空(self):
@@ -96,6 +100,28 @@ class TestContainerView:
         tools, auth, view = c._narrow_tools_by_line(("read_file",), ("read_file",))
         assert tools == ("read_file",) and auth == ("read_file",)
         assert view == {}
+
+    def test_主线不可用_委派前就失败_不回退(self, monkeypatch):
+        """线在这期间被删/停用 ⇒ 委派必须失败并带错误码，绝不回退成"照旧全授"."""
+        from types import SimpleNamespace
+
+        from agent.subagent import assembly as asm
+
+        def _boom(*_a, **_k):
+            raise asm.LineUnavailable("主线已停用: dev")
+
+        c = self._container("dev")
+
+        def _record(ctx, outcome, source):  # 不碰委派历史文件
+            c.recorded = outcome
+
+        c._record_delegation = _record
+        monkeypatch.setattr(asm, "narrow_tools_for_line", _boom)
+        ctx = SimpleNamespace(delegation_id="dlg-probe", goal="g", metadata={})
+        outcome = c.run_delegation(ctx, tools=("read_file",), authorized_capabilities=("read_file",))
+        assert outcome.ok is False
+        assert outcome.error_code == "E_SUBAGENT_LINE_UNAVAILABLE"
+        assert "不回退成全授" in outcome.error
 
     def test_钉线_回显kept与dropped(self):
         if not _known("recon"):
