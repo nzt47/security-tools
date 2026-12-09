@@ -14,7 +14,7 @@
  * 这里先本地拦一道并说明，而不是让用户点完再看报错。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { FileStack, Loader2, Play, RefreshCw, Settings2, Wand2 } from 'lucide-react'
+import { BookOpen, FileStack, Loader2, Play, RefreshCw, Settings2, Wand2 } from 'lucide-react'
 import { Button, Checkbox, CodeBlock, ErrorBox, hubGet, hubPost, Input, Notice, SectionTitle, Textarea, useRevealOnChange } from '../components/ui'
 import {
   ORCHESTRATOR_SEMANTIC_CONFIG,
@@ -39,6 +39,7 @@ export default function EngineOrchestration() {
   const [paths, setPaths] = useState('')
   const [distill, setDistill] = useState<Record<string, unknown> | null>(null)
   const [confirmPlan, setConfirmPlan] = useState(false)
+  const [showGuide, setShowGuide] = useState(true)
   // 【2026-12-01】蒸馏结果是"点了才出现"的：卡片在页面底部时，288px 的结果会落在视口外
   // （同 §11.40 反馈/任务详情那次实测）。它就该贴着按钮原位展示，所以用出现即滚到可见。
   const distillRef = useRevealOnChange<HTMLDivElement>(Boolean(distill))
@@ -111,13 +112,89 @@ export default function EngineOrchestration() {
       <SectionTitle
         icon={<Settings2 size={14} className="text-cyan-400" />}
         title="编排与蒸馏"
-        description="语义层热更 / 规划引擎开关 / 过程蒸馏（把素材固化成 workflow 或技能）"
+        description="改的是系统行为：检索参数热更 / 规划引擎运行期开关 / 把知识或素材蒸馏固化为 workflow 或技能"
         actions={(
           <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新编排配置">
             {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
         )}
       />
+
+      <div className="mb-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3" data-testid="orchestration-guide">
+        <div className="flex flex-wrap items-center gap-2 text-caption text-slate-300">
+          <BookOpen size={12} className="text-cyan-400" />
+          <span className="font-medium">这个页面做什么 · 为什么在「调度与开关」里</span>
+          <Button type="button" variant="default" size="xs"
+            onClick={() => setShowGuide((v) => !v)}
+            aria-expanded={showGuide}
+            data-testid="orchestration-guide-toggle">
+            {showGuide ? '收起说明' : '展开说明'}
+          </Button>
+        </div>
+        {showGuide && (
+          <div className="mt-2 space-y-2 text-caption leading-5 text-slate-400">
+            <p>
+              <strong className="text-slate-200">一句话：</strong>
+              这里管的是「系统怎么找、怎么规划、怎么把一次过程固化成可复用资产」，
+              不是会话内容，也不是业务数据本身。
+            </p>
+            <div className="grid gap-2 lg:grid-cols-3">
+              <div className="rounded-md border border-slate-800 bg-slate-950/40 p-2">
+                <div className="mb-1 text-slate-200">语义层配置</div>
+                检索/融合/重排参数（启用、min_score、top_k、向量、BM25、重排、融合方式）。
+                改的是<strong>找得准不准</strong>；提交后下一次检索即生效。
+              </div>
+              <div className="rounded-md border border-slate-800 bg-slate-950/40 p-2">
+                <div className="mb-1 text-slate-200">规划引擎</div>
+                运行时开关：开 = 走多步规划；关 = 直接回答。
+                <strong>热生效、不落 config.yaml</strong>，重启后以配置为准。
+              </div>
+              <div className="rounded-md border border-slate-800 bg-slate-950/40 p-2">
+                <div className="mb-1 text-slate-200">过程蒸馏</div>
+                从知识库主题（query）或素材路径（paths）蒸馏，
+                产出 workflow / skill。<strong>把一次做法固化成资产</strong>，不是聊天。
+              </div>
+            </div>
+            <p>
+              <strong className="text-slate-200">为什么放在「调度与开关」：</strong>
+              它是低频、改系统行为的配置，和定时任务、任务队列、开关中心同属「引擎」域；
+              不单独占一级导航，避免在「内容/知识」和「系统设置」之间来回跳。
+              内容摄入与知识管理仍在「摄入 / 记忆 / 技能中心」，这里只负责运行参数与固化动作。
+            </p>
+            <div>
+              <strong className="text-slate-200">操作指南：</strong>
+              <ol className="mt-1 list-decimal space-y-1 pl-5">
+                <li>
+                  <strong>语义层热更</strong>：先看「当前生效」；在覆盖层 JSON 里只写要改的键
+                  （enabled / min_score / top_k / use_vector / use_bm25 / use_reranker / fusion_mode）→
+                  提交热更 → 看当前配置是否变化。非法键/类型/范围会被拒绝；生效范围是下一次检索。
+                </li>
+                <li>
+                  <strong>规划引擎</strong>：勾「我确认切换」→ 点启用/停用。只影响当前运行期；
+                  要永久修改请改 config.yaml 的 planning.enabled 并重启。
+                </li>
+                <li>
+                  <strong>过程蒸馏</strong>：query（知识库主题）和 paths（文件/目录，逗号或换行）至少填一个 →
+                  点「开始蒸馏」→ 结果里看 process 与 artifacts；到技能中心 / 工作流验收产物。
+                  蒸馏依赖 LLM 配置，先看「过程蒸馏可用性」卡。
+                </li>
+              </ol>
+            </div>
+            <div>
+              <strong className="text-slate-200">边界与注意：</strong>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li>语义层覆盖层优先级高于 env/config.yaml；它持久化到 SQLite，重启后仍生效。</li>
+                <li>规划开关是运行期翻转，<strong>不要当成永久开关</strong>；重启会回配置值。</li>
+                <li>蒸馏会调用 LLM、可能耗时；素材路径必须真实可读。产物固化后仍需人工验收，不等于已上线。</li>
+                <li>这些都是改系统行为的高影响动作；出问题先停用/回退，不要删已有产物。</li>
+              </ul>
+            </div>
+            <p className="text-micro text-slate-600">
+              详细口径见 <code className="text-cyan-400">docs/ui/编排与蒸馏说明.md</code>。
+            </p>
+          </div>
+        )}
+      </div>
 
       {err && <ErrorBox message={err} />}
       {msg && <Notice tone="success" size="sm" className="mb-2">{msg}</Notice>}

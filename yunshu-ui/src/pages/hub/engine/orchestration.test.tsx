@@ -99,4 +99,19 @@ describe('EngineOrchestration', () => {
       query: '把排障流程固化成工作流', paths: ['docs/a.md', 'docs/b.md'], top_k: 5,
     }))
   })
+
+  it('顶部有详细说明：做什么 / 为什么在调度与开关 / 操作指南', async () => {
+    gets()
+    render(<EngineOrchestration />)
+    const guide = await screen.findByTestId('orchestration-guide')
+    expect(guide).toHaveTextContent('这个页面做什么')
+    expect(guide).toHaveTextContent('为什么放在「调度与开关」')
+    expect(guide).toHaveTextContent('操作指南')
+    expect(guide).toHaveTextContent('规划开关是运行期翻转')
+    fireEvent.click(screen.getByTestId('orchestration-guide-toggle'))
+    expect(screen.queryByText('操作指南')).toBeNull()
+    fireEvent.click(screen.getByTestId('orchestration-guide-toggle'))
+    expect(await screen.findByText(/操作指南/)).toBeInTheDocument()
+  })
+
 })
