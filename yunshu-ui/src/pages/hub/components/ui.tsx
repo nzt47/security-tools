@@ -39,9 +39,12 @@ export function Card({
 }) {
   return (
     <UiCard className={`overflow-hidden ${className}`}>
+      {/* 【2026-12-10】卡片头改成可折行、标题不折：窄卡（获取页左列约 370px）里
+          「标题 + 两个操作按钮」挤在一行时，浏览器会把**标题**折成两行（实测 36px），
+          而标题才是最该稳定的那个。放不下就把操作区整体换到下一行。 */}
       {(title || actions) && (
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h3 className="text-body font-medium text-foreground">{title}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+          <h3 className="whitespace-nowrap text-body font-medium text-foreground">{title}</h3>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
         </div>
       )}
