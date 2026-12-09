@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-09T12:22:21+08:00",
+ "updated_at": "2026-12-09T19:09:13+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2026,11 +2026,11 @@
   },
   {
    "id": "takeaway-new-changes-autopilot-1209",
-   "status": "open",
+   "status": "done",
    "priority": "P1",
    "title": "新增自动处理流水线：只报新增 → 问是否用 LLM → 确认后一键处理（默认不调 LLM）",
    "criteria": "造一个假 data 顶层名：界面红标 → 跑「按建议处理」→ 自动归类/重生成基线/按需重建离线包与带走包 → 绿标；全程不调 LLM。规则判不了的才列出来问人。",
-   "next": "执行段已接线（2026-12-09）：catalog 增加 new_top_level_report / apply_new_top_level（noise→DATA_NEVER、baseline→顶层基线、ask_owner 不动；AST 校验 + 原子写 + 失败回滚）；POST /api/takeaway/new/apply；UI「按建议处理」+ ConfirmDialog + 结果提示；takeaway.py 改为动态读 DATA_NEVER（构建无需重启）。真机 E2E：造 2 个假顶层名→ 红标 rows → apply → new_count=0，随后已还原。剩：apply 后未自动串联「重建离线包 / 重建带走包」（离线依赖过期仍是单独红标）；要一键到底，下一步在 apply 返回后按 need_rebuild 起后台构建并在 UI 展示进度。"
+   "next": "已完成（2026-12-09 晚）：scripts/takeaway_autopilot.py（预演/--yes）+ 后端 start_autopilot/read_autopilot/cancel_autopilot + POST /api/takeaway/new/autopilot、GET .../status、POST .../cancel；UI「一键到底（N）」确认后后台跑，轮询阶段/日志、可取消。阶段：classify→offline（仅当没有 fresh 包）→build_full→build_clone→done；done 时主进程重载 DATA_NEVER，目录红标立即消。真机 E2E：造 2 个假新增 → 按钮 → full+clone 两包 done、状态目录 new_count=0；已还原。后续只需观察 CI 与真实构建耗时。"
   }
  ]
 }
