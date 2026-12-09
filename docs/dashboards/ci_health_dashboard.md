@@ -320,6 +320,7 @@
 | 2026-12-09 | `8f50593` | 100.0% (10/10) | 0 | 0 | 66.01 | — | 0 | ↑ | feat(takeaway): 一键到底 CLI（归类→依赖→带走包）+ 依赖新鲜判定修复 |
 | 2026-12-09 | `9480da1` | 100.0% (10/10) | 0 | 0 | 66.90 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-09 | `3946290` | 100.0% (10/10) | 0 | 0 | 50.30 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-09 | `08dc1ae` | 100.0% (10/10) | 0 | 0 | 60.19 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
