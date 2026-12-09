@@ -121,7 +121,7 @@ export default function EngineOrchestration() {
             </p>
             <p className="text-micro text-amber-300/90">
               2026-12-09 IA 复核：过程蒸馏已移到「能力获取 → 过程蒸馏」——它产出 workflow/skill，
-              与「获取外来能力」并列，不属于运行参数。
+              与「能力获取」并列，不属于运行参数。
             </p>
             <div>
               <strong className="text-slate-200">操作指南：</strong>

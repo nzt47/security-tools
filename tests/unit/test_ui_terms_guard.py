@@ -1,0 +1,87 @@
+# -*- coding: utf-8 -*-
+"""退役词守卫（ui_terms_guard）—— 单测
+
+## 这个文件防的是什么
+
+2026-10-31 改导航名时只改了一层：卡片、帮助、评审页标题都留着旧词，
+同一个入口在界面上三套叫法。补上守卫之后，风险换成另一种形态：
+**守卫自己写错**（把注释里的词算成命中 ⇒ 天天噪音；或把字符串里的词漏掉 ⇒ 假绿）。
+所以这里锁四件事：
+
+1. 禁词表只从术语表读，缺标记块要**明确报错**（不能静默变成"没有禁词"）；
+2. 剥注释要认字符串：http://x 里的 // 不许被当注释吃掉后半行（那是典型假绿）；
+3. 命中判定：注释里的旧词不算，字符串/JSX 里的旧词要算；长子串命中后遮蔽，
+   不许「吞噬生成的草稿」再额外算一次「吞噬」；
+4. 扫描范围：只扫 .ts/.tsx，排除 *.test.tsx（用例名不是用户可见文案）。
+"""
+from __future__ import annotations
+
+from scripts.audit import ui_terms_guard as G
+
+
+def test_禁词表只从术语表读且按词长降序(tmp_path):
+    md = tmp_path / "术语表.md"
+    md.write_text(
+        "# x\n\n<!-- terms:forbidden -->\n"
+        "| 退役词 | 替换为 | 生效日期 |\n|---|---|---|\n"
+        "| 吞噬 | 能力获取 | 2026-10-31 |\n"
+        "| 吞噬生成的草稿 | 能力获取生成的草稿 | 2026-12-10 |\n"
+        "<!-- /terms:forbidden -->\n", encoding="utf-8")
+    rows = G.load_forbidden(str(md))
+    assert [r[0] for r in rows] == ["吞噬生成的草稿", "吞噬"]  # 长的在前
+    assert rows[0][1] == "能力获取生成的草稿"
+
+
+def test_缺标记块要报错而不是当成没有禁词(tmp_path):
+    md = tmp_path / "空的.md"
+    md.write_text("# 没有标记块\n", encoding="utf-8")
+    try:
+        G.load_forbidden(str(md))
+    except ValueError as exc:
+        assert "terms:forbidden" in str(exc)
+    else:
+        raise AssertionError("缺标记块必须报错")
+
+
+def test_剥注释但保留字符串里的内容():
+    src = 'const a = 1; // 吞噬\nconst u = "http://x/吞噬";\n/* 吞噬\n 吞噬 */\nconst b = "吞噬";'
+    out = G.strip_comments(src)
+    assert "// 吞噬" not in out          # 行注释被抹掉
+    assert "/*" not in out               # 块注释被抹掉
+    assert out.count("吞噬") == 2        # 字符串里的两个还在
+    assert "http://x/吞噬" in out        # URL 没被吃掉
+
+
+def test_命中判定_注释不算_字符串与JSX算_且长子串只报一次():
+    forbidden = [("吞噬生成的草稿", "能力获取生成的草稿", "2026-12-10"),
+                 ("吞噬", "能力获取", "2026-10-31")]
+    text = '// 吞噬\nexport const A = () => <div>吞噬生成的草稿</div>\n'
+    clean = G.strip_comments(text)
+    hits = G.scan_text(clean, forbidden)
+    assert [h["term"] for h in hits] == ["吞噬生成的草稿"]   # 只报长的那条
+    assert hits[0]["line"] == 2
+    assert hits[0]["replacement"] == "能力获取生成的草稿"
+
+
+def test_只扫ts与tsx_且排除用例文件(tmp_path):
+    src = tmp_path / "src"
+    (src / "pages").mkdir(parents=True)
+    (src / "pages" / "a.tsx").write_text("export const A = '吞噬'", encoding="utf-8")
+    (src / "pages" / "a.test.tsx").write_text("it('吞噬', () => 1)", encoding="utf-8")
+    (src / "pages" / "a.md").write_text("吞噬", encoding="utf-8")
+    files = [f.replace("\\", "/").rsplit("/", 1)[-1] for f in G.iter_sources(str(src))]
+    assert files == ["a.tsx"]
+
+
+def test_真实术语表可读且含吞噬映射():
+    rows = G.load_forbidden()
+    mapping = {t: r for t, r, _ in rows}
+    assert mapping.get("吞噬") == "能力获取"
+    assert mapping.get("本机可吞噬源") == "本机能力获取源"
+    assert len(rows) >= 5
+
+
+def test_真实仓库当前是干净的():
+    """与 ui:check 里的同一条判据：仓库现在没有用户可见的退役词。"""
+    report = G.run()
+    assert report["ok"] is True, [f["file"] + ":" + str(f["line"]) + f["term"] for f in report["findings"]]

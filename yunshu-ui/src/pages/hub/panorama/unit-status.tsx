@@ -60,7 +60,7 @@ const FAMILY_LABEL: Record<string, string> = {
   workflows: '工作流',
   scheduler: '调度',
   memory: '记忆',
-  ingestion: '吞噬',
+  ingestion: '能力获取',
   // 2026-11-12：包声明单位的族（未知族原先直接显示英文 id，读起来像内部字段）
   ops: '运维观测',
   perception: '感知',

@@ -15,7 +15,7 @@ export type BoardKind = 'governance' | 'business'
 const DOC = 'docs/ui/看板说明_治理与业务.md'
 
 const GOVERNANCE_TABS: ReadonlyArray<[string, string]> = [
-  ['消化流水线', '摄入 → 蒸馏 → 能力：各阶段卡在哪（积压/失败），谁在等谁'],
+  ['消化流水线', '获取 → 蒸馏 → 能力：各阶段卡在哪（积压/失败），谁在等谁'],
   ['能力地图', '能力分布，按阶段 / 风险 / 来源切片，看高危与未进化项'],
   ['成本 ROI', 'LLM 成本与产出的 30 日对比：钱花在哪、有没有产出'],
   ['自愈事故', '自愈事件与六要素完整性：系统自己修过什么、信息全不全'],
@@ -83,7 +83,7 @@ export default function BoardsHelp({ open, onClose, board }:
           <ol className="mt-1 list-decimal space-y-1 pl-4">
             <li><strong>先读页签副标题</strong>：每个 Tab 的 hint 就是这一页的口径，先读它再看数字。</li>
             <li><strong>数字要看来源</strong>：指标旁带来源 / 公式 / 样本量入口，点开再判断；显示「—」是没取到，不是 0。</li>
-            <li><strong>异常去哪</strong>：流水线卡住 → 能力获取/摄入；事故 → 本页「自愈事故」；成本异常 → 本页「成本 ROI」。</li>
+            <li><strong>异常去哪</strong>：流水线卡住 → 能力获取；事故 → 本页「自愈事故」；成本异常 → 本页「成本 ROI」。</li>
             <li><strong>要改系统不在这里</strong>：审批 / 开关 / 配置都在「操作（可改）」栏目，本页点不坏任何东西。</li>
           </ol>
         ) : (

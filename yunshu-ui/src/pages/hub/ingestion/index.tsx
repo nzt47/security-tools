@@ -75,7 +75,7 @@ const SOURCE_PAGE = 50
 
 /** 每个 Tab 的「小标题」（统一 11px caption，由 PageTabsHeader 渲染；不再各页自己写 text-sm/text-xs） */
 const TAB_HINT: Record<IngestionTab, string> = {
-  acquire: '外来技能 / 文档 / 提示词 / 插件包 → 摄取、预览、生成草稿（不安装、不注册、不启用）',
+  acquire: '外来技能 / 文档 / 提示词 / 插件包 → 读取、预览、生成草稿（不安装、不注册、不启用）',
   review: '草稿评审：看计划、改步骤绑定、登记为能力（只在这里登记）',
   queue: '转化队列：已归档 / 待归档 / 二次确认彻底删除',
   governance: '存量治理：重复 / 过期 / 冲突的既有能力',
@@ -295,7 +295,7 @@ export default function IngestionPage() {
           value={tab}
           onChange={(v) => setTab(v as IngestionTab)}
           items={[
-            { value: 'acquire', label: <><PackagePlus size={12} /> 获取外来能力</> },
+            { value: 'acquire', label: <><PackagePlus size={12} /> 能力获取</> },
             { value: 'distill', label: <><Wand2 size={12} /> 过程蒸馏</> },
             { value: 'review', label: <><ShieldCheck size={12} /> 草稿评审</> },
             { value: 'queue', label: <><GitBranch size={12} /> 转化队列</> },
@@ -448,7 +448,7 @@ export default function IngestionPage() {
             )}
           </Card>
 
-          <Card title="本机可吞噬源" actions={(
+          <Card title="本机能力获取源" actions={(
             <div className="flex items-center gap-2">
               <span className="text-micro text-slate-500">
                 {sources ? sources.stats.candidates + ' 个候选 / ' + sources.stats.previewable + ' 个可预览' : '未探测'}
@@ -772,7 +772,7 @@ export default function IngestionPage() {
                 )}
                 {result.draft && (
                   <div className="text-micro leading-relaxed text-slate-500">
-                    它<b>只是草稿</b>：不注册、不启用。到「草稿评审」页底部的「吞噬生成的骨架草稿」可以查看与删除；
+                    它<b>只是草稿</b>：不注册、不启用。到「草稿评审」页底部的「能力获取生成的草稿」可以查看与删除；
                     要登记/启用就在「草稿评审」里点那一行。路径就是上面这个目录。
                   </div>
                 )}

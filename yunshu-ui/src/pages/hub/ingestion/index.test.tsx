@@ -271,10 +271,10 @@ describe('IngestionPage', () => {
     expect(screen.getByText('已全部显示')).toBeTruthy()
   })
 
-  it('「探测本机源」在本机可吞噬源卡片右侧（不是页头全局动作）', async () => {
+  it('「探测本机源」在本机能力获取源卡片右侧（不是页头全局动作）', async () => {
     setup()
     await waitFor(() => expect(api.fetchIngestionSources).toHaveBeenCalledTimes(1))
-    const card = screen.getByText('本机可吞噬源').closest('div')?.parentElement
+    const card = screen.getByText('本机能力获取源').closest('div')?.parentElement
     const btn = screen.getByRole('button', { name: '探测本机源' })
     expect(card?.contains(btn)).toBe(true)
     fireEvent.click(btn)

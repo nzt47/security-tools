@@ -28,7 +28,7 @@ import RouteCoveragePanel from './route-coverage'
 type Tab = 'pipeline' | 'capabilities' | 'roi' | 'incidents' | 'route-coverage'
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Layers; hint: string }> = [
-  { id: 'pipeline', label: '消化流水线', icon: GitBranch, hint: '摄入 → 蒸馏 → 能力：各阶段卡在哪（只读）' },
+  { id: 'pipeline', label: '消化流水线', icon: GitBranch, hint: '获取 → 蒸馏 → 能力：各阶段卡在哪（只读）' },
   { id: 'capabilities', label: '能力地图', icon: Layers, hint: '能力分布与阶段/风险切片（只读）' },
   { id: 'roi', label: '成本 ROI', icon: TrendingUp, hint: 'LLM 成本与产出的 30 日对比（只读）' },
   { id: 'incidents', label: '自愈事故', icon: Siren, hint: '自愈事件与六要素完整性（只读）' },

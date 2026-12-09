@@ -94,7 +94,7 @@ export default function GovernancePanel() {
           扫描现有技能，给出合并 / 归档 / 拆分 / 补描述 / 清理孤儿建议。默认 dry-run；
           归档不删除、拆分只写子草稿，真执行需勾确认并留审计。
           原「技能中心 · 维护」的清理/淘汰/合并已并入本页：重复走 merge、孤儿走 delete_orphans、
-          停用零使用走 archive；「从记忆抽象」在「获取外来能力」页。
+          停用零使用走 archive；「从记忆抽象」在「能力获取」页。
         </p>
         {error && <div className="mt-2"><ErrorBox message={error} /></div>}
         {msg && <Notice tone="info" size="sm" className="mt-2">{msg}</Notice>}

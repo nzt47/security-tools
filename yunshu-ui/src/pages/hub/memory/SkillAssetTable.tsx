@@ -912,7 +912,7 @@ export default function SkillAssessManager() {
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-800 px-4 py-8 text-center text-xs leading-relaxed text-slate-500">
-          统一表暂无技能。用「新建技能」沉淀新生能力，或到「吞噬 · 获取外来能力」把外来技能/文档/插件包带进来——
+          统一表暂无技能。用「新建技能」沉淀新生能力，或到「能力获取」把外来技能/文档/插件包带进来——
           二者都会自动进入评审-评估，通过后发布即为自身能力。
         </div>
       ) : (

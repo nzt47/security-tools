@@ -44,7 +44,7 @@ describe('ReviewPanel', () => {
     expect((screen.getByRole('button', { name: '放行外来技能 ext-ok' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('列出吞噬骨架草稿（它们不在技能队列里，必须在评审页可见）', async () => {
+  it('列出能力获取生成的草稿（它们不在技能队列里，必须在评审页可见）', async () => {
     api.hubGet.mockImplementation((url: string) => url === '/api/ingestion/drafts'
       ? Promise.resolve({ data: { items: [{
         draft_id: 'ing_abc123', form: 'workflow', skill_name: '代码重构',

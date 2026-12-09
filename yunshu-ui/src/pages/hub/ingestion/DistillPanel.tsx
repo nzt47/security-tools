@@ -66,7 +66,7 @@ export default function DistillPanel() {
     <div data-testid="process-distill-panel">
       <div className="mb-3 rounded-md border border-cyan-900/50 bg-cyan-950/20 px-3 py-2 text-caption leading-5 text-cyan-100">
         <strong>过程蒸馏：</strong>把内部知识主题（query）或素材文件（paths）蒸馏成
-        <strong> workflow / skill</strong>。它和「获取外来能力」并列：一个从外部拿，一个从内部过程固化；
+        <strong> workflow / skill</strong>。它和「能力获取」并列：一个从外部拿，一个从内部过程固化；
         产物仍需到技能中心 / 工作流验收，不等于已上线。
       </div>
 
