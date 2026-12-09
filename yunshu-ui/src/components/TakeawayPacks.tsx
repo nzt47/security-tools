@@ -225,8 +225,10 @@ export default function TakeawayPacks() {
   const [bundleName, setBundleName] = useState<Record<string, string>>({ full: '', clone: '' })
   // 用户一旦自己选过某个 profile 的离线包就不再自动改；否则目录到达时默认选最新可用包
   const offlineTouched = useRef<Record<string, boolean>>({ full: false, clone: false })
-  // "离线包来源/构建"默认收起：它不决定带不带，只决定从哪个包复制
-  const [showOffline, setShowOffline] = useState(false)
+  // 离线包构建/管理放在内容目录**上面**，默认展开（它决定"有没有包可复用"，不是隐藏项）
+  const [showOffline, setShowOffline] = useState(true)
+  // 内容目录可折叠：默认展开；收起后仍显示两种包各自已选几项
+  const [showCatalog, setShowCatalog] = useState(true)
   // 每日备份条的两个按钮：手动跑一次（后台）+ 跳到开关中心改配置
   const [backupBusy, setBackupBusy] = useState(false)
   const [backupMsg, setBackupMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
@@ -686,6 +688,32 @@ export default function TakeawayPacks() {
         )}
       </Card>
 
+      {/* 带不带只看下面的内容目录；这里只回答"从哪个离线包复制"（默认自动复用最新可用包） */}
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-micro text-slate-500" data-testid="takeaway-offline-source">
+        <span className="text-slate-300">离线依赖（构建 / 管理）：</span>
+        <span className="text-slate-300" data-testid="takeaway-offline-source-name">
+          {offlinePacks.length === 0
+            ? '尚无已构建离线包'
+            : '已构建 ' + offlinePacks.length + ' 个 · 各卡单独选'}
+        </span>
+        {offlinePacks.length > 0 && !offlinePacks.some((p) => p.runtime_embedded) && (
+          <span className="text-amber-300/90">· 现有包都不含 CPython 运行时</span>
+        )}
+        <Button type="button" variant="default" size="xs" onClick={() => setShowOffline((v) => !v)}
+          data-testid="takeaway-offline-toggle"
+          hint="展开后构建/下载离线包；每张构建卡里各自选用哪个（不决定带不带，带不带看下面的内容目录）">
+          {showOffline ? '收起' : '更换 / 构建'}
+        </Button>
+        <span className="text-slate-600">（这里只构建/管理；从哪个包复制在下面每张构建卡里选）</span>
+      </div>
+      {showOffline && (
+        <TakeawayOfflineDeps
+          bundles={bundles}
+          packs={offlinePacks}
+          onChanged={() => void loadCatalog()}
+        />
+      )}
+
       <Card className="p-3" data-testid="takeaway-catalog">
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <span className="text-ui font-medium text-slate-200">内容目录</span>
@@ -698,45 +726,33 @@ export default function TakeawayPacks() {
               <Loader2 size={11} className="animate-spin" /> 正在实测体积（首次约 1 分钟）
             </span>
           )}
+          <Button type="button" variant="default" size="xs"
+            onClick={() => setShowCatalog((v) => !v)}
+            aria-expanded={showCatalog}
+            data-testid="takeaway-catalog-toggle"
+            hint={showCatalog ? '收起目录表（勾选仍保留）' : '展开目录表继续勾选'}>
+            {showCatalog ? '收起目录' : '展开目录'}
+          </Button>
+          {!showCatalog && (
+            <span className="text-micro text-slate-400" data-testid="takeaway-catalog-collapsed-summary">
+              母体已选 {selectedItems('full').length} 项 / 分身已选 {selectedItems('clone').length} 项
+            </span>
+          )}
         </div>
-        <Table
-          columns={columns}
-          dataSource={rows}
-          rowKey={(item) => item.id}
-          bordered={false}
-          minWidth={780}
-          colWidths={{ label: 320, size_text: 118, kind: 112, full: 124, clone: 124 }}
-          rowProps={(item) => ({ 'data-testid': 'takeaway-row-' + item.id })}
-          emptyText={catalog ? '目录为空' : '读取目录中…'}
-          className="rounded-md border border-border"
-        />
-      </Card>
-
-      {/* 带不带只看上面的目录表；这里只回答"从哪个离线包复制"（默认自动复用最新可用包） */}
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-micro text-slate-500" data-testid="takeaway-offline-source">
-        <span>离线依赖来源（两种包都用）：</span>
-        <span className="text-slate-300" data-testid="takeaway-offline-source-name">
-          {offlinePacks.length === 0
-            ? '尚无已构建离线包'
-            : '已构建 ' + offlinePacks.length + ' 个 · 各卡单独选'}
-        </span>
-        {offlinePacks.length > 0 && !offlinePacks.some((p) => p.runtime_embedded) && (
-          <span className="text-amber-300/90">· 现有包都不含 CPython 运行时</span>
+        {showCatalog && (
+          <Table
+            columns={columns}
+            dataSource={rows}
+            rowKey={(item) => item.id}
+            bordered={false}
+            minWidth={780}
+            colWidths={{ label: 320, size_text: 118, kind: 112, full: 124, clone: 124 }}
+            rowProps={(item) => ({ 'data-testid': 'takeaway-row-' + item.id })}
+            emptyText={catalog ? '目录为空' : '读取目录中…'}
+            className="rounded-md border border-border"
+          />
         )}
-        <Button type="button" variant="default" size="xs" onClick={() => setShowOffline((v) => !v)}
-          data-testid="takeaway-offline-toggle"
-          hint="打开后构建/下载离线包；每张卡里各自选用哪个（不决定带不带，带不带看上面的表）">
-          {showOffline ? '收起' : '更换 / 构建'}
-        </Button>
-        <span className="text-slate-600">（这里只构建/管理；从哪个包复制在下面每张卡里选）</span>
-      </div>
-      {showOffline && (
-        <TakeawayOfflineDeps
-          bundles={bundles}
-          packs={offlinePacks}
-          onChanged={() => void loadCatalog()}
-        />
-      )}
+      </Card>
 
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
         {(profiles.length ? profiles : []).map((p) => {
@@ -787,25 +803,24 @@ export default function TakeawayPacks() {
                   <span className="text-slate-600">构建时按它导出 bundle（含装配快照；密钥闸在导出侧）</span>
                 </div>
               ) : (
-                <details className="mt-1 text-micro text-slate-400" data-testid="takeaway-bundle-full-fold">
-                  <summary className="cursor-pointer text-slate-500">▸ 用某个分身作样本 bundle（可选）</summary>
-                  <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <span>分身身份（样本）</span>
-                    <Select
-                      size="xs"
-                      className="w-auto min-w-[12rem]"
-                      value={bundleName[p.profile] || ''}
-                      onChange={(v) => setBundleName((prev) => ({ ...prev, [p.profile]: v }))}
-                      aria-label="选择母体包里的样本分身身份"
-                      placeholder="不带样本（用仓库根 bundle.json）"
-                      data-testid="takeaway-bundle-full"
-                      options={[
-                        { label: '不带样本（仓库根 bundle.json，没有就不带）', value: '' },
-                        ...bundles.map((b) => ({ value: b, label: b })),
-                      ]}
-                    />
-                  </div>
-                </details>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-slate-400"
+                  data-testid="takeaway-bundle-full-row">
+                  <span>分身身份（样本）</span>
+                  <Select
+                    size="xs"
+                    className="w-auto min-w-[12rem]"
+                    value={bundleName[p.profile] || ''}
+                    onChange={(v) => setBundleName((prev) => ({ ...prev, [p.profile]: v }))}
+                    aria-label="选择母体包里的样本分身身份"
+                    placeholder="不带样本（用仓库根 bundle.json）"
+                    data-testid="takeaway-bundle-full"
+                    options={[
+                      { label: '不带样本（仓库根 bundle.json，没有就不带）', value: '' },
+                      ...bundles.map((b) => ({ value: b, label: b })),
+                    ]}
+                  />
+                  <span className="text-slate-600">可选：构建时按它导出 bundle（含装配快照；密钥闸在导出侧）</span>
+                </div>
               )}
               {needsOffline && (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-slate-400">

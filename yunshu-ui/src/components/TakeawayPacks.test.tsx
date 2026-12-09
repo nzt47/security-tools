@@ -203,6 +203,25 @@ describe('TakeawayPacks 合并目录表', () => {
     await waitFor(() => expect(screen.getByTestId('takeaway-apply-result')).toHaveTextContent('规则判不了'))
     expect(screen.getByTestId('takeaway-apply-result')).toHaveTextContent('code_x')
   })
+
+  it('布局：离线包构建在内容目录上面；目录可折叠；母体样本身份不折叠', async () => {
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-row-code_backend')).toBeInTheDocument())
+    const offline = screen.getByTestId('takeaway-offline-deps')
+    const catalog = screen.getByTestId('takeaway-catalog')
+    expect(offline.compareDocumentPosition(catalog) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // 母体卡的分身身份样本必须直接可见，不再藏在 <details> 里
+    const full = screen.getByTestId('takeaway-card-full')
+    expect(within(full).getByTestId('takeaway-bundle-full-row')).toBeInTheDocument()
+    expect(within(full).getByTestId('takeaway-bundle-full')).toBeInTheDocument()
+    expect(within(full).queryByTestId('takeaway-bundle-full-fold')).toBeNull()
+    // 收起目录 → 表消失、摘要留下；再展开 → 表回来
+    fireEvent.click(screen.getByTestId('takeaway-catalog-toggle'))
+    expect(screen.queryByTestId('takeaway-row-code_backend')).toBeNull()
+    expect(screen.getByTestId('takeaway-catalog-collapsed-summary')).toHaveTextContent('母体已选 3 项')
+    fireEvent.click(screen.getByTestId('takeaway-catalog-toggle'))
+    expect(screen.getByTestId('takeaway-row-code_backend')).toBeInTheDocument()
+  })
   it('clone 卡写明「离线包默认带」的原因与代价（2026-12-09 口径修正）', async () => {
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-clone-offline-note')).toBeInTheDocument())
@@ -236,11 +255,11 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(screen.getByTestId('takeaway-datarest-empty')).toHaveTextContent('无未归类文件')
   })
 
-  it('带不带只看目录表：没有「身份与离线依赖」大块，只有一行来源 + 折叠按钮', async () => {
+  it('离线依赖构建在内容目录上面：有一行来源 + 展开/收起按钮', async () => {
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-offline-source')).toBeInTheDocument())
     expect(screen.queryByTestId('takeaway-identity')).toBeNull()
-    expect(screen.getByTestId('takeaway-offline-source')).toHaveTextContent('离线依赖来源')
+    expect(screen.getByTestId('takeaway-offline-source')).toHaveTextContent('离线依赖（构建 / 管理）')
     // 没有已构建离线包时自动展开构建区（否则用户不知道要先生成包）
     expect(screen.getByTestId('takeaway-offline-source')).toHaveTextContent('尚无已构建离线包')
     expect(await screen.findByTestId('takeaway-offline-build')).toBeInTheDocument()

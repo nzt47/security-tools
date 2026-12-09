@@ -141,7 +141,7 @@ export default function TakeawayOfflineDeps({
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <span className="text-ui font-medium text-slate-200">离线包来源与管理（两种包都用）</span>
         <span className="text-micro text-slate-500">
-          <strong>带不带看上面的目录表</strong>；这里只负责构建/下载离线包，构建完在<strong>每张卡里各自选</strong>从哪个包复制。
+          <strong>带不带看下面的内容目录</strong>；这里只负责构建/下载离线包，构建完在<strong>每张构建卡里各自选</strong>从哪个包复制。
           没有就现场构建（联网下载依赖，几分钟）。
         </span>
       </div>
