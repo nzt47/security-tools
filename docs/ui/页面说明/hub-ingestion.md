@@ -36,5 +36,5 @@
 - 过程蒸馏会调用 LLM、可能耗时；paths 必须真实可读，产物固化后仍需人工验收，不等于已上线。
 
 ## 相关
-- 前端：`yunshu-ui/src/pages/hub/ingestion/index.tsx`、联机帮助 `components/IngestionHelp.tsx`
+- 前端：`yunshu-ui/src/pages/hub/ingestion/index.tsx`、过程蒸馏 `DistillPanel.tsx`、联机帮助 `components/IngestionHelp.tsx`
 - 接口：`/api/skills-mgmt/*`、`/api/ingestion/*`
