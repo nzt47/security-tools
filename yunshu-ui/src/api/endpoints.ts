@@ -705,6 +705,10 @@ export const TAKEAWAY_PROFILES = '/api/takeaway/profiles';
 export const TAKEAWAY_CATALOG = '/api/takeaway/catalog';
 /** 新增盘点一键处理（POST）：noise→DATA_NEVER，baseline→顶层基线；ask_owner 不动 */
 export const TAKEAWAY_NEW_APPLY = '/api/takeaway/new/apply';
+/** 一键到底：归类 →（需要时）离线包 → 带走包，后台 detached 跑 */
+export const TAKEAWAY_AUTOPILOT = '/api/takeaway/new/autopilot';
+export const TAKEAWAY_AUTOPILOT_STATUS = '/api/takeaway/new/autopilot/status';
+export const TAKEAWAY_AUTOPILOT_CANCEL = '/api/takeaway/new/autopilot/cancel';
 export const TAKEAWAY_BUILD = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/build`;
 /** 立即跑一次每日备份（后台线程；202 已受理，进度读 full/status 的 backups） */
 export const TAKEAWAY_BACKUP_RUN = '/api/takeaway/backup/run';

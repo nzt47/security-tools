@@ -37,7 +37,9 @@ import {
   TAKEAWAY_CANCEL,
   TAKEAWAY_CATALOG,
   TAKEAWAY_DOWNLOAD,
-  TAKEAWAY_NEW_APPLY,
+  TAKEAWAY_AUTOPILOT,
+  TAKEAWAY_AUTOPILOT_CANCEL,
+  TAKEAWAY_AUTOPILOT_STATUS,
   TAKEAWAY_PROFILES,
   TAKEAWAY_STATUS,
 } from '@/api/endpoints'
@@ -159,6 +161,29 @@ interface NewRow {
   suggestion: 'noise' | 'baseline' | 'ask_owner' | string
 }
 
+/** 一键到底的后台状态（后端 takeaway_build.read_autopilot） */
+interface AutoDoc {
+  status?: 'idle' | 'running' | 'done' | 'failed' | 'blocked' | 'cancelled' | string
+  stage?: string
+  detail?: string
+  pid?: number
+  log_tail?: string
+  profiles?: string[]
+  artifacts?: Record<string, string>
+  exit_code?: number | null
+}
+
+const AUTO_STAGE_TEXT: Record<string, string> = {
+  starting: '受理中',
+  classify: '归类新增',
+  offline: '重建离线包',
+  build_full: '重建母体完整迁移',
+  build_clone: '重建独立分身',
+  done: '完成',
+  needs_owner: '需要拍板',
+  dry_run: '预演',
+}
+
 const STATUS_TEXT: Record<string, string> = {
   idle: '尚未构建',
   running: '构建中',
@@ -232,10 +257,11 @@ export default function TakeawayPacks() {
   // 每日备份条的两个按钮：手动跑一次（后台）+ 跳到开关中心改配置
   const [backupBusy, setBackupBusy] = useState(false)
   const [backupMsg, setBackupMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
-  // 2026-12-09 新增盘点：按规则处理（无 LLM）；确认框先列影响面
-  const [applyOpen, setApplyOpen] = useState(false)
-  const [applying, setApplying] = useState(false)
-  const [applyMsg, setApplyMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
+  // 2026-12-09 一键到底：归类 →（需要时）离线包 → 带走包；进度从后端轮询
+  const [autoOpen, setAutoOpen] = useState(false)
+  const [autoStarting, setAutoStarting] = useState(false)
+  const [autoDoc, setAutoDoc] = useState<AutoDoc | null>(null)
+  const [autoMsg, setAutoMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -341,32 +367,63 @@ export default function TakeawayPacks() {
   const selectionOf = (profile: string): Record<string, boolean> => picked[profile] || {}
   const isRunning = (profile: string): boolean => (statuses[profile] || {}).status === 'running'
 
-  const applySuggestions = async () => {
-    const names = actionableRows.map((r) => r.name)
-    if (!names.length) { setApplyOpen(false); return }
-    setApplying(true)
+  const refreshAutopilot = useCallback(async () => {
     try {
-      const res = await hubPost<{
-        applied?: string[]; data_never?: string[]; baseline?: string[]
-        needs_owner?: string[]; changed?: string[]
-      }>(TAKEAWAY_NEW_APPLY, { names })
-      setApplyOpen(false)
-      const owner = res.needs_owner || []
-      setApplyMsg({
-        tone: owner.length ? 'warn' : 'ok',
-        text: '已按建议处理 ' + (res.applied?.length || 0) + ' 个新增（DATA_NEVER '
-          + (res.data_never?.length || 0) + ' / 基线 ' + (res.baseline?.length || 0) + '）。'
-          + (owner.length ? '规则判不了、保留未动：' + owner.join('、') + '（需要你或 LLM 拍板）。' : '')
-          + '改动需 review 后提交（' + (res.changed || []).join('、') + '）。',
-      })
-      await loadCatalog()
+      const d = await hubGet<AutoDoc>(TAKEAWAY_AUTOPILOT_STATUS)
+      setAutoDoc(d)
+      if (d.status === 'done') {
+        const names = Object.values(d.artifacts || {}).filter(Boolean)
+        setAutoMsg({
+          tone: 'ok',
+          text: '一键到底完成：归类 + 重建包都已完成'
+            + (names.length ? '（' + names.join('、') + '）' : '') + '。改动需 review 后提交。',
+        })
+        await loadCatalog()
+      } else if (d.status === 'failed' || d.status === 'blocked' || d.status === 'cancelled') {
+        setAutoMsg({
+          tone: d.status === 'failed' ? 'err' : 'warn',
+          text: (d.detail || d.status) + '（阶段：'
+            + (AUTO_STAGE_TEXT[String(d.stage || '')] || d.stage || '—') + '）',
+        })
+        await loadCatalog()
+      }
     } catch (e) {
-      setApplyOpen(false)
-      setApplyMsg({ tone: 'err', text: '按建议处理失败：' + (e instanceof Error ? e.message : String(e)) })
+      setAutoMsg({ tone: 'err', text: '读取进度失败：' + (e instanceof Error ? e.message : String(e)) })
+    }
+  }, [loadCatalog])
+
+  const startAutopilot = async () => {
+    setAutoStarting(true)
+    setAutoMsg(null)
+    try {
+      const d = await hubPost<AutoDoc>(TAKEAWAY_AUTOPILOT, { profiles: ['full', 'clone'] })
+      setAutoDoc(d)
+      setAutoOpen(false)
+      setAutoMsg({ tone: 'ok', text: '已受理：正在后台归类并重建，进度会自动刷新。' })
+    } catch (e) {
+      setAutoOpen(false)
+      setAutoMsg({ tone: 'err', text: '一键到底启动失败：' + (e instanceof Error ? e.message : String(e)) })
     } finally {
-      setApplying(false)
+      setAutoStarting(false)
     }
   }
+
+  const cancelAutopilot = async () => {
+    try {
+      const d = await hubPost<AutoDoc>(TAKEAWAY_AUTOPILOT_CANCEL, {})
+      setAutoDoc(d)
+      setAutoMsg({ tone: 'warn', text: '已取消一键到底（已生成的部分保留）。' })
+    } catch (e) {
+      setAutoMsg({ tone: 'err', text: '取消失败：' + (e instanceof Error ? e.message : String(e)) })
+    }
+  }
+
+  // 一键到底：运行中每 2.5s 读一次状态；到终态自动停
+  useEffect(() => {
+    if (autoDoc?.status !== 'running') return
+    const timer = setTimeout(() => { void refreshAutopilot() }, 1500)
+    return () => clearTimeout(timer)
+  }, [autoDoc, refreshAutopilot])
 
   const toggle = (profile: string, id: string, on: boolean) => {
     setPicked((prev) => ({ ...prev, [profile]: { ...(prev[profile] || {}), [id]: on } }))
@@ -584,13 +641,14 @@ export default function TakeawayPacks() {
           {actionableRows.length > 0 && (
             <Button
               type="button" variant="primary" size="xs"
-              onClick={() => setApplyOpen(true)}
-              disabled={applying}
+              onClick={() => setAutoOpen(true)}
+              disabled={autoStarting || autoDoc?.status === 'running'}
               data-testid="takeaway-apply-open"
-              hint="按规则处理：噪声进 DATA_NEVER、业务目录进顶层基线；规则判不了的保留不动"
+              hint="一键到底：先按规则归类，再在后台重建离线包（仅当没有新鲜包）与 full/clone 带走包"
             >
-              {applying ? <Loader2 size={12} className="animate-spin" /> : null}
-              按建议处理（{actionableRows.length}）
+              {autoStarting || autoDoc?.status === 'running'
+                ? <Loader2 size={12} className="animate-spin" /> : null}
+              一键到底（{actionableRows.length}）
             </Button>
           )}
         </div>
@@ -665,16 +723,43 @@ export default function TakeawayPacks() {
             )}
           </ul>
         )}
-        {applyMsg && (
+        {autoDoc && autoDoc.status && autoDoc.status !== 'idle' && autoDoc.status !== 'done' && (
+          <div className="mt-2 rounded-sm border border-cyan-800 bg-cyan-500/10 px-2 py-1 text-micro text-cyan-200"
+            data-testid="takeaway-autopilot-progress">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>
+                一键到底：{AUTO_STAGE_TEXT[String(autoDoc.stage || '')] || autoDoc.stage || '进行中'}
+                {' · '}{autoDoc.status}
+                {autoDoc.pid ? ' · pid ' + autoDoc.pid : ''}
+              </span>
+              {autoDoc.status === 'running' && (
+                <Button type="button" variant="default" size="xs"
+                  onClick={() => void cancelAutopilot()}
+                  data-testid="takeaway-autopilot-cancel"
+                  hint="取消后台一键到底（已生成的部分保留）">
+                  取消
+                </Button>
+              )}
+            </div>
+            {autoDoc.detail && <div className="mt-1 text-slate-300">{autoDoc.detail}</div>}
+            {autoDoc.log_tail && (
+              <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all text-micro text-slate-500"
+                data-testid="takeaway-autopilot-log">
+                {autoDoc.log_tail.split('\n').slice(-6).join('\n')}
+              </pre>
+            )}
+          </div>
+        )}
+        {autoMsg && (
           <div
             data-testid="takeaway-apply-result"
             className={
-              applyMsg.tone === 'ok' ? 'mt-2 text-micro text-emerald-300'
-                : applyMsg.tone === 'warn' ? 'mt-2 text-micro text-amber-300'
+              autoMsg.tone === 'ok' ? 'mt-2 text-micro text-emerald-300'
+                : autoMsg.tone === 'warn' ? 'mt-2 text-micro text-amber-300'
                   : 'mt-2 text-micro text-red-300'
             }
           >
-            {applyMsg.text}
+            {autoMsg.text}
           </div>
         )}
         {catalog?.alerts?.dependencies?.stale && (
@@ -1041,10 +1126,11 @@ export default function TakeawayPacks() {
         )
       })()}
       <ConfirmDialog
-        open={applyOpen}
-        title="按建议处理新增"
-        message="只会改这两类确定性落点；规则判不了（含代码/空目录）的不会动。改完需要 review 后提交。"
+        open={autoOpen}
+        title="一键到底：归类 + 重建包"
+        message="先按规则归类；再在后台重建离线包（仅当没有新鲜包）和 full / clone 带走包。规则判不了（含代码/空目录）的不会动，完成后需 review 后提交。"
         details={[
+          '阶段：归类 → 离线包（按需） → 母体重建 → 分体重建（后台跑，可取消）',
           ...actionableRows.map((r) => 'data/' + r.name + ' · ' + (r.truncated ? '≥' : '') + r.files
             + ' 文件 / ' + human(r.bytes) + ' → ' + (r.suggestion === 'noise' ? 'DATA_NEVER' : '顶层基线')),
           ...(ownerRows.length ? ['保留待拍板：' + ownerRows.map((r) => 'data/' + r.name).join('、')] : []),
@@ -1053,10 +1139,10 @@ export default function TakeawayPacks() {
           ...(actionableRows.some((r) => r.suggestion === 'baseline')
             ? ['将改：config/takeaway_data_top_level.json（顶层基线）'] : []),
         ]}
-        confirmText="确认处理"
-        loading={applying}
-        onConfirm={() => void applySuggestions()}
-        onCancel={() => setApplyOpen(false)}
+        confirmText="开始一键到底"
+        loading={autoStarting}
+        onConfirm={() => void startAutopilot()}
+        onCancel={() => setAutoOpen(false)}
       />
       <p className="mt-2 text-micro text-slate-600">
         安全：勾了「环境变量（.env）」的产物含明文密钥，只走离线介质；独立分身的 FLASK_API_TOKEN 会被轮换。

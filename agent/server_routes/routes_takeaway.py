@@ -9,6 +9,9 @@
 | POST | `/api/takeaway/<profile>/cancel` | 取消在跑的构建（按 pid 树） |
 | GET  | `/api/takeaway/<profile>/download` | 下载最近一次产物 tar.gz（受保护） |
 | POST | `/api/takeaway/new/apply` | 按规则处理 data/ 顶层新增（noise→DATA_NEVER / baseline→基线；ask_owner 不动） |
+| POST | `/api/takeaway/new/autopilot` | 一键到底：归类 →（需要时）离线包 → 带走包（detached） |
+| GET  | `/api/takeaway/new/autopilot/status` | 一键到底进度 / 日志尾 / 终态 |
+| POST | `/api/takeaway/new/autopilot/cancel` | 取消在跑的一键到底（按 pid 树） |
 
 口径（与离线包下载同一套）：
   · 只回**确定存在**的产物；找不到 ⇒ 409 + 稳定错误码，不回空文件、不回落别的文件；
@@ -33,12 +36,15 @@ from agent.subagent.takeaway_build import (
     TakeawayBuildError,
     artifact,
     cancel as cancel_build,
+    cancel_autopilot,
     offline_packs,
     pack_paths,
     pack_root,
     profiles as profile_meta,
+    read_autopilot,
     read_status,
     start as start_build,
+    start_autopilot,
 )
 
 logger = logging.getLogger(__name__)
@@ -348,6 +354,68 @@ def register_routes(app, state=None):
                               "baseline": len(res.get("baseline") or []),
                               "needs_owner": len(res.get("needs_owner") or [])}))
         return jsonify({"ok": True, **res}), 200
+
+    @app.route("/api/takeaway/new/autopilot", methods=["POST"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_new_autopilot():
+        """一键到底：归类 →（需要时）离线包 → 带走包，detached 后台跑
+
+        立即返回 202 + 状态；进度看 GET /api/takeaway/new/autopilot/status。
+        有 ask_owner（规则判不了）时直接 409，不启动。
+        """
+        body = request.get_json(silent=True) or {}
+        profiles = body.get("profiles")
+        if profiles is not None and not isinstance(profiles, list):
+            return _fail("E_TAKEAWAY_BAD_ITEM", 400)
+        skip_offline = bool(body.get("skip_offline"))
+        try:
+            doc = start_autopilot(_cat.repo_root(), profiles=profiles,
+                                  skip_offline=skip_offline)
+        except _cat.SelectionError as exc:
+            code = str(getattr(exc, "code", "") or "")
+            logger.warning(log_dict({"module_name": "routes_takeaway",
+                                     "action": "new.autopilot.reject", "code": code,
+                                     "msg": str(exc), "level": "WARNING"}))
+            return _fail(code if code in _TEXT else "E_TAKEAWAY_BAD_ITEM")
+        except TakeawayBuildError as exc:
+            return _build_error(exc)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway",
+                                   "action": "new.autopilot.start",
+                                   "msg": _safe(exc, logger, "takeaway.autopilot_start")}))
+            return _fail("E_TAKEAWAY_APPLY_FAILED")
+        return jsonify({"ok": True, **doc}), 202
+
+    @app.route("/api/takeaway/new/autopilot/status", methods=["GET"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_new_autopilot_status():
+        """一键到底的进度（纯读状态文件；运行中 pid 没了按 failed，不猜成功）"""
+        try:
+            doc = read_autopilot(_cat.repo_root())
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway",
+                                   "action": "new.autopilot.status",
+                                   "msg": _safe(exc, logger, "takeaway.autopilot_status")}))
+            return _fail("E_TAKEAWAY_APPLY_FAILED")
+        return jsonify({"ok": True, **doc}), 200
+
+    @app.route("/api/takeaway/new/autopilot/cancel", methods=["POST"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_new_autopilot_cancel():
+        """取消在跑的一键到底（按 pid 树）"""
+        try:
+            doc = cancel_autopilot(_cat.repo_root())
+        except TakeawayBuildError as exc:
+            return _build_error(exc)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway",
+                                   "action": "new.autopilot.cancel",
+                                   "msg": _safe(exc, logger, "takeaway.autopilot_cancel")}))
+            return _fail("E_TAKEAWAY_APPLY_FAILED")
+        return jsonify({"ok": True, **doc}), 200
 
     @app.route("/api/takeaway/<profile>/cancel", methods=["POST"])
     @require_token

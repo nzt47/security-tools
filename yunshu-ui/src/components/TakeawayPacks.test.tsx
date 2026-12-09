@@ -164,9 +164,19 @@ describe('TakeawayPacks 合并目录表', () => {
   })
 
 
-  it('新增提醒：按建议处理只提交 noise/baseline，ask_owner 保留并在结果里点名', async () => {
+  it('新增提醒：一键到底启动后台任务，轮询进度并在完成时给结果', async () => {
+    let statusCalls = 0
     hub.hubGet.mockImplementation(async (url: string) => {
       if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/new/autopilot/status') {
+        statusCalls += 1
+        if (statusCalls === 1) {
+          return { status: 'running', stage: 'build_full', detail: '重建 full 包', pid: 99,
+            log_tail: '[autopilot] build_full：重建 full 包' }
+        }
+        return { status: 'done', stage: 'done', detail: '完成：full、clone',
+          artifacts: { full: 'full-x.tar.gz', clone: 'clone-x.tar.gz' } }
+      }
       if (url === '/api/takeaway/catalog') {
         return {
           ...CATALOG,
@@ -186,24 +196,22 @@ describe('TakeawayPacks 合并目录表', () => {
       }
       return { status: 'idle' }
     })
-    hub.hubPost.mockResolvedValueOnce({
-      ok: true, applied: ['tmp_logs', 'biz_new'], data_never: ['tmp_logs'],
-      baseline: ['biz_new'], needs_owner: ['code_x'],
-      changed: ['agent/subagent/takeaway_catalog.py', 'config/takeaway_data_top_level.json'],
-    })
+    hub.hubPost.mockResolvedValueOnce({ status: 'running', stage: 'starting', pid: 99 })
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-apply-open')).toBeInTheDocument())
-    expect(screen.getByTestId('takeaway-apply-open')).toHaveTextContent('按建议处理（2）')
+    expect(screen.getByTestId('takeaway-apply-open')).toHaveTextContent('一键到底（2）')
     expect(screen.getByTestId('takeaway-alert-suggestions')).toHaveTextContent('code_x')
     fireEvent.click(screen.getByTestId('takeaway-apply-open'))
-    await waitFor(() => expect(screen.getByText('确认处理')).toBeInTheDocument())
-    fireEvent.click(screen.getByText('确认处理'))
-    await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith('/api/takeaway/new/apply',
-      { names: ['tmp_logs', 'biz_new'] }))
-    await waitFor(() => expect(screen.getByTestId('takeaway-apply-result')).toHaveTextContent('规则判不了'))
-    expect(screen.getByTestId('takeaway-apply-result')).toHaveTextContent('code_x')
+    await waitFor(() => expect(screen.getByText('开始一键到底')).toBeInTheDocument())
+    fireEvent.click(screen.getByText('开始一键到底'))
+    await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith('/api/takeaway/new/autopilot',
+      { profiles: ['full', 'clone'] }))
+    await waitFor(() => expect(screen.getByTestId('takeaway-autopilot-progress'))
+      .toHaveTextContent('重建母体完整迁移'), { timeout: 3000 })
+    await waitFor(() => expect(screen.getByTestId('takeaway-apply-result'))
+      .toHaveTextContent('一键到底完成'), { timeout: 5000 })
+    expect(screen.getByTestId('takeaway-apply-result')).toHaveTextContent('full-x.tar.gz')
   })
-
   it('布局：离线包构建在内容目录上面；目录可折叠；母体样本身份不折叠', async () => {
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-row-code_backend')).toBeInTheDocument())

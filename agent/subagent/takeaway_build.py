@@ -48,6 +48,11 @@ __all__ = [
     "start",
     "cancel",
     "profiles",
+    "AUTOPILOT_FORMAT",
+    "autopilot_paths",
+    "read_autopilot",
+    "start_autopilot",
+    "cancel_autopilot",
 ]
 
 #: 交付目录（默认 data/exports/takeaway；环境变量可覆盖，已登记 settings/registry.py）
@@ -625,3 +630,127 @@ def cancel(profile: str, *, environ: Optional[Mapping[str, str]] = None,
     with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)
     return doc
+
+# ════════════════════════════════════════════════════════════════════
+#  一键到底（autopilot）：归类 → 离线包 → 带走包（2026-12-09）
+# ════════════════════════════════════════════════════════════════════
+
+AUTOPILOT_FORMAT = "yunshu.takeaway.autopilot.v1"
+AUTOPILOT_DIR = "data/exports/takeaway/autopilot"
+
+
+def autopilot_paths(root: Optional[str] = None) -> Dict[str, str]:
+    base = os.path.join(str(root or _REPO_ROOT), *AUTOPILOT_DIR.split("/"))
+    return {"root": base, "state": os.path.join(base, "state.json"),
+            "log": os.path.join(base, "autopilot.log")}
+
+
+def read_autopilot(root: Optional[str] = None, *,
+                   alive: Optional[Callable[[Any], bool]] = None) -> Dict[str, Any]:
+    """当前 autopilot 状态（fail-closed：running 但 pid 没了 ⇒ failed）。不写文件。"""
+    paths = autopilot_paths(root)
+    doc = _read_json(paths["state"])
+    if not doc:
+        return {"status": "idle", "stage": "", "detail": "尚未运行"}
+    if str(doc.get("status") or "") == "running":
+        checker = alive or pid_alive
+        if not checker(doc.get("pid")):
+            doc = {**doc, "status": "failed", "stage": str(doc.get("stage") or ""),
+                   "detail": "进程已退出但状态未收尾（详见 autopilot.log）"}
+    return {**doc, "log_tail": _read_tail(paths["log"], limit=4000)}
+
+
+def start_autopilot(root: Optional[str] = None, *,
+                    profiles: Optional[list] = None,
+                    skip_offline: bool = False,
+                    spawn: Optional[Callable[..., Any]] = None,
+                    python_exe: Optional[str] = None,
+                    alive: Optional[Callable[[Any], bool]] = None) -> Dict[str, Any]:
+    """起一个 detached autopilot 进程（立即返回；进度看 read_autopilot）
+
+    Raises:
+        SelectionError(code=E_TAKEAWAY_NEEDS_OWNER): 有规则判不了的新增
+        TakeawayBuildError(E_TAKEAWAY_RUNNING): 已有 autopilot / 带走包构建在跑
+    """
+    base = str(root or _REPO_ROOT)
+    current = read_autopilot(base, alive=alive)
+    if str(current.get("status") or "") == "running":
+        raise TakeawayBuildError("已有一键处理在跑（pid=%s）" % current.get("pid"),
+                                 code=E_TAKEAWAY_RUNNING)
+    for prof in ("full", "clone"):
+        if str(read_status(prof).get("status") or "") == "running":
+            raise TakeawayBuildError("已有带走包构建在跑：等它结束或取消",
+                                     code=E_TAKEAWAY_RUNNING)
+    report = _cat.new_top_level_report(base)
+    owner = [str(r["name"]) for r in report.get("rows") or []
+             if r.get("suggestion") == "ask_owner"]
+    if owner:
+        raise _cat.SelectionError(
+            "这些新增规则判不了，需要 Owner/LLM 拍板：%s" % "、".join(owner[:8]),
+            code="E_TAKEAWAY_NEEDS_OWNER")
+    keys = [str(p).strip().lower() for p in (profiles or ["full", "clone"])
+            if str(p).strip()]
+    keys = keys or ["full", "clone"]
+    for key in keys:
+        if key not in ("full", "clone"):
+            raise TakeawayBuildError("未知的包类型：%s" % key, code="E_TAKEAWAY_BAD_PROFILE")
+    paths = autopilot_paths(base)
+    os.makedirs(paths["root"], exist_ok=True)
+    argv = [str(python_exe or sys.executable),
+            str(_REPO_ROOT / "scripts" / "takeaway_autopilot.py"),
+            "--yes",
+            "--state-file", paths["state"],
+            "--profiles", ",".join(keys)]
+    if skip_offline:
+        argv.append("--skip-offline")
+    hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
+    kwargs: Dict[str, Any] = {"cwd": base, "env": dict(os.environ),
+                              "stdin": subprocess.DEVNULL}
+    if sys.platform == "win32":
+        hidden_kwargs["creationflags"] = int(hidden_kwargs.get("creationflags", 0)) | 0x00000008 | 0x00000200
+    else:
+        kwargs["start_new_session"] = True
+    log = open(paths["log"], "ab")
+    kwargs["stdout"] = log
+    kwargs["stderr"] = subprocess.STDOUT
+    run = spawn or subprocess.Popen
+    try:
+        proc = run(argv, **hidden_kwargs, **kwargs)
+    finally:
+        log.close()
+    pid = int(getattr(proc, "pid", 0) or 0)
+    doc = {
+        "format": AUTOPILOT_FORMAT, "status": "running", "stage": "starting",
+        "detail": "已受理", "pid": pid,
+        "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "profiles": keys, "skip_offline": bool(skip_offline),
+        "data_never": [], "baseline": [], "needs_owner": [],
+        "offline": {}, "artifacts": {}, "exit_code": None,
+    }
+    # CLI 可能已经写了第一版状态（含自己的 pid）；只在没有状态时补写，避免覆盖进度
+    if not _read_json(paths["state"]):
+        with open(paths["state"], "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(doc, fh, ensure_ascii=False, indent=1)
+    return doc
+
+
+def cancel_autopilot(root: Optional[str] = None, *,
+                     killer: Optional[Callable[[int], None]] = None,
+                     alive: Optional[Callable[[Any], bool]] = None) -> Dict[str, Any]:
+    """取消在跑的一键处理（按 pid 树；成功记 cancelled）"""
+    base = str(root or _REPO_ROOT)
+    paths = autopilot_paths(base)
+    doc = _read_json(paths["state"])
+    if str(doc.get("status") or "") != "running":
+        raise TakeawayBuildError("当前没有在跑的一键处理", code=E_TAKEAWAY_NOT_RUNNING)
+    checker = alive or pid_alive
+    pid = int(doc.get("pid") or 0)
+    if pid <= 0 or not checker(pid):
+        raise TakeawayBuildError("进程已退出（状态文件未收尾）", code=E_TAKEAWAY_NOT_RUNNING)
+    (killer or _kill_tree)(pid)
+    doc.update({"status": "cancelled", "detail": "已取消",
+                "cancelled_at": datetime.now().astimezone().isoformat(timespec="seconds")})
+    with open(paths["state"], "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(doc, fh, ensure_ascii=False, indent=1)
+    return doc
+

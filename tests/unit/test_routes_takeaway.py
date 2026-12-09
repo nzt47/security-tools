@@ -353,3 +353,42 @@ def test_新增处理_构建中拒绝且不执行(client, monkeypatch):
     assert resp.status_code == 409
     assert resp.get_json()["code"] == "E_TAKEAWAY_RUNNING"
     assert not called
+
+def test_一键到底_起任务返回_202_并透传_profiles(client, monkeypatch):
+    seen = {}
+
+    def fake_start(root, profiles=None, skip_offline=False):
+        seen["profiles"] = profiles
+        seen["skip"] = skip_offline
+        return {"status": "running", "stage": "starting", "pid": 4321,
+                "profiles": profiles or ["full", "clone"]}
+
+    monkeypatch.setattr(routes_takeaway, "start_autopilot", fake_start)
+    resp = client.post("/api/takeaway/new/autopilot",
+                       json={"profiles": ["full"], "skip_offline": True})
+    assert resp.status_code == 202
+    body = resp.get_json()
+    assert body["ok"] is True and body["pid"] == 4321
+    assert seen == {"profiles": ["full"], "skip": True}
+
+
+def test_一键到底_规则判不了回_409(client, monkeypatch):
+    def boom(*a, **k):
+        raise routes_takeaway._cat.SelectionError("needs owner", code="E_TAKEAWAY_NEEDS_OWNER")
+
+    monkeypatch.setattr(routes_takeaway, "start_autopilot", boom)
+    resp = client.post("/api/takeaway/new/autopilot", json={})
+    assert resp.status_code == 409
+    assert resp.get_json()["code"] == "E_TAKEAWAY_NEEDS_OWNER"
+    assert "needs owner" not in resp.get_json().get("error", "")
+
+
+def test_一键到底_状态读面(client, monkeypatch):
+    monkeypatch.setattr(routes_takeaway, "read_autopilot", lambda root: {
+        "status": "running", "stage": "build_full", "pid": 1, "detail": "重建 full 包",
+        "log_tail": "[autopilot] build_full：重建 full 包",
+    })
+    resp = client.get("/api/takeaway/new/autopilot/status")
+    assert resp.status_code == 200
+    assert resp.get_json()["stage"] == "build_full"
+
