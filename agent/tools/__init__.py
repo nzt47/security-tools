@@ -474,7 +474,7 @@ def _gate_unavailable_outcome(name: str, params: Any, exc: BaseException, *,
     }
 
 
-def _saga_begin_for_tool(name: str, params: dict):
+def _saga_begin_for_tool(name: str, params: dict, trace_id: str = ""):
     """为**破坏性**工具调用开一次 Saga 三阶段账本（§4.6）；不适用/不可用返回 None。
 
     【为什么是"开账本"而不是"拦调用" —— 这是本次接线的关键取舍】
@@ -530,7 +530,8 @@ def _saga_begin_for_tool(name: str, params: dict):
             except Exception:  # noqa: BLE001
                 pass
         saga = Saga(steps=[SagaStep(name=name, action=name,
-                                 compensating_action=undo_hint)])
+                                 compensating_action=undo_hint)],
+                    trace_id=str(trace_id or ""))
         saga.prepare({"tool": name, "params": params or {}})
         return saga
     except Exception as exc:  # noqa: BLE001  账本故障不得改变工具可执行性
@@ -682,7 +683,7 @@ def call(*args, **params) -> Any:
             #   "执行前、执行后"两侧，prepare/execute/confirm 三条 journal 才真正落盘。
             # 【不改变可执行性】_saga_begin_for_tool 失败返回 None，且 abort/confirm
             #   全程 best-effort —— 账本故障绝不让一次原本可用的写操作失败。
-            _saga = _saga_begin_for_tool(name, params)
+            _saga = _saga_begin_for_tool(name, params, trace_id)
             _ok, _outcome = call_with_timeout(
                 tool["handler"], _handler_timeout, kwargs=params, label=name,
             )
