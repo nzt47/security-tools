@@ -441,7 +441,7 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.getByText('305')).toBeTruthy()
   })
 
-  it('上下文管理说明：收进「手动压缩」同一行的按钮，默认不占版面', async () => {
+  it('上下文管理说明：收进「看」类操作条（与「窗口取值参考」同一行），默认不占版面', async () => {
     render(<ContextManagerBar />)
     expand()
     await screen.findByText('会话统计')
@@ -449,15 +449,32 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.queryByText(/上下文管理机制/)).toBeNull()
     expect(screen.queryByText(/异步后台压缩/)).toBeNull()
     const btn = screen.getByRole('button', { name: /上下文管理说明/ })
-    // 与「手动压缩」同一行（同属操作条那一组）
-    const row = screen.getByRole('button', { name: /手动压缩/ }).parentElement
+    // 【2026-12-10】「手动压缩」上移进「压缩」卡片 ⇒ 说明/窗口/刷新留在下面这条操作条；
+    // 判据改成与「窗口取值参考」同行，且不再与「手动压缩」同行（防止两处各留一份入口）。
+    const row = screen.getByRole('button', { name: '窗口取值参考' }).parentElement
     expect(row?.contains(btn)).toBe(true)
+    expect(row?.contains(screen.getByRole('button', { name: /手动压缩/ }))).toBe(false)
     fireEvent.click(btn)
     expect(await screen.findByText(/上下文管理机制/)).toBeTruthy()
     expect(screen.getByText(/异步后台压缩/)).toBeTruthy()
     // 再点一次收起（正文回到不渲染）
     fireEvent.click(btn)
     await waitFor(() => expect(screen.queryByText(/上下文管理机制/)).toBeNull())
+  })
+
+  it('压缩类三件事在同一张卡片：手动压缩 + 复用前缀开关 + 最近压缩', async () => {
+    render(<ContextManagerBar />)
+    expand()
+    const card = await screen.findByTestId('compaction-recent')
+    // ① 一键入口与 ② 计费开关与 ③ 上次结果，必须在**同一个容器**里
+    expect(card.contains(screen.getByRole('button', { name: /手动压缩/ }))).toBe(true)
+    expect(card.contains(screen.getByRole('switch', { name: '压缩复用对话前缀' }))).toBe(true)
+    expect(card.textContent).toContain('最近压缩')
+    // 反过来钉住：这三件事不许散落在页面别处（否则又会回到"压完往上翻才看到结果"）
+    const outside = screen.getAllByRole('button', { name: /手动压缩/ })
+    expect(outside).toHaveLength(1)
+    const switches = screen.getAllByRole('switch', { name: '压缩复用对话前缀' })
+    expect(switches).toHaveLength(1)
   })
 
   it('窗口取值参考：本机真实约束 + 建议表 + 如实说明「分身目前不各带窗口」', async () => {

@@ -2,7 +2,8 @@
  * 上下文管理器 —— 工作台版（从 legacy ContextMonitor 移植，适配深色科技风）
  * ------------------------------------------------
  * 功能：只读展示上下文 token 水位/压缩次数；滑块调节
- *       token_limit / send / recv（松手防抖保存）；手动压缩；机制说明。
+ *       token_limit / send / recv（松手防抖保存）；「压缩」卡片（手动压缩 + 复用前缀 +
+ *       最近压缩，2026-12-10 合并）；机制说明。
  * 注：输入框"滑杆遮挡"问题为 textarea 滚动条所致，已通过按钮外置+增高上限修复，
  *     与本组件无关（滑块保留）。
  * 数据源：/api/context/status、/api/context/config、/api/context/compress，
@@ -668,16 +669,33 @@ export function ContextManagerBar() {
                     · 上下文已用 ← status.context_breakdown（最近一轮装配明细）
                   任一项取不到就显示 —，**不拿占位数字冒充**（本仓纪律）。 */}
 
-              {/* ── 最近压缩（结果 + 失败原因）────────────────────────────────
-                  数据来自 /api/context/status.compactions_recent：进程内事件环，
-                  MemoryManager._execute_compression（唯一真实执行点）写，手动/自动同一口径。 */}
+              {/* ── 压缩（一键入口 + 复用前缀开关 + 最近结果）────────────────────
+                  三件事一张卡：手动压缩（按下去压什么）、压缩复用对话前缀（这次怎么算钱）、
+                  最近压缩（上一次压成没成）。数据来自 /api/context/status.compactions_recent：
+                  进程内事件环，MemoryManager._execute_compression（唯一真实执行点）写，
+                  手动/自动同一口径。 */}
               <div
                 className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption"
                 data-testid="compaction-recent"
               >
+                {/* 【2026-12-10】压缩类三件事收进同一张卡片：按下去压什么（手动压缩）、
+                    这次压缩怎么算钱（复用前缀开关）、上一次压成没成（最近压缩）。
+                    为什么合并：原来「手动压缩」与「最近压缩」之间隔着一整块窗口滑块与三个按钮，
+                    压完要往上翻才看得到结果；而「最近压缩」每一行里就写着「复用前缀」，
+                    决定它的开关却在别处。三者是同一条决策链，拆在三处等于让用户自己拼。 */}
+                <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                  <span className="text-micro font-medium text-cyan-300">压缩</span>
+                  <Button variant="primary" size="sm" onClick={manualCompress} disabled={busy}>
+                    <Minimize2 size={11} /> {busy ? '压缩中…' : '手动压缩'}
+                  </Button>
+                  {/* 【2026-11-09】压缩复用对话前缀：紧挨「手动压缩」—— 按下去压什么、
+                      这一次压缩怎么算钱，两个问题在同一处可见（开关中心是同一份登记表）。 */}
+                  <CompressPrefixSwitch />
+                  <span className="ml-auto text-micro text-slate-600">压缩为写操作，需 FLASK_API_TOKEN</span>
+                </div>
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-micro font-medium text-cyan-300">最近压缩</span>
-                  {/* 【2026-11-29】上面是「这次压成没成」（进程内事件环），右边入口进「每版的摘要正文」
+                  <span className="text-micro text-slate-500">最近压缩</span>
+                  {/* 【2026-11-29】这是「这次压成没成」（进程内事件环），右边入口进「每版的摘要正文」
                       （落盘快照）。两件事分开：事件环重启即空，版本历史是持久的。 */}
                   <span className="flex items-center gap-2">
                     <span className="text-micro text-slate-600">进程内记录，后端重启即清空</span>
@@ -920,15 +938,10 @@ export function ContextManagerBar() {
                 ))}
               </div>
 
-              {/* 操作 */}
+              {/* 操作（2026-12-10：「手动压缩」与「复用前缀」已上移进上面那张「压缩」卡片 ——
+                  它们属于压缩决策链；这里只留「看」类入口：机制说明 / 窗口取值 / 刷新） */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Button variant="primary" size="sm" onClick={manualCompress} disabled={busy}>
-                    <Minimize2 size={11} /> {busy ? '压缩中…' : '手动压缩'}
-                  </Button>
-                  {/* 【2026-11-09】压缩复用对话前缀：与「手动压缩」同一行 —— 按下去压什么、
-                      这一次压缩怎么算钱，两个问题在同一处可见（开关中心是同一份登记表）。 */}
-                  <CompressPrefixSwitch />
                   {/* 【2026-11-15 Owner】原来常驻在面板底部的「上下文管理机制」太占版面 ⇒ 收成按钮，
                       与「手动压缩」同一行（和 §11.123 的开关同一处：按下去压什么、规则在哪，一屏可见）。
                       第二个按钮是「窗口取值参考」：按任务类型的建议值 + 我们这里的真实约束（全局一个窗口、
@@ -958,7 +971,6 @@ export function ContextManagerBar() {
                     <RefreshCw size={11} /> 刷新
                   </Button>
                 </div>
-                <span className="text-micro text-slate-600">压缩为写操作，需 FLASK_API_TOKEN</span>
               </div>
 
               {/* 说明面板（Owner 2026-11-15）：原来常驻的机制正文收进「手动压缩」同一行的按钮。
