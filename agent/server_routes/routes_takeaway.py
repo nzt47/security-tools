@@ -8,6 +8,7 @@
 | GET  | `/api/takeaway/<profile>/status` | running / done / failed / idle + 阶段 + 日志尾 + backups（full） |
 | POST | `/api/takeaway/<profile>/cancel` | 取消在跑的构建（按 pid 树） |
 | GET  | `/api/takeaway/<profile>/download` | 下载最近一次产物 tar.gz（受保护） |
+| POST | `/api/takeaway/new/apply` | 按规则处理 data/ 顶层新增（noise→DATA_NEVER / baseline→基线；ask_owner 不动） |
 
 口径（与离线包下载同一套）：
   · 只回**确定存在**的产物；找不到 ⇒ 409 + 稳定错误码，不回空文件、不回落别的文件；

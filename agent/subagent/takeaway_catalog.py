@@ -881,6 +881,9 @@ NEW_NOISE_RE = re.compile(
 #: 顶层名里混了这些扩展名 ⇒ 不该按"运行期数据"静默兜底（规则判不了，交人/LLM）
 NEW_CODE_EXTS = (".py", ".ps1", ".sh", ".bat", ".cmd", ".exe", ".dll", ".js", ".ts", ".tsx")
 
+#: 影响面扫描上限：目录页 GET 里不能为一个新顶层名走 30 万文件（lifetrace 量级）
+NEW_IMPACT_MAX_FILES = 2000
+
 _NEW_APPLY_LOCK = threading.Lock()
 
 
@@ -889,9 +892,11 @@ def new_top_level_impact(root: str, name: str) -> Dict[str, object]:
     rel = "data/" + str(name)
     base = os.path.join(os.path.abspath(root), "data", str(name))
     files: List[str] = []
+    truncated = False
     if os.path.isfile(base):
         files = [rel]
     else:
+        stop = False
         for dirpath, _dirnames, filenames in os.walk(base):
             for fn in filenames:
                 full = os.path.join(dirpath, fn)
@@ -899,13 +904,19 @@ def new_top_level_impact(root: str, name: str) -> Dict[str, object]:
                 if _is_excluded(r, DATA_NEVER) or is_secret_path(r):
                     continue
                 files.append(r)
+                if len(files) >= NEW_IMPACT_MAX_FILES:
+                    truncated = True
+                    stop = True
+                    break
+            if stop:
+                break
     nbytes = 0
     for r in files:
         try:
             nbytes += os.path.getsize(os.path.join(root, *r.split("/")))
         except OSError:
             pass
-    return {"files": len(files), "bytes": nbytes,
+    return {"files": len(files), "bytes": nbytes, "truncated": truncated,
             "has_code": any(os.path.splitext(r)[1].lower() in NEW_CODE_EXTS for r in files)}
 
 

@@ -155,7 +155,7 @@ interface CatalogDoc {
 }
 
 interface NewRow {
-  name: string; files: number; bytes: number; has_code: boolean
+  name: string; files: number; bytes: number; has_code: boolean; truncated?: boolean
   suggestion: 'noise' | 'baseline' | 'ask_owner' | string
 }
 
@@ -649,7 +649,7 @@ export default function TakeawayPacks() {
             {newRows.slice(0, 10).map((r) => (
               <li key={r.name}>
                 <span className="font-mono text-slate-300">data/{r.name}</span>
-                {' · '}{r.files} 文件 / {human(r.bytes)}
+                {' · '}{r.truncated ? '≥' : ''}{r.files} 文件 / {human(r.bytes)}{r.truncated ? '（仅扫描前 2000 个）' : ''}
                 {' → '}
                 {r.suggestion === 'noise' ? '进 DATA_NEVER（噪声）'
                   : r.suggestion === 'baseline' ? '重生成基线（由兜底带走）'
@@ -1030,8 +1030,8 @@ export default function TakeawayPacks() {
         title="按建议处理新增"
         message="只会改这两类确定性落点；规则判不了（含代码/空目录）的不会动。改完需要 review 后提交。"
         details={[
-          ...actionableRows.map((r) => 'data/' + r.name + ' · ' + r.files + ' 文件 / ' + human(r.bytes)
-            + ' → ' + (r.suggestion === 'noise' ? 'DATA_NEVER' : '顶层基线')),
+          ...actionableRows.map((r) => 'data/' + r.name + ' · ' + (r.truncated ? '≥' : '') + r.files
+            + ' 文件 / ' + human(r.bytes) + ' → ' + (r.suggestion === 'noise' ? 'DATA_NEVER' : '顶层基线')),
           ...(ownerRows.length ? ['保留待拍板：' + ownerRows.map((r) => 'data/' + r.name).join('、')] : []),
           ...(actionableRows.some((r) => r.suggestion === 'noise')
             ? ['将改：agent/subagent/takeaway_catalog.py（DATA_NEVER）'] : []),

@@ -74,3 +74,15 @@ def test_apply_只剩_ask_owner_时要求拍板(tmp_path):
     with pytest.raises(cat.SelectionError) as ei:
         cat.apply_new_top_level(root, ["code_c"], verify=False)
     assert ei.value.code == "E_TAKEAWAY_NEEDS_OWNER"
+
+def test_impact_扫描上限_不让目录页被大树拖死(tmp_path):
+    root = str(tmp_path)
+    base = os.path.join(root, "data", "big_new")
+    os.makedirs(base)
+    for i in range(cat.NEW_IMPACT_MAX_FILES + 5):
+        with open(os.path.join(base, "f%04d.bin" % i), "wb") as fh:
+            fh.write(b"x")
+    imp = cat.new_top_level_impact(root, "big_new")
+    assert imp["files"] == cat.NEW_IMPACT_MAX_FILES
+    assert imp["truncated"] is True
+
