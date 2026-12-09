@@ -27,7 +27,7 @@ export const STATIONS: HelpStation[] = [
     where: '「能力获取」→「1. 选择来源」',
     detail:
       '本机路径（目录 / SKILL.md / zip / 文档）或直接粘贴文本。首屏会**自动探测** claude / openclaw / trae 等配置根，' +
-      '列在「本机能力获取源」里勾选即可，不用手敲路径；探测失败也不挡手输。',
+      '列在「能力获取源」里勾选即可，不用手敲路径；探测失败也不挡手输。',
   },
   {
     no: 2, title: '预览计划（判定 + 去重 + 推荐形态）', auto: true,
@@ -74,7 +74,7 @@ export const STATIONS: HelpStation[] = [
 
 /** 少点几下的三条路径（页面上的按钮文案逐字对应） */
 export const SHORTCUTS = [
-  { title: '批量生成草稿', detail: '在「本机能力获取源」里多选（≤20）→ 一次跑完逐条预览 + 落草稿；L2 会自动重写。' },
+  { title: '批量生成草稿', detail: '在「能力获取源」里多选（≤20）→ 一次跑完逐条预览 + 落草稿；L2 会自动重写。' },
   { title: '粘贴文本直通', detail: '「粘贴文本」→「直通生成草稿」：跳过手动分级与确认，一次调用完成重写 + 校验 + 落草稿（仍不安装/不注册/不启用）。' },
   { title: 'L2 自动重写', detail: '单条也会在预览阶段给出「LLM 重写并预览」，不用自己改文档。' },
 ]
@@ -149,7 +149,7 @@ export default function IngestionHelp({ open, onClose, onGo }: Props) {
 
           <h3 className="mt-3 text-body font-medium text-slate-100">你要操作的步骤（照着点）</h3>
           <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-slate-300" data-cp-help-steps="true">
-            <li>贴路径或选「本机能力获取源」里的候选（也可切「粘贴文本」）。</li>
+            <li>贴路径或选「能力获取源」里的候选（也可切「粘贴文本」）。</li>
             <li>点「预览计划」——看 L0/L1/L2、去重结论、推荐形态与警告。</li>
             <li>如果是 L2，点「LLM 重写并预览」（批量时会自动做）。</li>
             <li>在「3. 确认落库」选形态（默认技能）→ 勾「我已核对预览计划」→ 点「生成技能草稿」。</li>

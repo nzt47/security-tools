@@ -448,7 +448,7 @@ export default function IngestionPage() {
             )}
           </Card>
 
-          <Card title="本机能力获取源" actions={(
+          <Card title="能力获取源" actions={(
             <div className="flex items-center gap-2">
               <span className="text-micro text-slate-500">
                 {sources ? sources.stats.candidates + ' 个候选 / ' + sources.stats.previewable + ' 个可预览' : '未探测'}
