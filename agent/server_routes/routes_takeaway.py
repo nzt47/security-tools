@@ -157,6 +157,10 @@ def register_routes(app, state=None):
         except Exception:  # noqa: BLE001 离线包清单异常 ⇒ 只少这一块，不拖垮目录
             packs = []
         latest = packs[0] if packs else None
+        # 【2026-12-09】不能只看"最新"：最新可能只是某个分身的小包（缺 six），
+        # 而仓库级 fresh 包就在列表里。有一个不 stale 的就按"新鲜"报，构建默认也选它。
+        fresh = next((p for p in packs if not p.get("stale")), None)
+        dependency = fresh or latest
         # 规则建议（无 LLM）：只有真的有新增时才走文件系统算影响面
         rows = []
         if int(gate.get("new_count") or 0) > 0:
@@ -177,10 +181,10 @@ def register_routes(app, state=None):
                                    if str(r.get("suggestion")) == "ask_owner"),
             },
             "dependencies": {
-                "stale": bool(latest.get("stale")) if latest else None,
-                "missing": list((latest or {}).get("gap") or [])[:10],
-                "pack": (latest or {}).get("name"),
-                "built_at": (latest or {}).get("built_at"),
+                "stale": bool(dependency.get("stale")) if dependency else None,
+                "missing": list((dependency or {}).get("gap") or [])[:10],
+                "pack": (dependency or {}).get("name"),
+                "built_at": (dependency or {}).get("built_at"),
             },
         }
 
