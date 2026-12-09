@@ -51,8 +51,10 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Sequence, Tuple
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 __all__ = [
     "PROTECTED_RISKS",
@@ -74,8 +76,12 @@ __all__ = [
     "plan_token_budget",
     "prune_tool_defs_for_budget",
     "tool_def_name",
+    "SHADOW_LEDGER_RELPATH",
     "shadow_enabled",
+    "shadow_ledger_path",
     "shadow_verdict",
+    "record_shadow_observation",
+    "read_shadow_observations",
 ]
 
 
@@ -544,3 +550,126 @@ def prune_tool_defs_for_budget(tool_defs: Sequence[Any], *,
         protected_of=_verdict,
     )
     return list(kept), plan
+
+# ════════════════════════════════════════════════════════════
+#  shadow 观测台账（2026-12-10 · P0 toolset-budget-shadow-gate）
+# ════════════════════════════════════════════════════════════
+#
+# 【为什么必须落盘】shadow 的放行判据是"被裁的永远是这一轮用不到的工具"。
+# 2026-12-05 起裁决（safe / counterexample）已经算出来了，但只去了两个地方：
+#   ① `context_stats`（纯内存，**进程重启即清空**，部署一次就归零）；
+#   ② stderr 日志（每次部署一个文件、没有索引）。
+# 于是 Owner 2026-12-05 定的"继续 shadow 累计一周"在实现上**攒不住**：
+# 2026-12-10 实测 907 个部署日志里只捞到 9 轮观测、1 条反例。
+# 台账把每轮观测压成一行 JSONL（一行一轮，字段与 shadow_verdict 同口径），
+# 读侧由 `scripts/audit/toolset_budget_shadow_report.py` 汇总成放行判据。
+#
+# 【边界】只写观测、不改裁剪行为：SHADOW 开关与预算仍由 env/覆盖层决定；
+# 写入是旁路（best-effort，异常只吞掉、绝不打断对话）。
+# 回滚 = 删掉该 JSONL；没有它只是"又回到攒不住"，不影响工具集。
+
+#: 台账相对仓库根的路径（运行期数据，随 data/ 一起被带走、不进 git）。
+#: 【为什么放 data/monitoring】它已在带走目录里；新开一个 data/context 会被
+#: data 顶层归类闸当「新增名」点名（口径 §24/§27），为一个旁路账目不值得动基线。
+SHADOW_LEDGER_RELPATH = os.path.join("data", "monitoring", "toolset_budget_shadow.jsonl")
+#: 超过这个字节数就裁剪（保留最近 SHADOW_LEDGER_KEEP_LINES 行）
+SHADOW_LEDGER_MAX_BYTES = 4 * 1024 * 1024
+#: 裁剪后保留的行数
+SHADOW_LEDGER_KEEP_LINES = 2000
+
+
+def shadow_ledger_path(path: Optional[Any] = None) -> Path:
+    """台账路径（传 path 覆盖；默认 <repo>/data/monitoring/toolset_budget_shadow.jsonl）"""
+    if path:
+        return Path(path)
+    return Path(__file__).resolve().parents[2] / SHADOW_LEDGER_RELPATH
+
+
+def _trim_shadow_ledger(target: Path) -> None:
+    """超过上限就把文件裁到最近 N 行（原子替换；失败静默）"""
+    try:
+        if target.stat().st_size <= SHADOW_LEDGER_MAX_BYTES:
+            return
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+        kept = lines[-SHADOW_LEDGER_KEEP_LINES:]
+        tmp = target.with_name(target.name + ".tmp")
+        tmp.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+        os.replace(str(tmp), str(target))
+    except Exception:  # noqa: BLE001 裁剪失败不影响下一次写入
+        return
+
+
+def record_shadow_observation(*, budget: int = 0, tool_count: int = 0,
+                              would_drop: Iterable[Any] = (),
+                              used_tools: Iterable[Any] = (),
+                              used_tokens: int = 0,
+                              verdict: Optional[Mapping[str, Any]] = None,
+                              source: str = "chat",
+                              path: Optional[Any] = None,
+                              now: Optional[float] = None,
+                              ) -> Optional[Dict[str, Any]]:
+    """记录一轮 shadow 观测（追加一行 JSONL）。
+
+    Args:
+        would_drop: 预算**若启用**会裁掉的工具名（shadow plan 的 `dropped`）
+        used_tools: 本轮真实执行过的工具名；`verdict` 没给时用它现算是 safe 还是反例
+        verdict: 调用方已经算好的 `shadow_verdict(...)` 结果（给了就照抄，不重算）
+        path / now: 用例注入点（生产不传）
+
+    Returns:
+        落盘的那条记录（dict）；任何异常都返回 None —— 台账是旁路，不得打断对话。
+    """
+    try:
+        drop = sorted({str(x).strip() for x in (would_drop or ()) if str(x).strip()})
+        used = [str(x).strip() for x in (used_tools or ()) if str(x).strip()]
+        judged = dict(verdict) if isinstance(verdict, Mapping) else shadow_verdict(drop, used)
+        ts = float(now if now is not None else time.time())
+        record = {
+            "ts": ts,
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(ts)),
+            "source": str(source or "chat"),
+            "budget": int(budget or 0),
+            "tool_count": int(tool_count or 0),
+            "used_tokens": int(used_tokens or 0),
+            "would_drop": drop,
+            "would_drop_count": len(drop),
+            "used_tools_count": len(used),
+            "used_dropped": list(judged.get("used_dropped") or []),
+            "verdict": str(judged.get("verdict") or "safe"),
+        }
+        target = shadow_ledger_path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+        with target.open("a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+        _trim_shadow_ledger(target)
+        return record
+    except Exception:  # noqa: BLE001 观测失败绝不影响对话
+        return None
+
+
+def read_shadow_observations(*, path: Optional[Any] = None,
+                             limit: Optional[int] = None) -> List[Dict[str, Any]]:
+    """读台账（按文件顺序，旧→新）。坏行跳过，不抛。"""
+    out: List[Dict[str, Any]] = []
+    target = shadow_ledger_path(path)
+    try:
+        with target.open("r", encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                raw = raw.strip()
+                if not raw:
+                    continue
+                try:
+                    rec = json.loads(raw)
+                except Exception:  # noqa: BLE001 半行/坏行只跳过
+                    continue
+                if isinstance(rec, dict):
+                    out.append(rec)
+    except FileNotFoundError:
+        return []
+    except Exception:  # noqa: BLE001 读失败按空台账（报告侧会显示"没有观测"）
+        return out
+    if limit is not None and int(limit) > 0:
+        out = out[-int(limit):]
+    return out
+

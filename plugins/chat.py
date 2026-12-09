@@ -3101,6 +3101,7 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
         }
         # 【2026-12-05】判据机器化：把「会裁谁」与「本轮真用了谁」对拍。
         #   交集非空 ⇒ 这一轮就是反例（置 SHADOW=0 会让该轮直接失去能力）。
+        _verdict = None
         try:
             from agent.capregistry.pruning import shadow_verdict as _shadow_verdict
             _verdict = _shadow_verdict(_would_drop, _used_tools)
@@ -3112,6 +3113,23 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
                     _verdict["used_dropped"], _tools_budget_shadow["budget"], _would_drop)
         except Exception as _sv_e:  # noqa: BLE001 裁决失败不影响对话
             logger.debug("[workbench][SSE] shadow 裁决失败: %s", _sv_e)
+        # 【2026-12-10】把本轮观测落进台账（一行一轮 JSONL，落 data/monitoring/）。
+        #   为什么不能只靠上面那份 context_stats：它是纯内存、进程重启即清空 ⇒
+        #   每次部署都把"累计"清零，Owner 定的「继续 shadow 攒一周」在实现上攒不住
+        #   （实测 907 个部署日志里只捞到 9 轮观测）。台账是旁路：写失败只 debug。
+        try:
+            from agent.capregistry.pruning import record_shadow_observation as _rec_shadow
+            _rec_shadow(
+                budget=int(_tools_budget_shadow.get("budget") or 0),
+                tool_count=len(tool_defs or []),
+                would_drop=_would_drop,
+                used_tools=_used_tools,
+                used_tokens=int(_tools_budget_shadow.get("used_tokens") or 0),
+                verdict=_verdict if isinstance(_verdict, dict) else None,
+                source="chat",
+            )
+        except Exception as _ral_e:  # noqa: BLE001 台账写入失败绝不影响对话
+            logger.debug("[workbench][SSE] shadow 台账写入失败: %s", _ral_e)
     try:
         from agent.context_stats import record_turn as _record_turn
         _record_turn(
