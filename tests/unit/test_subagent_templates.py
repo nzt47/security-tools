@@ -44,13 +44,18 @@ def test_未知顶层字段要报错():
 
 
 def test_未接线字段要报错_而不是静默忽略():
-    # capability（工具/技能/窗口）在 P1 **整体不可填**：SubagentConfig 没有 line_id，
-    # 委派时工具集来自请求的 line 或当前激活主线 ⇒ 模板写一条线就是"填了不生效"。
-    # 等 P2 给分身加上 line_id 再开放；在那之前出现该键必须报错（不许静默忽略）。
+    # 【2026-12-10 更新】capability.line 已接线（SubagentConfig.line_id + 委派发车处收窄，
+    # 消费方 agent/subagent/assembly.py::narrow_tools_for_line）⇒ 它不再是"未接线字段"。
+    # 但 capability 下**别的键**仍然没有消费者（工具/技能/窗口），必须继续报错：
+    # 开放一个键不等于开放一整节。
     p = _valid()
-    p["capability"] = {"line": "dev"}
+    p["capability"] = {"line": "dev", "tools": ["shell_execute"]}
     issues = T.validate_template(p)
-    assert any("未知顶层字段" in i and "capability" in i for i in issues)
+    assert any("capability.tools" in i for i in issues), "capability 下只有 line 可填"
+    # 未注册的主线同样报错（不是静默接受一条"不存在的线"）
+    p2 = _valid()
+    p2["capability"] = {"line": "no-such-line-xyz"}
+    assert any("capability.line" in i for i in T.validate_template(p2))
 
 
 def test_未知角色要报错():

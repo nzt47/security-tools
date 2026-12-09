@@ -96,6 +96,8 @@ export interface AssembleForm {
   toolSources: string
   permissions: string[]
   ttlSeconds: string
+  /** 模板指定的主线 id（'' = 未指定）。只用于**收窄**委派工具集，不会放大能力。 */
+  lineId: string
 }
 
 /** 组装台的初始（空白）表单：全部取"最小权限 / 不干预"的默认值 */
@@ -112,6 +114,7 @@ export const EMPTY_ASSEMBLE_FORM: AssembleForm = {
   toolSources: '',
   permissions: ['read'],
   ttlSeconds: '',
+  lineId: '',
 }
 
 /**
@@ -152,6 +155,9 @@ export function buildCreatePayload(form: AssembleForm): Record<string, unknown> 
   // 发了只会给每个分身写一条冗余声明。
   const onlyDefault = topics.length === 1 && topics[0] === 'general'
   if (!onlyDefault) body.memory_topics = topics
+  // 模板指定的主线：只有非空才发（空 = 未点名，后端按旧行为；发了空串等于替用户表态）
+  const line = form.lineId.trim()
+  if (line) body.line_id = line
   return body
 }
 
@@ -210,9 +216,10 @@ export function buildRoleUpdatePayload(draft: RoleDraft): Record<string, unknown
 // ------------------------------------------------------------------
 //  【为什么类型这么窄】模板只收**有消费者的字段**（后端 agent/subagent/templates.py
 //  的 FIELD_CONSUMERS 是权威）：身份（角色模板/档位/自由文本）、治理（权限/记忆档）、
-//  运行时（模型/TTL）。capability（工具/技能/窗口）故意不在模板里 ——
-//  SubagentConfig 没有 line_id，委派时的工具集来自请求的 line 或当前激活主线，
-//  写进模板就是"填了不生效"。
+//  运行时（模型/TTL），以及 capability.line（2026-12-10 起：SubagentConfig.line_id
+//  已接线，消费方是 agent/subagent/assembly.py::narrow_tools_for_line）。
+//  【capability.line 只收窄】工具集 = 原本要授的集合 ∩ 该主线装配集 —— 绝不放大：
+//  分身侧没有审批闸门（needs_approval 只是标注），"钉一条更宽的线"等于按模板放大执行权。
 // ═══════════════════════════════════════════════════════════
 
 export interface SubagentTemplate {
@@ -222,6 +229,7 @@ export interface SubagentTemplate {
   title: string
   description?: string
   builtin?: boolean
+  capability?: { line?: string }
   identity?: { role_template?: string; role_mode?: string; role_text?: string }
   governance?: { permissions?: string[]; memory_mode?: string }
   runtime?: { model_id?: string; ttl_seconds?: number }
@@ -238,6 +246,7 @@ export function templateToForm(t: SubagentTemplate): Partial<AssembleForm> {
   const perms = t.governance?.permissions?.length ? t.governance.permissions : ['read']
   const ttl = t.runtime?.ttl_seconds
   return {
+    lineId: t.capability?.line || '',
     roleTemplate: t.identity?.role_template || '',
     roleMode: t.identity?.role_mode || 'template',
     roleText: t.identity?.role_text || '',
@@ -259,7 +268,8 @@ export function buildTemplatePayload(
   meta: { id: string; title: string; description?: string },
 ): Record<string, unknown> {
   const ttl = form.ttlSeconds.trim()
-  return {
+  const line = form.lineId.trim()
+  const body: Record<string, unknown> = {
     schema_version: 1,
     id: meta.id.trim(),
     version: 1,
@@ -276,6 +286,9 @@ export function buildTemplatePayload(
     },
     runtime: { model_id: form.modelId.trim(), ttl_seconds: ttl ? Number(ttl) : 0 },
   }
+  // 主线：只有非空才发（与创建请求同一条"未表态不发键"纪律）。capability.line 只收窄工具集。
+  if (line) body.capability = { line }
+  return body
 }
 
 /** 保存模板（同 id = 覆盖；内置模板后端回 409） */

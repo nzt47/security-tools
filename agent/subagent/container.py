@@ -88,6 +88,10 @@ class SubagentConfig:
             非空值在创建/热更新端点严格校验（非法 → 400）。生效时执行器包
             AutonomyContext 并在工具闸门里拒绝档位外的声称调用。见
             agent/subagent/autonomy_gate.py 与 agent/autonomy.py。
+        line_id: 模板/创建期钉住的主线 id（默认 ``""`` = 未点名 ⇒ 逐字旧行为）。
+            非空 ⇒ 本次委派授出的工具集 = 原本要授的集合 ∩ 该主线装配集（**只减不增**，
+            见 ``agent/subagent/assembly.py::narrow_tools_for_line``）；主线不可用 ⇒
+            本次委派失败（``E_SUBAGENT_LINE_UNAVAILABLE``），绝不回退成全授。
     """
     name: str
     model_id: str
@@ -122,6 +126,11 @@ class SubagentConfig:
     # 跨 provider 覆盖（可选）：{provider, base_url, model, api_key_ref}。**opt-in + host 白名单**
     # （CP_SUBAGENT_LLM_ALLOW）；未配置白名单一律拒绝并回退母体实例（见 llm_factory）。
     llm_override: Optional[dict] = None
+    # 模板/创建期钉住的主线 id（默认 "" = 未点名 ⇒ 逐字旧行为）。非空时委派授出的工具集
+    # 按该主线**收窄**（只减不增，见 assembly.narrow_tools_for_line）；未知线在创建端点 400。
+    # 【为什么不直接换成装配集】那会给 dev/engineering 的分身开 shell/写/git ——
+    # 而分身侧没有审批闸门（needs_approval 只是标注），等于按一个"模板"按钮放大执行权。
+    line_id: str = ""
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -307,6 +316,27 @@ class SubagentContainer:
     #  真实委派执行（v7.2 §3.9 / §3.10）
     # ════════════════════════════════════════════════════════════════════
 
+    def _narrow_tools_by_line(self, tools: Any, authorized: Any) -> Any:
+        """按 ``config.line_id`` 收窄本次委派的工具集（**只减不增**）
+
+        未点名（``line_id`` 为空）⇒ 原样返回，逐字旧行为。
+        主线不可用 ⇒ ``LineUnavailable`` 上抛（由 run_delegation 转成委派失败）。
+        """
+        line_id = str(getattr(self.config, "line_id", "") or "").strip()
+        if not line_id:
+            return tools, authorized
+        from agent.subagent.assembly import narrow_tools_for_line
+
+        requested = tuple(str(t).strip() for t in (tools or ()) if str(t).strip())
+        kept, _dropped, note = narrow_tools_for_line(line_id, requested)
+        logger.info("[Subagent] %s", note)
+        kept_set = set(kept)
+        narrowed_tools = tuple(t for t in (tools or ()) if str(t).strip() in kept_set)
+        if authorized is None:
+            return narrowed_tools, None
+        narrowed_auth = tuple(t for t in (authorized or ()) if str(t).strip() in kept_set)
+        return narrowed_tools, narrowed_auth
+
     def run_delegation(
         self,
         ctx: "DelegationContext",
@@ -367,6 +397,23 @@ class SubagentContainer:
         # 自主权档位（config→ctx 桥；空档不碰 ctx）。与 memory 桥同处，保证单发/具名
         # 路径与批量路径看到同一份生效档位。
         ctx = attach_autonomy_metadata(ctx, self.config)
+
+        # ── 主线收窄（A2：只减不增；未点名 line 时逐字旧行为）──
+        # 为什么放在容器这一层：``delegate`` 工具、具名委派、临时分身三条入口最终都走
+        # run_delegation；放在这里才只有一份纪律，而不是每个路由各抄一遍。
+        try:
+            tools, authorized_capabilities = self._narrow_tools_by_line(
+                tools, authorized_capabilities)
+        except Exception as e:  # noqa: BLE001  领域异常（LineUnavailable）统一转委派失败
+            line_error = getattr(e, "message", "") or "模板指定的主线不可用"
+            logger.warning("[Subagent] %s: %s", getattr(self.config, "name", "?"), line_error)
+            line_failed = ExecutionOutcome(
+                delegation_id=getattr(ctx, "delegation_id", ""), ok=False,
+                error_code="E_SUBAGENT_LINE_UNAVAILABLE",
+                error=line_error + "（已拒绝本次委派，不回退成全授）",
+                sub_reason="line_unavailable")
+            self._record_delegation(ctx, line_failed, source)
+            return line_failed
 
         # ── 跨 provider（opt-in + host 白名单）：只有声明了 llm_override 才新建独立 LLM ──
         # 任何一步不成都会回退母体实例并带回非空 error（**绝不静默换 provider**）。

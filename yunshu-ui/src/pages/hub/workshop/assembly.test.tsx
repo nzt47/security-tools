@@ -11,6 +11,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { fireEvent } from '@testing-library/react'
+import {
+  EMPTY_ASSEMBLE_FORM,
+  buildCreatePayload,
+  buildTemplatePayload,
+  templateToForm,
+} from '@/lib/subagentApi'
 
 function json(body: unknown, status = 200) {
   return { ok: status < 300, status, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) } as unknown as Response
@@ -292,6 +298,20 @@ it('方案模板：选中角色后出现，点一套 ⇒ 填进自由文本并�
     await waitFor(() => expect(screen.getByTestId('assembly-message').textContent).toContain('sovereign-2'))
   })
 })
+
+  it('模板钉主线 ⇒ 只收窄：模板/创建体都带 line_id，空则不发明文键', () => {
+    // 模板 → 表单 → 两个请求体（保存模板 / 创建分身），一条链路锁死
+    const pinned = { id: 't-line', title: '带线模板', capability: { line: 'dev' } }
+    const form = { ...EMPTY_ASSEMBLE_FORM, ...templateToForm(pinned) }
+    expect(form.lineId).toBe('dev')
+    expect(buildCreatePayload(form)).toMatchObject({ line_id: 'dev' })
+    expect(buildTemplatePayload(form, { id: 't-line', title: '带线模板' }))
+      .toMatchObject({ capability: { line: 'dev' } })
+    // 未钉线：不发 capability（"未表态"与"要一条空线"不是一回事）
+    const blank = { ...EMPTY_ASSEMBLE_FORM }
+    expect(buildCreatePayload(blank)).not.toHaveProperty('line_id')
+    expect(buildTemplatePayload(blank, { id: 't', title: 't' })).not.toHaveProperty('capability')
+  })
 
   it('存为模板：只发有消费者的字段（不含工具/技能/窗口）', async () => {
     await settle()

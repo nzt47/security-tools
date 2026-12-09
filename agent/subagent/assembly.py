@@ -61,7 +61,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -488,4 +488,79 @@ def resolve_subagent_assembly(
     )
 
 
-__all__ = ["LineUnavailable", "SubagentAssembly", "resolve_subagent_assembly"]
+def narrow_tools_for_line(
+    line_id: str,
+    tools: Iterable[str],
+    *,
+    registry: Any = None,
+    meta: Optional[Mapping[str, Any]] = None,
+    available: Optional[Sequence[str]] = None,
+) -> Tuple[Tuple[str, ...], Tuple[str, ...], str]:
+    """把「原本要授的工具集」按点名主线**收窄**（A2 口径：只减不增）
+
+    【为什么需要这个函数】
+        `delegate` 与界面委派原本授的是同一份只读默认集（5 个），**与主线无关**；
+        而 `fan_out` 早已按主线装配（`resolve_subagent_assembly`）。要让"模板钉主线"
+        真实生效，最小的做法不是"换成装配集"（那会给 dev/engineering 的分身开
+        shell/写/git —— 用户按了"模板"却多拿到执行权），而是**取交**：
+        分身能用的，永远不会超过它今天就已经能用的那些。
+
+    【只减不增是硬约束，不是实现细节】
+        本函数只会 `requested ⊆ 返回`，绝不新增一个工具名。要放大能力必须另开
+        开关与审批闸门（本轮不做，见 docs/handoff/2026-12-10_分身委派治理决策_A-B-C.md）。
+
+    【fail-closed】
+        点名的主线不存在/已停用/档案损坏 ⇒ `LineUnavailable` 上抛（调用方转成
+        "本次委派失败"），**绝不**回退成"照旧全授"。
+
+    Args:
+        line_id: 主线 id；空串 = 未点名 ⇒ 原样返回（逐字旧行为）。
+        tools: 原本要授的工具名集合。
+        registry / meta / available: 注入点（缺省读真实注册表与工具台账）。
+
+    Returns:
+        `(kept, dropped, note)`：保留项（保序）、被主线挡下的项、人读说明。
+
+    Raises:
+        LineUnavailable: 主线不可用（未回退成全授）。
+    """
+    requested: Tuple[str, ...] = tuple(
+        str(t).strip() for t in (tools or ()) if str(t).strip())
+    lid = str(line_id or "").strip()
+    if not lid:
+        return requested, (), ""
+    if meta is None:
+        from agent.lines import load_tool_meta
+
+        meta = load_tool_meta()
+    if registry is None:
+        from agent.lines import get_line_registry
+
+        registry = get_line_registry()
+    if available is None:
+        available = tuple(meta.keys())
+
+    assembly = resolve_subagent_assembly(lid, registry, meta, available)
+    allowed = set(assembly.tools)
+    kept = tuple(t for t in requested if t in allowed)
+    dropped = tuple(t for t in requested if t not in allowed)
+
+    if not requested:
+        note = f"按主线 {lid} 收窄：本次未申请任何工具（纯推理委派），无需裁剪"
+    elif not kept:
+        note = (f"按主线 {lid} 收窄：该线对分身开放的 {len(allowed)} 项与本次申请的 "
+                f"{len(requested)} 项**零交集** ⇒ 分身无工具可用（如实失败，不回退成全授）")
+    elif dropped:
+        note = (f"按主线 {lid} 收窄：保留 {len(kept)}/{len(requested)}，"
+                f"被该线挡下 {len(dropped)} 项 {list(dropped)}")
+    else:
+        note = f"按主线 {lid} 收窄：申请的 {len(requested)} 项都在该线开放范围内（无裁剪）"
+    return kept, dropped, note
+
+
+__all__ = [
+    "LineUnavailable",
+    "SubagentAssembly",
+    "narrow_tools_for_line",
+    "resolve_subagent_assembly",
+]

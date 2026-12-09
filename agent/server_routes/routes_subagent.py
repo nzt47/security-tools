@@ -570,6 +570,29 @@ def _granted_tools() -> tuple:
         return ()
 
 
+def _line_field(data: dict) -> dict:
+    """主线 id 字段（可选；**未知线 400**，不回退、不静默忽略）
+
+    A2 口径：模板/创建期钉住的主线只用来**收窄**委派工具集（只减不增）。
+    空串 = 未点名（逐字旧行为）；非空必须是注册表里真实存在的线。
+    """
+    raw = data.get("line_id")
+    if raw is None:
+        return {}
+    text = str(raw or "").strip()
+    if not text:
+        return {"line_id": ""}
+    try:
+        from agent.lines import get_line_registry
+
+        known = sorted(get_line_registry().list_ids())
+    except Exception as e:  # noqa: BLE001  注册表不可用 ⇒ fail-closed（不当作"没有这条线"）
+        raise _FieldError("line_id", f"主线注册表不可用：{e}") from e
+    if text not in known:
+        raise _FieldError("line_id", f"未知主线：{text}（可用：{', '.join(known) or '无'}）")
+    return {"line_id": text}
+
+
 def _truthy_flag(value: Any) -> bool:
     """宽容布尔（JSON true / "true" / 1 都认；其余为 False）"""
     if isinstance(value, bool):
@@ -1291,6 +1314,8 @@ def register_routes(app, state):
                 **_memory_fields(data, provider=data.get("memory_provider", "")),
                 # 自主权档位（L1–L5）；非法值 ⇒ ValueError ⇒ 400（不建容器）
                 "autonomy_level": _autonomy_field(data),
+                # 模板/创建期钉住的主线（未知线 ⇒ _FieldError ⇒ 400；空 = 未点名）
+                **_line_field(data),
             }
 
             container = Yunshu.create_subagent(config)
@@ -1561,9 +1586,14 @@ def register_routes(app, state):
             granted = _granted_tools()
             # 名称只需给个前缀：重名消歧与 TTL（取契约⑦）由 lifecycle._prepare_config 统一负责，
             # 这里不重复实现 —— 否则又是一份会漂移的纪律
+            try:
+                line_fields = _line_field(data)
+            except _FieldError as e:
+                return _biz_fail("E_FIELD_INVALID", 400, exc=e,
+                                 message="参数不合法：%s %s" % (e.field, e.reason))
             config = SubagentConfig(name="ui-delegate", model_id=_model_id(llm),
                                     memory_provider=(mem_provider or "holographic"),
-                                    **mem_fields)
+                                    **mem_fields, **line_fields)
             # 临时分身没有"用户选的模型"：config.model_id 抄的是母体当前模型，
             # 解析器把"指定的就是母体在用的那个"判为 inherit（不造无意义的影子实例）
             from agent.subagent.llm_factory import resolve_subagent_llm

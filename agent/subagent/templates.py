@@ -62,6 +62,9 @@ _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,39}$")
 #: 模板里**可以填**的字段 → 消费它的代码位置（守卫用例会检查文件真的存在）。
 #: 不在表里的键一律拒绝（严格白名单）——这是"不许造没消费者的字段"的运行期一半。
 FIELD_CONSUMERS: Dict[str, str] = {
+    # 2026-12-10 起真的生效：SubagentConfig.line_id → 委派授出前按该线**收窄**
+    # （只减不增，见 assembly.narrow_tools_for_line）。不存在"钉一条更宽的线就放大"。
+    "capability.line": "agent/subagent/assembly.py",
     "identity.role_template": "agent/subagent/role_templates.py",
     "identity.role_mode": "agent/subagent/role_templates.py",
     "identity.role_text": "agent/subagent/channel.py",
@@ -72,11 +75,12 @@ FIELD_CONSUMERS: Dict[str, str] = {
 }
 
 #: 顶层结构（schema_version / id / version / title / description 是元数据，没有运行时消费方）
-#: 【P1 为什么没有 capability.line】SubagentConfig 没有 line_id：委派时的工具集来自
-#: 路由请求的 line 或**当前激活主线**（assembly.resolve_subagent_assembly）。
-#: 模板里写一条线 = 填了不生效，故 P1 不放；要让"模板钉主线"成立，先给分身加 line_id（P2）。
-_SECTIONS = ("identity", "governance", "runtime")
+#: 【capability.line 为什么能进（2026-12-10）】P1 时 SubagentConfig 没有 line_id，写进模板
+#: 就是"填了不生效"。现在 line_id 已接线（创建端点校验 + 委派发车处收窄），消费方是
+#: assembly.narrow_tools_for_line。**语义只有收窄**：工具集 = 原本要授的集合 ∩ 该线装配集。
+_SECTIONS = ("capability", "identity", "governance", "runtime")
 _ALLOWED_KEYS = {
+    "capability": ("line",),
     "identity": ("role_template", "role_mode", "role_text"),
     "governance": ("permissions", "memory_mode"),
     "runtime": ("model_id", "ttl_seconds"),
@@ -98,6 +102,16 @@ def _load_file(path: Path) -> Optional[Dict[str, Any]]:
     except Exception:  # noqa: BLE001 坏文件按"没有这条模板"处理，由 list 侧跳过
         return None
     return data if isinstance(data, dict) else None
+
+
+def _known_lines() -> set:
+    """已注册主线 id（注册表不可用 ⇒ 空集 ⇒ 非空 line 一律判非法，fail-closed）"""
+    try:
+        from agent.lines import get_line_registry
+
+        return set(get_line_registry().list_ids())
+    except Exception:  # noqa: BLE001
+        return set()
 
 
 def _known_roles() -> set:
@@ -176,6 +190,10 @@ def validate_template(payload: Any) -> List[str]:
                 issues.append("runtime.ttl_seconds 必须在 0..86400（0 = 永久）")
         except Exception:  # noqa: BLE001
             issues.append("runtime.ttl_seconds 必须是整数")
+    cap = payload.get("capability") if isinstance(payload.get("capability"), Mapping) else {}
+    line = str(cap.get("line") or "").strip()
+    if line and line not in _known_lines():
+        issues.append("capability.line 不是已注册的主线：%s（空 = 不钉线）" % line)
     return issues
 
 
@@ -191,6 +209,9 @@ def _normalize(payload: Mapping[str, Any], *, builtin: bool) -> Dict[str, Any]:
         "title": str(payload.get("title") or "").strip(),
         "description": str(payload.get("description") or "").strip(),
         "builtin": builtin,
+        "capability": {
+            "line": str((payload.get("capability") or {}).get("line") or "").strip(),
+        },
         "identity": {
             "role_template": str(identity.get("role_template") or "").strip(),
             "role_mode": str(identity.get("role_mode") or "template").strip(),

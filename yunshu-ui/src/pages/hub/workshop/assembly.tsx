@@ -321,6 +321,14 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         </span>
       </div>
 
+      {form.lineId && (
+        <div className="mb-3 rounded-lg border border-slate-700/60 bg-slate-900/40 px-3 py-2 text-xs text-slate-300"
+          data-testid="assembly-line-hint">
+          模板指定的主线：<span className="text-cyan-300">{form.lineId}</span>
+          <span className="text-slate-500">（只收窄委派工具集，不会放大：这不会让分身多拿到 shell / 写文件）</span>
+        </div>
+      )}
+
       {error && <div className="mb-3"><ErrorBox message={error} /></div>}
       {message && (
         <div className="mb-3 rounded-lg border border-emerald-800/60 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-300" data-testid="assembly-message">{message}</div>
