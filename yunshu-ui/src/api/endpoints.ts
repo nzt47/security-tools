@@ -703,6 +703,8 @@ export const subagentRunInterrupt = (runId: string) => `/api/subagent/runs/${enc
 // 带走包（2026-12-05）：母体完整迁移 / 独立分身 —— 后台构建、状态、取消、下载（下载受保护，走 hubDownload）
 export const TAKEAWAY_PROFILES = '/api/takeaway/profiles';
 export const TAKEAWAY_CATALOG = '/api/takeaway/catalog';
+/** 新增盘点一键处理（POST）：noise→DATA_NEVER，baseline→顶层基线；ask_owner 不动 */
+export const TAKEAWAY_NEW_APPLY = '/api/takeaway/new/apply';
 export const TAKEAWAY_BUILD = (profile: string) => `/api/takeaway/${encodeURIComponent(profile)}/build`;
 /** 立即跑一次每日备份（后台线程；202 已受理，进度读 full/status 的 backups） */
 export const TAKEAWAY_BACKUP_RUN = '/api/takeaway/backup/run';

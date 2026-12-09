@@ -36,57 +36,20 @@ if str(_REPO_ROOT) not in sys.path:
 
 from agent.subagent import takeaway_catalog as _cat  # noqa: E402
 
-#: 噪声同族（DATA_NEVER 里 67 条的形态；只用于**建议**，不自动改代码）
-NOISE_RE = re.compile(
-    r"^(?:"
-    r"_.*|.*(?:logs?|tmp|temp|cache|caches|exports?|reports?|backups?|snapshots?|shots?"
-    r"|artifacts?|art|ci|junit|probe|demo|test|tests|stress|simulation|mock|benchmark"
-    r"|traces?|metrics?|monitor|state|planning|maintenance)"
-    r".*)$",
-    re.IGNORECASE,
-)
-
-#: 出现这些扩展名 ⇒ 顶层名里混了代码/可执行物，不该按"运行期数据"静默兜底
-CODE_EXTS = (".py", ".ps1", ".sh", ".bat", ".cmd", ".exe", ".dll", ".js", ".ts", ".tsx")
+#: 规则与后端 catalog 同源（一处定义，脚本与 HTTP 面不漂移）
+NOISE_RE = _cat.NEW_NOISE_RE
+CODE_EXTS = _cat.NEW_CODE_EXTS
 
 SIZE_SNAPSHOT = "data/exports/takeaway/new_report_sizes.json"
 
 
-def _top_files(root: str, name: str) -> List[str]:
-    rel = "data/" + name
-    base = os.path.join(root, "data", name)
-    out: List[str] = []
-    if os.path.isfile(base):
-        return [rel]
-    for dirpath, _dirnames, filenames in os.walk(base):
-        for fn in filenames:
-            full = os.path.join(dirpath, fn)
-            r = os.path.relpath(full, root).replace(os.sep, "/")
-            if _cat._is_excluded(r, _cat.DATA_NEVER) or _cat.is_secret_path(r):
-                continue
-            out.append(r)
-    return out
-
-
 def _impact(root: str, name: str) -> Dict[str, object]:
-    files = _top_files(root, name)
-    nbytes = 0
-    for r in files:
-        try:
-            nbytes += os.path.getsize(os.path.join(root, *r.split("/")))
-        except OSError:
-            pass
-    return {"files": len(files), "bytes": nbytes,
-            "has_code": any(os.path.splitext(r)[1].lower() in CODE_EXTS for r in files)}
+    return _cat.new_top_level_impact(root, name)
 
 
 def classify(name: str, impact: Dict[str, object]) -> str:
-    """无 LLM 规则：noise / ask_owner / baseline"""
-    if NOISE_RE.match(name):
-        return "noise"
-    if impact.get("has_code") or int(impact.get("files") or 0) == 0:
-        return "ask_owner"
-    return "baseline"
+    """无 LLM 规则：noise / ask_owner / baseline（实现唯一在 takeaway_catalog）"""
+    return _cat.classify_new_top_level(name, impact)
 
 
 def _load_sizes(root: str) -> Dict[str, Dict[str, object]]:

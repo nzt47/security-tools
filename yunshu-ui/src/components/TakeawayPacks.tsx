@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Info, Loader2, Package, Play, RefreshCw, Settings2, Square, X } from 'lucide-react'
 import { Badge, Button, Card, Checkbox, Select, Table } from './ui'
 import type { TableColumn } from './ui'
+import ConfirmDialog from './ConfirmDialog'
 import { ErrorBox, hubDownload, hubGet, hubPost } from '@/pages/hub/components/ui'
 import TakeawayOfflineDeps, { type OfflinePackInfo } from './TakeawayOfflineDeps'
 import { hubHref } from '@/workbench/hubNav'
@@ -36,6 +37,7 @@ import {
   TAKEAWAY_CANCEL,
   TAKEAWAY_CATALOG,
   TAKEAWAY_DOWNLOAD,
+  TAKEAWAY_NEW_APPLY,
   TAKEAWAY_PROFILES,
   TAKEAWAY_STATUS,
 } from '@/api/endpoints'
@@ -141,9 +143,20 @@ interface CatalogDoc {
   /** 【2026-12-09】「新开发之后的新增」的机读提醒（后端 routes_takeaway._takeaway_alerts）：
    *  data/ 顶层新增未归类 + 离线包依赖是否过期。其它新增按条目 globs 自动计入，不在这里编数字。 */
   alerts?: {
-    data_top_level?: { ok?: boolean; new_count?: number; unclassified?: string[]; hint?: string }
+    data_top_level?: {
+      ok?: boolean; new_count?: number; unclassified?: string[]; hint?: string
+      /** 规则建议（无 LLM）：每条新增的影响面与落点；ask_owner 不自动处理 */
+      rows?: NewRow[]
+      actionable?: number
+      owner_count?: number
+    }
     dependencies?: { stale?: boolean | null; missing?: string[]; pack?: string | null; built_at?: string | null }
   }
+}
+
+interface NewRow {
+  name: string; files: number; bytes: number; has_code: boolean
+  suggestion: 'noise' | 'baseline' | 'ask_owner' | string
 }
 
 const STATUS_TEXT: Record<string, string> = {
@@ -217,6 +230,10 @@ export default function TakeawayPacks() {
   // 每日备份条的两个按钮：手动跑一次（后台）+ 跳到开关中心改配置
   const [backupBusy, setBackupBusy] = useState(false)
   const [backupMsg, setBackupMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
+  // 2026-12-09 新增盘点：按规则处理（无 LLM）；确认框先列影响面
+  const [applyOpen, setApplyOpen] = useState(false)
+  const [applying, setApplying] = useState(false)
+  const [applyMsg, setApplyMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -300,6 +317,9 @@ export default function TakeawayPacks() {
   }, [catalog, loadCatalog])
 
   const items = useMemo(() => (catalog?.items || []), [catalog])
+  const newRows = catalog?.alerts?.data_top_level?.rows || []
+  const actionableRows = newRows.filter((r) => r.suggestion === 'noise' || r.suggestion === 'baseline')
+  const ownerRows = newRows.filter((r) => r.suggestion === 'ask_owner')
   const offlinePacks = catalog?.resources?.offline_packs || []
   const bundles = catalog?.resources?.bundles || []
   const defaultCount = (profile: string): number =>
@@ -318,6 +338,33 @@ export default function TakeawayPacks() {
 
   const selectionOf = (profile: string): Record<string, boolean> => picked[profile] || {}
   const isRunning = (profile: string): boolean => (statuses[profile] || {}).status === 'running'
+
+  const applySuggestions = async () => {
+    const names = actionableRows.map((r) => r.name)
+    if (!names.length) { setApplyOpen(false); return }
+    setApplying(true)
+    try {
+      const res = await hubPost<{
+        applied?: string[]; data_never?: string[]; baseline?: string[]
+        needs_owner?: string[]; changed?: string[]
+      }>(TAKEAWAY_NEW_APPLY, { names })
+      setApplyOpen(false)
+      const owner = res.needs_owner || []
+      setApplyMsg({
+        tone: owner.length ? 'warn' : 'ok',
+        text: '已按建议处理 ' + (res.applied?.length || 0) + ' 个新增（DATA_NEVER '
+          + (res.data_never?.length || 0) + ' / 基线 ' + (res.baseline?.length || 0) + '）。'
+          + (owner.length ? '规则判不了、保留未动：' + owner.join('、') + '（需要你或 LLM 拍板）。' : '')
+          + '改动需 review 后提交（' + (res.changed || []).join('、') + '）。',
+      })
+      await loadCatalog()
+    } catch (e) {
+      setApplyOpen(false)
+      setApplyMsg({ tone: 'err', text: '按建议处理失败：' + (e instanceof Error ? e.message : String(e)) })
+    } finally {
+      setApplying(false)
+    }
+  }
 
   const toggle = (profile: string, id: string, on: boolean) => {
     setPicked((prev) => ({ ...prev, [profile]: { ...(prev[profile] || {}), [id]: on } }))
@@ -532,6 +579,18 @@ export default function TakeawayPacks() {
           ) : (
             <Badge tone="success">没有新增待处置</Badge>
           )}
+          {actionableRows.length > 0 && (
+            <Button
+              type="button" variant="primary" size="xs"
+              onClick={() => setApplyOpen(true)}
+              disabled={applying}
+              data-testid="takeaway-apply-open"
+              hint="按规则处理：噪声进 DATA_NEVER、业务目录进顶层基线；规则判不了的保留不动"
+            >
+              {applying ? <Loader2 size={12} className="animate-spin" /> : null}
+              按建议处理（{actionableRows.length}）
+            </Button>
+          )}
         </div>
         <ul className="mb-2 space-y-0.5 text-micro leading-5 text-slate-400">
           <li>
@@ -579,6 +638,37 @@ export default function TakeawayPacks() {
               {(catalog?.alerts?.data_top_level?.new_count ?? 0) > 8 ? ' …' : ''}
             </span>
             —— 先归类再构建，否则会被兜底条目整目录带走。
+          </div>
+        )}
+        {newRows.length > 0 && (
+          <ul className="mt-2 space-y-0.5 text-micro text-slate-400" data-testid="takeaway-alert-suggestions">
+            {newRows.slice(0, 10).map((r) => (
+              <li key={r.name}>
+                <span className="font-mono text-slate-300">data/{r.name}</span>
+                {' · '}{r.files} 文件 / {human(r.bytes)}
+                {' → '}
+                {r.suggestion === 'noise' ? '进 DATA_NEVER（噪声）'
+                  : r.suggestion === 'baseline' ? '重生成基线（由兜底带走）'
+                    : '规则判不了，保留待拍板'}
+              </li>
+            ))}
+            {ownerRows.length > 0 && (
+              <li className="text-amber-300/90">
+                其中 {ownerRows.length} 个需要你或 LLM 拍板，一键处理不会碰。
+              </li>
+            )}
+          </ul>
+        )}
+        {applyMsg && (
+          <div
+            data-testid="takeaway-apply-result"
+            className={
+              applyMsg.tone === 'ok' ? 'mt-2 text-micro text-emerald-300'
+                : applyMsg.tone === 'warn' ? 'mt-2 text-micro text-amber-300'
+                  : 'mt-2 text-micro text-red-300'
+            }
+          >
+            {applyMsg.text}
           </div>
         )}
         {catalog?.alerts?.dependencies?.stale && (
@@ -931,6 +1021,24 @@ export default function TakeawayPacks() {
           </Card>
         )
       })()}
+      <ConfirmDialog
+        open={applyOpen}
+        title="按建议处理新增"
+        message="只会改这两类确定性落点；规则判不了（含代码/空目录）的不会动。改完需要 review 后提交。"
+        details={[
+          ...actionableRows.map((r) => 'data/' + r.name + ' · ' + r.files + ' 文件 / ' + human(r.bytes)
+            + ' → ' + (r.suggestion === 'noise' ? 'DATA_NEVER' : '顶层基线')),
+          ...(ownerRows.length ? ['保留待拍板：' + ownerRows.map((r) => 'data/' + r.name).join('、')] : []),
+          ...(actionableRows.some((r) => r.suggestion === 'noise')
+            ? ['将改：agent/subagent/takeaway_catalog.py（DATA_NEVER）'] : []),
+          ...(actionableRows.some((r) => r.suggestion === 'baseline')
+            ? ['将改：config/takeaway_data_top_level.json（顶层基线）'] : []),
+        ]}
+        confirmText="确认处理"
+        loading={applying}
+        onConfirm={() => void applySuggestions()}
+        onCancel={() => setApplyOpen(false)}
+      />
       <p className="mt-2 text-micro text-slate-600">
         安全：勾了「环境变量（.env）」的产物含明文密钥，只走离线介质；独立分身的 FLASK_API_TOKEN 会被轮换。
       </p>

@@ -312,3 +312,44 @@ def test_手动备份意外异常_500_不回原文(client, monkeypatch):
     body = resp.get_json()
     assert body["code"] == "E_BACKUP_START_FAILED"
     assert "secret path" not in body["error"]
+
+def test_新增处理_只透传_names_并返回明细(client, monkeypatch):
+    seen = {}
+
+    def fake_apply(root, names=None, **kwargs):
+        seen["root"] = root
+        seen["names"] = names
+        return {"applied": ["tmp_x"], "data_never": ["tmp_x"], "baseline": [],
+                "needs_owner": [], "changed": ["agent/subagent/takeaway_catalog.py"],
+                "commit_required": True, "verify": {"ok": True, "new_count": 0}}
+
+    monkeypatch.setattr(routes_takeaway._cat, "apply_new_top_level", fake_apply)
+    resp = client.post("/api/takeaway/new/apply", json={"names": ["tmp_x"]})
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["ok"] is True and body["data_never"] == ["tmp_x"]
+    assert body["commit_required"] is True
+    assert seen["names"] == ["tmp_x"]
+
+
+def test_新增处理_规则判不了回_409_稳定码(client, monkeypatch):
+    def fake_apply(root, names=None, **kwargs):
+        raise routes_takeaway._cat.SelectionError("needs owner", code="E_TAKEAWAY_NEEDS_OWNER")
+
+    monkeypatch.setattr(routes_takeaway._cat, "apply_new_top_level", fake_apply)
+    resp = client.post("/api/takeaway/new/apply", json={"names": ["biz"]})
+    assert resp.status_code == 409
+    assert resp.get_json()["code"] == "E_TAKEAWAY_NEEDS_OWNER"
+    assert "needs owner" not in resp.get_json().get("error", ""), "不许回异常原文"
+
+
+def test_新增处理_构建中拒绝且不执行(client, monkeypatch):
+    called = []
+    monkeypatch.setattr(routes_takeaway, "read_status",
+                        lambda prof: {"status": "running"})
+    monkeypatch.setattr(routes_takeaway._cat, "apply_new_top_level",
+                        lambda *a, **k: called.append(1))
+    resp = client.post("/api/takeaway/new/apply", json={"names": ["tmp_x"]})
+    assert resp.status_code == 409
+    assert resp.get_json()["code"] == "E_TAKEAWAY_RUNNING"
+    assert not called

@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-08T02:04:54",
+  "generated_at": "2026-12-09T12:06:49",
   "totals": {
-    "routes": 569,
-    "live": 569,
+    "routes": 570,
+    "live": 570,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 509,
+    "ui": 510,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 509,
+      "ui": 510,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
@@ -18,11 +18,11 @@
     "by_intent": {
       "should_be_in_ui": 457,
       "should_not_be_in_ui": 80,
-      "unclassified": 32
+      "unclassified": 33
     },
     "by_domain": {
       "页面入口": 7,
-      "分身与主线": 37,
+      "分身与主线": 38,
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 50,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 513,
+  "frontend_endpoints": 514,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -60,6 +60,8 @@
       "dead_defs": [],
       "ui_refs": [],
       "non_ui_refs": [
+        "agent/tools/custom/api_multi_search_engine.py",
+        "agent/tools/custom/ingested/byted-bp-cdn-pagesdeploy/scripts/subscribe_cdn.py",
         "scripts/_check_page.py"
       ],
       "where": [
@@ -4074,17 +4076,17 @@
       ],
       "non_ui_refs": [
         "agent/audit/ui_middleware.py",
+        "agent/data/checkpoints/20261124T181601Z-ac7d1564/files/agent/settings/registry.py",
         "agent/modules_api.py",
         "agent/server_auth.py",
         "agent/settings/registry.py",
         "agent/subagent/takeaway.py",
         "app_server.py",
+        "scripts/_t08_http_stress.py",
         "scripts/deploy_workbench.py",
         "scripts/deployment_drill.py",
         "scripts/dev/graceful_shutdown_persist_probe.py",
-        "scripts/full_alert_verify.py",
-        "scripts/probe_prefix_cache_interaction.py",
-        "scripts/rollback.ps1"
+        "scripts/full_alert_verify.py"
       ],
       "where": [
         "plugins/status.py:237"
@@ -12044,7 +12046,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:183"
+        "agent/server_routes/routes_takeaway.py:229"
       ],
       "description": "提交一次后台构建（**不在请求里打包**；单飞）",
       "description_source": "handler",
@@ -12069,7 +12071,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:259"
+        "agent/server_routes/routes_takeaway.py:347"
       ],
       "description": "取消在跑的构建（按 pid 树；成功记 cancelled，不显示成 failed）",
       "description_source": "handler",
@@ -12094,7 +12096,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:274"
+        "agent/server_routes/routes_takeaway.py:362"
       ],
       "description": "下载最近一次产物（受保护；找不到就 409，不回空文件）",
       "description_source": "handler",
@@ -12119,7 +12121,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:161"
+        "agent/server_routes/routes_takeaway.py:207"
       ],
       "description": "当前构建状态 + 最近产物（只读）",
       "description_source": "handler",
@@ -12144,7 +12146,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:234"
+        "agent/server_routes/routes_takeaway.py:280"
       ],
       "description": "立即跑一次每日备份（后台线程；HTTP 只负责\"已受理\"）",
       "description_source": "handler",
@@ -12169,9 +12171,34 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:142"
+        "agent/server_routes/routes_takeaway.py:186"
       ],
       "description": "内容目录：全部条目 + 实测体积 + 两种 profile 的默认集（前端不手写清单）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "分身与主线"
+    },
+    {
+      "path": "/api/takeaway/new/apply",
+      "norm": "/api/takeaway/new/apply",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_takeaway.py:305"
+      ],
+      "description": "按规则处理 data/ 顶层新增（无 LLM）：noise→DATA_NEVER，baseline→顶层基线",
       "description_source": "handler",
       "intent": "unclassified",
       "intent_area": "",
@@ -12194,7 +12221,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_takeaway.py:125"
+        "agent/server_routes/routes_takeaway.py:130"
       ],
       "description": "两种「带走」包的定义（前端渲染两张卡）",
       "description_source": "handler",
@@ -13210,6 +13237,7 @@
         "yunshu-ui/src/api/endpoints.ts"
       ],
       "non_ui_refs": [
+        "agent/subagent/takeaway.py",
         "scripts/deploy_workbench.py",
         "scripts/handoff_export.py",
         "scripts/handoff_snapshot.py",
@@ -14491,6 +14519,7 @@
       "non_ui_refs": [
         "agent/audit/ui_middleware.py",
         "agent/utils/perf_monitor.py",
+        "scripts/_t08_http_stress.py",
         "scripts/baseline_loadtest_py.py",
         "scripts/check_mcp_log_level.py",
         "scripts/deployment_drill.py",
@@ -14499,8 +14528,7 @@
         "scripts/mock_intent_layer_traffic.py",
         "scripts/mock_metrics_server.py",
         "scripts/mock_service_standalone.py",
-        "scripts/monitoring_longrun/c2_harness.py",
-        "scripts/monitoring_longrun/gen_derived_config.py"
+        "scripts/monitoring_longrun/c2_harness.py"
       ],
       "where": [
         "agent/server_routes/routes_logging.py:1268"
@@ -14590,5 +14618,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "bb92e25998a8a6fc"
+  "content_hash": "59273142e57c41bd"
 }

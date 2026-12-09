@@ -63,6 +63,9 @@ _TEXT = {
     "E_BACKUP_BAD_CONFIG": "备份配置不合法：检查 CP_TAKEAWAY_BACKUP_*（在开关中心按前缀搜索）",
     "E_BACKUP_NO_SPACE": "磁盘空间不足：清理备份目标盘或调小保留份数",
     "E_BACKUP_START_FAILED": "备份未能启动（详见服务日志）",
+    # 新增盘点一键处理（POST /api/takeaway/new/apply）
+    "E_TAKEAWAY_NEEDS_OWNER": "这些新增规则判不了：需要 Owner 拍板（可走人工/LLM 分析），不会自动处理",
+    "E_TAKEAWAY_APPLY_FAILED": "新增处理失败（已回滚；详见服务日志）",
 }
 
 #: 错误码 → HTTP 状态
@@ -85,6 +88,8 @@ _STATUS = {
     "E_BACKUP_BAD_CONFIG": 400,
     "E_BACKUP_NO_SPACE": 409,
     "E_BACKUP_START_FAILED": 500,
+    "E_TAKEAWAY_NEEDS_OWNER": 409,
+    "E_TAKEAWAY_APPLY_FAILED": 500,
 }
 
 
@@ -139,7 +144,7 @@ def register_routes(app, state=None):
                                    "msg": _safe(exc, logger, "takeaway.profiles")}))
             return jsonify({"ok": False, "error": _safe(exc, logger, "takeaway.profiles")}), 500
 
-    def _takeaway_alerts(doc: dict) -> dict:
+    def _takeaway_alerts(doc: dict, root: str) -> dict:
         """「新开发之后的新增」的机读提醒（2026-12-09 Owner 要求做到界面里）
 
         只报**有数据可依**的两类新增，其余（已有条目目录内新增的文件）按条目 globs 自动计入，
@@ -151,12 +156,24 @@ def register_routes(app, state=None):
         except Exception:  # noqa: BLE001 离线包清单异常 ⇒ 只少这一块，不拖垮目录
             packs = []
         latest = packs[0] if packs else None
+        # 规则建议（无 LLM）：只有真的有新增时才走文件系统算影响面
+        rows = []
+        if int(gate.get("new_count") or 0) > 0:
+            try:
+                rows = list(_cat.new_top_level_report(root).get("rows") or [])[:20]
+            except Exception:  # noqa: BLE001 建议算不出来 ⇒ 仍有红标与名字
+                rows = []
         return {
             "data_top_level": {
                 "ok": bool(gate.get("ok")),
                 "new_count": int(gate.get("new_count") or 0),
                 "unclassified": list(gate.get("unclassified") or [])[:20],
                 "hint": str(gate.get("hint") or ""),
+                "rows": rows,
+                "actionable": sum(1 for r in rows
+                                  if str(r.get("suggestion")) in ("noise", "baseline")),
+                "owner_count": sum(1 for r in rows
+                                   if str(r.get("suggestion")) == "ask_owner"),
             },
             "dependencies": {
                 "stale": bool(latest.get("stale")) if latest else None,
@@ -178,9 +195,10 @@ def register_routes(app, state=None):
         """
         try:
             refresh = str(request.args.get("refresh") or "").lower() in ("1", "true", "yes")
-            doc = _cat.catalog_payload(_cat.repo_root(), refresh=refresh)
+            root = _cat.repo_root()
+            doc = _cat.catalog_payload(root, refresh=refresh)
             return jsonify({"ok": True, **doc, "resources": _resources(),
-                            "alerts": _takeaway_alerts(doc)}), 200
+                            "alerts": _takeaway_alerts(doc, root)}), 200
         except Exception as exc:  # noqa: BLE001
             logger.error(log_dict({"module_name": "routes_takeaway", "action": "catalog",
                                    "msg": _safe(exc, logger, "takeaway.catalog")}))
@@ -283,6 +301,48 @@ def register_routes(app, state=None):
                                    "msg": _safe(exc, logger, "takeaway.backup_run")}))
             return _fail("E_BACKUP_START_FAILED", 500)
         return jsonify({"ok": True, **doc}), 202
+
+    @app.route("/api/takeaway/new/apply", methods=["POST"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_new_apply():
+        """按规则处理 data/ 顶层新增（无 LLM）：noise→DATA_NEVER，baseline→顶层基线
+
+        不自动处理 ask_owner（规则判不了的），响应里原样返回，交给 Owner/LLM。
+        改的是仓库源码与 committed 基线 ⇒ 返回 commit_required，由人 review 后提交。
+        """
+        body = request.get_json(silent=True) or {}
+        names = body.get("names")
+        if names is not None and not isinstance(names, list):
+            return _fail("E_TAKEAWAY_BAD_ITEM", 400)
+        if names is not None:
+            names = [str(n) for n in names if str(n).strip()]
+            if not names:
+                return _fail("E_TAKEAWAY_BAD_ITEM", 400)
+        # 构建中不改源码/基线：正在读文件的构建会拿到半套规则
+        try:
+            for prof in ("full", "clone"):
+                if str(read_status(prof).get("status") or "") == "running":
+                    return _fail("E_TAKEAWAY_RUNNING")
+        except Exception:  # noqa: BLE001 状态读不到 ⇒ 不拦（apply 自身还有语法闸）
+            pass
+        try:
+            res = _cat.apply_new_top_level(_cat.repo_root(), names=names)
+        except _cat.SelectionError as exc:
+            code = str(getattr(exc, "code", "") or "")
+            logger.warning(log_dict({"module_name": "routes_takeaway",
+                                     "action": "new.apply.reject", "code": code,
+                                     "msg": str(exc), "level": "WARNING"}))
+            return _fail(code if code in _TEXT else "E_TAKEAWAY_BAD_ITEM")
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway",
+                                   "action": "new.apply", "msg": _safe(exc, logger, "takeaway.new_apply")}))
+            return _fail("E_TAKEAWAY_APPLY_FAILED")
+        logger.info(log_dict({"module_name": "routes_takeaway", "action": "new.apply.applied",
+                              "data_never": len(res.get("data_never") or []),
+                              "baseline": len(res.get("baseline") or []),
+                              "needs_owner": len(res.get("needs_owner") or [])}))
+        return jsonify({"ok": True, **res}), 200
 
     @app.route("/api/takeaway/<profile>/cancel", methods=["POST"])
     @require_token

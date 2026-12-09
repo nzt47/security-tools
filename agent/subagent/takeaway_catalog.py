@@ -864,6 +864,233 @@ def takeaway_data_gate(root: str, *,
     }
 
 
+# ════════════════════════════════════════════════════════════════════
+#  新增归类与一键处理（2026-12-09，Owner：默认不调 LLM）
+# ════════════════════════════════════════════════════════════════════
+
+#: 噪声同族（DATA_NEVER 现有条目的形态；只用于**建议**，真正落地必须显式确认）
+NEW_NOISE_RE = re.compile(
+    r"^(?:"
+    r"_.*|.*(?:logs?|tmp|temp|cache|caches|exports?|reports?|backups?|snapshots?|shots?"
+    r"|artifacts?|art|ci|junit|probe|demo|test|tests|stress|simulation|mock|benchmark"
+    r"|traces?|metrics?|monitor|state|planning|maintenance)"
+    r".*)$",
+    re.IGNORECASE,
+)
+
+#: 顶层名里混了这些扩展名 ⇒ 不该按"运行期数据"静默兜底（规则判不了，交人/LLM）
+NEW_CODE_EXTS = (".py", ".ps1", ".sh", ".bat", ".cmd", ".exe", ".dll", ".js", ".ts", ".tsx")
+
+_NEW_APPLY_LOCK = threading.Lock()
+
+
+def new_top_level_impact(root: str, name: str) -> Dict[str, object]:
+    """一个 data/ 顶层新增名的真实影响面（文件数 / 字节 / 是否含代码）"""
+    rel = "data/" + str(name)
+    base = os.path.join(os.path.abspath(root), "data", str(name))
+    files: List[str] = []
+    if os.path.isfile(base):
+        files = [rel]
+    else:
+        for dirpath, _dirnames, filenames in os.walk(base):
+            for fn in filenames:
+                full = os.path.join(dirpath, fn)
+                r = os.path.relpath(full, root).replace(os.sep, "/")
+                if _is_excluded(r, DATA_NEVER) or is_secret_path(r):
+                    continue
+                files.append(r)
+    nbytes = 0
+    for r in files:
+        try:
+            nbytes += os.path.getsize(os.path.join(root, *r.split("/")))
+        except OSError:
+            pass
+    return {"files": len(files), "bytes": nbytes,
+            "has_code": any(os.path.splitext(r)[1].lower() in NEW_CODE_EXTS for r in files)}
+
+
+def classify_new_top_level(name: str, impact: Mapping[str, object]) -> str:
+    """无 LLM 三档：noise / ask_owner / baseline"""
+    if NEW_NOISE_RE.match(str(name)):
+        return "noise"
+    if impact.get("has_code") or int(impact.get("files") or 0) == 0:
+        return "ask_owner"
+    return "baseline"
+
+
+def new_top_level_report(root: str) -> Dict[str, object]:
+    """新增 data/ 顶层名 + 每条的规则建议（与 scripts/takeaway_new_report.py 同源）"""
+    gate = takeaway_data_gate(root)
+    rows: List[Dict[str, object]] = []
+    for name in list(gate.get("unclassified") or []):
+        imp = new_top_level_impact(root, str(name))
+        bucket = classify_new_top_level(str(name), imp)
+        rows.append({"name": str(name), **imp, "suggestion": bucket})
+    counts = {"noise": 0, "baseline": 0, "ask_owner": 0}
+    for row in rows:
+        counts[str(row["suggestion"])] += 1
+    return {
+        "ok": bool(gate.get("ok")),
+        "baseline": gate.get("baseline"),
+        "baseline_error": gate.get("baseline_error"),
+        "new_count": int(gate.get("new_count") or 0),
+        "rows": rows,
+        "counts": counts,
+        "hint": gate.get("hint"),
+    }
+
+
+def render_data_never_source(source: str, names: Sequence[str]) -> str:
+    """把名字追加进 DATA_NEVER = (...)（返回新源码；调用方负责原子写）
+
+    只做**行级插入**，随后 ast.parse 复核；任何异常都不返回半成品。
+    已存在的名字跳过（幂等）；空名字/非顶层名（含 / ..）直接拒绝。
+    """
+    import ast as _ast
+    tree = _ast.parse(source)  # 先证明输入可解析，再谈插入
+    tuple_node = None
+    for node in tree.body:
+        if (isinstance(node, _ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], _ast.Name)
+                and node.targets[0].id == "DATA_NEVER"
+                and isinstance(node.value, _ast.Tuple)):
+            tuple_node = node
+            break
+    if tuple_node is None:
+        raise SelectionError("DATA_NEVER 不是顶层元组赋值", code="E_TAKEAWAY_IO")
+    existing = {str(e.value) for e in tuple_node.value.elts
+                if isinstance(e, _ast.Constant) and isinstance(e.value, str)}
+    wanted: List[str] = []
+    for raw in names:
+        name = str(raw or "").strip()
+        if not name or "/" in name or "\\" in name or name in (".", ".."):
+            raise SelectionError("非法的 data/ 顶层名：%r" % raw, code="E_TAKEAWAY_BAD_ITEM")
+        entry = "data/" + name
+        if entry in existing or entry in wanted:
+            continue
+        wanted.append(entry)
+    if not wanted:
+        return source
+    lines = source.splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if line.strip() == "DATA_NEVER = ("]
+    if len(starts) != 1:
+        raise SelectionError("DATA_NEVER 定义不是唯一的顶层元组", code="E_TAKEAWAY_IO")
+    start = starts[0]
+    ends = [i for i in range(start + 1, len(lines)) if lines[i].rstrip() == ")"]
+    if not ends:
+        raise SelectionError("DATA_NEVER 元组没有闭合行", code="E_TAKEAWAY_IO")
+    end = ends[0]
+    insert = ["    # 2026-12-09 新增盘点一键处理（Owner 确认）：\n"]
+    insert += ['    "%s",\n' % entry for entry in wanted]
+    new_source = "".join(lines[:end] + insert + lines[end:])
+    _ast.parse(new_source)  # 语法闸：宁可 500，也不写坏模块
+    return new_source
+
+
+def _write_text_atomic(path: str, text: str) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
+def apply_new_top_level(root: str, names: Optional[Sequence[str]] = None, *,
+                        allow_owner: bool = False,
+                        catalog_path: Optional[str] = None,
+                        baseline_path: Optional[str] = None,
+                        update_memory: bool = True,
+                        verify: bool = True) -> Dict[str, object]:
+    """按规则落地 noise / baseline 两类新增（不碰 ask_owner）
+
+    安全边界：
+      * 只接受**当前报告里真实存在**的顶层名（客户端不能编名字）；
+      * 先写临时文件再 os.replace；任一步失败回滚两个文件与内存；
+      * ask_owner 永远不自动处理（除非 allow_owner=True，由调用方显式承担）。
+    """
+    root = os.path.abspath(root)
+    report = new_top_level_report(root)
+    rows = {str(r["name"]): r for r in report["rows"]}
+    requested = None
+    if names is not None:
+        requested = {str(n).strip() for n in names if str(n).strip()}
+        unknown = sorted(requested - set(rows))
+        if unknown:
+            raise SelectionError("未知的 data/ 顶层名：%s" % "、".join(unknown[:5]),
+                                 code="E_TAKEAWAY_BAD_ITEM")
+    chosen = [r for name, r in rows.items() if requested is None or name in requested]
+    noise = [str(r["name"]) for r in chosen if r["suggestion"] == "noise"]
+    baseline = [str(r["name"]) for r in chosen if r["suggestion"] == "baseline"]
+    owner = [str(r["name"]) for r in report["rows"] if r["suggestion"] == "ask_owner"]
+    if allow_owner:
+        baseline += owner
+        owner = []
+    if not noise and not baseline:
+        if owner:
+            raise SelectionError("这些新增规则判不了，需要 Owner/LLM 拍板：%s"
+                                 % "、".join(owner[:8]), code="E_TAKEAWAY_NEEDS_OWNER")
+        return {"ok": True, "applied": [], "data_never": [], "baseline": [],
+                "needs_owner": [], "changed": [], "verify": report}
+
+    cat_path = catalog_path or os.path.abspath(__file__)
+    base_path = baseline_path or os.path.join(root, *DATA_TOP_LEVEL_BASELINE.split("/"))
+    with _NEW_APPLY_LOCK:
+        src_old = None
+        base_old = None
+        try:
+            if noise:
+                with open(cat_path, "r", encoding="utf-8", newline="") as fh:
+                    src_old = fh.read()
+                _write_text_atomic(cat_path, render_data_never_source(src_old, noise))
+            if baseline:
+                base = load_data_top_level_baseline(root)
+                if base.get("error"):
+                    raise SelectionError(str(base["error"]), code="E_TAKEAWAY_IO")
+                try:
+                    with open(base_path, "r", encoding="utf-8", newline="") as fh:
+                        base_old = fh.read()
+                except OSError:
+                    base_old = None
+                names_now = sorted({str(n) for n in (base.get("names") or [])} | set(baseline))
+                doc = {
+                    "format": DATA_TOP_LEVEL_FORMAT,
+                    "note": ("这些 data/ 顶层名当前都交给 data_rest 兜底带走（已确认可接受）。"
+                             "新增顶层名默认告警：要么加目录条目（include），要么进 DATA_NEVER，"
+                             "确认就该兜底后再 --write 重生成并提交。"),
+                    "fold": str(base.get("fold") or "digits"),
+                    "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                    "names": names_now,
+                }
+                _write_text_atomic(base_path,
+                                   json.dumps(doc, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+            if update_memory and noise:
+                global DATA_NEVER
+                DATA_NEVER = tuple(DATA_NEVER) + tuple("data/" + n for n in noise)
+        except Exception:
+            # 回滚：文件恢复原字节；内存不动（写成功后才改）
+            if src_old is not None:
+                try:
+                    _write_text_atomic(cat_path, src_old)
+                except OSError:
+                    pass
+            if base_old is not None:
+                try:
+                    _write_text_atomic(base_path, base_old)
+                except OSError:
+                    pass
+            raise
+    after = new_top_level_report(root) if verify else report
+    return {
+        "ok": True,
+        "applied": noise + baseline,
+        "data_never": noise,
+        "baseline": baseline,
+        "needs_owner": owner,
+        "changed": ([os.path.relpath(cat_path, root).replace(os.sep, "/")] if noise else [])
+                   + ([os.path.relpath(base_path, root).replace(os.sep, "/")] if baseline else []),
+        "commit_required": True,
+        "verify": after,
+    }
+
 def is_secret_path(rel: str) -> bool:
     """密钥类文件：绝不当代码带走（.env 只走 env 条目；.example 除外）"""
     rel = _norm(rel)

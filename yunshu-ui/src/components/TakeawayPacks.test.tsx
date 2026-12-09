@@ -163,6 +163,46 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(screen.getByTestId('takeaway-alert-deps-detail')).toHaveTextContent('newpkg')
   })
 
+
+  it('新增提醒：按建议处理只提交 noise/baseline，ask_owner 保留并在结果里点名', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') {
+        return {
+          ...CATALOG,
+          alerts: {
+            data_top_level: {
+              ok: false, new_count: 3, unclassified: ['tmp_logs', 'biz_new', 'code_x'], hint: 'x',
+              rows: [
+                { name: 'tmp_logs', files: 2, bytes: 2048, has_code: false, suggestion: 'noise' },
+                { name: 'biz_new', files: 3, bytes: 4096, has_code: false, suggestion: 'baseline' },
+                { name: 'code_x', files: 1, bytes: 100, has_code: true, suggestion: 'ask_owner' },
+              ],
+              actionable: 2, owner_count: 1,
+            },
+            dependencies: { stale: false, missing: [], pack: 'repo', built_at: null },
+          },
+        }
+      }
+      return { status: 'idle' }
+    })
+    hub.hubPost.mockResolvedValueOnce({
+      ok: true, applied: ['tmp_logs', 'biz_new'], data_never: ['tmp_logs'],
+      baseline: ['biz_new'], needs_owner: ['code_x'],
+      changed: ['agent/subagent/takeaway_catalog.py', 'config/takeaway_data_top_level.json'],
+    })
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-apply-open')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-apply-open')).toHaveTextContent('按建议处理（2）')
+    expect(screen.getByTestId('takeaway-alert-suggestions')).toHaveTextContent('code_x')
+    fireEvent.click(screen.getByTestId('takeaway-apply-open'))
+    await waitFor(() => expect(screen.getByText('确认处理')).toBeInTheDocument())
+    fireEvent.click(screen.getByText('确认处理'))
+    await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith('/api/takeaway/new/apply',
+      { names: ['tmp_logs', 'biz_new'] }))
+    await waitFor(() => expect(screen.getByTestId('takeaway-apply-result')).toHaveTextContent('规则判不了'))
+    expect(screen.getByTestId('takeaway-apply-result')).toHaveTextContent('code_x')
+  })
   it('clone 卡写明「离线包默认带」的原因与代价（2026-12-09 口径修正）', async () => {
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-clone-offline-note')).toBeInTheDocument())

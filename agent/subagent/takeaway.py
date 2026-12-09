@@ -67,7 +67,7 @@ PROFILE_LABELS: Dict[str, str] = {
 #: 内容目录是**单一真源**（条目 / 默认集 / 校验都在 takeaway_catalog）
 #: 本模块只负责：按条目选文件 → 装成 TakeawaySelection → 写 manifest。
 _CODE_EXCLUDE = _cat.CODE_EXCLUDE
-_DATA_NEVER = _cat.DATA_NEVER
+# DATA_NEVER 不在这里做快照：一键处理会在运行中追加条目，快照会让本次构建看不到新规则。
 
 
 @dataclass
@@ -263,7 +263,7 @@ def takeaway_resolve_selection(repo_root: str, profile: str, *,
         # ── 运行期数据 / 前端产物：按路径展开 ──
         found: List[str] = []
         for rel in item.globs:
-            if _is_excluded(rel, _DATA_NEVER):
+            if _is_excluded(rel, _cat.DATA_NEVER):
                 sel.excluded[_norm(rel)] = "按口径不带（日志/回放/导出/临时）"
                 continue
             if not _exists(root, rel):
@@ -287,7 +287,7 @@ def takeaway_resolve_selection(repo_root: str, profile: str, *,
             if str(rel).strip() == "*":
                 continue
             sel.excluded.setdefault(_norm(rel), reason)
-    for rel in _DATA_NEVER:
+    for rel in _cat.DATA_NEVER:
         if _exists(root, rel):
             sel.excluded.setdefault(_norm(rel), "按口径不带（日志/回放/导出/临时）")
 
