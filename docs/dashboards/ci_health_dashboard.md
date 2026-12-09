@@ -321,6 +321,7 @@
 | 2026-12-09 | `9480da1` | 100.0% (10/10) | 0 | 0 | 66.90 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-09 | `3946290` | 100.0% (10/10) | 0 | 0 | 50.30 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-09 | `08dc1ae` | 100.0% (10/10) | 0 | 0 | 60.19 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
+| 2026-12-09 | `2fbba65` | 100.0% (10/10) | 0 | 0 | 58.23 | — | 0 | ↑ | fix(tools): Saga 记录工具调用 trace_id，补齐事故卡 trace 要素 |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
