@@ -18,6 +18,7 @@ import DistillPanel from './DistillPanel'
 import ReviewPanel from './ReviewPanel'
 import MemoryDraftPanel from './MemoryDraftPanel'
 import TransformQueueDialog from '../../../components/TransformQueueDialog'
+import SkillCardsDialog from '../../../components/SkillCardsDialog'
 import IngestionHelp from '../../../components/IngestionHelp'
 import {
   commitIngestion,
@@ -113,6 +114,8 @@ export default function IngestionPage() {
   const [sourceShown, setSourceShown] = useState(SOURCE_PAGE)
   const [batchBusy, setBatchBusy] = useState('')
   const [batchRows, setBatchRows] = useState<BatchRow[]>([])
+  // 能力卡（元生功能）：由「1. 选择来源」的次要链接打开，见下方 SkillCardsDialog
+  const [cardsOpen, setCardsOpen] = useState(false)
   // ── 联机帮助（使用手册）──
   // 首次进入给一条可关闭的提示（不自动弹窗：弹窗会挡住「预览计划」第一跳）。
   const HELP_SEEN_KEY = 'cp.ingestion.helpSeen.v1'
@@ -446,6 +449,19 @@ export default function IngestionPage() {
                 )}
               </>
             )}
+
+            {/* 【2026-12-10】次要链接（**不是第二个入口**）：判断"这条值不值得导入 /
+                会不会和元生功能重复"，答案在能力卡的「元生功能 · 重叠」视图里。
+                能力卡的主入口仍在技能中心（导航唯一），这里只把它按"当前决策"打开到重叠页签。 */}
+            <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-slate-800 pt-2 text-micro text-slate-500">
+              不确定会不会和已有能力重复？
+              <Button type="button" variant="ghost" size="xs" onClick={() => setCardsOpen(true)}
+                aria-label="先看能力卡元生功能与重叠"
+                hint="打开能力卡 · 元生功能：看智能体天生就会做的事，以及「技能 × 元生功能」的疑似重复清单（只读）">
+                先看能力卡 · 元生功能与重叠
+                <ArrowRight size={11} />
+              </Button>
+            </div>
           </Card>
 
           <Card title="能力获取源" actions={(
@@ -798,6 +814,9 @@ export default function IngestionPage() {
       </div>
       </div>
       {helpNode}
+      {/* 能力卡（元生功能页签）—— 由「1. 选择来源」的次要链接打开；**不新增导航入口**，
+          主入口仍在技能中心（导航唯一）。 */}
+      <SkillCardsDialog open={cardsOpen} initialTab="native" onClose={() => setCardsOpen(false)} />
     </div>
   )
 }

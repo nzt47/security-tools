@@ -63,7 +63,12 @@ type OverlapStats = {
   why_empty?: string
 }
 
-type Props = { open: boolean; onClose: () => void }
+type Props = {
+  open: boolean
+  onClose: () => void
+  /** 打开时落在哪个 Tab：skill = LLM 技能卡（技能中心默认），native = 元生功能 + 重叠清单 */
+  initialTab?: 'skill' | 'native'
+}
 
 const STATUS_STYLE: Record<string, string> = {
   ok: 'border-emerald-800/60 text-emerald-300',
@@ -85,8 +90,10 @@ function Section({ title, items }: { title: string; items: string[] }) {
   )
 }
 
-export default function SkillCardsDialog({ open, onClose }: Props) {
-  const [tab, setTab] = useState<'skill' | 'native'>('skill')
+export default function SkillCardsDialog({ open, onClose, initialTab = 'skill' }: Props) {
+  // 【2026-12-10】初值就用调用方要的 Tab：能力获取页的「先看会不会重复」直接落到
+  //   元生功能 + 重叠清单，不必先加载一遍技能卡再让人手点。
+  const [tab, setTab] = useState<'skill' | 'native'>(initialTab)
   const [cards, setCards] = useState<Card[]>([])
   const [groups, setGroups] = useState<NativeGroup[]>([])
   const [overlaps, setOverlaps] = useState<Overlap[]>([])
@@ -148,6 +155,11 @@ export default function SkillCardsDialog({ open, onClose }: Props) {
       setLoading(false)
     }
   }, [])
+
+  // 每次打开按调用方要求的 Tab 落位（先看技能卡、再看重叠，各就各位）
+  useEffect(() => {
+    if (open) setTab(initialTab)
+  }, [open, initialTab])
 
   useEffect(() => {
     if (!open) return

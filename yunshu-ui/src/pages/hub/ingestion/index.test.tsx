@@ -53,6 +53,7 @@ function result(overrides: Record<string, unknown> = {}) {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   api.fetchIngestionSources.mockReset()
   api.previewIngestion.mockReset()
   api.commitIngestion.mockReset()
@@ -310,3 +311,29 @@ describe('IngestionPage', () => {
     expect(screen.getByRole('tab', { name: '草稿评审' }).getAttribute('aria-selected')).toBe('true')
   })
 })
+
+  it('次要链接「先看能力卡」：直接落在「元生功能」，且不先拉一遍技能卡', async () => {
+    // 【2026-12-10】能力卡的主入口在技能中心（导航唯一）；获取页只放一条**次要链接**，
+    //   回答"要不要导入、会不会和元生功能重复"。判据两面：
+    //   ① 打开后 Tab 必须是「元生功能」（点进来就是为了看重叠，不该再让他点一次）；
+    //   ② 只请求 native-functions，**不请求 /cards** —— 否则等于多拉一份用不上的数据。
+    setup()
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (String(url).includes('native-functions')
+        ? { ok: true, groups: [], overlaps: [], stats: null, vector: null, vector_overlaps: [] }
+        : { ok: true, cards: [] }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    fireEvent.click(await screen.findByRole('button', { name: '先看能力卡元生功能与重叠' }))
+    expect(await screen.findByText('我到底有哪些能力')).toBeTruthy()
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /元生功能/ }).getAttribute('aria-selected')).toBe('true')
+    })
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]))
+    expect(urls.some((u) => u.includes('native-functions'))).toBe(true)
+    expect(urls.some((u) => u.includes('/api/skills-mgmt/cards'))).toBe(false)
+  })
+
