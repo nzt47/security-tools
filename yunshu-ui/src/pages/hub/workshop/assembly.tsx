@@ -16,7 +16,7 @@
  * 在本页给一个"选主线"的下拉会暗示它能决定工具集，那是假的 ⇒ 只作只读说明。
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, ClipboardCopy, Hammer, Loader2, Rocket, ShieldCheck, Users } from 'lucide-react'
+import { ChevronDown, ChevronRight, ClipboardCopy, Hammer, Loader2, Rocket, Save, ShieldCheck, Users } from 'lucide-react'
 import { Badge, Button, Card, ErrorBox, hubPost, Input, Loading, SectionTitle, Select, Textarea } from '../components/ui'
 import { Card as UiCard } from '@/components/ui'
 import { SUBAGENT_CREATE, SUBAGENT_LIST } from '@/api/endpoints'
@@ -26,7 +26,13 @@ import {
   EMPTY_ASSEMBLE_FORM,
   buildCreatePayload,
   fetchSovereignty,
+  fetchSubagentTemplates,
+  saveSubagentTemplate,
+  deleteSubagentTemplate,
+  templateToForm,
+  buildTemplatePayload,
   type AssembleForm,
+  type SubagentTemplate,
   type SovereigntyFace,
   type SovereigntyReport,
 } from '@/lib/subagentApi'
@@ -61,13 +67,10 @@ interface ListLite { role?: RoleCatalogLite; llm?: LlmCatalogLite }
 
 const PERMISSIONS = ['read', 'write', 'execute', 'network', 'system']
 
-/** 起点模板：只填**已接线**的字段（出现未接线字段即视为假绿，由用例拦） */
-const TEMPLATES: { key: string; label: string; hint: string; form: Partial<AssembleForm> }[] = [
-  { key: 'blank', label: '空白', hint: '最小权限：只读 + 默认档', form: {} },
-  { key: 'code_review', label: '代码审查', hint: '受控角色 + 只读', form: { roleTemplate: 'code_review' } },
-  { key: 'research', label: '资料调研', hint: '受控角色 + 只读', form: { roleTemplate: 'research' } },
-  { key: 'sandboxed', label: '隔离执行', hint: '短 TTL（执行后端 S5 才可切换，当前如实标注）', form: { ttlSeconds: '60' } },
-]
+/** 起点模板的**唯一真源是后端**（config/subagent_templates 内置 + data/ 用户保存）。
+ *  【2026-12-10 为什么删掉前端常量】原来四个模板写死在这里：调好的配方关掉页面就没了，
+ *  也没法"把这个分身再开一个"。现在列表走 GET /api/subagent/templates；
+ *  接口失败就如实显示错误，**不用前端常量兜底**（兜底会让人以为模板还在）。 */
 
 const STATE_COLOR: Record<string, 'green' | 'amber' | 'slate'> = {
   owned: 'green',
@@ -187,6 +190,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         setRoleCatalog(d?.role ?? null); setLlmCatalog(d?.llm ?? null)
       }),
       fetchSovereignty().then(setSovereignty),
+      fetchSubagentTemplates().then(setTemplates).catch((e) => setTplError(String(e))),
       // 与「主线档案」同源：active 决定委派时的工具集（本页只读，不提供"选主线"）
       fetchLines().then((r) => setActiveLine(r?.active ?? null)).catch(() => setActiveLine(undefined)),
     ]).then((results) => {
@@ -233,9 +237,43 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
     setMessage('已套用方案「' + s.title + '」' + (form.roleMode === 'template' ? '，档位已切到「模板 + 自由文本（进约束）」' : ''))
   }
 
-  const applyTemplate = (t: (typeof TEMPLATES)[number]) => {
-    setForm({ ...EMPTY_ASSEMBLE_FORM, permissions: ['read'], ...t.form })
-    setMessage('')
+  const [templates, setTemplates] = useState<SubagentTemplate[]>([])
+  const [tplError, setTplError] = useState('')
+  const [tplBusy, setTplBusy] = useState(false)
+  const [tplId, setTplId] = useState('')
+  const [tplTitle, setTplTitle] = useState('')
+
+  const loadTemplates = () => {
+    setTplError('')
+    fetchSubagentTemplates()
+      .then(setTemplates)
+      .catch((e) => { setTemplates([]); setTplError(String(e)) })
+  }
+
+  const applyTemplate = (t: SubagentTemplate) => {
+    setForm({ ...EMPTY_ASSEMBLE_FORM, permissions: ['read'], ...templateToForm(t) })
+    setMessage('已套用模板「' + t.title + '」' + (t.builtin ? '（内置只读）' : ''))
+  }
+
+  /** 删除自己的模板（内置模板只读：后端 409，这里不出按钮） */
+  const removeTemplate = async (id: string) => {
+    setTplError('')
+    try {
+      await deleteSubagentTemplate(id)
+      setMessage('已删除模板「' + id + '」')
+      loadTemplates()
+    } catch (e) { setTplError(String(e)) }
+  }
+
+  /** 把当前表单存成模板：只收有消费者的字段（buildTemplatePayload 与后端白名单同源） */
+  const saveTemplate = async () => {
+    setTplError(''); setTplBusy(true)
+    try {
+      const rec = await saveSubagentTemplate(buildTemplatePayload(form, { id: tplId, title: tplTitle }))
+      setMessage('已保存模板「' + rec.title + '」（' + rec.id + '）')
+      setTplId(''); setTplTitle('')
+      loadTemplates()
+    } catch (e) { setTplError(String(e)) } finally { setTplBusy(false) }
   }
 
   const create = async () => {
@@ -266,9 +304,16 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Hammer size={14} className="text-cyan-400" />
         <span className="text-xs text-slate-500">起点模板：</span>
-        {TEMPLATES.map((t) => (
-          <Button key={t.key} type="button" onClick={() => applyTemplate(t)} hint= {t.hint} data-testid={'assembly-template-' + t.key} variant="default" size="xs">{t.label}</Button>
+        {templates.map((t) => (
+          <Button key={t.id} type="button" onClick={() => applyTemplate(t)}
+            hint={(t.description || '') + (t.builtin ? '（内置只读）' : '（已保存的模板）')}
+            data-testid={'assembly-template-' + t.id} variant="default" size="xs">{t.title}</Button>
         ))}
+        {tplError && (
+          <span className="text-caption text-amber-400" data-testid="assembly-templates-error">
+            模板加载失败：{tplError}（**不用前端常量兜底**，避免以为是后端模板）
+          </span>
+        )}
         <span className="ml-auto flex items-center gap-1">
           <Button type="button" onClick={expandAll} variant="default" size="xs" data-testid="assembly-expand-all" hint="展开全部六步">全部展开</Button>
           <Button type="button" onClick={collapseAll} variant="default" size="xs" data-testid="assembly-collapse-all" hint="全部收起成只显示标题的细条">全部收起</Button>
@@ -472,6 +517,47 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 <Button type="button" onClick={create} disabled={busy || !form.name.trim()} data-testid="assembly-create" variant="primary" size="sm">{busy ? <Loader2 size={14} className="animate-spin" /> : <Rocket size={14} />} 生成分身</Button>
                 <span className="text-caption text-slate-600">预览即真实请求体（同一序列化函数）</span>
               </div>
+
+              {/* 存为模板（P1，2026-12-10）：把这套配方固化下来，下次一键套用。
+                  只存**有消费者**的字段（角色/档位/权限/记忆档/模型/TTL）；
+                  工具/技能/窗口不存 —— 它们由激活主线在委派时决定（见页面头注释）。 */}
+              <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2"
+                data-testid="assembly-save-template">
+                <div className="flex flex-col gap-1">
+                  <span className="text-micro text-slate-500">模板 id</span>
+                  <Input size="sm" value={tplId} onChange={(e) => setTplId(e.target.value)}
+                    data-testid="assembly-tpl-id" placeholder="my-review（小写/数字/-/_）" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-micro text-slate-500">显示名</span>
+                  <Input size="sm" value={tplTitle} onChange={(e) => setTplTitle(e.target.value)}
+                    data-testid="assembly-tpl-title" placeholder="我的审查" />
+                </div>
+                <Button type="button" variant="accent" size="xs" onClick={() => void saveTemplate()}
+                  disabled={tplBusy || !tplId.trim() || !tplTitle.trim()}
+                  data-testid="assembly-tpl-save"
+                  hint="把当前这套配置存成模板（只存有消费者的字段）。同 id 会覆盖你自己的模板；内置模板只读。">
+                  {tplBusy ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} 存为模板
+                </Button>
+                <span className="text-micro text-slate-600">存到 data/subagent_templates/；内置模板在 config/ 只读</span>
+              </div>
+              {/* 我保存的模板：可删（内置模板只读，不出删除按钮） */}
+              {templates.some((t) => !t.builtin) && (
+                <div className="flex flex-wrap items-center gap-2 text-micro text-slate-500" data-testid="assembly-my-templates">
+                  <span>我保存的模板：</span>
+                  {templates.filter((t) => !t.builtin).map((t) => (
+                    <span key={t.id} className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-0.5">
+                      {t.title}
+                      <Button type="button" variant="ghost" size="icon-sm"
+                        aria-label={'删除模板 ' + t.id}
+                        onClick={() => void removeTemplate(t.id)}
+                        hint={'删除用户模板「' + t.title + '」（内置模板只读，不能删）'}>
+                        ×
+                      </Button>
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-caption text-slate-500">
                 可带走（bundle 导出/导入）已接线；离线包构建/下载已搬到「带走 / 自复制」；离线运行：local 推理已接线、container 需镜像内对端；
                 离线依赖清单 <code>environment.offline_ready</code> 是**覆盖判定**（用

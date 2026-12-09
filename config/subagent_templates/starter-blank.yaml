@@ -1,0 +1,15 @@
+# 内置模板（只读）：最小权限的起点。改这里 = 改默认配方，必须随代码评审一起走。
+schema_version: 1
+id: starter-blank
+version: 1
+title: 空白
+description: 最小权限：只读 + 默认角色 + assistant 主线（20 个工具、16K 窗口）。不确定时的起点。
+identity:
+  role_template: generic_readonly
+  role_mode: template
+governance:
+  permissions: [read]
+  memory_mode: none
+runtime:
+  model_id: ''
+  ttl_seconds: 0

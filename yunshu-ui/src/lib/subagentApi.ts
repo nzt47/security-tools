@@ -14,7 +14,7 @@
  */
 
 import { request } from './apiClient'
-import { SUBAGENT_CAPABILITIES } from '@/api/endpoints'
+import { SUBAGENT_CAPABILITIES, SUBAGENT_TEMPLATES, subagentTemplate } from '@/api/endpoints'
 import { normalizeTopics } from '@/lib/topics'  // 词表唯一来源（与后端 agent/topics.py 对拍）
 
 // ═══════════════════════════════════════════════════════════
@@ -203,4 +203,98 @@ export function buildRoleUpdatePayload(draft: RoleDraft): Record<string, unknown
   if (text) body.role_text = text
   else if (!template || mode === 'template' || draft.clearText) body.role_text = ''
   return body
+}
+
+// ═══════════════════════════════════════════════════════════
+//  分身模板（P1，2026-12-10）
+// ------------------------------------------------------------------
+//  【为什么类型这么窄】模板只收**有消费者的字段**（后端 agent/subagent/templates.py
+//  的 FIELD_CONSUMERS 是权威）：身份（角色模板/档位/自由文本）、治理（权限/记忆档）、
+//  运行时（模型/TTL）。capability（工具/技能/窗口）故意不在模板里 ——
+//  SubagentConfig 没有 line_id，委派时的工具集来自请求的 line 或当前激活主线，
+//  写进模板就是"填了不生效"。
+// ═══════════════════════════════════════════════════════════
+
+export interface SubagentTemplate {
+  schema_version?: number
+  id: string
+  version?: number
+  title: string
+  description?: string
+  builtin?: boolean
+  identity?: { role_template?: string; role_mode?: string; role_text?: string }
+  governance?: { permissions?: string[]; memory_mode?: string }
+  runtime?: { model_id?: string; ttl_seconds?: number }
+}
+
+/** 读模板列表（内置只读 + 用户可改）。失败抛出，由页面如实显示 —— 不静默用前端常量兜底。 */
+export async function fetchSubagentTemplates(): Promise<SubagentTemplate[]> {
+  const res = await request<{ ok?: boolean; templates?: SubagentTemplate[] }>(SUBAGENT_TEMPLATES)
+  return Array.isArray(res?.templates) ? res.templates : []
+}
+
+/** 模板 → 表单（只映射表单能表达的字段；表达不了的字段不会出现在模板里） */
+export function templateToForm(t: SubagentTemplate): Partial<AssembleForm> {
+  const perms = t.governance?.permissions?.length ? t.governance.permissions : ['read']
+  const ttl = t.runtime?.ttl_seconds
+  return {
+    roleTemplate: t.identity?.role_template || '',
+    roleMode: t.identity?.role_mode || 'template',
+    roleText: t.identity?.role_text || '',
+    modelId: t.runtime?.model_id || '',
+    permissions: perms,
+    ttlSeconds: ttl ? String(ttl) : '',
+    memoryMode: t.governance?.memory_mode === 'brokered' ? 'brokered' : '',
+  }
+}
+
+/**
+ * 表单 → 模板请求体（保存用）。
+ *
+ * 【两条如实】① 默认档不带 role_text（后端默认档给非空值会 400，带空串等于替用户表态）；
+ * ② 记忆档只有 brokered 会发出去，其余按 none（与创建请求同一口径）。
+ */
+export function buildTemplatePayload(
+  form: AssembleForm,
+  meta: { id: string; title: string; description?: string },
+): Record<string, unknown> {
+  const ttl = form.ttlSeconds.trim()
+  return {
+    schema_version: 1,
+    id: meta.id.trim(),
+    version: 1,
+    title: meta.title.trim(),
+    description: (meta.description || '').trim(),
+    identity: {
+      role_template: form.roleTemplate.trim(),
+      role_mode: form.roleMode,
+      role_text: form.roleMode === 'template' ? '' : form.roleText,
+    },
+    governance: {
+      permissions: form.permissions.length ? form.permissions : ['read'],
+      memory_mode: form.memoryMode === 'brokered' ? 'brokered' : 'none',
+    },
+    runtime: { model_id: form.modelId.trim(), ttl_seconds: ttl ? Number(ttl) : 0 },
+  }
+}
+
+/** 保存模板（同 id = 覆盖；内置模板后端回 409） */
+export async function saveSubagentTemplate(payload: Record<string, unknown>): Promise<SubagentTemplate> {
+  const res = await request<{ ok?: boolean; template?: SubagentTemplate; issues?: string[]; error?: string }>(
+    SUBAGENT_TEMPLATES,
+    { method: 'POST', body: payload },
+  )
+  if (!res || !res.template) {
+    const issues = Array.isArray(res?.issues) ? res.issues.join('；') : ''
+    throw new Error((res?.error || '模板保存失败') + (issues ? ('：' + issues) : ''))
+  }
+  return res.template
+}
+
+/** 删除用户模板（内置模板后端回 409）。 */
+export async function deleteSubagentTemplate(id: string): Promise<void> {
+  const res = await request<{ ok?: boolean; error?: string }>(subagentTemplate(id), {
+    method: 'DELETE',
+  })
+  if (res && res.ok === false) throw new Error(res.error || '删除失败')
 }

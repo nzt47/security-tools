@@ -1,0 +1,15 @@
+# 内置模板（只读）：资料调研 —— 调研角色 + knowledge 主线（27 个工具、128K 窗口、带知识主题）。
+schema_version: 1
+id: research
+version: 1
+title: 资料调研
+description: 只读调研与对照，结论带出处；knowledge 主线给 27 个工具与 128K 窗口，记忆只读 general + knowledge。
+identity:
+  role_template: research
+  role_mode: template
+governance:
+  permissions: [read]
+  memory_mode: none
+runtime:
+  model_id: ''
+  ttl_seconds: 0

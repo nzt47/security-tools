@@ -1,0 +1,15 @@
+# 内置模板（只读）：代码审查 —— 受控角色 + 只读 + dev 主线（工具更全，32K 窗口）。
+schema_version: 1
+id: code-review
+version: 1
+title: 代码审查
+description: 只读审查 diff / 文件，产出可复核清单；dev 主线提供 24 个工具与 32K 窗口。
+identity:
+  role_template: code_review
+  role_mode: template
+governance:
+  permissions: [read]
+  memory_mode: none
+runtime:
+  model_id: ''
+  ttl_seconds: 0

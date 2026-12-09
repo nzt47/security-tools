@@ -65,6 +65,10 @@ export const SKILLS_MGMT_REVIEW_THRESHOLDS = '/api/skills-mgmt/review/thresholds
 export const SKILLS_MGMT_META_CATEGORIES = '/api/skills-mgmt/meta/categories';
 /** 能力卡（L1）：每条 LLM 技能一张卡 —— 触发/步骤/参数/示例/约束 */
 export const SKILLS_MGMT_CARDS = '/api/skills-mgmt/cards';
+
+/** 分身模板（P1）：内置 config/ 只读 + 用户 data/ 可改 */
+export const SUBAGENT_TEMPLATES = '/api/subagent/templates';
+export const subagentTemplate = (id: string) => `/api/subagent/templates/${encodeURIComponent(id)}`
 /** 元生功能：内置工具 + 常驻机制，以及「技能 × 元生功能」重叠提示 */
 export const SKILLS_MGMT_NATIVE = '/api/skills-mgmt/native-functions';
 /** 转化队列（P4）：data/ingestion/transforms/ 的归档 —— 判定 / 审核 / 卡片 / 落地目标 */

@@ -764,6 +764,94 @@ def register_routes(app, state):
         except Exception as e:  # noqa: BLE001 投影失败不得让整页挂掉
             return _fail(e, log="能力投影失败")
 
+
+    # ══════════════════════════════════════════════════════════════════
+    #  分身模板（P1，2026-12-10）
+    # ------------------------------------------------------------------
+    #  为什么这组路由存在：组装台有四个"起点模板"，但它们是**前端常量** ——
+    #  用户调好的配方关掉页面就没了，也没法"把这个分身再开一个"。
+    #  这里给模板一个文件落点（config/ 内置只读 + data/ 用户可改）+ 严格校验。
+    #  【为什么 GET 也要令牌】模板描述的是"一个分身能干什么"（角色/权限/主线），
+    #  属于能力面配置；与 /api/subagent/list 同口径，不给匿名读。
+    #  【为什么 PUT 不存在】P1 只做整份保存（POST 覆盖同 id），版本钉住在 P2。
+    # ══════════════════════════════════════════════════════════════════
+    @app.route("/api/subagent/templates")
+    @require_token
+    @trace_route("Subagent")
+    @log_request(show_response=False)
+    def api_subagent_templates():
+        """模板列表：内置（只读）+ 用户（可改可删），含 schema_version 供前端判兼容"""
+        try:
+            from agent.subagent import templates as _tpl
+
+            return jsonify({"ok": True, "templates": _tpl.list_templates(),
+                            "schema_version": _tpl.SCHEMA_VERSION})
+        except Exception as e:  # noqa: BLE001 列表失败不得让组装台整页挂掉
+            return _fail(e, log="模板列表失败")
+
+    @app.route("/api/subagent/templates/<template_id>")
+    @require_token
+    @trace_route("Subagent")
+    @log_request(show_response=False)
+    def api_subagent_template_detail(template_id):
+        """单条模板（组装台"套用"时读详情；不存在回 404 + 固定 error_code）"""
+        try:
+            from agent.subagent import templates as _tpl
+
+            rec = _tpl.get_template(template_id)
+            if not rec:
+                return jsonify({"ok": False, "error": "模板不存在",
+                                "error_code": "template_not_found"}), 404
+            return jsonify({"ok": True, "template": rec})
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, log="模板详情失败")
+
+    @app.route("/api/subagent/templates", methods=["POST"])
+    @require_token
+    @trace_route("Subagent")
+    @log_request(show_response=False)
+    def api_subagent_template_save():
+        """保存用户模板（同 id = 覆盖）。严格校验：未知字段/未知角色/未知主线一律 400。
+
+        【为什么先校验再保存】校验器是唯一口径（agent/subagent/templates.py），
+        路由不重复判定；问题列表原样回给前端逐条显示，不折成一句"参数错误"。
+        """
+        try:
+            from agent.subagent import templates as _tpl
+
+            payload = request.get_json(silent=True) or {}
+            issues = _tpl.validate_template(payload)
+            if issues:
+                return jsonify({"ok": False, "error": "模板校验未通过",
+                                "error_code": "template_invalid", "issues": issues}), 400
+            tid = str(payload.get("id") or "").strip()
+            if (_tpl.BUILTIN_DIR / (tid + ".yaml")).is_file():
+                return jsonify({"ok": False, "error": "内置模板只读，不能覆盖",
+                                "error_code": "template_builtin_readonly"}), 409
+            rec = _tpl.save_template(payload, actor="subagent.api")
+            return jsonify({"ok": True, "template": rec})
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, log="模板保存失败")
+
+    @app.route("/api/subagent/templates/<template_id>", methods=["DELETE"])
+    @require_token
+    @trace_route("Subagent")
+    @log_request(show_response=False)
+    def api_subagent_template_delete(template_id):
+        """删除用户模板（内置模板只读：409；不存在：404）"""
+        try:
+            from agent.subagent import templates as _tpl
+
+            if (_tpl.BUILTIN_DIR / (str(template_id) + ".yaml")).is_file():
+                return jsonify({"ok": False, "error": "内置模板只读，不能删除",
+                                "error_code": "template_builtin_readonly"}), 409
+            if not _tpl.delete_template(template_id, actor="subagent.api"):
+                return jsonify({"ok": False, "error": "模板不存在",
+                                "error_code": "template_not_found"}), 404
+            return jsonify({"ok": True, "deleted": str(template_id)})
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, log="模板删除失败")
+
     @app.route("/api/subagent/history")
     @trace_route("Subagent")
     @log_request(show_response=False)

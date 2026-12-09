@@ -38,6 +38,15 @@ const CAPABILITIES = {
   },
 }
 
+const TEMPLATES_PAYLOAD = {
+  ok: true, schema_version: 1,
+  templates: [
+    { schema_version: 1, id: 'starter-blank', version: 1, title: '空白', description: '最小权限', builtin: true, identity: { role_template: 'generic_readonly', role_mode: 'template', role_text: '' }, governance: { permissions: ['read'], memory_mode: 'none' }, runtime: { model_id: '', ttl_seconds: 0 } },
+    { schema_version: 1, id: 'code-review', version: 1, title: '代码审查', description: '受控角色 + 只读', builtin: true, identity: { role_template: 'code_review', role_mode: 'template', role_text: '' }, governance: { permissions: ['read'], memory_mode: 'none' }, runtime: { model_id: '', ttl_seconds: 0 } },
+    { schema_version: 1, id: 'sandboxed-run', version: 1, title: '隔离执行', description: '短 TTL', builtin: true, identity: { role_template: 'generic_readonly', role_mode: 'template', role_text: '' }, governance: { permissions: ['read', 'execute'], memory_mode: 'none' }, runtime: { model_id: '', ttl_seconds: 60 } },
+  ],
+}
+
 const postCalls: { url: string; body: Record<string, unknown> }[] = []
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   const u = String(url)
@@ -45,11 +54,16 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     let body: Record<string, unknown> = {}
     try { body = JSON.parse(String(init.body ?? '{}')) } catch { body = {} }
     postCalls.push({ url: u, body })
+    // 存模板：回显一条模板（保存函数要求响应里有 template）
+    if (u.includes('/api/subagent/templates')) {
+      return json({ ok: true, template: { ...body, builtin: false } })
+    }
     return json({ ok: true })
   }
   if (u.includes('/api/subagent/list')) return envelope(LIST_PAYLOAD)
   if (u.includes('/api/subagent/capabilities')) return json(CAPABILITIES)
   if (u.includes('/api/agent-lines')) return json({ ok: true, active: 'engineering', lines: [], broken: [] })
+  if (u.includes('/api/subagent/templates')) return json(TEMPLATES_PAYLOAD)
   return json({})
 })
 vi.stubGlobal('fetch', fetchMock)
@@ -127,7 +141,7 @@ describe('组装台 · 六步卡片可折叠成标题细条（2026-12-02 Owner �
 describe('组装台 · 生成与自解释', () => {
   it('起点模板「代码审查」把角色模板设为 code_review', async () => {
     await settle()
-    fireEvent.click(screen.getByTestId('assembly-template-code_review'))
+    fireEvent.click(screen.getByTestId('assembly-template-code-review'))
     expect((screen.getByTestId('assembly-role-template') as HTMLSelectElement).value).toBe('code_review')
   })
 
@@ -278,3 +292,21 @@ it('方案模板：选中角色后出现，点一套 ⇒ 填进自由文本并�
     await waitFor(() => expect(screen.getByTestId('assembly-message').textContent).toContain('sovereign-2'))
   })
 })
+
+  it('存为模板：只发有消费者的字段（不含工具/技能/窗口）', async () => {
+    await settle()
+    fireEvent.change(screen.getByTestId('assembly-tpl-id'), { target: { value: 'my-review' } })
+    fireEvent.change(screen.getByTestId('assembly-tpl-title'), { target: { value: '我的审查' } })
+    fireEvent.change(screen.getByTestId('assembly-role-template'), { target: { value: 'code_review' } })
+    fireEvent.click(screen.getByTestId('assembly-permission-write'))
+    fireEvent.click(screen.getByTestId('assembly-tpl-save'))
+    await waitFor(() => expect(postCalls.some((c) => c.url.includes('/api/subagent/templates'))).toBe(true))
+    const body = postCalls.find((c) => c.url.includes('/api/subagent/templates'))!.body as Record<string, unknown>
+    // 白名单：只有元数据 + 三个有消费者的段
+    expect(Object.keys(body).sort()).toEqual(['description', 'governance', 'id', 'identity', 'runtime', 'schema_version', 'title', 'version'])
+    expect(body).not.toHaveProperty('capability')
+    expect(body.identity).toMatchObject({ role_template: 'code_review', role_mode: 'template', role_text: '' })
+    expect(body.governance).toMatchObject({ permissions: ['read', 'write'], memory_mode: 'none' })
+    expect(body.runtime).toMatchObject({ model_id: '', ttl_seconds: 0 })
+  })
+
