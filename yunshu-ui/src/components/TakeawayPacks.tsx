@@ -40,6 +40,7 @@ import {
   TAKEAWAY_AUTOPILOT,
   TAKEAWAY_AUTOPILOT_CANCEL,
   TAKEAWAY_AUTOPILOT_STATUS,
+  TAKEAWAY_NEW_DECIDE,
   TAKEAWAY_PROFILES,
   TAKEAWAY_STATUS,
 } from '@/api/endpoints'
@@ -262,6 +263,7 @@ export default function TakeawayPacks() {
   const [autoStarting, setAutoStarting] = useState(false)
   const [autoDoc, setAutoDoc] = useState<AutoDoc | null>(null)
   const [autoMsg, setAutoMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
+  const [deciding, setDeciding] = useState('')
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -415,6 +417,25 @@ export default function TakeawayPacks() {
       setAutoMsg({ tone: 'warn', text: '已取消一键到底（已生成的部分保留）。' })
     } catch (e) {
       setAutoMsg({ tone: 'err', text: '取消失败：' + (e instanceof Error ? e.message : String(e)) })
+    }
+  }
+
+  const decideOwner = async (name: string, decision: 'baseline' | 'data_never') => {
+    setDeciding(name + ':' + decision)
+    try {
+      await hubPost(TAKEAWAY_NEW_DECIDE, { name, decision })
+      setAutoMsg({
+        tone: 'ok',
+        text: '已处置 data/' + name + '：'
+          + (decision === 'baseline' ? '纳入顶层基线（由 data_rest 兜底）' : '永不带走（DATA_NEVER）')
+          + '。现在可以点「一键归类并重建」。',
+      })
+      await loadCatalog()
+    } catch (e) {
+      setAutoMsg({ tone: 'err', text: '处置 data/' + name + ' 失败：'
+        + (e instanceof Error ? e.message : String(e)) })
+    } finally {
+      setDeciding('')
     }
   }
 
@@ -638,19 +659,23 @@ export default function TakeawayPacks() {
           ) : (
             <Badge tone="success">没有新增待处置</Badge>
           )}
-          {actionableRows.length > 0 && (
-            <Button
-              type="button" variant="primary" size="xs"
-              onClick={() => setAutoOpen(true)}
-              disabled={autoStarting || autoDoc?.status === 'running'}
-              data-testid="takeaway-apply-open"
-              hint="一键到底：先按规则归类，再在后台重建离线包（仅当没有新鲜包）与 full/clone 带走包"
-            >
-              {autoStarting || autoDoc?.status === 'running'
-                ? <Loader2 size={12} className="animate-spin" /> : null}
-              一键到底（{actionableRows.length}）
-            </Button>
-          )}
+          <Button
+            type="button" variant={actionableRows.length > 0 ? 'primary' : 'default'} size="xs"
+            onClick={() => setAutoOpen(true)}
+            disabled={autoStarting || autoDoc?.status === 'running' || ownerRows.length > 0}
+            data-testid="takeaway-apply-open"
+            hint={ownerRows.length > 0
+              ? '先处理下面 ' + ownerRows.length + ' 个待拍板新增，才能启动'
+              : '一键归类并重建：先按规则归类，再在后台重建离线包（仅当没有新鲜包）与 full/clone 带走包'}
+          >
+            {autoStarting || autoDoc?.status === 'running'
+              ? <Loader2 size={12} className="animate-spin" /> : null}
+            {ownerRows.length > 0
+              ? '先处理 ' + ownerRows.length + ' 个待拍板'
+              : actionableRows.length > 0
+                ? '一键归类并重建（' + actionableRows.length + '）'
+                : '重建两种带走包'}
+          </Button>
         </div>
         <p className="mb-2 text-micro leading-5 text-slate-500" data-testid="takeaway-apply-policy">
           默认<strong className="text-slate-300">不调用 LLM</strong>：噪声与业务目录按规则直接处理；
@@ -748,6 +773,32 @@ export default function TakeawayPacks() {
                 {autoDoc.log_tail.split('\n').slice(-6).join('\n')}
               </pre>
             )}
+          </div>
+        )}
+        {ownerRows.length > 0 && (
+          <div className="mt-2 rounded-sm border border-amber-800 bg-amber-500/10 px-2 py-1 text-micro text-amber-200"
+            data-testid="takeaway-owner-actions">
+            <div className="mb-1">规则判不了、需要你拍板：选一个处置，处置完就能一键归类并重建。</div>
+            {ownerRows.map((r) => (
+              <div key={r.name} className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="font-mono text-slate-200">data/{r.name}</span>
+                <span className="text-slate-400">{r.files} 文件 / {human(r.bytes)}</span>
+                <Button type="button" variant="default" size="xs"
+                  disabled={deciding !== ''}
+                  onClick={() => void decideOwner(r.name, 'baseline')}
+                  data-testid={'takeaway-decide-baseline-' + r.name}
+                  hint="承认它是业务数据：并入顶层基线，由 data_rest 兜底带走">
+                  纳入基线
+                </Button>
+                <Button type="button" variant="default" size="xs"
+                  disabled={deciding !== ''}
+                  onClick={() => void decideOwner(r.name, 'data_never')}
+                  data-testid={'takeaway-decide-never-' + r.name}
+                  hint="确认它是噪声/测试产物：写进 DATA_NEVER，永不带走">
+                  永不带走
+                </Button>
+              </div>
+            ))}
           </div>
         )}
         {autoMsg && (
@@ -1127,10 +1178,14 @@ export default function TakeawayPacks() {
       })()}
       <ConfirmDialog
         open={autoOpen}
-        title="一键到底：归类 + 重建包"
-        message="先按规则归类；再在后台重建离线包（仅当没有新鲜包）和 full / clone 带走包。规则判不了（含代码/空目录）的不会动，完成后需 review 后提交。"
+        title={actionableRows.length > 0 ? '一键归类并重建' : '重建两种带走包'}
+        message={actionableRows.length > 0
+          ? '先按规则归类；再在后台重建离线包（仅当没有新鲜包）和 full / clone 带走包。规则判不了（含代码/空目录）的不会动，完成后需 review 后提交。'
+          : '当前没有需要归类的新增，只重建 full / clone 带走包（后台跑，可取消）。'}
         details={[
-          '阶段：归类 → 离线包（按需） → 母体重建 → 分体重建（后台跑，可取消）',
+          actionableRows.length > 0
+            ? '阶段：归类 → 离线包（按需） → 母体重建 → 分体重建（后台跑，可取消）'
+            : '阶段：离线包（按需） → 母体重建 → 分体重建（后台跑，可取消）',
           ...actionableRows.map((r) => 'data/' + r.name + ' · ' + (r.truncated ? '≥' : '') + r.files
             + ' 文件 / ' + human(r.bytes) + ' → ' + (r.suggestion === 'noise' ? 'DATA_NEVER' : '顶层基线')),
           ...(ownerRows.length ? ['保留待拍板：' + ownerRows.map((r) => 'data/' + r.name).join('、')] : []),
@@ -1139,7 +1194,7 @@ export default function TakeawayPacks() {
           ...(actionableRows.some((r) => r.suggestion === 'baseline')
             ? ['将改：config/takeaway_data_top_level.json（顶层基线）'] : []),
         ]}
-        confirmText="开始一键到底"
+        confirmText={actionableRows.length > 0 ? '开始一键到底' : '开始重建'}
         loading={autoStarting}
         onConfirm={() => void startAutopilot()}
         onCancel={() => setAutoOpen(false)}

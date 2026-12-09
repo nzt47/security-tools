@@ -182,13 +182,12 @@ describe('TakeawayPacks 合并目录表', () => {
           ...CATALOG,
           alerts: {
             data_top_level: {
-              ok: false, new_count: 3, unclassified: ['tmp_logs', 'biz_new', 'code_x'], hint: 'x',
+              ok: false, new_count: 2, unclassified: ['tmp_logs', 'biz_new'], hint: 'x',
               rows: [
                 { name: 'tmp_logs', files: 2, bytes: 2048, has_code: false, suggestion: 'noise' },
                 { name: 'biz_new', files: 3, bytes: 4096, has_code: false, suggestion: 'baseline' },
-                { name: 'code_x', files: 1, bytes: 100, has_code: true, suggestion: 'ask_owner' },
               ],
-              actionable: 2, owner_count: 1,
+              actionable: 2, owner_count: 0,
             },
             dependencies: { stale: false, missing: [], pack: 'repo', built_at: null },
           },
@@ -199,8 +198,7 @@ describe('TakeawayPacks 合并目录表', () => {
     hub.hubPost.mockResolvedValueOnce({ status: 'running', stage: 'starting', pid: 99 })
     render(<TakeawayPacks />)
     await waitFor(() => expect(screen.getByTestId('takeaway-apply-open')).toBeInTheDocument())
-    expect(screen.getByTestId('takeaway-apply-open')).toHaveTextContent('一键到底（2）')
-    expect(screen.getByTestId('takeaway-alert-suggestions')).toHaveTextContent('code_x')
+    expect(screen.getByTestId('takeaway-apply-open')).toHaveTextContent('一键归类并重建（2）')
     fireEvent.click(screen.getByTestId('takeaway-apply-open'))
     await waitFor(() => expect(screen.getByText('开始一键到底')).toBeInTheDocument())
     fireEvent.click(screen.getByText('开始一键到底'))
@@ -211,6 +209,43 @@ describe('TakeawayPacks 合并目录表', () => {
     await waitFor(() => expect(screen.getByTestId('takeaway-apply-result'))
       .toHaveTextContent('一键到底完成'), { timeout: 5000 })
     expect(screen.getByTestId('takeaway-apply-result')).toHaveTextContent('full-x.tar.gz')
+  })
+
+  it('没有新增时也显示「重建两种带走包」，一键入口不会消失', async () => {
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-apply-open')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-apply-open')).toHaveTextContent('重建两种带走包')
+    expect(screen.getByTestId('takeaway-apply-open')).not.toBeDisabled()
+  })
+
+  it('ask_owner：点名并给「纳入基线 / 永不带走」两个人工处置', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') {
+        return {
+          ...CATALOG,
+          alerts: {
+            data_top_level: {
+              ok: false, new_count: 1, unclassified: ['code_x'], hint: 'x',
+              rows: [{ name: 'code_x', files: 1, bytes: 100, has_code: true, suggestion: 'ask_owner' }],
+              actionable: 0, owner_count: 1,
+            },
+            dependencies: { stale: false, missing: [], pack: 'repo', built_at: null },
+          },
+        }
+      }
+      return { status: 'idle' }
+    })
+    hub.hubPost.mockResolvedValueOnce({ ok: true, baseline: ['code_x'], data_never: [] })
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-owner-actions')).toBeInTheDocument())
+    expect(screen.getByTestId('takeaway-apply-open')).toHaveTextContent('先处理 1 个待拍板')
+    expect(screen.getByTestId('takeaway-apply-open')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('takeaway-decide-baseline-code_x'))
+    await waitFor(() => expect(hub.hubPost).toHaveBeenCalledWith('/api/takeaway/new/decide',
+      { name: 'code_x', decision: 'baseline' }))
+    await waitFor(() => expect(screen.getByTestId('takeaway-apply-result'))
+      .toHaveTextContent('纳入顶层基线'))
   })
   it('布局：离线包构建在内容目录上面；目录可折叠；母体样本身份不折叠', async () => {
     render(<TakeawayPacks />)

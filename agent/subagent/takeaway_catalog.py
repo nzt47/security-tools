@@ -72,6 +72,7 @@ __all__ = [
     "data_top_level_unclaimed",
     "fold_data_top_level",
     "load_data_top_level_baseline",
+    "decide_new_top_level",
     "reload_data_never",
     "takeaway_data_gate",
     "CatalogItem",
@@ -1009,6 +1010,7 @@ def _write_text_atomic(path: str, text: str) -> None:
 
 def apply_new_top_level(root: str, names: Optional[Sequence[str]] = None, *,
                         allow_owner: bool = False,
+                        decisions: Optional[Mapping[str, str]] = None,
                         catalog_path: Optional[str] = None,
                         baseline_path: Optional[str] = None,
                         update_memory: bool = True,
@@ -1030,10 +1032,28 @@ def apply_new_top_level(root: str, names: Optional[Sequence[str]] = None, *,
         if unknown:
             raise SelectionError("未知的 data/ 顶层名：%s" % "、".join(unknown[:5]),
                                  code="E_TAKEAWAY_BAD_ITEM")
+    forced: Dict[str, str] = {}
+    for raw_name, raw_decision in (decisions or {}).items():
+        name = str(raw_name).strip()
+        decision = str(raw_decision).strip()
+        if name not in rows:
+            raise SelectionError("未知的 data/ 顶层名：%s" % name, code="E_TAKEAWAY_BAD_ITEM")
+        if decision not in ("baseline", "data_never"):
+            raise SelectionError("人工处置只认 baseline / data_never",
+                                 code="E_TAKEAWAY_BAD_ITEM")
+        forced[name] = decision
     chosen = [r for name, r in rows.items() if requested is None or name in requested]
-    noise = [str(r["name"]) for r in chosen if r["suggestion"] == "noise"]
-    baseline = [str(r["name"]) for r in chosen if r["suggestion"] == "baseline"]
-    owner = [str(r["name"]) for r in report["rows"] if r["suggestion"] == "ask_owner"]
+
+    def bucket_of(row: Mapping[str, object]) -> str:
+        name = str(row["name"])
+        if name in forced:
+            return "data_never" if forced[name] == "data_never" else "baseline"
+        return str(row.get("suggestion") or "")
+
+    noise = [str(r["name"]) for r in chosen if bucket_of(r) in ("noise", "data_never")]
+    baseline = [str(r["name"]) for r in chosen if bucket_of(r) == "baseline"]
+    owner = [str(r["name"]) for r in report["rows"]
+             if r.get("suggestion") == "ask_owner" and str(r["name"]) not in forced]
     if allow_owner:
         baseline += owner
         owner = []
@@ -1103,6 +1123,22 @@ def apply_new_top_level(root: str, names: Optional[Sequence[str]] = None, *,
         "commit_required": True,
         "verify": after,
     }
+
+def decide_new_top_level(root: str, name: str, decision: str, *,
+                         catalog_path: Optional[str] = None,
+                         baseline_path: Optional[str] = None,
+                         update_memory: bool = True) -> Dict[str, object]:
+    """人工处置一个 ask_owner 新增：baseline（兜底带走）/ data_never（永不带走）"""
+    report = new_top_level_report(root)
+    row = next((r for r in report["rows"] if str(r["name"]) == str(name)), None)
+    if row is None:
+        raise SelectionError("未知的 data/ 顶层名：%s" % name, code="E_TAKEAWAY_BAD_ITEM")
+    if str(row.get("suggestion")) != "ask_owner":
+        raise SelectionError("这个新增不需要人工处置（规则已能判断）",
+                             code="E_TAKEAWAY_BAD_ITEM")
+    return apply_new_top_level(root, [name], decisions={str(name): str(decision)},
+                               catalog_path=catalog_path, baseline_path=baseline_path,
+                               update_memory=update_memory, verify=True)
 
 def reload_data_never() -> Tuple[str, ...]:
     """从磁盘重新读取 DATA_NEVER（一键到底在**另一个进程**里改了源码，本进程要跟上）

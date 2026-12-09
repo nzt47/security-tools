@@ -9,6 +9,7 @@
 | POST | `/api/takeaway/<profile>/cancel` | 取消在跑的构建（按 pid 树） |
 | GET  | `/api/takeaway/<profile>/download` | 下载最近一次产物 tar.gz（受保护） |
 | POST | `/api/takeaway/new/apply` | 按规则处理 data/ 顶层新增（noise→DATA_NEVER / baseline→基线；ask_owner 不动） |
+| POST | `/api/takeaway/new/decide` | 人工处置 ask_owner：baseline（兜底）/ data_never（永不带走） |
 | POST | `/api/takeaway/new/autopilot` | 一键到底：归类 →（需要时）离线包 → 带走包（detached） |
 | GET  | `/api/takeaway/new/autopilot/status` | 一键到底进度 / 日志尾 / 终态 |
 | POST | `/api/takeaway/new/autopilot/cancel` | 取消在跑的一键到底（按 pid 树） |
@@ -353,6 +354,33 @@ def register_routes(app, state=None):
                               "data_never": len(res.get("data_never") or []),
                               "baseline": len(res.get("baseline") or []),
                               "needs_owner": len(res.get("needs_owner") or [])}))
+        return jsonify({"ok": True, **res}), 200
+
+    @app.route("/api/takeaway/new/decide", methods=["POST"])
+    @require_token
+    @trace_route("Takeaway")
+    def api_takeaway_new_decide():
+        """人工处置一个 ask_owner 新增：baseline（兜底）或 data_never（永不带走）"""
+        body = request.get_json(silent=True) or {}
+        name = str(body.get("name") or "").strip()
+        decision = str(body.get("decision") or "").strip()
+        if not name or decision not in ("baseline", "data_never"):
+            return _fail("E_TAKEAWAY_BAD_ITEM", 400)
+        try:
+            res = _cat.decide_new_top_level(_cat.repo_root(), name, decision)
+        except _cat.SelectionError as exc:
+            code = str(getattr(exc, "code", "") or "")
+            logger.warning(log_dict({"module_name": "routes_takeaway",
+                                     "action": "new.decide.reject", "code": code,
+                                     "msg": str(exc), "level": "WARNING"}))
+            return _fail(code if code in _TEXT else "E_TAKEAWAY_BAD_ITEM")
+        except Exception as exc:  # noqa: BLE001
+            logger.error(log_dict({"module_name": "routes_takeaway",
+                                   "action": "new.decide",
+                                   "msg": _safe(exc, logger, "takeaway.new_decide")}))
+            return _fail("E_TAKEAWAY_APPLY_FAILED")
+        logger.info(log_dict({"module_name": "routes_takeaway", "action": "new.decide.applied",
+                              "name": name, "decision": decision}))
         return jsonify({"ok": True, **res}), 200
 
     @app.route("/api/takeaway/new/autopilot", methods=["POST"])

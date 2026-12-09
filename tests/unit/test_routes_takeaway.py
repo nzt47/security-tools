@@ -393,6 +393,27 @@ def test_一键到底_状态读面(client, monkeypatch):
     assert resp.get_json()["stage"] == "build_full"
 
 
+def test_人工处置_透传_name_decision(client, monkeypatch):
+    seen = {}
+
+    def fake(root, name, decision):
+        seen.update({"name": name, "decision": decision})
+        return {"baseline": ["code_x"], "data_never": []}
+
+    monkeypatch.setattr(routes_takeaway._cat, "decide_new_top_level", fake)
+    resp = client.post("/api/takeaway/new/decide",
+                       json={"name": "code_x", "decision": "baseline"})
+    assert resp.status_code == 200
+    assert seen == {"name": "code_x", "decision": "baseline"}
+
+
+def test_人工处置_非法决策_400(client):
+    resp = client.post("/api/takeaway/new/decide",
+                       json={"name": "code_x", "decision": "whatever"})
+    assert resp.status_code == 400
+    assert resp.get_json()["code"] == "E_TAKEAWAY_BAD_ITEM"
+
+
 def test_一键到底_done_时重载_DATA_NEVER(client, monkeypatch):
     called = []
     monkeypatch.setattr(routes_takeaway, "read_autopilot", lambda root: {
