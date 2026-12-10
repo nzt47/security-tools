@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-10T21:21:45+08:00",
+ "updated_at": "2026-12-10T23:23:39+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2103,6 +2103,14 @@
    "title": "主权清单「需开启」徽章补“怎么开”：三面里只有本地推理能在开关中心改",
    "criteria": "2026-12-10 实测：本地推理 CP_SUBAGENT_LOCAL_ENABLED 是 A 级可改；认知闭环 CP_SUBAGENT_COGNITIVE_LOOP 与跨 provider CP_SUBAGENT_LLM_ALLOW 是 C 级「只读脱敏展示」，开关中心改不了，只能改 .env + 重启。徽章现在只说“需开启”，没说去哪开，用户会去开关中心找不到。",
    "next": "2026-12-10 21:1x 收口：后端 agent/subagent/capabilities.py::_enable_switch_hint 按 face→开关键映射 + settings registry 的 get_spec(key).risk 派生 enable_switch={key,risk,short,howto,editable,needs_restart}（默认开的面不带；未登记/导入失败 fail-closed 不给提示）。前端只渲染：徽章「需开启 · A 直接切 / · B 二次认证」，展开面多一行「怎么开：…（键 · 等级）」。用例：需开启面 risk 必须等于 registry / 默认开不带 / 三个开关不得退回 C 级（钉死「清单说需开启、开关中心改不了」的死环）；UI 2 条（A/B 措辞 + 展开给键）。commit bf97d559c；判据 pytest test_subagent_capabilities 23 passed、vitest assembly 24 passed、ui:check exit 0。**未部署**：工作树有并行会话未进 CI 的 WIP，重启后端会把它带上线（见交接文档 §11.141.5）。"
+  },
+  {
+   "id": "data-todos-json-unclassified",
+   "status": "open",
+   "priority": "P3",
+   "title": "data/todos.json（todo_write 的会话计划清单）未归类：运行时把它写进了「基线」，违反基线为空",
+   "criteria": "2026-12-10 23:4x 发现 config/takeaway_data_top_level.json 被运行期改脏（mtime 22:27:47）：names 从 [] 变成 ['todos.json']。来源是 takeaway 的「新顶层名一键处理」（apply_new_top_level）——它把新名字直接写进基线，而基线口径是 data_rest 兜底白名单、且 tests/unit/test_takeaway_catalog.py::TestClassificationComplete::test_基线为空 钉死 names 必须为空（写进去 CI 会红）。data/todos.json 是 todo_write 工具按会话落盘的计划清单（874B，structure: version + by_session）。",
+   "next": "已把基线文件回退到 HEAD（不提交运行期自动写）。要定的是它该去哪：① 随包带走（加 CatalogItem，full/clone 视需要；理由=「带走工作台」时应保留进行中的计划）或 ② 进 DATA_NEVER（理由=按会话的计划对其他机器是噪声）。定了之后同批改 catalog 条目（或 DATA_NEVER）并保证基线仍为空；不要再让运行期直接写基线。注意这条与「运行时改源码」是同一条链路（§11.139.1 的 apply_new_top_level）。"
   }
  ]
 }
