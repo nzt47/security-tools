@@ -182,3 +182,45 @@ class TestDefaultOn:
         # 没装探针的面 default_on 为空串标签（None），不许冒充"默认开"
         blank = [f for f in report["faces"] if f.get("default_on_label") == ""]
         assert blank, "至少要有不适用面，否则说明这一列被写死了"
+
+    def test_需开启面带怎么开_等级取自registry(self):
+        """「需开启」不能只说要开：徽章要能回答「去哪开、要不要二次认证」（2026-12-10 P3）
+
+        等级必须是 registry 的真值 —— 2026-12-10 三个开关刚从 C 级改成 A/B 级，
+        若这里按面写死「A 直接切」，下次改级会**静默**说错话。
+        """
+        from agent.settings.registry import get_spec
+
+        report = sovereignty_report()
+        off = {f["key"]: f for f in report["faces"] if f.get("default_on") is False}
+        assert off, "三面全开着 ⇒ 本用例无话可说（先确认开关是关的）"
+        for key, face in off.items():
+            hint = face.get("enable_switch")
+            assert hint, key + " 需开启却没给 enable_switch"
+            spec = get_spec(hint["key"])
+            assert spec is not None, hint["key"] + " 未在 settings registry 登记"
+            assert hint["risk"] == spec.risk, "等级必须读 registry，不许手写"
+            assert hint["short"] and hint["howto"], key + " 缺人读提示"
+            assert hint["editable"] == (spec.risk in ("A", "B"))
+
+    def test_三个需开启开关都改得动_不得退回C级(self):
+        """钉住「清单说需开启、开关中心永远改不了」的死环不复发（§11.138.1 / §11.139.2）"""
+        from agent.settings.registry import get_spec
+
+        from agent.subagent.capabilities import _ENABLE_SWITCH_BY_FACE
+
+        assert set(_ENABLE_SWITCH_BY_FACE) == {"local_inference", "cognitive_loop", "model"}
+        for face, key in _ENABLE_SWITCH_BY_FACE.items():
+            spec = get_spec(key)
+            assert spec is not None, face + " 的开关未登记：" + key
+            assert spec.risk in ("A", "B"), (
+                face + " 的开关 " + key + " 退回 " + str(spec.risk)
+                + " 级 ⇒ 清单说需开启、开关中心改不了"
+            )
+
+    def test_默认开的面不给怎么开(self, monkeypatch):
+        monkeypatch.setenv("CP_SUBAGENT_COGNITIVE_LOOP", "1")
+        report = sovereignty_report()
+        by_key = {f["key"]: f for f in report["faces"]}
+        assert by_key["cognitive_loop"]["default_on"] is True
+        assert "enable_switch" not in by_key["cognitive_loop"]

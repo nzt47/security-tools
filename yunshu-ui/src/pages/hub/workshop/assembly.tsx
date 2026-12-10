@@ -679,8 +679,11 @@ function FaceRow({ face, expanded, onToggle }: { face: SovereigntyFace; expanded
         <Badge color={STATE_COLOR[face.state] ?? 'slate'}>{face.state_label}</Badge>
         {face.default_on === false && (
           <span data-testid={'sovereignty-needs-enable-' + face.key}
-            className="text-micro text-amber-400/90" title="有实现但默认关：需要显式开启才生效">
-            需开启
+            className="text-micro text-amber-400/90"
+            title={face.enable_switch
+              ? face.enable_switch.howto + '（' + face.enable_switch.key + '）'
+              : '有实现但默认关：需要显式开启才生效'}>
+            需开启{face.enable_switch?.short ? ' · ' + face.enable_switch.short : ''}
           </span>
         )}
       </Button>
@@ -689,6 +692,15 @@ function FaceRow({ face, expanded, onToggle }: { face: SovereigntyFace; expanded
           <div>{face.evidence}</div>
           {face.evidence_files.length > 0 && (
             <div className="mt-1 font-mono text-micro text-slate-500">{face.evidence_files.join('  ')}</div>
+          )}
+          {face.default_on === false && face.enable_switch && (
+            <div className="mt-1 text-slate-300" data-testid={'sovereignty-howto-' + face.key}>
+              怎么开：{face.enable_switch.howto}
+              <span className="ml-1 font-mono text-micro text-slate-500">
+                {face.enable_switch.key} · {face.enable_switch.risk} 级
+                {face.enable_switch.needs_restart ? ' · 需重启' : ''}
+              </span>
+            </div>
           )}
           {face.gap && (
             <div className={face.state === 'owned' ? 'mt-1 text-slate-400' : 'mt-1 text-amber-400/80'}>

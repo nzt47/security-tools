@@ -32,6 +32,18 @@ export interface SovereigntyFace {
   /** 开箱是否生效：true=默认开 / false=需显式开启 / null=该面不适用（后端机器派生，别手写） */
   default_on?: boolean | null
   default_on_label?: string
+  /** 「需开启」面**怎么开**：键 / 等级 / 措辞全由后端按 settings registry 派生（前端不判断等级） */
+  enable_switch?: {
+    key: string
+    risk: string
+    /** 徽章用的短句（如「A 直接切」「B 二次认证」），后端给，前端不拼 */
+    short: string
+    /** 悬停/展开用的长句（去哪开、要不要二次认证、要不要重启） */
+    howto: string
+    /** A/B 级可就地改；C 级只读（出现 C 级说明"需开启却改不了"，是缺口） */
+    editable: boolean
+    needs_restart: boolean
+  }
   /** 后端派生的人读标签（拥有 / 声明未接线 / 未做）——前端不另立 */
   state_label: string
   evidence: string

@@ -34,11 +34,13 @@ const LIST_PAYLOAD = {
 const CAPABILITIES = {
   ok: true,
   capabilities: {
-    summary: { owned: 1, partial: 1, missing: 0, total: 2 },
+    summary: { owned: 1, partial: 1, missing: 0, total: 2, needs_enable: 2 },
     maturity: { current: 'L2', levels: [{ key: 'L2', label: '拥有型', note: '' }] },
-    layers: [{ key: 'identity', label: '主体', question: '它是谁', faces: ['role'] }, { key: 'memory', label: '记忆', question: '记得什么', faces: ['memory_scope'] }],
+    layers: [{ key: 'identity', label: '主体', question: '它是谁', faces: ['role', 'cognitive_loop', 'model'] }, { key: 'memory', label: '记忆', question: '记得什么', faces: ['memory_scope'] }],
     faces: [
       { key: 'role', layer: 'identity', label: '角色与人格', question: '它是谁', state: 'owned', state_label: '拥有', evidence: '受控角色模板词表', evidence_files: ['agent/subagent/role_templates.py'], gap: '', next_stage: '' },
+      { key: 'cognitive_loop', layer: 'identity', label: '认知闭环', question: '它会自己迭代吗', state: 'owned', state_label: '拥有', evidence: '母体侧多轮闭环', evidence_files: ['agent/subagent/cognitive_loop.py'], gap: '', next_stage: '', default_on: false, default_on_label: '需开启', enable_switch: { key: 'CP_SUBAGENT_COGNITIVE_LOOP', risk: 'A', short: 'A 直接切', howto: '开关中心直接切（热生效）', editable: true, needs_restart: false } },
+      { key: 'model', layer: 'identity', label: '模型与 provider', question: '它能跨 provider 吗', state: 'owned', state_label: '拥有', evidence: 'host 白名单', evidence_files: ['agent/subagent/llm_factory.py'], gap: '', next_stage: '', default_on: false, default_on_label: '需开启', enable_switch: { key: 'CP_SUBAGENT_LLM_ALLOW', risk: 'B', short: 'B 二次认证', howto: '开关中心填值，需二次认证 + 双人确认', editable: true, needs_restart: false } },
       { key: 'memory_scope', layer: 'memory', label: '记忆域与档位', question: '记得什么', state: 'partial', state_label: '声明未接线', evidence: 'tenancy 地基在', evidence_files: ['agent/memory/tenancy.py'], gap: 'memory_provider 无消费方', next_stage: 'S3' },
     ],
   },
@@ -247,6 +249,25 @@ it('方案模板：选中角色后出现，点一套 ⇒ 填进自由文本并�
     expect(screen.getByTestId('sovereignty-face-role').textContent).toContain('拥有')
     expect(screen.getByTestId('sovereignty-face-memory_scope').textContent).toContain('声明未接线')
     expect(screen.getByTestId('sovereignty-summary').textContent).toContain('L2')
+  })
+
+  it('「需开启」徽章带"怎么开"：A/B 措辞来自后端（前端不判断等级）', async () => {
+    await settle()
+    await waitFor(() => expect(screen.getByTestId('sovereignty-needs-enable-cognitive_loop')).toBeInTheDocument())
+    expect(screen.getByTestId('sovereignty-needs-enable-cognitive_loop').textContent).toContain('A 直接切')
+    expect(screen.getByTestId('sovereignty-needs-enable-model').textContent).toContain('B 二次认证')
+    // 反向断言：等级不是前端按位置猜的（B 级不能显示成 A）
+    expect(screen.getByTestId('sovereignty-needs-enable-model').textContent).not.toContain('A 直接切')
+  })
+
+  it('展开「需开启」面 ⇒ 给出开关键与是否需要二次认证', async () => {
+    await settle()
+    await waitFor(() => expect(screen.getByTestId('sovereignty-face-model')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('sovereignty-face-model').querySelector('button') as HTMLElement)
+    const t = screen.getByTestId('sovereignty-howto-model').textContent ?? ''
+    expect(t).toContain('二次认证')
+    expect(t).toContain('CP_SUBAGENT_LLM_ALLOW')
+    expect(t).toContain('B 级')
   })
 
   it('点主权面 ⇒ 展开"凭什么"（证据 / 证据文件 / 缺口 / 阶段）', async () => {

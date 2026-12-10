@@ -449,12 +449,66 @@ def _default_on_probes() -> Dict[str, bool]:
     return probes
 
 
+#: 「需开启」面 → 它的开关键（**键名只在这里写一次**；等级/是否可改一律读 registry）。
+_ENABLE_SWITCH_BY_FACE: Dict[str, str] = {
+    "local_inference": "CP_SUBAGENT_LOCAL_ENABLED",
+    "cognitive_loop": "CP_SUBAGENT_COGNITIVE_LOOP",
+    "model": "CP_SUBAGENT_LLM_ALLOW",
+}
+
+#: 等级 → (长句给悬停/展开, 短句给徽章)。**键是等级不是面**：等级在 registry 里改，
+#: 这里自动跟着变 —— 2026-12-10 刚把三个开关从 C 级改成 A/B 级（§11.139.2），
+#: 按面写死「A 直接切」的话，改级之后徽章会**静默**说错话。
+_ENABLE_HOWTO_BY_RISK: Dict[str, Tuple[str, str]] = {
+    "A": ("开关中心直接切（热生效）", "A 直接切"),
+    "B": ("开关中心填值，需二次认证 + 双人确认", "B 二次认证"),
+    "C": ("C 级只读：开关中心改不了（「需开启」却改不了 ⇒ 这是缺口，不是提示）", "C 级只读"),
+}
+
+
+def _enable_switch_hint(face_key: str) -> Optional[Dict[str, object]]:
+    """这一面「怎么开」—— 等级取 registry 的 risk，不在前端/本模块写死（P3，2026-12-10）
+
+    【为什么不写死】「需开启」如果是 C 级只读，就成了「清单让你开、开关中心永远改不了」
+    的死环（2026-12-10 之前三面都是这个状态）。等级只有 registry 认，所以每次请求去取真值；
+    取不到就**不给提示**（fail-closed，宁可不提示也不猜一个等级出来）。
+    """
+    key = _ENABLE_SWITCH_BY_FACE.get(face_key)
+    if not key:
+        return None
+    try:  # 惰性导入：模块加载期仍是纯常量（本文件【依赖纪律】）
+        from agent.settings.registry import get_spec
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        spec = get_spec(key)
+    except Exception:  # noqa: BLE001
+        return None
+    if spec is None:  # 未登记的键：不给「怎么开」，免得指到不存在的地方
+        return None
+    risk = str(getattr(spec, "risk", "") or "")
+    howto, short = _ENABLE_HOWTO_BY_RISK.get(risk, ("", ""))
+    needs_restart = bool(getattr(spec, "needs_restart", False))
+    if needs_restart and howto:
+        howto = howto + "；改完需重启后端"
+    return {
+        "key": key,
+        "risk": risk,
+        "short": short,
+        "howto": howto,
+        "editable": risk in ("A", "B"),
+        "needs_restart": needs_restart,
+    }
+
+
 def sovereignty_report() -> Dict[str, object]:
     """六层二十面的完整投影（`GET /api/subagent/capabilities` 的载荷）
 
     载荷结构：
       「layers」  六层（key/label/question/faces 有序键）
-      「faces」   二十面（每面含 state/state_label/evidence/evidence_files/gap/next_stage）
+      「faces」   二十面（每面含 state/state_label/evidence/evidence_files/gap/next_stage；
+                 默认关的面另带 enable_switch = {key, risk, short, howto, editable, needs_restart}，
+                 risk 取自 settings registry —— 前端只渲染，不判断等级）
       「summary」 {owned, partial, missing, total}
       「maturity」L0–L3 四档 + 当前档（按 summary 推导：有 missing/partial 即未到 L3）
     """
@@ -466,6 +520,10 @@ def sovereignty_report() -> Dict[str, object]:
             on = bool(probes[face.key])
             row["default_on"] = on
             row["default_on_label"] = "默认开" if on else "需开启"
+            if not on:  # 「需开启」必须同时给「怎么开」，否则用户只知道要开、不知道去哪开
+                hint = _enable_switch_hint(face.key)
+                if hint:
+                    row["enable_switch"] = hint
         faces.append(row)
     summary = {
         "owned": sum(1 for f in SOVEREIGNTY_FACES if f.state == OWNED),
