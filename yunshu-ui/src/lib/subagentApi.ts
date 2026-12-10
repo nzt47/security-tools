@@ -54,7 +54,14 @@ export interface MaturityLevel { key: string; label: string; note: string }
 export interface SovereigntyReport {
   layers: SovereigntyLayer[]
   faces: SovereigntyFace[]
-  summary: { owned: number; partial: number; missing: number; total: number }
+  summary: {
+    owned: number
+    partial: number
+    missing: number
+    total: number
+    /** 需要显式开启才生效的面数（后端按真实开关派生；0 才是"开箱全可用"） */
+    needs_enable?: number
+  }
   maturity: { levels: MaturityLevel[]; current: string }
 }
 

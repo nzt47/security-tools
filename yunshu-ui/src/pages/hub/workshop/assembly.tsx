@@ -583,6 +583,12 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 <div className="flex items-center gap-2 text-xs text-slate-400" data-testid="sovereignty-summary">
                   <ShieldCheck size={13} className="text-emerald-400" />
                   拥有 {sovereignty.summary.owned} · 声明未接线 {sovereignty.summary.partial} · 未做 {sovereignty.summary.missing}
+                  {(sovereignty.summary.needs_enable ?? 0) > 0 && (
+                    <span data-testid="sovereignty-needs-enable-count" className="text-amber-400/90"
+                      title="有实现但默认关：需要显式开启才生效（不是未做）">
+                      · 其中 {sovereignty.summary.needs_enable} 面需开启
+                    </span>
+                  )}
                   {sovereignty.summary.partial === 0 && sovereignty.summary.missing === 0
                     ? <span className="text-emerald-400/90">（无真缺口；展开项里的「边界 / 已知限制」不是未做）</span>
                     : null}
