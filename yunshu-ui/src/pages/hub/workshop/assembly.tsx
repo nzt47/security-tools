@@ -616,6 +616,12 @@ function FaceRow({ face, expanded, onToggle }: { face: SovereigntyFace; expanded
       <Button type="button" onClick={onToggle} aria-expanded={expanded} className="w-full justify-start" variant="default" size="xs">
         <span>{face.label}</span>
         <Badge color={STATE_COLOR[face.state] ?? 'slate'}>{face.state_label}</Badge>
+        {face.default_on === false && (
+          <span data-testid={'sovereignty-needs-enable-' + face.key}
+            className="text-micro text-amber-400/90" title="有实现但默认关：需要显式开启才生效">
+            需开启
+          </span>
+        )}
       </Button>
       {expanded && (
         <div className="mb-1 rounded-md border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-caption leading-5 text-slate-400">

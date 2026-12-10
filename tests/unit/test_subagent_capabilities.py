@@ -137,8 +137,48 @@ class TestRoute:
         for face in caps["faces"]:
             assert face["state_label"] == STATE_LABELS[face["state"]]
             assert face["evidence"].strip()
+            # 默认生效列随载荷下发（前端「需开启」徽章的数据源）
+            assert "default_on" in face and "default_on_label" in face
 
     def test_路由只读_不改任何东西(self, client):
         first = client.get("/api/subagent/capabilities").get_json()
         second = client.get("/api/subagent/capabilities").get_json()
         assert first == second, "能力投影必须幂等（只读、无副作用）"
+
+
+
+class TestDefaultOn:
+    """「拥有」= 有实现，不等于「默认生效」（P3，2026-12-10）
+
+    Owner 的原话是"20 面全绿会被读成 20 面默认可用"。这一列就是回答那个问题：
+    三态不动（它答的是有没有实现），另给一列机器派生的 default_on，且**可证伪**。
+    """
+
+    def test_三面默认关(self):
+        report = sovereignty_report()
+        off = {f["key"] for f in report["faces"] if f.get("default_on") is False}
+        assert off == {"model", "local_inference", "cognitive_loop"}
+        for face in report["faces"]:
+            if face["key"] in off:
+                assert face["default_on_label"] == "需开启"
+
+    def test_开启后翻成默认开_可证伪(self, monkeypatch):
+        monkeypatch.setenv("CP_SUBAGENT_COGNITIVE_LOOP", "1")
+        monkeypatch.setenv("CP_SUBAGENT_LLM_ALLOW", "api.example.com")
+        report = sovereignty_report()
+        by_key = {f["key"]: f for f in report["faces"]}
+        assert by_key["cognitive_loop"]["default_on"] is True
+        assert by_key["model"]["default_on"] is True
+        assert by_key["cognitive_loop"]["default_on_label"] == "默认开"
+
+    def test_summary_带需开启计数(self):
+        summary = sovereignty_report()["summary"]
+        assert summary["needs_enable"] == 3
+        # 三态语义不变：owned 仍按"有实现"计
+        assert summary["owned"] == 20
+
+    def test_不适用面不给这一列(self):
+        report = sovereignty_report()
+        # 没装探针的面 default_on 为空串标签（None），不许冒充"默认开"
+        blank = [f for f in report["faces"] if f.get("default_on_label") == ""]
+        assert blank, "至少要有不适用面，否则说明这一列被写死了"

@@ -28,8 +28,9 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 __all__ = [
     "LAYERS",
@@ -97,6 +98,9 @@ class SovereigntyFace:
     evidence_files: Tuple[str, ...] = ()
     gap: str = ""
     next_stage: str = ""
+    #: 开箱是否生效（由**运行期真实开关**派生，见 _default_on_probes）：
+    #: True = 默认开；False = 需显式开启（opt-in）；None = 该面不适用这个维度。
+    default_on: Optional[bool] = None
 
     def to_dict(self) -> Dict[str, object]:
         return {
@@ -105,6 +109,9 @@ class SovereigntyFace:
             "label": self.label,
             "question": self.question,
             "state": self.state,
+            "default_on": self.default_on,
+            "default_on_label": ("" if self.default_on is None
+                                 else ("默认开" if self.default_on else "需开启")),
             "state_label": STATE_LABELS.get(self.state, self.state),
             "evidence": self.evidence,
             "evidence_files": list(self.evidence_files),
@@ -410,6 +417,38 @@ def verify_faces(faces: Tuple[SovereigntyFace, ...] = SOVEREIGNTY_FACES,
     return problems
 
 
+def _default_on_probes() -> Dict[str, bool]:
+    """按**运行期真实开关**派生"开箱是否生效"（不手写常量）
+
+    【为什么要这一列】三态（owned/partial/missing）回答的是"有没有实现"，于是"20 面全绿"
+    很容易被读成"20 面默认可用"——但认知闭环、本地推理、跨 provider 都是 opt-in、默认关。
+    这一列把"实现了"与"默认生效"分开，而且**可证伪**：把开关关掉，这里就变 False
+    （test_subagent_capabilities 用 monkeypatch 钉住这条）。
+
+    【为什么不写死 True/False】写死的常量永远不会红 —— 那就又是一个"手写口径"。
+    """
+    probes: Dict[str, bool] = {}
+    try:
+        from agent.subagent.cognitive_loop import cognitive_loop_enabled
+
+        probes["cognitive_loop"] = bool(cognitive_loop_enabled())
+    except Exception:  # noqa: BLE001 探针不可用 ⇒ 该面不给这一列（不猜）
+        pass
+    try:
+        from agent.subagent.local_inference import local_backend_enabled
+
+        probes["local_inference"] = bool(local_backend_enabled())
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from agent.subagent.llm_factory import ENV_LLM_ALLOW
+
+        probes["model"] = bool(str(os.environ.get(ENV_LLM_ALLOW, "") or "").strip())
+    except Exception:  # noqa: BLE001
+        pass
+    return probes
+
+
 def sovereignty_report() -> Dict[str, object]:
     """六层二十面的完整投影（`GET /api/subagent/capabilities` 的载荷）
 
@@ -419,12 +458,22 @@ def sovereignty_report() -> Dict[str, object]:
       「summary」 {owned, partial, missing, total}
       「maturity」L0–L3 四档 + 当前档（按 summary 推导：有 missing/partial 即未到 L3）
     """
-    faces = [face.to_dict() for face in SOVEREIGNTY_FACES]
+    probes = _default_on_probes()
+    faces: List[Dict[str, Any]] = []
+    for face in SOVEREIGNTY_FACES:
+        row = dict(face.to_dict())
+        if face.key in probes:
+            on = bool(probes[face.key])
+            row["default_on"] = on
+            row["default_on_label"] = "默认开" if on else "需开启"
+        faces.append(row)
     summary = {
         "owned": sum(1 for f in SOVEREIGNTY_FACES if f.state == OWNED),
         "partial": sum(1 for f in SOVEREIGNTY_FACES if f.state == PARTIAL),
         "missing": sum(1 for f in SOVEREIGNTY_FACES if f.state == MISSING),
         "total": len(SOVEREIGNTY_FACES),
+        # 需要显式开启才生效的面（opt-in）；0 才是"开箱全可用"
+        "needs_enable": sum(1 for on in probes.values() if not on),
     }
     layers = []
     for layer in LAYERS:

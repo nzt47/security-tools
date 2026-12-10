@@ -29,6 +29,9 @@ export interface SovereigntyFace {
   label: string
   question: string
   state: SovereigntyState
+  /** 开箱是否生效：true=默认开 / false=需显式开启 / null=该面不适用（后端机器派生，别手写） */
+  default_on?: boolean | null
+  default_on_label?: string
   /** 后端派生的人读标签（拥有 / 声明未接线 / 未做）——前端不另立 */
   state_label: string
   evidence: string
