@@ -8,7 +8,8 @@
 
 【怎么判】禁词表**只从** docs/ui/术语表.md 的 terms:forbidden 标记块读
 （单一真源，脚本里不写死任何词）。
-扫描范围 = yunshu-ui/src/**/*.ts(x)，且**先剥注释再扫**：
+扫描范围 = ① yunshu-ui/src/**/*.ts(x)，且**先剥注释再扫**；② docs/ui/页面说明/*.md 的 **H1**
+（只扫标题：正文里的旧名常是"重组前…"这类历史陈述，判红会把事实记录逼成谎言）：
   - 注释（// 与 /* */）里的旧词不算（注释不是用户可见文案）；
   - 字符串字面量与 JSX 文本里的旧词要红（那就是用户会看到的字）。
 剥注释用的是**带字符串状态的小状态机**，不是正则：
@@ -39,6 +40,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GLOSSARY = os.path.join(ROOT, "docs", "ui", "术语表.md")
 SRC_DIR = os.path.join(ROOT, "yunshu-ui", "src")
+#: 页面说明目录：这里的 **H1** 也扫（正文不扫，见 scan_doc_titles）
+PAGE_DOCS = os.path.join(ROOT, "docs", "ui", "页面说明")
 
 START_MARK = "<!-- terms:forbidden -->"
 END_MARK = "<!-- /terms:forbidden -->"
@@ -163,7 +166,38 @@ def iter_sources(src_dir: str) -> List[str]:
     return sorted(files)
 
 
-def run(src_dir: str = SRC_DIR, glossary: str = GLOSSARY) -> Dict[str, Any]:
+def scan_doc_titles(docs_dir: str, forbidden: Sequence[Tuple[str, str, str]]) -> List[Dict[str, Any]]:
+    """页面说明的 **H1** 也必须用现行导航名（2026-12-11 补）
+
+    【为什么只扫 H1】正文里的旧桶名常常是**历史陈述**（"2026-11-21 重组前，这是「治理与运营」
+    桶里的五个独立叶子"），判红会把事实记录逼成谎言；而 H1 是"这页在哪"的**现行坐标**，
+    写旧名就是错的 —— 2026-12-11 实测 4 个页面说明的标题还写着拆桶前的路径
+    （系统管理 → …、治理与运营 → …），正是因为 11-21 那轮只改了导航。
+    """
+    out: List[Dict[str, Any]] = []
+    if not os.path.isdir(docs_dir):
+        return out
+    for name in sorted(os.listdir(docs_dir)):
+        if not name.endswith(".md"):
+            continue
+        path = os.path.join(docs_dir, name)
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            title = ""
+            for line in fh:
+                if line.strip():
+                    title = line.strip()
+                    break
+        if not title.startswith("# "):
+            continue
+        for hit in scan_text(title, forbidden):
+            hit["file"] = os.path.relpath(path, ROOT).replace("\\", "/")
+            hit["scope"] = "doc-title"
+            out.append(hit)
+    return out
+
+
+def run(src_dir: str = SRC_DIR, glossary: str = GLOSSARY,
+        docs_dir: str = PAGE_DOCS) -> Dict[str, Any]:
     forbidden = load_forbidden(glossary)
     findings: List[Dict[str, Any]] = []
     for path in iter_sources(src_dir):
@@ -172,9 +206,12 @@ def run(src_dir: str = SRC_DIR, glossary: str = GLOSSARY) -> Dict[str, Any]:
         for hit in scan_text(strip_comments(raw), forbidden):
             hit["file"] = os.path.relpath(path, ROOT).replace("\\", "/")
             findings.append(hit)
+    doc_findings = scan_doc_titles(docs_dir, forbidden)
+    findings.extend(doc_findings)
     return {
         "forbidden": [{"term": t, "replacement": r, "since": d} for t, r, d in forbidden],
         "scanned_dir": os.path.relpath(src_dir, ROOT).replace("\\", "/"),
+        "scanned_docs": os.path.relpath(docs_dir, ROOT).replace("\\", "/"),
         "findings": findings,
         "ok": not findings,
     }

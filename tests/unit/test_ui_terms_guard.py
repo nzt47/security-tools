@@ -93,6 +93,21 @@ def test_真实术语表可读且映射合法():
             assert other not in repl, "替换值 %r 里仍含退役词 %r（%r）" % (repl, other, term)
 
 
+def test_页面说明标题里的旧名要红_正文历史陈述不扫(tmp_path):
+    """H1 是"这页在哪"的现行坐标 ⇒ 写旧桶名就是错的；正文写"重组前"是历史，不该判红"""
+    docs = tmp_path / "页面说明"
+    docs.mkdir()
+    (docs / "bad.md").write_text(
+        "# 经验库（治理与运营 → 业务看板）\n\n"
+        "> 2026-11-21 重构前，这是「治理与运营」桶里的五个独立叶子。\n", encoding="utf-8")
+    (docs / "ok.md").write_text("# 经验库（观测（只读） → 业务看板）\n", encoding="utf-8")
+    rows = [("治理与运营", "观测（只读）/ 操作（可改）", "2026-10-31")]
+    hits = G.scan_doc_titles(str(docs), rows)
+    assert len(hits) == 1, hits
+    assert hits[0]["file"].endswith("bad.md")
+    assert hits[0]["scope"] == "doc-title"
+
+
 def test_真实仓库当前是干净的():
     """与 ui:check 里的同一条判据：仓库现在没有用户可见的退役词。"""
     report = G.run()
