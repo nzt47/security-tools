@@ -47,6 +47,8 @@ FULL_DEFAULT = {
     # （**文件集合不变**——它们本来就被 data_rest 带走；改的是"归属可见"与"新名字先点名"）
     "runtime_state", "tool_learning", "experiment_state", "skill_ledgers",
     "handoff_state", "media_outputs",
+    # 2026-12-10 Owner 定：用户保存的分身模板随包带走（原在 DATA_NEVER，属"以为没人要"）
+    "subagent_templates",
 }
 #: clone 默认集（2026-12-09 口径修正：离线依赖 + 运行时**也默认带**）
 #: 原来 clone 不带离线包，理由是"分身与母体同机/同环境"；但端口固定 5678 ⇒ 两者不能同机同时跑，
@@ -56,6 +58,8 @@ CLONE_DEFAULT = {
     "code_other", "docs_ui", "docs_handoff",
     "settings_ui", "tool_definitions", "bundle", "env",
     "offline_wheelhouse", "offline_runtime",
+    # 2026-12-10 Owner 定：分身模板跟着分身走（否则新机器「我保存的模板」为空）
+    "subagent_templates",
 }
 
 FILES = {
