@@ -302,6 +302,19 @@ export function readSubagentAssembly(resp: unknown): {
       prompt_note: str(o.prompt_note),
       prompt_source: str(o.prompt_source),
       reason: str(o.reason),
+      // 委派授予面（模板钉线后分身实际能拿到什么）：旧后端没有 ⇒ undefined ⇒ 整块不渲染
+      delegate_grant: (() => {
+        const g = o.delegate_grant
+        if (!g || typeof g !== 'object' || Array.isArray(g)) return undefined
+        const gg = g as Record<string, unknown>
+        return {
+          requested: _strList(gg.requested),
+          tools: _strList(gg.tools),
+          dropped: _strList(gg.dropped),
+          note: str(gg.note),
+          zero: gg.zero === true,
+        }
+      })(),
     },
   }
 }

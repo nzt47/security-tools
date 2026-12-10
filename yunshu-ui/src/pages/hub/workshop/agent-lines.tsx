@@ -583,6 +583,20 @@ export function SubagentAssemblyBlock({ assembly, meta }: {
               <ToolChips names={assembly.needs_approval} meta={meta} color="amber" />
             </div>
           )}
+          {assembly.delegate_grant && (
+            <div data-testid="line-subagent-delegate-grant">
+              <div className="mb-1 text-caption text-slate-500">
+                模板钉这条线派分身时<strong>实际</strong>能拿到（只读默认集 ∩ 上面这组，只减不增）
+              </div>
+              {assembly.delegate_grant.zero ? (
+                <div className="text-caption text-amber-300" data-testid="line-subagent-delegate-grant-zero">
+                  零交集：分身没有任何工具可用（一旦声称调工具，整次委派失败）
+                </div>
+              ) : (
+                <ToolChips names={assembly.delegate_grant.tools ?? []} meta={meta} color="cyan" />
+              )}
+            </div>
+          )}
           <div data-testid="line-subagent-note">
             <div className="mb-1 text-caption text-slate-500">
               被拒 / 硬禁项 · 人读原因（后端装配单原文）

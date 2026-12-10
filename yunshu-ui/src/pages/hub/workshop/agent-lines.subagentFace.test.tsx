@@ -53,6 +53,14 @@ const ASSEMBLY_OK = {
   prompt_note: '本线的交付标准是「改完并验证」。',
   prompt_source: 'line:engineering',
   reason: '',
+  // 模板钉这条线派分身「实际」能拿到什么（只读默认集 ∩ 上面那组；A2 只减不增）
+  delegate_grant: {
+    requested: ['read_file', 'grep', 'list_directory', 'get_file_info', 'search_files'],
+    tools: ['read_file', 'grep', 'list_directory'],
+    dropped: ['get_file_info', 'search_files'],
+    note: '保留 3/5',
+    zero: false,
+  },
 }
 
 /** 点名了但档案不存在 / 已停用 ⇒ fail-closed（不回退成全量授权） */
@@ -207,6 +215,24 @@ describe('readSubagentAssembly（只规范化后端字段）', () => {
 // ═══════════════════════════════════════════════════════════
 
 describe('装配预览 · 分身面（渲染后端给的字段）', () => {
+  it('钉主线派分身实际能拿到什么 ⇒ 单独一块（只减不增），零交集时如实警告', async () => {
+    const { container } = await renderAndSettle()
+    const grant = container.querySelector('[data-testid="line-subagent-delegate-grant"]')!
+    expect(grant).toBeTruthy()
+    expect(grant.textContent).toContain('实际')
+    expect(grant.textContent).toContain('read_file')
+    expect(grant.textContent).not.toContain('get_file_info') // 被该线挡下的不进这一块
+    cleanup()
+
+    assemblyReply = {
+      ...ASSEMBLY_OK,
+      delegate_grant: { requested: ['read_file'], tools: [], dropped: ['read_file'], note: '零交集', zero: true },
+    }
+    const second = await renderAndSettle()
+    const zero = second.container.querySelector('[data-testid="line-subagent-delegate-grant-zero"]')!
+    expect(zero.textContent).toContain('零交集')
+  })
+
   it('装配单成立 ⇒ 显示允许的工具集 + 被拒/硬禁说明 + 需人工确认', async () => {
     const { container } = await renderAndSettle()
     const block = container.querySelector('[data-testid="line-subagent-face"]')
