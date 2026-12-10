@@ -1,0 +1,19 @@
+# 内置模板（只读）：网络工程师 —— netops 主线提供工具/技能/窗口单一真源。
+# 自由文本只进「约束」槽位（子代理在 task_file 里读到），不进 system prompt。
+# 执行类（shell_execute / terminal）由 netops 的 requires_approval 逐次确认。
+schema_version: 1
+id: network-engineer
+version: 1
+title: 网络工程师
+description: '分层排障（物理/链路/地址/路由/解析/应用）+ 抓包与日志取证 + 配置审阅；钉 netops 主线，48K 窗口。'
+capability:
+  line: netops
+identity:
+  role_template: network_engineer
+  role_mode: template
+governance:
+  permissions: [read, write, execute]
+  memory_mode: none
+runtime:
+  model_id: ''
+  ttl_seconds: 0

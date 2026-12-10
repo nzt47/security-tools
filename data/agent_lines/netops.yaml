@@ -1,0 +1,30 @@
+# 新增主线：网络工程与连通性诊断（2026-12-10，Owner 需求）
+# 定位：诊断优先、变更受控。命令只做取证，破坏性动作走 requires_approval。
+id: netops
+name: 网络工程与连通性诊断
+description: '网络工程师分身的主线：连通性诊断、抓包与日志取证、配置审阅与受控变更、链路与接口巡检。'
+enabled: true
+plane_weights: {resident: 1.0, perceive: 1.2, act: 1.2, govern: 0.0}
+plane_floors: {resident: 3, perceive: 4, act: 5}
+boost: [read_file, grep, search_files, list_directory, get_file_info, diff_files, read_spill,
+  shell_execute, terminal, get_status, get_sensor_summary, list_processes, write_file, edit,
+  compress, decompress, submit_task, get_task_status, get_task_result, todo_write, present,
+  notify, search_memory, remember]
+mute: [byted_seedance_video_generate, byted_seedream_image_generate, byted_bp_cdn_pagesdeploy,
+  kb_capture, kb_card, kb_discuss, kb_distill, arch_diagram, merge_pdf, split_pdf, browser_navigate]
+tags: [ops, network]
+max_tools: 26
+context_window_tokens: 49152
+effect_allow: [read, write, execute]
+requires_approval: [execute]
+allow_govern: false
+skills: [code-observability, scripted-selftest, context_aware, emotion_expression,
+  memory_summary, proactive_suggestion, safety_guard, self_reflection, voice_interaction]
+prompt_note: '网络线三条纪律：① 先分层定位（物理—链路—地址—路由—解析—应用），每层给出取证命令与读数；
+
+  ② 结论必须挂证据（命令输出、配置行号、日志时间点），现场信息缺失就直说缺什么，不靠猜；
+
+  ③ 任何改配置/重启接口/长时抓包，先讲影响面与回滚路径，再等确认。
+
+  '
+topics: [general, ops]

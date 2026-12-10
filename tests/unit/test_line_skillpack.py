@@ -651,9 +651,16 @@ class TestSkillInjection:
 class TestRestSurfaceSkills:
 
     @pytest.fixture
-    def client(self):
+    def client(self, monkeypatch):
         """只注册主线路由的最小 app（不导入 app_server：那会连带 torch）"""
         flask = pytest.importorskip("flask")
+        # 【鉴权旁路】/preview 与 /validate 挂着 require_token；真实 .env 配了
+        # FLASK_API_TOKEN，裸测试客户端不带请求头必然 401。本用例测技能段判定，
+        # 故用仓库既有显式钩子停用共享令牌（仅本 fixture 作用域，monkeypatch 还原），
+        # 而不是伪造令牌或放宽端点鉴权。
+        import agent.server_auth as _sa
+
+        monkeypatch.setattr(_sa, "_AUTH_DISABLED_FOR_TEST", True)
         from agent.server_routes.routes_agent_lines import register_routes
         app = flask.Flask("line_skillpack_test")
         register_routes(app)

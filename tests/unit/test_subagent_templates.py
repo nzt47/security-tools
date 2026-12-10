@@ -159,3 +159,23 @@ def test_内置模板不含未接线字段():
 def test_内置模板随包存在且可解析():
     ids = {t["id"] for t in T.list_templates() if t["builtin"]}
     assert {"code-review", "research", "sandboxed-run", "starter-blank"} <= ids
+
+
+def test_内置模板若钉了主线_那条线必须装得上():
+    """钉线的内置模板必须有闸：线不存在/被停用 ⇒ 套用模板会 400，而且是"查不出的坑"
+
+    【为什么加这条】既定口径是"内置模板刻意不钉线"（内置要能装在任何实例上，而某条线
+    是否存在/启用是**目标机事实**，见 §11.136.2）。2026-12-10 晚 `network-engineer`
+    破了这条 —— 它需要 netops 的技能段与 48K 窗口，所以钉了线。既然钉了，就得让
+    "线不在了/被停用"在 CI 先红，而不是让用户点「套用模板」时收到 400。
+    """
+    from agent.lines import get_line_registry
+
+    reg = get_line_registry()
+    for tpl in T.list_templates():
+        line = (tpl.get("capability") or {}).get("line") or ""
+        if not line:
+            continue
+        prof = reg.load(line)
+        assert prof is not None, f"内置模板 {tpl['id']} 钉了不存在的线 {line}"
+        assert prof.enabled, f"内置模板 {tpl['id']} 钉了已停用的线 {line}"
