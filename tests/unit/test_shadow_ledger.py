@@ -129,7 +129,7 @@ def test_报告_有结构性反例即不可放行(tmp_path):
     target = _seed(tmp_path, [
         {"budget": 7000, "would_drop": ["compress", "xlsx_read"], "used_tools": ["xlsx_read"]},
     ])
-    report = R.build_report(30, min_observations=1, ledger_path=str(target))
+    report = R.build_report(30, min_observations=1, ledger_path=str(target), budget=7000)
     assert report["counterexample"] == 1
     assert report["structural_blockers"] == ["xlsx_read"]
     assert report["ready"] is False
@@ -140,7 +140,7 @@ def test_报告_全safe且样本足够才放行(tmp_path):
     rows = [{"budget": 7000, "would_drop": ["compress"], "used_tools": ["read_file"]}
             for _ in range(14)]
     target = _seed(tmp_path, rows)
-    report = R.build_report(30, min_observations=14, ledger_path=str(target))
+    report = R.build_report(30, min_observations=14, ledger_path=str(target), budget=7000)
     assert report["safe"] == 14 and report["counterexample"] == 0
     assert report["ready"] is True and "可达放行条件" in report["reason"]
 
@@ -148,8 +148,64 @@ def test_报告_全safe且样本足够才放行(tmp_path):
 def test_报告_样本不足不放行(tmp_path):
     target = _seed(tmp_path, [{"budget": 7000, "would_drop": ["compress"],
                                "used_tools": ["read_file"]}])
-    report = R.build_report(30, min_observations=14, ledger_path=str(target))
+    report = R.build_report(30, min_observations=14, ledger_path=str(target), budget=7000)
     assert report["ready"] is False and "样本不足" in report["reason"]
+
+
+# ── 判定预算：历史预算的行不参与判定（否则出口条件永远达不到）────
+
+def test_报告_历史预算的行不参与判定(tmp_path):
+    """2026-12-10 预算 7000→12000 后复现的坑：把两种预算混在一个窗口里判，
+    「≥14 轮 would_drop 恒空」永远不可能达成（历史行不会消失）。"""
+    rows = [{"budget": 7000, "would_drop": ["compress", "read_spill"],
+             "used_tools": ["read_file"]} for _ in range(2)]
+    rows += [{"budget": 12000, "would_drop": [], "used_tools": ["read_file"]}
+             for _ in range(2)]
+    target = _seed(tmp_path, rows)
+    report = R.build_report(30, min_observations=2, ledger_path=str(target), budget=12000)
+    assert report["target_budget"] == 12000
+    assert report["observations"] == 2, "只判当前预算的行"
+    assert report["excluded_observations"] == 2
+    assert report["excluded_budgets"] == {"7000": 2}
+    assert report["would_drop_freq"] == [], "历史预算的 would_drop 不许算进当前判据"
+    assert report["ready"] is True and "不参与判定" in report["reason"]
+
+
+def test_报告_历史预算的反例也不阻挡当前预算(tmp_path):
+    rows = [{"budget": 7000, "would_drop": ["xlsx_read"], "used_tools": ["xlsx_read"]}]
+    rows += [{"budget": 12000, "would_drop": [], "used_tools": ["read_file"]}
+             for _ in range(2)]
+    target = _seed(tmp_path, rows)
+    report = R.build_report(30, min_observations=2, ledger_path=str(target), budget=12000)
+    assert report["counterexample"] == 0 and report["ready"] is True
+    assert report["excluded_observations"] == 1
+
+
+def test_报告_当前预算的反例仍然阻挡(tmp_path):
+    rows = [{"budget": 12000, "would_drop": ["compress"], "used_tools": ["compress"]}]
+    rows += [{"budget": 12000, "would_drop": [], "used_tools": ["read_file"]}
+             for _ in range(2)]
+    target = _seed(tmp_path, rows)
+    report = R.build_report(30, min_observations=2, ledger_path=str(target), budget=12000)
+    assert report["ready"] is False and report["structural_blockers"] == ["compress"]
+
+
+def test_当前预算读运行期配置而不是模块常量(tmp_path, monkeypatch):
+    """A 级键已解锁 ⇒ 真值在覆盖层；pruning 的模块常量是导入期读 env 的，读它必然读到 0。"""
+    class _Resolved:
+        value = 12000
+
+    import agent.settings.resolver as resolver
+
+    monkeypatch.setattr(resolver, "resolve", lambda *a, **k: _Resolved())
+    assert R.current_budget() == 12000
+
+    def _boom(*a, **k):
+        raise RuntimeError("resolver 不可用")
+
+    monkeypatch.setattr(resolver, "resolve", _boom)
+    monkeypatch.setattr(P, "default_token_budget", lambda: 4321)
+    assert R.current_budget() == 4321
 
 
 # ── 报告：台账上线前的历史日志（两种 INFO 格式 + 反例告警）────────
