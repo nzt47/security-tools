@@ -1,0 +1,72 @@
+id: data
+name: 数据分析 Agent
+description: 数据分析与报表主线：读多种表格/文档格式、做格式探测与清洗、产出结构化结果与图表说明。不碰扩展安装与自身能力改写。
+enabled: true
+plane_weights:
+  resident: 0.6
+  perceive: 1.2
+  act: 1.0
+  govern: 0.0
+plane_floors:
+  resident: 3
+  perceive: 5
+  act: 4
+boost:
+- xlsx_read
+- data_convert
+- data_format_detect
+- sqlite_query
+- json_query
+- read_file
+- search_files
+- list_directory
+- get_file_info
+- grep
+- write_file
+- compress
+- workspace_write
+- read_spill
+mute:
+- byted_seedance_video_generate
+- byted_seedream_image_generate
+- byted_bp_cdn_pagesdeploy
+- ext_install
+- ext_uninstall
+- ext_toggle
+- ext_configure
+- connect_mcp
+- disconnect_mcp
+- scan_mcp
+- generate_tool
+- look_at_screen
+- browser_navigate
+- browser_close
+- get_weather
+- weekly_report
+tags:
+- data
+max_tools: 22
+# 数据分析常要贴多张表 + 中间结果：取 32k
+context_window_tokens: 32768
+effect_allow:
+- read
+- write
+- execute
+requires_approval:
+- execute
+allow_govern: false
+skills:
+- chart-visualization
+- document-skill
+- planning-with-files
+- context_aware
+- emotion_expression
+- memory_summary
+- proactive_suggestion
+- safety_guard
+- self_reflection
+- voice_interaction
+prompt_note: 数据分析线：先探格式再算；中间结果落文件，别只留在对话里；不装扩展、不改自身能力。
+topics:
+- general
+- engineering

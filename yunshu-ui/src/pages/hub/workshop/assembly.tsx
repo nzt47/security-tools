@@ -36,8 +36,8 @@ import {
   type SovereigntyFace,
   type SovereigntyReport,
 } from '@/lib/subagentApi'
-// 与「主线档案」同源：active 主线决定委派时的工具集（只读展示，不在本页提供选择）
-import { fetchLines } from '@/lib/agentLinesApi'
+// 与「主线档案」同源：需要时可用某条线**收窄**委派工具集（2026-12-10 起可选，不再是只读）
+import { fetchLine, fetchLines, type LineProfile } from '@/lib/agentLinesApi'
 import { TopicPicker } from '@/components/TopicPicker'
 
 interface RolePromptSetLite {
@@ -151,6 +151,10 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
   const [sovereignty, setSovereignty] = useState<SovereigntyReport | null>(null)
   // undefined = 未取到（后端不可用）；null = 未装线；string = 当前激活主线 id
   const [activeLine, setActiveLine] = useState<string | null | undefined>(undefined)
+  // 可选主线（收窄委派工具集用）：列表 + 选中那条"派分身实际能拿到什么"（后端投影）
+  const [lines, setLines] = useState<LineProfile[]>([])
+  const [lineGrant, setLineGrant] = useState<{ tools?: string[]; dropped?: string[]; note?: string; zero?: boolean } | null>(null)
+  const [lineLoading, setLineLoading] = useState(false)
   const [expanded, setExpanded] = useState('')
   // 【2026-12-02 Owner 定稿】左侧定位标签不要了：六步直接做成**可折叠卡片**
   // （收起只剩标题细条），支持单张切换 + 全部展开/全部收起；折叠状态记忆。
@@ -191,8 +195,10 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
       }),
       fetchSovereignty().then(setSovereignty),
       fetchSubagentTemplates().then(setTemplates).catch((e) => setTplError(String(e))),
-      // 与「主线档案」同源：active 决定委派时的工具集（本页只读，不提供"选主线"）
-      fetchLines().then((r) => setActiveLine(r?.active ?? null)).catch(() => setActiveLine(undefined)),
+      // 与「主线档案」同源：active 只作"当前生效"提示；真正的"选线"是下面那个 Select（收窄用）
+      fetchLines()
+        .then((r) => { setActiveLine(r?.active ?? null); setLines(r?.lines ?? []) })
+        .catch(() => setActiveLine(undefined)),
     ]).then((results) => {
       const failed = results.find((r) => r.status === 'rejected')
       if (failed && failed.status === 'rejected') setError(String(failed.reason))
@@ -228,6 +234,18 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
    * 用户点一下模板就替他把档位升到红档属于"替他表态"。默认档下非空 role_text 会被后端 400，
    * 所以只在 template 时抬到 template+text；已经是 full-system 的保持不动（不静默降级）。
    */
+  /** 选一条主线（只收窄委派工具集）：同时取回"派分身实际能拿到什么"的后端投影 */
+  const pickLine = (id: string) => {
+    set('lineId', id)
+    setLineGrant(null)
+    if (!id) return
+    setLineLoading(true)
+    fetchLine(id)
+      .then((d) => setLineGrant(d?.subagent_assembly?.delegate_grant ?? null))
+      .catch(() => setLineGrant(null))
+      .finally(() => setLineLoading(false))
+  }
+
   const applyRoleSet = (s: RolePromptSetLite) => {
     setForm((f) => ({
       ...f,
@@ -321,14 +339,6 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         </span>
       </div>
 
-      {form.lineId && (
-        <div className="mb-3 rounded-lg border border-slate-700/60 bg-slate-900/40 px-3 py-2 text-xs text-slate-300"
-          data-testid="assembly-line-hint">
-          模板指定的主线：<span className="text-cyan-300">{form.lineId}</span>
-          <span className="text-slate-500">（只收窄委派工具集，不会放大：这不会让分身多拿到 shell / 写文件）</span>
-        </div>
-      )}
-
       {error && <div className="mb-3"><ErrorBox message={error} /></div>}
       {message && (
         <div className="mb-3 rounded-lg border border-emerald-800/60 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-300" data-testid="assembly-message">{message}</div>
@@ -415,6 +425,50 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 自由文本只在 template+text / full-system 档生效；默认档提交会被后端 400（不静默忽略）。
               </p>
             )}
+
+            {/* 主线（可选）：钉一条线 = 只收窄委派工具集（A2）。数据与投影都来自后端 */}
+            <div className="mt-3 border-t border-slate-800 pt-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-body text-slate-400">主线（可选：只收窄派给分身的工具集）</span>
+                <span className="text-caption text-slate-500" data-testid="assembly-line-active">
+                  当前生效主线：{activeLine === undefined ? "未取到" : (activeLine || "未装线")}
+                </span>
+              </div>
+              <Select
+                size="md"
+                value={form.lineId}
+                onChange={(v) => pickLine(v)}
+                data-testid="assembly-line-pick"
+                aria-label="主线（只收窄委派工具集）"
+                placeholder="不钉主线（与旧行为逐字相同）"
+                placeholderOptionDisabled={false}
+                options={lines.filter((l) => l.enabled !== false).map((l) => ({
+                  label: l.name ? l.name + "（" + l.id + "）" : l.id,
+                  value: l.id,
+                }))}
+              />
+              <div className="mt-1 text-caption text-slate-500" data-testid="assembly-line-pick-hint">
+                钉主线**只会减少**分身能用的工具（只读默认集 ∩ 该线装配集），不会放大；
+                不钉 = 与旧行为逐字相同。下面这行由后端按派发路径同一份判定算出。
+              </div>
+              {lineLoading && (
+                <div className="mt-1 text-caption text-slate-500">正在算这条线对分身开放什么…</div>
+              )}
+              {lineGrant && !lineLoading && (
+                <div className="mt-1 text-caption" data-testid="assembly-line-grant">
+                  {lineGrant.zero ? (
+                    <span className="text-amber-400">
+                      这条线与只读默认集**零交集**：分身将没有任何工具可用（一旦声称调工具，整次委派判越界失败）。
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">
+                      派分身实际能拿到 {lineGrant.tools?.length ?? 0} 项：
+                      {(lineGrant.tools ?? []).join("、") || "（无）"}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           </StepCard>
 
           <StepCard step={STEPS[1]} collapsed={isCollapsed('brain')} onToggle={() => toggleStep('brain')}>

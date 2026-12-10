@@ -1,0 +1,71 @@
+id: ops
+name: 运维值守 Agent
+description: 运维值守主线：看进程/端口/调度/传感器，做巡检与受控处置。高危动作（执行类）一律走人工确认。
+enabled: true
+plane_weights:
+  resident: 1.0
+  perceive: 1.0
+  act: 1.2
+  govern: 0.0
+plane_floors:
+  resident: 3
+  perceive: 4
+  act: 5
+boost:
+- terminal
+- shell_execute
+- list_processes
+- stop_process
+- get_status
+- get_sensor_summary
+- list_scheduled_tasks
+- schedule_task
+- cancel_scheduled_task
+- pause_scheduled_task
+- resume_scheduled_task
+- notify
+- get_task_status
+- get_task_result
+- read_file
+- search_files
+- list_directory
+- get_file_info
+- grep
+mute:
+- byted_seedance_video_generate
+- byted_seedream_image_generate
+- byted_bp_cdn_pagesdeploy
+- kb_capture
+- kb_card
+- kb_discuss
+- kb_distill
+- arch_diagram
+- merge_pdf
+- split_pdf
+- browser_navigate
+tags:
+- ops
+max_tools: 24
+context_window_tokens: 32768
+effect_allow:
+- read
+- write
+- execute
+requires_approval:
+- execute
+allow_govern: false
+skills:
+- code-observability
+- gh-cli
+- scripted-selftest
+- context_aware
+- emotion_expression
+- memory_summary
+- proactive_suggestion
+- safety_guard
+- self_reflection
+- voice_interaction
+prompt_note: 运维线：先看现象再看日志；改配置前先记基线；执行类动作先报影响面再等确认。
+topics:
+- general
+- ops

@@ -52,7 +52,9 @@ ASSEMBLY_FIELDS = (
 )
 
 #: 投影额外加的说明性字段（全部是"人读/机器可读的语义标注"，不参与装配判定）
-PROJECTION_FIELDS = ("available", "reason", "semantics", "semantics_note")
+#: 【2026-12-10 加 delegate_grant】模板钉线后"分身实际能拿到什么"= 装配集 ∩ 只读默认集，
+#: 由派发路径的唯一实现（narrow_tools_for_line）投影，前端不自行求交。
+PROJECTION_FIELDS = ("available", "reason", "semantics", "semantics_note", "delegate_grant")
 
 
 def _pool() -> List[str]:
@@ -133,6 +135,34 @@ class TestSingleSource:
         det = client.get("/api/agent-lines/engineering").get_json()["subagent_assembly"]
         prev = client.post("/api/agent-lines/preview", json={"id": "engineering"}).get_json()["subagent_assembly"]
         assert det == prev
+
+    def test_委派授予面_只减不增且与派发同源(self, client):
+        """delegate_grant：分身实际能拿到的 ⊆ 装配集，且 ⊆ 只读默认集。"""
+        from agent.tools.subagent_tools import _default_subagent_tools
+
+        body = client.get("/api/agent-lines/engineering").get_json()
+        sa = body["subagent_assembly"]
+        grant = sa["delegate_grant"]
+        default = set(_default_subagent_tools())
+        assert set(grant["requested"]) <= default, "申请集合必须是只读默认集"
+        assert set(grant["tools"]) <= set(grant["requested"]), "只减不增"
+        assert set(grant["tools"]) <= set(sa["tools"]), "不能超过装配集"
+        assert grant["zero"] is False
+
+    def test_委派授予面_零交集如实标零(self, client):
+        """与只读默认集零交集的主线（如 recon）必须 zero=True —— 模板钉它派不出活。"""
+        reg = get_line_registry()
+        zero_lines = []
+        for lid in reg.list_ids():
+            body = client.get("/api/agent-lines/%s" % lid).get_json()
+            if body.get("subagent_assembly", {}).get("delegate_grant", {}).get("zero"):
+                zero_lines.append(lid)
+        if not zero_lines:
+            pytest.skip("本机没有与只读默认集零交集的主线")
+        lid = zero_lines[0]
+        grant = client.get("/api/agent-lines/%s" % lid).get_json()["subagent_assembly"]["delegate_grant"]
+        assert grant["tools"] == [] and grant["zero"] is True
+        assert "零交集" in grant["note"]
 
     def test_分身面是真的收紧过的_不是主智能体面的副本(self, client):
         """口径自检：同一份档案，分身面 ⊂ 主智能体面，且差额**逐项可解释**

@@ -68,7 +68,26 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   }
   if (u.includes('/api/subagent/list')) return envelope(LIST_PAYLOAD)
   if (u.includes('/api/subagent/capabilities')) return json(CAPABILITIES)
-  if (u.includes('/api/agent-lines')) return json({ ok: true, active: 'engineering', lines: [], broken: [] })
+  if (u.includes('/api/agent-lines/')) {
+    // 单条档案：详情端点要回 line + subagent_assembly.delegate_grant（选线时读它）
+    const id = u.split('/api/agent-lines/')[1].split('?')[0]
+    const zero = id === 'recon'
+    return json({
+      ok: true,
+      line: { id, name: id, enabled: true },
+      preview: { tools: [] },
+      skills: { mode: 'whitelist', skills: [] },
+      subagent_assembly: {
+        available: true,
+        line_id: id,
+        tools: [],
+        delegate_grant: zero
+          ? { requested: ['read_file', 'grep'], tools: [], dropped: ['read_file', 'grep'], note: '零交集', zero: true }
+          : { requested: ['read_file', 'grep'], tools: ['read_file', 'grep'], dropped: [], note: '都在范围内', zero: false },
+      },
+    })
+  }
+  if (u.includes('/api/agent-lines')) return json({ ok: true, active: 'engineering', lines: [{ id: 'dev', name: '通用研发' }, { id: 'recon', name: '侦察' }], broken: [] })
   if (u.includes('/api/subagent/templates')) return json(TEMPLATES_PAYLOAD)
   return json({})
 })
@@ -298,6 +317,21 @@ it('方案模板：选中角色后出现，点一套 ⇒ 填进自由文本并�
     await waitFor(() => expect(screen.getByTestId('assembly-message').textContent).toContain('sovereign-2'))
   })
 })
+
+  it('选主线：只收窄 —— 预览带 line_id，授予面来自后端投影', async () => {
+    await settle()
+    fireEvent.change(screen.getByTestId('assembly-line-pick'), { target: { value: 'dev' } })
+    await waitFor(() => expect(previewJson().line_id).toBe('dev'))
+    await waitFor(() =>
+      expect(screen.getByTestId('assembly-line-grant').textContent).toContain('派分身实际能拿到 2 项'))
+  })
+
+  it('选零交集主线：如实警告「没有任何工具可用」，不假装能派', async () => {
+    await settle()
+    fireEvent.change(screen.getByTestId('assembly-line-pick'), { target: { value: 'recon' } })
+    await waitFor(() =>
+      expect(screen.getByTestId('assembly-line-grant').textContent).toContain('零交集'))
+  })
 
   it('模板钉主线 ⇒ 只收窄：模板/创建体都带 line_id，空则不发明文键', () => {
     // 模板 → 表单 → 两个请求体（保存模板 / 创建分身），一条链路锁死

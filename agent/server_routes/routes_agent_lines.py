@@ -471,7 +471,39 @@ def _subagent_assembly_payload(line_id: str, registry: Any, meta: Dict[str, Any]
     payload["semantics"] = ("unnamed-default-readonly"
                             if asm.mode == "default-readonly" else "named-resolved")
     payload["semantics_note"] = SUBAGENT_SEMANTICS[payload["semantics"]]
+    payload["delegate_grant"] = _delegate_grant(asm, meta)
     return payload
+
+
+def _delegate_grant(asm: Any, meta: Dict[str, Any]) -> Dict[str, Any]:
+    """模板钉线后「分身**实际**能拿到什么」= 装配集 ∩ 只读默认集（A2：只减不增）
+
+    【为什么必须由后端算】这是派发路径唯一实现（subagent/assembly.narrow_tools_for_line）
+    的投影；前端自己拿 5 个默认工具名去求交，就是第二份"分身能用什么"的口径。
+
+    【为什么吃已经算好的装配单】传 line_id 会再调一次 resolve_subagent_assembly，
+    于是"一个端点调几次唯一入口"从 1 变 2（`test_agent_lines_subagent_face` 的第一条
+    断言正是钉这个：端点若自己拼口径、或重复解析，替身的调用记录会变）。装配单里
+    的 tools 已经是"装配集 − 硬禁"，与默认集取交即可，语义与 narrow_tools_for_line 一致。
+    """
+    from agent.tools.subagent_tools import _default_subagent_tools
+
+    requested = [t for t in _default_subagent_tools() if t in meta]
+    allowed = set(getattr(asm, "tools", ()) or ())
+    kept = [t for t in requested if t in allowed]
+    dropped = [t for t in requested if t not in allowed]
+    if not requested:
+        note = "本次未申请任何工具（纯推理委派）"
+    elif not kept:
+        note = ("该线对分身开放的 %d 项与只读默认集 %d 项**零交集** ⇒ 委派没有任何工具可用"
+                "（子代理一旦声称调用工具即判越界 E_TOOL_NOT_AUTHORIZED）" % (len(allowed), len(requested)))
+    elif dropped:
+        note = "保留 %d/%d，被该线挡下 %d 项 %s" % (len(kept), len(requested), len(dropped), dropped)
+    else:
+        note = "只读默认集 %d 项都在该线开放范围内（无裁剪）" % len(requested)
+    return {"requested": list(requested), "tools": kept,
+            "dropped": dropped, "note": note,
+            "zero": bool(requested) and not kept}
 
 
 def _num(value: Any, default: float = 0.0) -> float:

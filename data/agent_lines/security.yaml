@@ -1,0 +1,69 @@
+id: security
+name: 安全审计 Agent
+description: 安全审计主线：读代码与 diff、跑静态检查与测试、给出可定位到文件行的结论。只读为主，不改代码、不装扩展。
+enabled: true
+plane_weights:
+  resident: 0.8
+  perceive: 1.2
+  act: 0.8
+  govern: 0.0
+plane_floors:
+  resident: 3
+  perceive: 5
+  act: 3
+boost:
+- code_review
+- grep
+- search_files
+- read_file
+- get_file_info
+- list_directory
+- diff_files
+- git
+- run_lint
+- run_tests
+- ui_guard_check
+- workspace_list
+- read_spill
+- json_query
+- sqlite_query
+mute:
+- byted_seedance_video_generate
+- byted_seedream_image_generate
+- byted_bp_cdn_pagesdeploy
+- ext_install
+- ext_uninstall
+- ext_toggle
+- ext_configure
+- connect_mcp
+- disconnect_mcp
+- scan_mcp
+- generate_tool
+- browser_navigate
+- software_install
+- look_at_screen
+tags:
+- security
+max_tools: 22
+context_window_tokens: 32768
+effect_allow:
+- read
+- execute
+requires_approval:
+- execute
+allow_govern: false
+skills:
+- code-refactor
+- testing-anti-patterns
+- pd-requesting-code-review-ca5ae995-skill
+- context_aware
+- emotion_expression
+- memory_summary
+- proactive_suggestion
+- safety_guard
+- self_reflection
+- voice_interaction
+prompt_note: 审计线：只读为主；结论必须指到文件与行；发现问题给复现步骤，不顺手改代码。
+topics:
+- general
+- engineering

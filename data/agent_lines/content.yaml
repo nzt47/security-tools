@@ -1,0 +1,77 @@
+id: content
+name: 内容创作 Agent
+description: 内容创作与发布主线：检索一手材料、写稿改稿、生成图表与文档。不执行命令、不装扩展、不改自身能力。
+enabled: true
+plane_weights:
+  resident: 1.0
+  perceive: 1.0
+  act: 0.6
+  govern: 0.0
+plane_floors:
+  resident: 4
+  perceive: 3
+  act: 2
+boost:
+- web_search
+- web_extract
+- web_batch
+- web_get
+- read_file
+- write_file
+- present
+- humanize_zh
+- weekly_report
+- docx_read
+- pptx_read
+- xlsx_read
+- data_convert
+- arch_diagram
+- todo_write
+- list_directory
+- get_file_info
+- search_files
+- grep
+mute:
+- shell_execute
+- terminal
+- git
+- run_sandbox
+- run_tests
+- run_lint
+- run_program
+- software_install
+- software_probe
+- connect_mcp
+- disconnect_mcp
+- ext_install
+- ext_uninstall
+- ext_toggle
+- ext_configure
+- scan_mcp
+- generate_tool
+- byted_seedance_video_generate
+- byted_seedream_image_generate
+- byted_bp_cdn_pagesdeploy
+tags:
+- writing
+max_tools: 20
+context_window_tokens: 32768
+effect_allow:
+- read
+- write
+requires_approval: []
+allow_govern: false
+skills:
+- humanizer-zh
+- document-skill
+- prompt-optimizer
+- context_aware
+- emotion_expression
+- memory_summary
+- proactive_suggestion
+- safety_guard
+- self_reflection
+- voice_interaction
+prompt_note: 内容线：先找一手材料再写；观点要能指到来源；不执行命令、不装扩展。
+topics:
+- general

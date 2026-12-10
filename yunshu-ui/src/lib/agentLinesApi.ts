@@ -249,6 +249,17 @@ export interface SubagentAssemblyInfo {
   prompt_source: string
   /** available=false 时的原因（后端原文） */
   reason: string
+  /**
+   * 模板钉这条线后"派一个分身**实际**能拿到什么"（= 装配集 ∩ 只读默认集，A2 只减不增）。
+   * 由后端按派发路径同一份实现投影；zero=true 表示零交集（派出去没有任何工具可用）。
+   */
+  delegate_grant?: {
+    requested?: string[]
+    tools?: string[]
+    dropped?: string[]
+    note?: string
+    zero?: boolean
+  }
 }
 
 function _strList(value: unknown): string[] {
