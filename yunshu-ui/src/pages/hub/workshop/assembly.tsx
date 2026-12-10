@@ -448,7 +448,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 }))}
               />
               <div className="mt-1 text-caption text-slate-500" data-testid="assembly-line-pick-hint">
-                钉主线**只会减少**分身能用的工具（只读默认集 ∩ 该线装配集），不会放大；
+                钉主线只会<strong>减少</strong>分身能用的工具（只读默认集 ∩ 该线装配集），不会放大；
                 不钉 = 与旧行为逐字相同。下面这行由后端按派发路径同一份判定算出。
               </div>
               {lineLoading && (
@@ -458,7 +458,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 <div className="mt-1 text-caption" data-testid="assembly-line-grant">
                   {lineGrant.zero ? (
                     <span className="text-amber-400">
-                      这条线与只读默认集**零交集**：分身将没有任何工具可用（一旦声称调工具，整次委派判越界失败）。
+                      这条线与只读默认集<strong>零交集</strong>：分身将没有任何工具可用（一旦声称调工具，整次委派判越界失败）。
                     </span>
                   ) : (
                     <span className="text-slate-400">
