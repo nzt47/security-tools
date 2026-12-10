@@ -172,6 +172,28 @@ if __name__ == "__main__":  # pragma: no cover
 DAILY_CHECK_NAME = "维护·看护任务自检"
 
 
+def identity_problem() -> str:
+    """后端运行身份是**服务账号**时返回要报的话，否则空串（2026-12-10 实伤）。
+
+    【为什么放进每日自检】2026-12-10 实测：部署后是 `pid 74348 / AdminWT`，4 小时后变成
+    `pid 77580 / SYSTEM` —— 旧进程没了，看护（SYSTEM）按端口把它拉起来。commit/bundle 三处
+    仍然一致，"身份错了"从读面上看不出来；而 SYSTEM 没有用户凭据 ⇒ gh/git 静默退化（口径 §18）。
+    【为什么只报不自愈】自检本身跑在那个 SYSTEM 进程里；换身份要"以交互用户重新拉起"，
+    它没有用户凭据，重启只会再造一个 SYSTEM。故抛错进消息中心，天天点名，处置仍走 §18。
+    """
+    try:
+        from agent.build_info import process_identity
+
+        ident = process_identity()
+    except Exception:  # noqa: BLE001 读不到身份不算"有问题"，不额外制造告警
+        return ""
+    if not ident.get("service_account"):
+        return ""
+    return ("后端运行身份是服务账号 %s：gh / git push 等依赖用户凭据的能力会静默退化（口径 §18）；"
+            "请以交互用户重新拉起后端（python scripts/deploy_workbench.py --no-fetch）"
+            % (ident.get("user") or "?"))
+
+
 def register_daily_check(scheduler: Any = None, *, hour: int = 7, minute: int = 40,
                          interval: int = 5, system: bool = True) -> Dict[str, Any]:
     """把「每天检查看护任务是否还在」注册进进程内调度器（零 token；失败不抛）。
@@ -195,8 +217,13 @@ def register_daily_check(scheduler: Any = None, *, hour: int = 7, minute: int = 
         heal = ensure_task(interval=interval, system=system)
         if not heal.get("ok"):
             raise RuntimeError("看护任务自检失败：%s" % (heal.get("error") or "unknown"))
+        # 身份也在这一天检查一次：运行期被看护换成 SYSTEM 不会报错，只会静默退化
+        ident = identity_problem()
+        if ident:
+            raise RuntimeError(ident)
         return {"status": "ok", "created": bool(heal.get("created")),
-                "repaired": bool(heal.get("repaired")), "exists": bool(heal.get("exists"))}
+                "repaired": bool(heal.get("repaired")), "exists": bool(heal.get("exists")),
+                "identity": "interactive"}
 
     try:
         scheduler.add_cron_task(

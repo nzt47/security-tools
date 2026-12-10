@@ -132,6 +132,48 @@ def test_每日自检_缺失会重建(monkeypatch):
     assert sch.tasks[0]["func"]()["created"] is True
 
 
+def test_每日自检_身份是服务账号就抛_不再静默(monkeypatch):
+    """2026-12-10 实伤：后端运行期被看护换成 SYSTEM，三处读数仍一致、只有 GetOwner 看得出。
+
+    自检不自愈（它自己就跑到那个 SYSTEM 进程里，没有用户凭据），但必须**天天点名**。
+    """
+    sch = _Sched()
+    S.register_daily_check(sch)
+    monkeypatch.setattr(
+        S, "ensure_task",
+        lambda **kw: {"ok": True, "exists": True, "created": False, "repaired": False})
+    monkeypatch.setattr(
+        S, "identity_problem",
+        lambda: "后端运行身份是服务账号 SYSTEM：gh / git push 等依赖用户凭据的能力会静默退化")
+    try:
+        sch.tasks[0]["func"]()
+    except RuntimeError as exc:
+        assert "服务账号" in str(exc) and "静默退化" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("身份错了必须抛（调度器才会记 task.failed 进消息中心）")
+
+
+def test_每日自检_身份正常时_ok(monkeypatch):
+    sch = _Sched()
+    S.register_daily_check(sch)
+    monkeypatch.setattr(
+        S, "ensure_task",
+        lambda **kw: {"ok": True, "exists": True, "created": False, "repaired": False})
+    monkeypatch.setattr(S, "identity_problem", lambda: "")
+    out = sch.tasks[0]["func"]()
+    assert out["status"] == "ok" and out["identity"] == "interactive"
+
+
+def test_身份判定_服务账号名单与交互用户(monkeypatch):
+    """纯函数口径：名单里的账号才算服务账号（不按"看起来像"猜）。"""
+    from agent.build_info import identity_from_username
+
+    for name in (r"NT AUTHORITY\SYSTEM", "SYSTEM", r"NT AUTHORITY\NETWORK SERVICE"):
+        assert identity_from_username(name)["service_account"] is True, name
+    for name in (r"DESKTOP-CN00D5I\AdminWT", "Administrator", ""):
+        assert identity_from_username(name)["service_account"] is False, name
+
+
 def test_每日自检_修不好就抛_进消息中心(monkeypatch):
     sch = _Sched()
     S.register_daily_check(sch)
