@@ -190,7 +190,10 @@ def scan_doc_titles(docs_dir: str, forbidden: Sequence[Tuple[str, str, str]]) ->
         if not title.startswith("# "):
             continue
         for hit in scan_text(title, forbidden):
-            hit["file"] = os.path.relpath(path, ROOT).replace("\\", "/")
+            try:  # 跨盘符时 relpath 会抛 ValueError（Windows 的 tmp 在 D:、仓在 C:，CI 实测）
+                hit["file"] = os.path.relpath(path, ROOT).replace("\\", "/")
+            except ValueError:
+                hit["file"] = path.replace("\\", "/")
             hit["scope"] = "doc-title"
             out.append(hit)
     return out
