@@ -2705,15 +2705,19 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        owner="agent/subagent/takeaway_build.py"),
     # 【S4 cognitive_loop · 分身侧规划/反思/修订环（2026-10-10）】默认关（"0"）；开启后
     # 执行器在**通道咽喉**包一层有界环（plan→act→reflect→revise），四档后端同时受益。
-    # 只读开关：开启会增加母体侧 LLM 调用（成本），不改变任何密钥/暴露面。
-    _c("CP_SUBAGENT_COGNITIVE_LOOP", CAT_ORCHESTRATION, "0",
-       "子代理认知闭环开关（1/true/yes/on 开启；默认关=逐字旧行为）；开启会增加母体侧 LLM 调用（只读）",
+    # 【2026-12-10 Owner 定：改成 A 级可切】它只是开关：开启会增加母体侧 LLM 调用（成本），
+    # 不改变任何密钥/端点/暴露面 —— 原来按 C 级"只读脱敏"处理，等于让用户永远开不了。
+    _a("CP_SUBAGENT_COGNITIVE_LOOP", CAT_ORCHESTRATION, "0",
+       "子代理认知闭环开关（1/true/yes/on 开启；默认关=逐字旧行为）；开启会增加母体侧 LLM 调用（成本）",
        owner="agent/subagent/cognitive_loop.py"),
     # 【S4 cognitive_loop · 跨 workspace 共享教训池（2026-10-11，方案 A）】默认关。
     # 开启后把教训写入/回读一个按 (tenant, subject) 隔离的共享 lessons.jsonl；
-    # 无作用域/目录不可用 ⇒ fail-closed 退化为仅同 workspace 流水。两个变量都只读。
-    _c("CP_SUBAGENT_COGNITIVE_SHARED_LESSONS", CAT_ORCHESTRATION, "0",
-       "子代理跨 workspace 共享教训池开关（1/true/yes/on 开启；默认关=仅同 workspace 流水）（只读）",
+    # 无作用域/目录不可用 ⇒ fail-closed 退化为仅同 workspace 流水。
+    # 【2026-12-10 Owner 定：改成 B 级可编辑】它是开关，但开了会让学习记录**跨 workspace 共享**
+    # （数据边界变化）⇒ 走二次认证 + 双人确认；不再当"永久只读"。
+    _b("CP_SUBAGENT_COGNITIVE_SHARED_LESSONS", CAT_ORCHESTRATION, "0",
+       "子代理跨 workspace 共享教训池开关（1/true/yes/on 开启；默认关=仅同 workspace 流水）；"
+       "开启后学习记录会跨 workspace 共享（数据边界变化）",
        owner="agent/subagent/cognitive_lessons.py"),
     _c("CP_SUBAGENT_COGNITIVE_LESSONS_DIR", CAT_EXTERNAL, "",
        "共享教训池目录（内含 lessons.jsonl）；空=未配置 ⇒ 不读不写（fail-closed，只读）",
@@ -2732,9 +2736,11 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     # plane/effect/risk），第三方不得自证边界；空 = 关闭（逐字旧行为）。
     # 【S4 model · 跨 provider（2026-10-12）】base_url 决定提示词/上下文往哪发，故与回调
     # 通道同款 SSRF 口径：必须显式声明 host 白名单；空 = 跨 provider 一律拒绝（回退母体）。
-    _c("CP_SUBAGENT_LLM_ALLOW", CAT_EXTERNAL, "",
+    # 【2026-12-10 Owner 定：改成 B 级可编辑】它是**安全边界**（放行哪些外部 host），但不是密钥/端点原文
+    # ⇒ 走二次认证 + 双人确认，而不是"永久只读"（原来 C 级时用户在界面上永远改不了）。
+    _b("CP_SUBAGENT_LLM_ALLOW", CAT_EXTERNAL, "",
        "分身跨 provider 的 base_url host 白名单（逗号分隔；精确 host 或 .后缀）；"
-       "空=禁止跨 provider（回退母体实例，绝不静默换 provider）（只读）",
+       "空=禁止跨 provider（回退母体实例，绝不静默换 provider）",
        owner="agent/subagent/llm_factory.py"),
     _c("CP_SUBAGENT_RUNTIME_TOOL_DECLS", CAT_EXTERNAL, "",
        "运行期工具声明文件（JSON：{工具名: {plane, effect, risk, tags?, description?}}）；"

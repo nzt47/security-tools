@@ -128,9 +128,8 @@ DATA_NEVER = (
     "data/reranker_*.jsonl", "data/rag_manifest.json", "data/rag_probe",
     "data/.embedding_probe", "data/evolution_lineage_export.csv",
     "data/*.bak*", "data/*.lock",   # 备份/锁（含 .bak / .bak. 时间戳 / .bak_时间戳 三种写法）
-    # 2026-12-09 新增盘点一键处理（Owner 确认）：
-    # 2026-12-10 运行时按"新增即点名"落了这条（盘点一键处理）：用户保存的分身模板**不进带走包**
-    "data/subagent_templates",
+    # 2026-12-10 Owner 定：用户保存的分身模板**随包带走**（见 CatalogItem subagent_templates），
+    # 故不再登记在 DATA_NEVER —— 这里留一行说明，避免下一个人又把它加回来。
 )
 
 #: 分组（UI 按此顺序展示；id 进 payload，label 给用户看）
@@ -251,6 +250,11 @@ ITEMS: Tuple[CatalogItem, ...] = (
         "skills_repo", "技能仓库（data/skills_repo）", "settings", SOURCE_FS,
         ("data/skills_repo",), default_full=True, default_clone=False,
         notes="已安装的技能包；独立分身默认不带（可在目标机重装）",
+    ),
+    CatalogItem(
+        "subagent_templates", "分身模板（用户保存的 data/subagent_templates）", "settings", SOURCE_FS,
+        ("data/subagent_templates",), default_full=True, default_clone=True,
+        notes="Owner 2026-12-10 定：用户自己存的模板随包带走；不带则新机器「我保存的模板」为空（内置 4 条随代码走）",
     ),
     CatalogItem(
         "bundle", "分身身份（bundle.json）", "settings", SOURCE_FS,

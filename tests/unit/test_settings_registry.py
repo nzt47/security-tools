@@ -1266,3 +1266,29 @@ def test_向量候选的三种后端每个都有说明():
     notes = spec.validator.to_dict()["choice_notes"]
     assert set(notes) == set(spec.validator.choices) == {"st_bge_m3", "native_minilm", "api"}
     assert len({notes[k] for k in notes}) == 3, "三个选项的说明必须各不相同"
+
+
+class TestSubagentSwitchesEditable:
+    """这三个开关必须可编辑（A 或 B），不得退回 C 级只读（Owner 2026-12-10）。"""
+
+    KEYS = (
+        "CP_SUBAGENT_COGNITIVE_LOOP",          # A：只影响成本
+        "CP_SUBAGENT_COGNITIVE_SHARED_LESSONS",  # B：跨 workspace 共享学习记录
+        "CP_SUBAGENT_LLM_ALLOW",                # B：跨 provider 的 host 白名单
+    )
+
+    def test_不再是_C_级只读(self):
+        from agent.settings.registry import get_spec
+
+        for key in self.KEYS:
+            spec = get_spec(key)
+            assert spec is not None, key
+            assert spec.risk in ("A", "B"), (
+                "%s 又回到 %s 级只读：主权清单会显示「需开启」，而开关中心永远改不了" % (key, spec.risk))
+
+    def test_public_payload_标为可编辑(self):
+        from agent.settings.registry import get_spec
+
+        for key in self.KEYS:
+            public = get_spec(key).to_public_dict()
+            assert public.get("editable") is True, key
