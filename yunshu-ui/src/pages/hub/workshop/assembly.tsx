@@ -329,7 +329,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
         ))}
         {tplError && (
           <span className="text-caption text-amber-400" data-testid="assembly-templates-error">
-            模板加载失败：{tplError}（**不用前端常量兜底**，避免以为是后端模板）
+            模板加载失败：{tplError}（<strong>不用前端常量兜底</strong>，避免以为是后端模板）
           </span>
         )}
         <span className="ml-auto flex items-center gap-1">
@@ -511,10 +511,10 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
             </div>
 
             <p className="mt-2 text-caption text-slate-500" data-testid="assembly-memory-note">
-              记忆档 <code>memory_mode</code>（none / brokered / scoped）**已接线**，由后端消费；
+              记忆档 <code>memory_mode</code>（none / brokered / scoped）<strong>已接线</strong>，由后端消费；
               scoped 档还要求 <code>memory_scope</code> 的 tenant/workspace/subject 三要素，
               本页不给域输入，故不提供 scoped（会 400，不做假选项）。
-              未给域时 brokered 的「母体代管记忆」会如实降级为空，但**按类装载**照常生效
+              未给域时 brokered 的「母体代管记忆」会如实降级为空，但<strong>按类装载</strong>照常生效
               （它读的是 <code>memory_topics</code>，不是记忆域）。
               实际生效/降级以「分身」列表的 memory 视图为准。
             </p>
@@ -532,7 +532,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
               <span className="ml-2 text-caption text-slate-500">与「主线档案」视图同源（GET /api/agent-lines 的 active）</span>
             </div>
             <p id="step-hands" className="text-body text-slate-400">
-              分身的工具集由「主线档案 + SubAgentToolset」在**委派时**装配（去 govern、去 §5.7 机制 3 硬禁），
+              分身的工具集由「主线档案 + SubAgentToolset」在<strong>委派时</strong>装配（去 govern、去 §5.7 机制 3 硬禁），
               SubagentConfig 里没有 line 字段，本页不提供"选主线"——那会暗示它能决定工具集。
               如需调整，请到「主线档案」视图。
             </p>
@@ -622,7 +622,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
               )}
               <div className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-caption text-slate-500">
                 可带走（bundle 导出/导入）已接线；离线包构建/下载已搬到「带走 / 自复制」；离线运行：local 推理已接线、container 需镜像内对端；
-                离线依赖清单 <code>environment.offline_ready</code> 是**覆盖判定**（用
+                离线依赖清单 <code>environment.offline_ready</code> 是<strong>覆盖判定</strong>（用
                 scripts/build_offline_pack.py 在联网机预构建 wheelhouse）—— 见「可带走 bundle」面。
               </div>
             </div>
