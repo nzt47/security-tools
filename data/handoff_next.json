@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-10T06:19:47+08:00",
+ "updated_at": "2026-12-10T21:21:45+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -370,7 +370,7 @@
    "priority": "P1",
    "title": "工具 schema token 预算 shadow（7000/1）：12-07 置 SHADOW=0 前必须先过「反例闸」",
    "criteria": "放行判据原为「被裁的永远是这一轮用不到的工具」，但此前只有 would_drop、没有本轮用量对拍 ⇒ 不可验证。2026-12-05 真机：tool_count=39 / tools_tokens=9538 / would_drop=[submit_task, ui_guard_check, xlsx_read, compress, read_spill]；read_file 轮 verdict=safe，xlsx_read 轮 verdict=counterexample（used_dropped=['xlsx_read']）⇒ 判据不成立。",
-   "next": "2026-12-05 22ae884f2 已把判据机器化（shadow_verdict + used_tools/used_dropped/verdict + 反例 WARNING）。12-07 三个选项：① 继续 shadow 再累计一周（推荐）；② 先把 xlsx_read（及要保留的 compress/read_spill/submit_task）加进 ALWAYS_KEEP 或提高预算，再置 0（省下的 token 会只剩几百）；③ 接受裁剪并写明能力缺失（不建议）。近 30 天用量：xlsx_read 1 次，其余 4 个 0 次。 【2026-12-10 取证】累计路径此前是坏的：裁决只进 context_stats（纯内存、重启即清空）与 stderr 日志，907 个部署日志里只有 10 轮观测 / 1 条反例，且 9/10 轮的 would_drop 是同一批（compress、read_spill 各 9、ui_guard_check、xlsx_read 各 7）⇒ 靠'再攒几天'不会收敛。已补：record_shadow_observation 落 data/monitoring/toolset_budget_shadow.jsonl（一行一轮，重启不清零），scripts/audit/toolset_budget_shadow_report.py 出放行判据（--from-logs 看历史；退出码 1 = 不可放行）。当前判定：**不可放行**，structural_blockers=['xlsx_read'] （既在 would_drop 又被真调用）⇒ 应走选项②（ALWAYS_KEEP 保护或提预算）后复评，而不是继续等 safe。 【2026-12-10 01:0x 真机自证】data/_probe_shadow_ledger.py 跑一轮 read_file：台账 0→1 行，verdict=safe、would_drop=[compress, read_spill]、budget=7000、tool_count=37，与 /api/context/status 一致；报告读台账 exit=1（样本 1/14 轮）。部署 6e07f9cb4 / pid 62416 / bundle index-BB9-40RM.js。 【2026-12-10 00:39 重启自证】部署 f44f48c25（pid 66832 / bundle index-DEKAubj4.js）后新进程里台账仍是 1 行，再跑一轮 → 2 行（safe 2 / 反例 0）⇒ 跨重启不清零；旧实现（context_stats）此刻会归零。报告仍判不可放行（样本 2/14）；只要 would_drop 里的 compress/read_spill/xlsx_read 还会被用到，就该走选项②（ALWAYS_KEEP 或提预算）后复评。 【2026-12-10 落地】commit a37d4060e；部署 10480ecdf / pid 68836 / bundle index-CFij9AYl.js / AdminWT；台账 4 行全 safe、would_drop 空；/api/cp/settings 两条实测 needs_restart=true（修掉了『API 回 hot、进程仍用旧值』的假生效）。下一个会话：别再讨论选项，只看台账；到 14 轮恒空置 0。",
+   "next": "2026-12-10 12:1x 复核：12000 下两轮 would_drop 全空、0 反例（保护生效）。修掉报告两个坑：① 判定混预算（历史 7000 行让「≥14 轮恒空」永不可达）⇒ 只判当前预算；② 当前预算读冻结的模块常量（CLI 里=0，退回窗口众数恰好选中 7000）⇒ 改走 settings.resolver。当前 2/14 轮全 safe ⇒ 不可放行（没攒够）。下一步：继续累积到 14 轮恒空再置 SHADOW=0。commit 783effa58；CI 48470745572=success。",
    "owner_decision": "Owner 2026-12-05 16:5x：按建议走**选项 1** —— 12-07 不置 SHADOW=0，继续 shadow，用 used_dropped/verdict 再累计；等出现「多轮 safe 且无 counterexample」再评估是否保护后开启。 【2026-12-10 拍板 · Owner 授权 agent 代定】预算 7000→12000（覆盖层，审计 seq 94292）+ read_spill 进 ALWAYS_KEEP + SHADOW 保持 1。依据：37 工具真实分词器 9033 tok；pruner 同口径估算 全量 7217、裁掉 [compress, read_spill] 后 6898 ⇒ 这两个只值约 319 估算 token（≈4% schema / 0.5% 窗口），而 read_spill 是大输出落盘的唯一读回入口。退出条件：台账 ≥14 轮 would_drop 恒空后置 SHADOW=0（no-op，零行为变化）。不选『保护全部 5 个』：那会让预算彻底空转并多一套维护面；提预算等效且工具数再涨时会重新生效。"
   },
   {
@@ -1902,7 +1902,7 @@
    "priority": "P1",
    "title": "看护任务运行期再次被删（141 操作者 AdminWT / 7 秒前刚跑完）：已补每日自检 + 开 4688",
    "criteria": "2026-12-07 21:05 服务看护脚本报 task=MISSING；Operational 141：操作者 DESKTOP-CN00D5I\\AdminWT，删除发生在任务自身跑完 7 秒后（20:59:00 触发→20:59:08 完成→20:59:15 删除）。当时服务仍在跑（端口在听、owner AdminWT），部署收尾自愈只在部署时跑 ⇒ 运行期没人重建。Defender 无命中；当时未开进程创建审计，无法定位具体进程。",
-   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。 2026-12-08 07:41 验收：探针确认「维护·看护任务自检」last_run=07:40:04、enabled、zero_token，调度 31；任务同时刻 Ready、下次 07:41:36；06:00 日备 success（9,921 文件/166.8s）。运行期自检这层已实跑证明可用；仍待 Owner 的 360 白名单动作。证据 data/_selfcheck_0740_result.json（交接 §11.114）。"
+   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。 2026-12-08 07:41 验收：探针确认「维护·看护任务自检」last_run=07:40:04、enabled、zero_token，调度 31；任务同时刻 Ready、下次 07:41:36；06:00 日备 success（9,921 文件/166.8s）。运行期自检这层已实跑证明可用；仍待 Owner 的 360 白名单动作。证据 data/_selfcheck_0740_result.json（交接 §11.114）。【2026-12-10 12:1x 新形态】后端在运行期被看护换成 SYSTEM（pid 74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身没有用户凭据）。CI 48470745572 = success（head 7478f1024）。 【2026-12-10 12:1x 新形态】后端运行期被看护换成 SYSTEM（74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身无用户凭据）。commit 7478f1024；CI 48470745572=success。另：GH_TOKEN 已在 .env 且有效（40 位 / nzt47），SYSTEM 的凭据退化风险降到「取决于 .env 是否被加载」。"
   },
   {
    "id": "assets-memory-source-truth",
@@ -2050,19 +2050,59 @@
   },
   {
    "id": "subagent-line-governance-decision",
-   "status": "open",
+   "status": "done",
    "priority": "P1",
    "title": "分身委派要不要受主线治理（模板钉主线的前置决策 A/B/C）",
    "criteria": "2026-12-10 核实：子代理工具白名单的唯一权威是 agent.security.actor_matrix（agent/subagent/toolset.py 头注释），委派链路（executor/container/delegation）里没有任何 line 参数；resolve_subagent_assembly 的真实消费方只有 bundle 导出快照、编排预览、编排白名单预览。所以『模板 capability.line』目前只能钉装配快照，钉不到实际可用工具。硬加 SubagentConfig.line_id 并让 UI 显示『模板指定的线』= 假装生效。",
-   "next": "三选一（Owner 拍）：A 委派纳入主线治理（SubagentToolset 白名单 = 装配集 ∩ 矩阵授权集，配 CP_SUBAGENT_LINE_ENFORCE 默认关 + 迁移说明）；B 维持现状、模板只钉装配快照但 UI 必须写明不影响委派；C 不做、模板限定为创建参数配方（现状）。选 A 的落点：container.py:39 加 line_id、routes_subagent.py:1139 create 收 line_id 并校验、toolset.py 白名单入口加装配集∩矩阵、templates.py 恢复 capability.line（三处）+ 内置模板补线、组装台显示并下发 line_id；必写用例：未设=逐字不变 / 设了=该线装配∩矩阵 / 未知线 400 / 开关关=旧行为。详见 docs/handoff/2026-12-10_独立提示词_新会话_7.md §3.1。"
+   "next": "2026-12-10 07:0x 拍板 A2（只减不增）并落地：assembly.narrow_tools_for_line + SubagentConfig.line_id + 创建/委派路由校验 + 模板 capability.line + 组装台提示条；委派响应回显 line{requested,kept,dropped,note}、状态回显 line_id。commit dbc6ef950 / ab642e38d / 7ed31eedc；CI 48429656092=success；部署 7ed31eedc / bundle index-CGnv_l9l.js / pid 74348。真机：未知线 400、dev 200、CDP 预览含 line_id、recon 委派 kept=[]。用例 14 条；放大（shell/写）仍不做 —— 分身侧没有审批闸门。"
   },
   {
    "id": "capability-faces-audit",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "主权清单显示 20 面全绿，与 2026-10-08 设计文档的 4–5 面未做不一致（抽查两面）",
    "criteria": "/api/subagent/capabilities 在组装台右侧显示『拥有 20 / 未接线 0 / 未做 0』（并注明『边界/已知限制不算未做』），而 docs/主权分身_维度与组装页设计_20261008.md 当时记录记忆域(8)/记忆导出(10)/可带走(16)/认知闭环(6) 等未做。可能是两个月补齐了，也可能是 capabilities.py 的判据把『边界』排除在『未做』之外。",
-   "next": "抽查两面（建议：记忆域与档位 #8、可带走 bundle #16）——到 capabilities.py 看它们的 state 依据是否有真实消费者/文件证据；若证据只是『声明字段』，把 state 改回 partial 并补 gap。判据：state=owned 必须有 evidence_files 且该文件对该面有实际实现（不是只有字段定义）。"
+   "next": "2026-12-10 06:4x 抽查完成：不是判据作弊 —— 记忆域（memory_mode 三档有消费方）与可带走 bundle 确已接线，UI 一开始就写明「边界/已知限制不是未做」。真弱点两条：state 是手写常量（删实现仍绿）；owned ≠ 默认生效（3 面默认关）。"
+  },
+  {
+   "id": "capability-faces-default-state",
+   "status": "done",
+   "priority": "P3",
+   "title": "主权清单加「需开启」列：owned 是手写常量，与「默认可用」不是一回事",
+   "criteria": "owned 20 / partial 0 / missing 0 只回答「有没有实现」；模型跨 provider、本地推理、认知闭环三面是 opt-in、默认关，首行读起来却像「20 面全绿」。",
+   "next": "2026-12-10 13:1x 已落地：capabilities._default_on_probes() 请求时按真实开关派生 default_on，summary 增 needs_enable；路由带 default_on/default_on_label；组装台显示「需开启」徽章。commit 17a530ad0；部署 17a530ad0 / bundle index-DCLlc7c4.js / pid 66664。真机 summary={owned:20,needs_enable:3}；CDP 三徽章在（data/_shots/sovereignty-needs-enable-1210.png）。用例 20 passed；ui:check 绿；CI 48477125770 收盘时仍排队（未判）。"
+  },
+  {
+   "id": "capability-summary-needs-enable",
+   "status": "done",
+   "priority": "P3",
+   "title": "主权清单首行补「其中 N 面需开启」：徽章已在，但首行仍只说拥有 20",
+   "criteria": "首行是「拥有 20 · 声明未接线 0 · 未做 0」，读者仍会停在「20 面全绿」；列表里的「需开启」徽章要滚动才看得到。",
+   "next": "2026-12-10 13:1x 已落地两次：cae9c383f 把 needs_enable 补进首行；f70d710cd 修窄栏竖排（flex-wrap + 各片段 whitespace-nowrap + 那句说明 basis-full 独占一行）。部署 f70d710cd / bundle index-VzKbMcXR.js / pid 76372；CDP 实测首行两行内换行、不再按字折行。CI 48477700484（cae9c383f）与 f70d710cd 的 run 均被后续 push 按 concurrency 取消，非红。 最终 head f70d710cd 的 CI 48478181857 = success（0 失败，31 job 全绿）。"
+  },
+  {
+   "id": "handoff-queue-reverted-1210",
+   "status": "open",
+   "priority": "P3",
+   "title": "data/handoff_next.json 被回退成旧版（写方未定位）：人工补写的条目会丢",
+   "criteria": "2026-12-10 13:1x 发现队列回到旧内容：turn-1/3 写入的 5 条（A2 结论、shadow 结论、P3 新项、watchdog 记录）全部消失；文件 mtime 落在后端重启窗口内。全仓 git grep 只找到读者（handoff_snapshot / handoff_export / takeaway_catalog），没有写方；deploy_workbench 也不碰 data/。",
+   "next": "已用 data/_upd_hn_1210_*.py 把 5 条重新写回并核对。下次再出现时：先看 mtime 与后端重启/备份演练的时间关系，再查 takeaway backup 的 restore 分支与任何『整体还原 data』路径。在此之前，把结论同时写进 docs/handoff（已提交、不会丢）。 2026-12-10 19:5x 又见一次同形态：agent/subagent/takeaway_catalog.py 被**运行期功能**写入（盘点一键处理把 data/subagent_templates 落进 DATA_NEVER），并留下重复注释 —— 这个写方是**产品功能本身**（apply_new_top_level 改源码），不是外部还原；已修幂等。"
+  },
+  {
+   "id": "jsx-literal-markdown-bold",
+   "status": "done",
+   "priority": "P3",
+   "title": "JSX 文本里的 markdown 星号会原样显示（组装台仍有 6 处 **…**）",
+   "criteria": "2026-12-10 加「主线」下拉时自己踩到：JSX 文本不解析 markdown，**只会减少** 会连星号一起上屏。本轮修了自己新加的两处；同页既有 6 处未动（332/514/517/535/584/625 行附近）。",
+   "next": "2026-12-10 21:1x 收口：本叶子 7 处（assembly.tsx 5 + agents.tsx 2）的 **…** 改成 <strong>…</strong>（与 aee274488 同一种写法；assembly.tsx 第 584 行在 {/* */} 注释里、不上屏，刻意不动）。新增守卫 yunshu-ui/src/pages/hub/workshop/literalBold.guard.test.ts：扫本叶子 .tsx/.ts（排除 *.test.*），剥块注释/行注释后不许出现 **，字符串字面量不剥离（提示文案写在字符串里同样上屏），带 3 条合成反例防恒绿。范围只到本叶子：全仓扫会牵出帮助组件等一批历史文案，那是另一件事。commit 0af13de08；判据 uvitest literalBold 4 / assembly 24 / agents 40 / agent-lines 10 passed、npm run ui:check exit 0（守卫 9 文件 25 用例）。**未部署**（同上）。"
+  },
+  {
+   "id": "needs-enable-badge-guidance",
+   "status": "done",
+   "priority": "P3",
+   "title": "主权清单「需开启」徽章补“怎么开”：三面里只有本地推理能在开关中心改",
+   "criteria": "2026-12-10 实测：本地推理 CP_SUBAGENT_LOCAL_ENABLED 是 A 级可改；认知闭环 CP_SUBAGENT_COGNITIVE_LOOP 与跨 provider CP_SUBAGENT_LLM_ALLOW 是 C 级「只读脱敏展示」，开关中心改不了，只能改 .env + 重启。徽章现在只说“需开启”，没说去哪开，用户会去开关中心找不到。",
+   "next": "2026-12-10 21:1x 收口：后端 agent/subagent/capabilities.py::_enable_switch_hint 按 face→开关键映射 + settings registry 的 get_spec(key).risk 派生 enable_switch={key,risk,short,howto,editable,needs_restart}（默认开的面不带；未登记/导入失败 fail-closed 不给提示）。前端只渲染：徽章「需开启 · A 直接切 / · B 二次认证」，展开面多一行「怎么开：…（键 · 等级）」。用例：需开启面 risk 必须等于 registry / 默认开不带 / 三个开关不得退回 C 级（钉死「清单说需开启、开关中心改不了」的死环）；UI 2 条（A/B 措辞 + 展开给键）。commit bf97d559c；判据 pytest test_subagent_capabilities 23 passed、vitest assembly 24 passed、ui:check exit 0。**未部署**：工作树有并行会话未进 CI 的 WIP，重启后端会把它带上线（见交接文档 §11.141.5）。"
   }
  ]
 }
