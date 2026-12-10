@@ -37,6 +37,22 @@ def test_render_只插一次且语法可解析():
     assert twice == once
 
 
+
+
+def test_render_再插一个新名字不重复注释头():
+    """2026-12-10 实伤：每处理一批新名字就多插一行「2026-12-09 新增盘点…」注释。
+
+    幂等性不能只测"同一个名字插两次"（那被 existing 过滤掉了），要测**不同名字的第二次插入**。
+    """
+    src = 'DATA_NEVER = (\n    "data/logs",\n)\n'
+    once = cat.render_data_never_source(src, ["tmp_noise_a"])
+    twice = cat.render_data_never_source(once, ["tmp_noise_b"])
+    assert '"data/tmp_noise_b"' in twice
+    header = '2026-12-09 新增盘点一键处理'
+    assert twice.count(header) == 1, "注释头只该出现一次（重复即说明插入不是幂等的）"
+    ast.parse(twice)
+
+
 def test_render_拒绝路径穿越():
     with pytest.raises(cat.SelectionError) as ei:
         cat.render_data_never_source("DATA_NEVER = ()\n", ["../etc"])

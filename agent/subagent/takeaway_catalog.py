@@ -129,6 +129,8 @@ DATA_NEVER = (
     "data/.embedding_probe", "data/evolution_lineage_export.csv",
     "data/*.bak*", "data/*.lock",   # 备份/锁（含 .bak / .bak. 时间戳 / .bak_时间戳 三种写法）
     # 2026-12-09 新增盘点一键处理（Owner 确认）：
+    # 2026-12-10 运行时按"新增即点名"落了这条（盘点一键处理）：用户保存的分身模板**不进带走包**
+    "data/subagent_templates",
 )
 
 #: 分组（UI 按此顺序展示；id 进 payload，label 给用户看）
@@ -994,7 +996,10 @@ def render_data_never_source(source: str, names: Sequence[str]) -> str:
     if not ends:
         raise SelectionError("DATA_NEVER 元组没有闭合行", code="E_TAKEAWAY_IO")
     end = ends[0]
-    insert = ["    # 2026-12-09 新增盘点一键处理（Owner 确认）：\n"]
+    # 幂等：注释头只在该区段还没有时插一次 —— 否则每处理一批新名字就多一行重复注释
+    # （2026-12-10 实伤：DATA_NEVER 里出现了连续两行同样的注释）
+    header = "    # 2026-12-09 新增盘点一键处理（Owner 确认）：\n"
+    insert = [] if header in lines[start:end] else [header]
     insert += ['    "%s",\n' % entry for entry in wanted]
     new_source = "".join(lines[:end] + insert + lines[end:])
     _ast.parse(new_source)  # 语法闸：宁可 500，也不写坏模块
