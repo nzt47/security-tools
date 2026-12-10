@@ -429,10 +429,8 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
             {/* 主线（可选）：钉一条线 = 只收窄委派工具集（A2）。数据与投影都来自后端 */}
             <div className="mt-3 border-t border-slate-800 pt-3">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-body text-slate-400">主线（可选：只收窄派给分身的工具集）</span>
-                <span className="text-caption text-slate-500" data-testid="assembly-line-active">
-                  当前生效主线：{activeLine === undefined ? "未取到" : (activeLine || "未装线")}
-                </span>
+                <span className="text-body text-slate-400">主线（可选：只收窄<strong>这个分身</strong>的委派工具集）</span>
+                <span className="text-caption text-slate-500">母体自己的线不在这里改（见第 ④ 步说明）</span>
               </div>
               <Select
                 size="md"
@@ -525,16 +523,18 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
               className="mb-3 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-body text-slate-300"
               data-testid="assembly-active-line"
             >
-              当前生效主线：
+              母体当前生效主线：
               <span className="font-mono text-cyan-300">
                 {activeLine === undefined ? '未取到（后端不可用）' : (activeLine === null ? '未装线（只读默认集）' : activeLine)}
               </span>
-              <span className="ml-2 text-caption text-slate-500">与「主线档案」视图同源（GET /api/agent-lines 的 active）</span>
+              <span className="ml-2 text-caption text-slate-500">与「主线档案」视图同源（GET /api/agent-lines 的 active）；它管的是母体，不是这个分身</span>
             </div>
             <p id="step-hands" className="text-body text-slate-400">
-              分身的工具集由「主线档案 + SubAgentToolset」在<strong>委派时</strong>装配（去 govern、去 §5.7 机制 3 硬禁），
-              SubagentConfig 里没有 line 字段，本页不提供"选主线"——那会暗示它能决定工具集。
-              如需调整，请到「主线档案」视图。
+              分身的工具集在<strong>委派时</strong>装配（去 govern、去 §5.7 机制 3 硬禁），来源有两个、<strong>别混</strong>：
+              <br />· 这里创建 / 套模板的分身走 <code>SubagentConfig.line_id</code>：第 ① 步钉了线就按该线<strong>收窄</strong>（只减不增），
+              不钉就是只读默认集（与旧行为逐字相同）；上面那条「母体当前生效主线」<strong>不参与</strong>这条链路。
+              <br />· <code>fan_out</code> 的任务若没点名 line，会回落到<strong>母体当前生效主线</strong> —— 这是两条委派入口的既有差异，本页改不了。
+              <br />要换母体的线，去「主线档案」；要让这个分身少拿工具，用第 ① 步的下拉。
             </p>
             <Input value={form.toolSources} onChange={(e) => set('toolSources', e.target.value)} data-testid="assembly-tools" placeholder="工具源（逗号分隔；声明字段，尚未接线）" size="md" className="mt-3" />
           </StepCard>

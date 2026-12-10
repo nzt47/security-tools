@@ -331,6 +331,18 @@ it('方案模板：选中角色后出现，点一套 ⇒ 填进自由文本并�
     await waitFor(() => expect(screen.getByTestId('assembly-active-line').textContent).toContain('engineering'))
   })
 
+  it('「母体生效线」只在一处展示：第 ① 步不再重复（否则看起来像两个开关）', async () => {
+    await settle()
+    await waitFor(() => expect(screen.getByTestId('assembly-active-line')).toBeInTheDocument())
+    // 删掉的是第 ① 步那个重复 span；若有人加回来，这里会红
+    expect(screen.queryByTestId('assembly-line-active')).toBeNull()
+    // 第 ④ 步的措辞必须点明它管的是母体，且说清 fan_out 的回落（两条入口的既有差异）
+    const note = document.getElementById('step-hands')?.textContent ?? ''
+    expect(note).toContain('母体')
+    expect(note).toContain('fan_out')
+    expect(note).not.toContain('本页不提供')
+  })
+
   it('生成成功 ⇒ 显示成功消息', async () => {
     await settle()
     fireEvent.change(screen.getByTestId('assembly-name'), { target: { value: 'sovereign-2' } })
