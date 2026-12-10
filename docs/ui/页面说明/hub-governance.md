@@ -1,4 +1,4 @@
-# 治理（治理与运营）
+# 治理总览（观测（只读） · 操作（可改） · 配置（低频·危险））
 
 ## 一句话
 把"谁在什么时候让系统做了什么、花了多少、有没有风险"摆到一页上：治理看板 / 业务看板 / 操作（可改）/
@@ -57,7 +57,7 @@
 ## 相关
 - 前端：`yunshu-ui/src/pages/hub/governance/index.tsx`、`governance/ui-guard.tsx`
 - 看板分工与合并评估：`docs/ui/看板说明_治理与业务.md`
-- 接口：`/api/cp/*`（治理面板）、`/api/ui-guard/*`、`/api/feedback/*`（含 `PUT /api/feedback/<id>` 编辑未解决条目）
+- 接口：`/api/cp/*`（治理看板 / 操作（可改））、`/api/ui-guard/*`、`/api/feedback/*`（含 `PUT /api/feedback/<id>` 编辑未解决条目）
 - 离线快照：`scripts/offline_snapshot.py`（只读 HTML）· 桌面「云枢反馈快照」（`scripts/make_desktop_shortcuts.py` 生成）
 - 规范：`docs/ui/封装规范.md`
 - 联机帮助：看板页自带「帮助」按钮（`src/components/BoardsHelp.tsx`）；本页其余面板暂未加帮助弹窗

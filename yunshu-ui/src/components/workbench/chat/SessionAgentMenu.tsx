@@ -173,7 +173,7 @@ export function SessionAgentMenu({ sessionId, agent, onChanged }: SessionAgentMe
           </div>
 
           <p className="mb-2 text-caption leading-relaxed text-slate-500">
-            选中的智能体用于**本会话**（与「子代理」按钮的一次性委托是两件事）；母体 = 不指定分身。
+            选中的智能体用于<strong>本会话</strong>（与「子代理」按钮的一次性委托是两件事）；母体 = 不指定分身。
           </p>
 
           {error && (

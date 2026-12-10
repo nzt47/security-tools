@@ -111,7 +111,7 @@ export default function BoardsHelp({ open, onClose, board }:
             <>
               <li>指标详情按<strong>精确名字</strong>查：拼错会空/报错，从定义表里点名字最稳。</li>
               <li><strong>三个"仪表盘"不是同一份数据</strong>：本页系统仪表盘（/api/dashboard/*）、
-                全景看板健康仪表盘（L1~L5 探针）、系统管理仪表盘（用户/角色/审计计数）——互补，别混用。</li>
+                全景看板健康仪表盘（L1~L5 探针）、管理概览仪表盘（用户/角色/审计计数）——互补，别混用。</li>
               <li>两个页签数据来自不同后端，一边报错不影响另一边。</li>
             </>
           )}

@@ -372,7 +372,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
                   委派跑完即回收，所以这里常年为空属正常；发生过什么见下方「委派记录」。
                 </div>
                 <div className="mt-0.5 text-micro text-slate-600">
-                  不选也能委托：没有活跃分身时走**临时分身**（现建现用、跑完即回收）。
+                  不选也能委托：没有活跃分身时走<strong>临时分身</strong>（现建现用、跑完即回收）。
                 </div>
                 <div className="mt-0.5 text-micro text-slate-600">
                   要固定用一个分身，请到「分身与带走 → 组装台」创建后再回来选择。
@@ -488,7 +488,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
                 !hasTaskText
                   ? '请先填写要委托的任务（①目标）'
                   : useEphemeral
-                    ? '当前没有活跃分身：将用**临时分身**执行（现建现用、跑完即回收），与模型侧 delegate 工具同一条链路'
+                    ? '当前没有活跃分身：将用「临时分身」执行（现建现用、跑完即回收），与模型侧 delegate 工具同一条链路'
                     : '把任务交给所选分身执行（真委派：八要素 + 隔离 + Trace + 成本）'
               }
               className="w-full justify-center"
