@@ -262,7 +262,7 @@ function SubagentPane() {
       {error && <p className="px-3 py-2 text-caption text-rose-300">{error}</p>}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
         {rows.length === 0 ? (
-          <p className="py-1 text-caption text-slate-500">暂无活跃分身（可到「装配车间 → 分身创建与组装」创建）</p>
+          <p className="py-1 text-caption text-slate-500">暂无活跃分身（可到「分身与带走 → 组装台」创建）</p>
         ) : (
           rows.map((r) => (
             <div key={r.name} className="mb-1 rounded border border-slate-800 bg-slate-950/50 px-2 py-1">

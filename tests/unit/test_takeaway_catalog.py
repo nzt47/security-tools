@@ -49,6 +49,9 @@ FULL_DEFAULT = {
     "handoff_state", "media_outputs",
     # 2026-12-10 Owner 定：用户保存的分身模板随包带走（原在 DATA_NEVER，属"以为没人要"）
     "subagent_templates",
+    # 2026-12-10：todo_write 的会话计划清单（data/todos.json）归 history —— 运行期曾把它写进
+    # 「基线」白名单（违反基线为空），改为显式条目：full 带、clone 不带
+    "work_todos",
 }
 #: clone 默认集（2026-12-09 口径修正：离线依赖 + 运行时**也默认带**）
 #: 原来 clone 不带离线包，理由是"分身与母体同机/同环境"；但端口固定 5678 ⇒ 两者不能同机同时跑，

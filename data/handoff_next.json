@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-10T23:23:39+08:00",
+ "updated_at": "2026-12-10T23:54:40+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2106,11 +2106,11 @@
   },
   {
    "id": "data-todos-json-unclassified",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "data/todos.json（todo_write 的会话计划清单）未归类：运行时把它写进了「基线」，违反基线为空",
    "criteria": "2026-12-10 23:4x 发现 config/takeaway_data_top_level.json 被运行期改脏（mtime 22:27:47）：names 从 [] 变成 ['todos.json']。来源是 takeaway 的「新顶层名一键处理」（apply_new_top_level）——它把新名字直接写进基线，而基线口径是 data_rest 兜底白名单、且 tests/unit/test_takeaway_catalog.py::TestClassificationComplete::test_基线为空 钉死 names 必须为空（写进去 CI 会红）。data/todos.json 是 todo_write 工具按会话落盘的计划清单（874B，structure: version + by_session）。",
-   "next": "已把基线文件回退到 HEAD（不提交运行期自动写）。要定的是它该去哪：① 随包带走（加 CatalogItem，full/clone 视需要；理由=「带走工作台」时应保留进行中的计划）或 ② 进 DATA_NEVER（理由=按会话的计划对其他机器是噪声）。定了之后同批改 catalog 条目（或 DATA_NEVER）并保证基线仍为空；不要再让运行期直接写基线。注意这条与「运行时改源码」是同一条链路（§11.139.1 的 apply_new_top_level）。"
+   "next": "2026-12-10 23:5x 定：归 history 的显式条目 work_todos（data/todos.json），**full 带、clone 不带**。理由：它是 todo_write 按会话落盘的计划清单，属会话态不是配置 —— full 是母体迁移，应保留进行中的计划；clone 是另一个实例，带别人的待办是噪声。证据：measure_items = 1 file / 874 B；data_rest_files 不再兜底它；data_top_level_unclaimed 为空 ⇒ config/takeaway_data_top_level.json 的 names 仍为空（test_基线为空 绿）。同批把 docs/ui/带走与自复制说明.md 的条目数校正为 46 条 / full 43 / clone 15 —— 该文档此前写 44 条就已经漂移（加 subagent_templates 时漏更新），手写计数会漂，以 catalog 为准。"
   }
  ]
 }

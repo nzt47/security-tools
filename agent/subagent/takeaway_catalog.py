@@ -270,6 +270,12 @@ ITEMS: Tuple[CatalogItem, ...] = (
         notes="不带则新环境的对话从空白开始（P5 灰度数据也在这里）",
     ),
     CatalogItem(
+        "work_todos", "任务计划清单（todos.json）", "history",
+        SOURCE_FS, ("data/todos.json",),
+        default_full=True, default_clone=False,
+        notes="todo_write 按会话落盘的计划清单；full 迁移保留进行中的计划，clone 不带（那是别人的会话态）",
+    ),
+    CatalogItem(
         "memory", "记忆与技能向量（memory / memory_data / skill_vectors）", "history",
         SOURCE_FS, ("data/memory", "memory_data", "data/skill_vectors"),
         default_full=True, default_clone=False,

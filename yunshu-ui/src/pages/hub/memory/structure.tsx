@@ -65,7 +65,7 @@ const PARTS: { name: string; role: string; write: string; read: string; icon: ty
   {
     name: '知识库',
     role: '结构化知识卡片 + 双链图谱，适合沉淀可复用的概念与结论',
-    write: '知识卡片编辑 / 消化流水线（治理面板）',
+    write: '知识卡片编辑 / 消化流水线（治理看板）',
     read: '/api/knowledge/query；融合检索',
     icon: BookOpen,
   },
@@ -193,7 +193,7 @@ export default function MemoryStructure() {
       <div className="mt-6">
         <h3 className="text-body font-medium text-slate-200">治理视图（只读）· 召回优先级与四层清单</h3>
         <p className="mb-3 mt-1 text-caption text-slate-500">
-          从「治理面板」并入这里：四层记忆（策略/事实/偏好/工作）的跨层清单（<b>内容已脱敏</b>）+
+          从「治理看板」并入这里：四层记忆（策略/事实/偏好/工作）的跨层清单（<b>内容已脱敏</b>）+
           U5 召回优先级契约，走审计口径 /api/cp/memory/skills。此处<b>只呈现</b>，不改变召回结果；
           写入 / 压缩 / 遗忘候选的处置仍在「向量记忆」「记忆运维」两个 Tab。
         </p>
