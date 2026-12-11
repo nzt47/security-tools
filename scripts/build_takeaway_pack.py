@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""构建「带走」包：母体完全迁移 / 独立分身（2026-12-05）
+"""构建「带走」包：母体完全迁移 / 分身包（2026-12-05）
 
 两种 profile 的内容与安装契约在仓库里只有一处实现：`agent/subagent/takeaway.py`。
 本脚本只做 IO（选文件 → 复制 → 写清单/安装脚本 → 打 tar.gz），不联网、不装包。
@@ -8,7 +8,7 @@
     # 母体完整迁移（默认带审计链；.env 必须显式 --include-env）
     python scripts/build_takeaway_pack.py --profile full --include-env --dest D:\\packs
 
-    # 独立分身（.env 轮换 FLASK_API_TOKEN；不带历史）
+    # 分身包（.env 轮换 FLASK_API_TOKEN；不带历史）
     python scripts/build_takeaway_pack.py --profile clone --include-env --dest D:\\packs
 
     # 先看会带什么（不写盘；逐条目列出体积）
@@ -55,7 +55,7 @@ DONE_MARKER = "已交付到下载目录"
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="构建云枢「带走」包（full / clone）")
     ap.add_argument("--profile", required=True, choices=list(T.PROFILES),
-                    help="full=母体完全无缺迁移 / clone=独立分身")
+                    help="full=母体完全无缺迁移 / clone=分身包")
     ap.add_argument("--dest", default="", help="输出目录（产物写在这里；默认 data/exports/takeaway）")
     ap.add_argument("--repo", default="", help="仓库根（默认本脚本所在仓库）")
     ap.add_argument("--name", default="", help="包目录名（默认 云枢-<profile>-时间戳）")

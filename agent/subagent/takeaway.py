@@ -15,7 +15,7 @@
 - `full`（母体完全无缺迁移）：代码 + 前端产物 + 文档 + 环境（.env，**默认带**）+ 运行期数据
   （设置/技能/会话/记忆/审计…）+ **离线依赖与 CPython 运行时（默认带）**。
   目标：**新机器装完就是这一台**——除了跑一次安装脚本，不再装/配别的东西。
-- `clone`（独立分身）：代码 + 前端产物 + 最小数据骨架 + **轮换过令牌的 .env** + 一个分身 bundle。
+- `clone`（分身包）：代码 + 前端产物 + 最小数据骨架 + **轮换过令牌的 .env** + 一个分身 bundle。
   目标：**解压安装后能独立完成某类工作**；不带历史（会话/审计/lifetrace），导航里的观测/治理可不要。
 
 ## 设计取舍（都写进 manifest，不靠"记得"）
@@ -61,7 +61,7 @@ __all__ = [
 PROFILES: Tuple[str, ...] = ("full", "clone")
 PROFILE_LABELS: Dict[str, str] = {
     "full": "母体完全无缺迁移",
-    "clone": "独立分身",
+    "clone": "分身包",
 }
 
 #: 内容目录是**单一真源**（条目 / 默认集 / 校验都在 takeaway_catalog）
@@ -147,7 +147,7 @@ def takeaway_env_action(profile: str, include_env: bool) -> Tuple[str, str]:
         return "skip", "未显式开启：.env 含密钥，默认不带走（目标机自己配）"
     if profile == "full":
         return "copy", "母体迁移：原样带走 .env（含密钥，仅离线介质）"
-    return "rotate_token", "独立分身：保留模型/通道密钥，但轮换 FLASK_API_TOKEN"
+    return "rotate_token", "分身包：保留模型/通道密钥，但轮换 FLASK_API_TOKEN"
 
 
 def takeaway_rotate_api_token(env_text: str, *, new_token: Optional[str] = None) -> Tuple[str, str]:
@@ -735,7 +735,7 @@ sh start.sh ~/yunshu
 
 - `pack_manifest.json.checksums` 里是逐文件 sha256；`items` 是**实际包含的条目**（与界面勾选逐项对得上），`excluded` 写明**包里没有什么**（日志/回放/缓存/未勾选的条目）。
 - 目标机先跑 `install`（自动备份）再 `start`；启动后打开 <http://127.0.0.1:5678/chat>。
-- 独立分身首跑建议：先看「设置中心 → 开关」确认模型密钥，再在「分身」里导入/新建自己的身份。
+- 分身包首跑建议：先看「设置中心 → 开关」确认模型密钥，再在「分身」里导入/新建自己的身份。
 
 ## 边界（如实说）
 

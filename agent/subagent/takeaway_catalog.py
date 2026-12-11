@@ -249,7 +249,7 @@ ITEMS: Tuple[CatalogItem, ...] = (
     CatalogItem(
         "skills_repo", "技能仓库（data/skills_repo）", "settings", SOURCE_FS,
         ("data/skills_repo",), default_full=True, default_clone=False,
-        notes="已安装的技能包；独立分身默认不带（可在目标机重装）",
+        notes="已安装的技能包；分身包默认不带（可在目标机重装）",
     ),
     CatalogItem(
         "subagent_templates", "分身模板（用户保存的 data/subagent_templates）", "settings", SOURCE_FS,
@@ -475,7 +475,7 @@ ITEMS: Tuple[CatalogItem, ...] = (
         "env", "环境变量（.env，明文密钥）", "env", SOURCE_ENV, (".env",),
         default_full=True, default_clone=True, risk="secret",
         notes="**两种包都默认带**（不带就得在目标机手配令牌/模型密钥）；"
-              "独立分身会轮换 FLASK_API_TOKEN，模型/通道密钥保留",
+              "分身包会轮换 FLASK_API_TOKEN，模型/通道密钥保留",
     ),
 )
 
