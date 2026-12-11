@@ -123,7 +123,10 @@ class TestStatsPreferUsage:
         ]
         st = self._monitor(recs).get_stats("s1")
         assert st["total_tokens"] == 30300          # 20000+200 + 10000+100
-        assert st["estimated_cost_usd"] == pytest.approx(0.0015)
+        # 费用按**实际模型价目**逐条重算（deepseek-flash 0.00028/0.00042 每 1k + 命中 1/10 价）：
+        #   r1: 400 + 1960 = 2360 计费输入 + 200 输出；r2: 100 + 990 = 1090 + 100
+        #   = (2.36*0.00028 + 0.2*0.00042 + 1.09*0.00028 + 0.1*0.00042) / 1000 * 100 美分
+        assert st["estimated_cost_usd"] == pytest.approx(0.001092, rel=1e-3)
         assert st["cost_basis"] == "usage"
         assert st["cost_currency"] == "USD"
 

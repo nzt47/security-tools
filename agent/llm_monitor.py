@@ -509,16 +509,37 @@ class LLMMonitor:
                 by_source[s]["req_tokens"] += r.request_tokens
                 by_source[s]["res_tokens"] += r.response_tokens
 
-            # 费用：优先用每条记录的 usage_cost_usd（= API usage 真值 × 模型价目 × 缓存分档，
-            #   由 agent.monitoring.prometheus.compute_llm_cost_usd 逐次算出）；只有完全没有
-            #   usage 样本时才回落到"估算 token × 占位价"，并在 cost_basis 里如实标注。
-            usage_cost = sum(float(getattr(r, "usage_cost_usd", 0.0) or 0.0) for r in records)
-            if has_usage and usage_cost > 0:
-                estimated_cost = usage_cost
-                cost_basis = "usage"
-            else:
-                estimated_cost = total_req_tok * 0.15 / 1_000_000 + total_res_tok * 0.60 / 1_000_000
-                cost_basis = "estimate"
+            # 费用：有 usage 时按**实际模型价目**逐条重算（agent.observability.utc.normalize_cost，
+            #   缓存命中/未命中分档，与事件台账同一套价目与算法）；无 usage 的记录才回落
+            #   "估算 token × 占位价"。此前这里用 usage_cost_usd，而它来自 prometheus 的
+            #   全局占位价（0.15/0.60 每 M，不区分模型）⇒ 面板与台账又是两个价。
+            estimated_cost = 0.0
+            cost_basis = "usage" if has_usage else "estimate"
+            try:
+                from agent.observability import utc as _utc_cost
+            except Exception:  # noqa: BLE001 成本层不可用 → 走估算
+                _utc_cost = None
+            for _r in records:
+                _usage = bool(getattr(_r, "usage_available", False))
+                _req = int((getattr(_r, "usage_prompt_tokens", 0) if _usage
+                            else getattr(_r, "request_tokens", 0)) or 0)
+                _res = int((getattr(_r, "usage_completion_tokens", 0) if _usage
+                            else getattr(_r, "response_tokens", 0)) or 0)
+                _hit = int(getattr(_r, "prompt_cache_hit_tokens", 0) or 0) if _usage else 0
+                _miss = int(getattr(_r, "prompt_cache_miss_tokens", 0) or 0) if _usage else 0
+                if _usage and _utc_cost is not None:
+                    try:
+                        _calc = _utc_cost.normalize_cost(
+                            model=str(getattr(_r, "model", "") or ""),
+                            tokens_in=_req, tokens_out=_res,
+                            prompt_cache_hit_tokens=_hit, prompt_cache_miss_tokens=_miss)
+                        estimated_cost += float(_calc["cost_normalized_cents"]) / 100.0
+                        continue
+                    except Exception:  # noqa: BLE001 单条重算失败 → 该条走估算
+                        pass
+                estimated_cost += _req * 0.15 / 1_000_000 + _res * 0.60 / 1_000_000
+                if _usage:
+                    cost_basis = "usage+estimate"
 
             return {
                 "total": total,
