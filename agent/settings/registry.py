@@ -1896,6 +1896,10 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "UTC 成本系数表路径（只读）", owner="agent/observability/utc.py"),
     _c("CP_UTC_PRICES", CAT_ORCHESTRATION, None,
        "UTC 价格表路径（只读）", owner="agent/observability/utc.py"),
+    _c("CP_UTC_CACHED_PRICE_RATIO", CAT_ORCHESTRATION, None,
+       "缓存命中 token 的计费比例（相对未命中输入价，只读）；默认 0.1，非法值回落默认"
+       "（与 prometheus 的 cached 单价同口径）",
+       owner="agent/observability/utc.py"),
     _c("CP_UTC_ANCHOR_MODEL", CAT_ORCHESTRATION, None,
        "UTC 锚模型（成本口径基准，只读）；config.yaml 路径 llm.model"
        "（agent/observability/utc.py:356，docstring :325 自述三层优先级）",

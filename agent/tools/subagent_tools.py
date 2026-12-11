@@ -573,9 +573,9 @@ def register_all(dl):
             "type": "object",
             "properties": {
                 "goal": {"type": "string", "description": "①目标：子代理要达成的结果，必须具体可判定（至少 8 字符）。含糊目标会被拒绝——80% 的委派失败源于此。示例：把 docs/zh 下 12 篇设计稿抽取为可复现步骤序列"},
-                "constraints": {"type": "array", "items": {"type": "string"}, "description": "②约束：必须遵守的边界条件，字符串列表且不得为空列表（无约束的委派等同于未声明边界）。示例：[只读仓库，不得修改任何文件, 不得访问网络]"},
-                "prior_artifacts": {"type": "array", "items": {"type": "string"}, "description": "③已有成果：子代理可直接复用的既有产物引用（文件路径/URL/标识）。确实没有时传空列表 []，不得省略该字段——未声明与声明为「无」是两件事"},
-                "prohibitions": {"type": "array", "items": {"type": "string"}, "description": "④禁止事项：明确不许做的事项（字符串列表）。确实没有时传空列表 []，不得省略该字段。示例：[不得删除任何文件, 不得对外发送数据]"},
+                "constraints": {"type": "array", "items": {"type": "string"}, "description": "②约束：必须遵守的边界条件，字符串列表且**不得为空列表**（无约束的委派等同于未声明边界）。示例：[只读仓库，不得修改任何文件, 不得访问网络]"},
+                "prior_artifacts": {"type": "array", "items": {"type": "string"}, "description": "③已有成果：子代理可直接复用的既有产物引用（文件路径/URL/标识）。确实没有时传空列表 []，**不得省略该字段**——未声明与声明为「无」是两件事"},
+                "prohibitions": {"type": "array", "items": {"type": "string"}, "description": "④禁止事项：明确不许做的事项（字符串列表）。确实没有时传空列表 []，**不得省略该字段**。示例：[不得删除任何文件, 不得对外发送数据]"},
                 "artifact_format": {"type": "string", "description": "⑤产物格式：子代理必须交付的形态，需可机器判定（子代理据此知道交付什么）。示例：JSON Lines：每行 {name, steps[]}"},
                 "budget_tokens": {"type": "integer", "description": "⑥预算令牌：本次委派允许消耗的令牌上限，正整数且大于 0（用于成本记账与超支拦截）；不必填 0，缺失会导致成本不可控"},
                 "timeout_seconds": {"type": "integer", "description": "⑦超时：本次委派的最长执行秒数，正整数且大于 0；执行器据此设置执行超时，并据此时长回收分身（分身存活期不超过任务时长）"},
