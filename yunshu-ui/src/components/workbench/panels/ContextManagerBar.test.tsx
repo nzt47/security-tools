@@ -418,6 +418,10 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expand()
 
     const card = await screen.findByTestId('card-上下文已用')
+    // 三行恒在（取不到显示 —，不把行也删了）；卡底如实说明没有样本
+    expect(card.textContent).toContain('系统提示词')
+    expect(card.textContent).toContain('工具定义')
+    expect(card.textContent).toContain('对话消息')
     expect(card.textContent).toContain('还没有实测样本')
     // 一个数字都不该冒出来（宁可显示 —）
     expect(card.textContent).not.toContain('0 个')

@@ -548,39 +548,37 @@ export function ContextManagerBar() {
   // 【2026-10-14 对齐 DSH】三组读数的取数（取不到就显示 —，不拿占位数字冒充）
   const ss = status?.session_stats ?? {}
   const bk = status?.context_breakdown ?? {}
-  // 【2026-12-12】装配读数（系统/工具/对话消息 token + 工具条数 + 丢弃条数 + 技能层）只构造一次，
-  //   直接进「上下文已用」卡的行（原「本轮装配」横条已并入，见交接 §11.145）；
-  //   取值全部来自装配点实测 context_breakdown，取不到就不 push（卡里显示 —，不冒充 0）。
-  //   完整请求（system + messages + tools）在「提示词实验室 · LLM 通信监控」里逐条可查，
+  // 【2026-12-12】装配读数进「上下文已用」卡（原「本轮装配」横条已并入，见交接 §11.145）：
+  //   三行恒在（取不到就 —，不冒充 0），技能层只在装配点报了这一档时才出现。
+  //   完整请求（system + messages + tools）在「提示词实验室 · LLM 通信监控」里逐条可查；
   //   「查看完整请求 →」在底部操作行（与「刷新」同一行），只做跳转、不做第二套读数。
-  const assemblyItems: [string, string][] = []
-  if (bk.system_tokens != null) assemblyItems.push(['系统提示词', `${fmt(bk.system_tokens)} tok`])
-  if (bk.tool_count != null) {
-    assemblyItems.push(['工具定义', `${bk.tool_count} 个${bk.tools_tokens != null ? ` · ${fmt(bk.tools_tokens)} tok` : ''}`])
-  }
-  if (bk.history_tokens != null) {
-    const dropped = bk.dropped_messages ?? 0
-    assemblyItems.push(['对话消息', `${fmt(bk.history_tokens)} tok${dropped > 0 ? `（预算丢弃 ${dropped} 条）` : ''}`])
-  }
+  const droppedMessages = bk.dropped_messages ?? 0
+  const contextRows: [string, string][] = [
+    ['系统提示词', bk.system_tokens != null ? `${fmt(bk.system_tokens)} tok` : '—'],
+    ['工具定义', bk.tool_count != null
+      ? `${bk.tool_count} 个${bk.tools_tokens != null ? ` · ${fmt(bk.tools_tokens)} tok` : ''}`
+      : (bk.tools_tokens != null ? `${fmt(bk.tools_tokens)} tok` : '—')],
+    ['对话消息', bk.history_tokens != null
+      ? `${fmt(bk.history_tokens)} tok${droppedMessages > 0 ? `（预算丢弃 ${droppedMessages} 条）` : ''}`
+      : '—'],
+  ]
   if (bk.skill_layer_mode) {
     const canary = bk.skill_layer_canary ?? 0
-    assemblyItems.push(['技能层', bk.skill_layer_mode === 'l1'
+    contextRows.push(['技能层', bk.skill_layer_mode === 'l1'
       ? `l1${canary > 0 ? `（${canary}）` : ''}`
       : bk.skill_layer_mode])
   }
+  const hasAssemblySample = bk.system_tokens != null || bk.tool_count != null || bk.history_tokens != null
   const windowCompress = status?.compress_rounds_window ?? status?.compress_rounds ?? 0
   // 后端两个字段都没有 ⇒ 次数未知，显示 —（不折算成 0）
   const compressKnown = status?.compress_rounds_window != null || status?.compress_rounds != null
   // 【2026-12-12 Owner】装配明细并入「上下文已用」卡：同一份 context_breakdown 不再并排显示两次。
   // 压缩次数从这一行挪到「压缩」卡头与状态条（它属于压缩决策链，不是装配明细）。
-  const contextRows: [string, string][] = [
-    ...assemblyItems,
-    // 【2026-11-26 · E0-2④】实测装配量 = 压缩触发的第二个判据（与后端同一入口）。
-    // 没样本时 — ；有样本但口径是记忆窗口触发时，这里照旧显示实测值。
-    ['实测装配', status?.metered?.prompt_tokens != null
-      ? `${fmt(status.metered.prompt_tokens)} tok${status.metered.percentage != null ? `（${status.metered.percentage}%）` : ''}`
-      : '—'],
-  ]
+  // 【2026-11-26 · E0-2④】实测装配量 = 压缩触发的第二个判据（与后端同一入口）。
+  // 没样本时 — ；有样本但口径是记忆窗口触发时，这里照旧显示实测值。
+  contextRows.push(['实测装配', status?.metered?.prompt_tokens != null
+    ? `${fmt(status.metered.prompt_tokens)} tok${status.metered.percentage != null ? `（${status.metered.percentage}%）` : ''}`
+    : '—'])
   // 【2026-11-29】最近压缩：后端事件环（唯一执行点写的），失败必须说清原因 ——
   //   否则面板上"压缩 2 次"不动，用户不知道是没触发还是压失败了。
   const recentCompactions = status?.compactions_recent ?? []
@@ -794,7 +792,7 @@ export function ContextManagerBar() {
                     summary: `${displayPct != null ? `${displayPct.toFixed(0)}%` : '—'} · ~${fmtK(displayTokens)} / ${fmtK(status.token_limit)}`,
                     // 系统提示词 / 工具定义 / 对话消息 / 技能层 / 实测装配 = 同一份装配读数（原「本轮装配」行并进来）
                     rows: contextRows,
-                    footnote: assemblyItems.length === 0 ? '本轮还没有实测样本（演示模式 / 编排链路不写这份读数）' : undefined,
+                    footnote: hasAssemblySample ? undefined : '本轮还没有实测样本（演示模式 / 编排链路不写这份读数）',
                   },
                 ] as { title: string; summary?: string; rows: [string, string][]; footnote?: string }[]).map((g) => (
                   <div key={g.title} data-testid={`card-${g.title}`} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
