@@ -656,7 +656,7 @@ def guarded_startup(
                     "reason": "new_instance_not_ready",
                     "preflight_reason": reason,
                     "killed_any": False,
-                    "note": "新实例未通过就绪门：旧实例**未被清理**，继续对外服务",
+                    "note": "新实例未通过就绪门：旧实例未被清理，继续对外服务",
                     "ts": _now_iso(),
                 }))
             except Exception:  # noqa: BLE001
@@ -693,7 +693,7 @@ def guarded_startup(
                     "old_instance_pids": targets,
                     "reason": "cleanup_raised",
                     "error": result["cleanup_error"],
-                    "note": "清理抛异常但按既有契约**不阻断启动**：继续尝试 bind；"
+                    "note": "清理抛异常但按既有契约不阻断启动：继续尝试 bind；"
                             "若端口未释放则 bind 失败并以 4 退出，由看门狗接手",
                     "ts": _now_iso(),
                 }))

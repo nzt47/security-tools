@@ -136,7 +136,7 @@ def search_skills(query: str, *, top_k: int = 5,
                 "stack": "agent/skills_mgmt/loader.py::SkillLoader.match "
                          "(TF-IDF 倒排 + 向量 + BM25 → RRF 融合)",
                 "reused": True,
-                "note": ("逐路降级是**既有**行为：依赖未装时该路静默走兜底，"
+                "note": ("逐路降级是既有行为：依赖未装时该路静默走兜底，"
                          "故 requested 与 effective 可能不同；本字段只报 requested"),
             },
             "entity_available": _entities_available(),

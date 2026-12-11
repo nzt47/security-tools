@@ -197,7 +197,7 @@ def register_all(dl):
                 # 后者是"你没权限"。混用会让模型反复重试或去找人授权。
                 "error_code": "NOT_IMPLEMENTED",
                 "error": (
-                    "schedule_task 当前**不可用**：调度引擎的动作执行部分是空实现"
+                    "schedule_task 当前不可用：调度引擎的动作执行部分是空实现"
                     "（agent/scheduling.py::_execute_task 的 action 分支为 pass）"
                     "⇒ 任务会按时触发但不会执行任何动作，因此本工具拒绝创建任务，"
                     "以免你把'已创建'误认为'动作会生效'。"),

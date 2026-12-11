@@ -545,7 +545,7 @@ def registry_coverage(store: Any, registry: Any, *,
         "meets": len(rows) - len(below),
         "below_threshold": below,
         "below_threshold_count": len(below),
-        "note": ("未达门槛的能力**如实保留**：真实流量只覆盖了主演示能力；"
+        "note": ("未达门槛的能力如实保留：真实流量只覆盖了主演示能力；"
                  "其余能力需要多少条真实任务详见报告『未完成事项与所需条件』"),
     }
 

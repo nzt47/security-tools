@@ -679,7 +679,7 @@ class TakeoverReport:
             "audit_seq": self.audit_seq, "audit_hash": self.audit_hash,
             "event_id": self.event_id, "trace_id": self.trace_id,
             "takeover_version": TAKEOVER_VERSION,
-            "note": ("接管在隔离边界内执行，产物**不自动合入**（adopted 恒 False）；"
+            "note": ("接管在隔离边界内执行，产物不自动合入（adopted 恒 False）；"
                      "副作用只记录不双写"),
         }
         if include_attempts:

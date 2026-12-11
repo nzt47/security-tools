@@ -1331,7 +1331,7 @@ def resolve_judge(mode: str = "", *, invoke: Optional[Callable[[str], str]] = No
                     "master_switch": "off",
                     "channel_was_available": True,
                     "provider": provider, "model": model,
-                    "note": ("S11-04：真实通道**本来可用**，但总开关"
+                    "note": ("S11-04：真实通道本来可用，但总开关"
                              "（CP_DIGESTION_JUDGE_ENABLED）关闭 ⇒ 不入选"
                              "（关着一定不花钱；此前这条路径会直接开跑且无预算护栏）")})
     wiring = (_judge_channel_wiring(env_map, llm)

@@ -1132,7 +1132,7 @@ def reconcile_cost_log(path: Optional[str] = None, *,
         "delta_cents": delta,
         "consistent": abs(delta) < 1e-6 if rows else None,
         "note": ("逐行按同一 token 组合重算比对（空文件 → consistent=None）；"
-                 "本函数为**只读对账**，不参与成本口径"),
+                 "本函数为只读对账，不参与成本口径"),
     }
 
 

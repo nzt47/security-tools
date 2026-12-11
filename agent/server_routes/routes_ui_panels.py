@@ -598,7 +598,7 @@ def _do_action(action: str) -> Any:
             "decision": _public_decision(decision),
             "boundary": boundary or None,
             "note": ("永不自动化五类（§7）：UI 单次确认仅表示「本人确认要发起」；"
-                     "本端点**不执行**该操作——一律转审批提案，由 human 审批后另行执行。"
+                     "本端点不执行该操作——一律转审批提案，由 human 审批后另行执行。"
                      "这是「没有那个能力」而非约定"),
         })
     return _do_governance_action(key, target, reason=reason, body=body,

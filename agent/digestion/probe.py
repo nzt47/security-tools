@@ -1307,7 +1307,7 @@ def _raise_liveness_incident(*, capability_id: str, stage: str,
                                         else ("descriptor.meta.version" if fatal
                                               else "unavailable")),
                 "note": ("探活=自身实现退化（非上游契约漂移，后者见 gate.reprobe）；"
-                         "回退建议**不自动执行**"),
+                         "回退建议不自动执行"),
             })
     except Exception as exc:  # noqa: BLE001
         logger.warning("[liveness] 事故卡创建失败（不影响退化结论）: %s", exc)

@@ -80,7 +80,7 @@ def _scan_internal_routes(app, gateway) -> int:
                 path, method, _stub_handler,
                 auth_required=True,
                 summary="内部路由（%s）" % (rule.endpoint or ""),
-                description=("内部 API，经全局鉴权闸门保护；**不**通过 /api/open/ 暴露。"
+                description=("内部 API，经全局鉴权闸门保护；不通过 /api/open/ 暴露。"
                              "此条目仅为使 /api/docs 完整。"),
             )
             count += 1

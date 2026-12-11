@@ -250,7 +250,7 @@ DEFAULT_CLASSES: Tuple[RetentionClass, ...] = (
         owner="轨迹设施（S2-01 `agent/observability/trace_v2.py`）",
         basis="S2-01 既有口径「统一台账 90 天保留」（`cases.py` §3.1 引用）；append-only（唯一 DELETE 为测试专用 `clear()`）",
         sqlite_table="unified_traces",
-        note="保留期已到但 **deletable=False**：ACR 成功率与判定集溯源仍按明细复算；需回收请先补聚合摘要轨",
+        note="保留期已到但 deletable=False：ACR 成功率与判定集溯源仍按明细复算；需回收请先补聚合摘要轨",
     ),
     # ── 事件流（S2-03；UTC/ACR 的复算源）──
     RetentionClass(
@@ -324,7 +324,7 @@ DEFAULT_CLASSES: Tuple[RetentionClass, ...] = (
         metric_dependencies=("digestion.shadow_pass_rate", "digestion.throughput"),
         owner="灰度设施（S3-03 `agent/digestion/shadow.py`）",
         basis="S3-03：灰度台账是能力晋升（六条件）与人工抽检的唯一证据；裁定 D4 已暴露「无留痕」风险",
-        note="温层**关闭**：`ShadowLedger.rows()` / `ManualReviewQueue.rows()` 只读单文件，分片会让读端丢数据",
+        note="温层关闭：`ShadowLedger.rows()` / `ManualReviewQueue.rows()` 只读单文件，分片会让读端丢数据",
     ),
     # ── 策略决策日志（S4-02）──
     RetentionClass(
@@ -379,7 +379,7 @@ DEFAULT_CLASSES: Tuple[RetentionClass, ...] = (
         metric_dependencies=(),
         owner="记忆设施（S5-01 `agent/memory/forgetting.py`）",
         basis="TASK-S8-01 §二.6 + 批次总表 §二①：记忆删除走 S5-01「删记忆不删证据」（审计匿名化、链保留）",
-        note="**本模块绝不直接删记忆**：PurgeGuard 拒绝后转 `ForgettingEngine`（先快照 → 再删除 → 盐销毁 → 链校验）",
+        note="本模块绝不直接删记忆：PurgeGuard 拒绝后转 `ForgettingEngine`（先快照 → 再删除 → 盐销毁 → 链校验）",
     ),
     # ── 记忆快照库（S5-01；仓库树之外）──
     RetentionClass(

@@ -545,7 +545,7 @@ def build_calibration(rows: Sequence[SampleRow], *, anchor_model: str,
         missing_anchor = _entry(
             anchor_model, MeasuredSamples(model=anchor_model), anchor_price,
             None, None, None, "insufficient", cost_basis,
-            note=("锚模型在本批样本中**无任何记录** → 分母不存在，"
+            note=("锚模型在本批样本中无任何记录 → 分母不存在，"
                   "全部实测系数不可计算（只披露不结论）"))
         deviations.append(_deviation_row(missing_anchor, is_anchor=True))
     for name, samples in grouped.items():
@@ -560,8 +560,8 @@ def build_calibration(rows: Sequence[SampleRow], *, anchor_model: str,
             # 与实际不符的"生效模型清单"）。
             entry = _entry(name, samples, price, 1.0, 1.0, 0.0, conf, cost_basis,
                            note="锚模型：实测系数恒 1.0（自比），偏差恒 0，"
-                                "不参与点名；**锚自身系数恒为 1.0，"
-                                "不需要（也不应）替换**")
+                                "不参与点名；锚自身系数恒为 1.0，"
+                                "不需要（也不应）替换")
             deviations.append(_deviation_row(entry, is_anchor=True))
         else:
             measured = (measured_coefficient(samples, anchor_samples)

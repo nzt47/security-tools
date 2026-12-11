@@ -2823,18 +2823,18 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
             "路径模板 skills_mgmt.assess.<key>，后缀 <key> 由运行期变量拼出"
             "（agent/skills_mgmt/assessor.py:90 的 os.environ.get("
             "\"SKILLS_ASSESS_\" + key.upper())，取值见 :103-106），"
-            "**故 config_path 为空**：单值字段表达不了动态后缀，填固定路径即伪造来源"),
+            "故 config_path 为空：单值字段表达不了动态后缀，填固定路径即伪造来源"),
         risk=RISK_A, env_name="", dynamic_prefix="SKILLS_ASSESS_",
         owner_module="agent/skills_mgmt/assessor.py"),
     SettingSpec(
         key="SKILLS_DIGEST_<KEY>", category=CAT_SKILLS, type="bool",
         default=None, description=(
             "技能摘要项动态开关族：SKILLS_DIGEST_<KEY>（历史键兼容，UI 只读展示）；"
-            "它是一个**兜底层**：仅在 SKILLS_ASSESS_<KEY> 未设置时才读"
+            "它是一个兜底层：仅在 SKILLS_ASSESS_<KEY> 未设置时才读"
             "（agent/skills_mgmt/assessor.py:94），config.yaml 侧对应 "
             "skills_mgmt.digest.<旧key>（assessor.py:104-106，"
             "旧 key 映射见 _ASSESS_LEGACY_KEYS）；后缀由运行期变量拼出，"
-            "**故 config_path 为空**（填固定路径即伪造来源）"),
+            "故 config_path 为空（填固定路径即伪造来源）"),
         risk=RISK_A, env_name="", dynamic_prefix="SKILLS_DIGEST_",
         owner_module="agent/skills_mgmt/assessor.py"),
     SettingSpec(
@@ -2844,7 +2844,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
             "常见实例已逐条登记，UI 只读展示）；路径模板 "
             "skills_mgmt.cleanup.<小写后缀>（agent/skills_mgmt/cleanup_scheduler.py:69 "
             "取段、:74-77 按后缀取叶子），后缀由运行期变量拼出，"
-            "**故 config_path 为空**（填固定路径即伪造来源）"),
+            "故 config_path 为空（填固定路径即伪造来源）"),
         risk=RISK_A, env_name="", dynamic_prefix="SKILL_CLEANUP_",
         owner_module="agent/skills_mgmt/cleanup_scheduler.py"),
 
@@ -2869,7 +2869,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
             "agent.settings.feature_flags.feature_enabled()；UI 只读展示；"
             "路径模板 features.<name>（agent/settings/feature_flags.py:87-88 的 "
             "config_path 属性、:253/273 的 _config_lookup），<name> 由运行期变量拼出，"
-            "**故 config_path 为空**（填固定路径即伪造来源）"),
+            "故 config_path 为空（填固定路径即伪造来源）"),
         risk=RISK_A, env_name="", dynamic_prefix="YUNSHU_FEATURE_",
         owner_module="agent/settings/feature_flags.py"),
 
@@ -2906,7 +2906,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
             "HOUR / MINUTE；由 _ENV_PREFIX + 后缀拼接，UI 只读展示）；"
             "路径模板 slo_report.<小写后缀>"
             "（agent/monitoring/slo_report_scheduler.py:64 取段、:72/:83 按后缀取叶子），"
-            "后缀由运行期变量拼出，**故 config_path 为空**（填固定路径即伪造来源）"),
+            "后缀由运行期变量拼出，故 config_path 为空（填固定路径即伪造来源）"),
         risk=RISK_A, env_name="", dynamic_prefix="CP_SLO_SCHEDULE_",
         owner_module="agent/monitoring/slo_report_scheduler.py"),
 

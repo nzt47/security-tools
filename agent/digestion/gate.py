@@ -260,7 +260,7 @@ def branch_coverage(pattern: Any = None,
         "requirements": [r.to_dict() for r in requirements],
         "active_cases": len(active),
         "destructive_cases": sum(1 for c in active if c.destructive),
-        "note": ("结构型分支（步骤出现/缺失、步数档位）是 S3-01 决策树的**历史形态**"
+        "note": ("结构型分支（步骤出现/缺失、步数档位）是 S3-01 决策树的历史形态"
                  "描述，不是可回放输入 ⇒ 登记为观察项；参数级分支必须被用例覆盖"
                  "（S3-01 遗留 #4 的扩展点）"),
     }

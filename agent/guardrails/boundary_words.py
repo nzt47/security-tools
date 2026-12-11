@@ -475,7 +475,7 @@ class ConfirmationStore:
         if confirmation.used:
             return ConfirmationCheck(
                 state=TOKEN_USED, confirmation=confirmation,
-                detail="确认凭据已被使用（§7：绑定**单次** action，不可复用旧确认）")
+                detail="确认凭据已被使用（§7：绑定单次 action，不可复用旧确认）")
         if confirmation.is_expired():
             return ConfirmationCheck(
                 state=TOKEN_EXPIRED, confirmation=confirmation,

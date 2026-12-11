@@ -1244,7 +1244,7 @@ class InternalizeEngine:
         return {"available": bool(durations), "rows": len(rows),
                 "p99_duration_ms": round(p99, 3),
                 "clock": "wall_clock(单次能力调用 timing.duration_ms)",
-                "note": ("**不作条件⑤的阈值**：粒度/量纲与『整条任务链』不同"
+                "note": ("不作条件⑤的阈值：粒度/量纲与『整条任务链』不同"
                          "（S3-02 §4.6 现象 B 的教训）；仅作披露")}
 
     # ── 评估 ────────────────────────────────────────────────

@@ -491,7 +491,7 @@ def isolation_boundaries(level: Any) -> BoundarySpec:
                          "memory": "cgroup", "cpu": "cgroup", "pids": "cgroup",
                          "user": "non_root_uid",
                          "credentials": "not_mounted"},
-            note="唯一提供内核级隔离的等级；容器不可用时**不得**降格冒称。")
+            note="唯一提供内核级隔离的等级；容器不可用时不得降格冒称。")
 
     if normalized == ISOLATION_SUBPROCESS_HARDENED:
         return BoundarySpec(
@@ -528,7 +528,7 @@ def isolation_boundaries(level: Any) -> BoundarySpec:
                          "pids": "rlimit_posix|none_windows",
                          "user": "same_user_as_host",
                          "credentials": "env_removed(absolute_path_still_readable)"},
-            note="Windows 开发机无 Docker 时的**如实降级**目标：比进程内模型强，"
+            note="Windows 开发机无 Docker 时的如实降级目标：比进程内模型强，"
                  "但明确弱于容器。")
 
     return BoundarySpec(

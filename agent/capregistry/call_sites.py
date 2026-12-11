@@ -139,10 +139,10 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     #      拦在门外（那是给交互式高危动作设计的）。
     "agent/knowledge/__main__.py::cmd_audit": {
         "reason": (
-            "CI/运维 CLI 的**设计入口**（`python -m agent.knowledge audit`）："
+            "CI/运维 CLI 的设计入口（`python -m agent.knowledge audit`）："
             "知识库健康巡检是只读诊断动作，本就不该受'模型可见集'与'交互式审批边界'"
-            "约束。收敛方式不是'取消该入口'，而是让 CI 面与 Agent 面**共用同一实现 + "
-            "同一审计**（已落地：agent/knowledge/audit_entry.py）"
+            "约束。收敛方式不是'取消该入口'，而是让 CI 面与 Agent 面共用同一实现 + "
+            "同一审计（已落地：agent/knowledge/audit_entry.py）"
         ),
         "identity": "ci（CI job `knowledge-audit-smoke`）/ 人工运维者",
         "audit": ("有：`run_knowledge_audit_entry()` 无论成败都写一条结构化审计记录到 "
@@ -152,9 +152,9 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     },
     "agent/knowledge/tools.py::kb_lint": {
         "reason": (
-            "Agent 面的同名能力（`kb_lint`）：它**注册在 `_registry` 里**，"
+            "Agent 面的同名能力（`kb_lint`）：它注册在 `_registry` 里，"
             "正常调用会经 `tools.call()`；此处登记的是它与 CI 面"
-            "**共用实现**的那一层（`run_knowledge_audit_entry`），"
+            "共用实现的那一层（`run_knowledge_audit_entry`），"
             "两者参数适配后落到同一份审计与同一份判定"
         ),
         "identity": "llm（模型经 tools.call 触发）/ system",
@@ -176,12 +176,12 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     #   `set_session_source` 包夹 + `IDENTITY_SESSION_SOURCE` 映射），并把它登记在此。
     "agent/async_executor.py::_run_task": {
         "reason": (
-            "**不是绕过**：经 `from agent.tools import call as call_tool` 落到 "
+            "不是绕过：经 `from agent.tools import call as call_tool` 落到 "
             "`agent/tools/__init__.py::call()` ⇒ 闸门/限流/审计全部生效。"
-            "缺口是**身份缺失**（`submit()` 无身份参数 + 线程池不继承 contextvars ⇒ "
+            "缺口是身份缺失（`submit()` 无身份参数 + 线程池不继承 contextvars ⇒ "
             "`session_source` 退化为环境变量缺省 'cli'）。"
             "本任务已给出身份透传范式（`agent/capregistry/invoke.py`），"
-            "**完整身份层修复属 TASK-06**"
+            "完整身份层修复属 TASK-06"
         ),
         "identity": "system（后台/定时任务）—— 当前**未能如实上报**，见 reason",
         "audit": "部分：`tools.call()` 的 trace/审计生效；但身份字段不准确",
@@ -198,11 +198,11 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     #   故这是一条**有意的例外**：外部 MCP 客户端的调用以"未具名外部身份"进入。
     "mcp_services/yunshu_mcp_server.py::_handle_tools_call": {
         "reason": (
-            "**不是绕过**：经 `agent.tools.call()` ⇒ 过闸门（被拒时返回 "
+            "不是绕过：经 `agent.tools.call()` ⇒ 过闸门（被拒时返回 "
             "`isError: true` 的 JSON-RPC 结果）。"
-            "例外点是**协议层身份**：MCP 协议本身没有内建认证，"
+            "例外点是协议层身份：MCP 协议本身没有内建认证，"
             "故外部客户端的调用无法携带仓库身份语义 —— "
-            "这是**有意保留**的（本机 stdio 服务，且只读清单默认白名单）"
+            "这是有意保留的（本机 stdio 服务，且只读清单默认白名单）"
         ),
         "identity": "外部 MCP 客户端（协议无认证 ⇒ 视为未具名外部身份）",
         "audit": "有：`logger.info` 记录工具名与参数键；`tools.call()` 的审计链生效",
@@ -215,11 +215,11 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     # 第 254 行 `result = session.call_tool(tool_name, params)` 在其中。
     "agent/skills_mgmt/mcp_adapter.py::_call_tool": {
         "reason": (
-            "**待接入风险，不是现实缺口**：它确实直接 `session.call_tool(...)`"
+            "待接入风险，不是现实缺口：它确实直接 `session.call_tool(...)`"
             "（不经 `_registry`、不过 `tool_gate`），但整条路径依赖官方 `mcp` SDK，"
-            "而 SDK **实测未安装** ⇒ `_check_mcp_sdk()` 抛 "
+            "而 SDK 实测未安装 ⇒ `_check_mcp_sdk()` 抛 "
             "`SkillMcpError(MCP_SDK_UNAVAILABLE)` ⇒ 当前不可达。"
-            "**一旦 SDK 装上即生效** ⇒ 接入本 Registry/Loader 是 TASK-07 的前置项"
+            "一旦 SDK 装上即生效 ⇒ 接入本 Registry/Loader 是 TASK-07 的前置项"
         ),
         "identity": "system（技能链路的远端工具调用）",
         "audit": "无（该路径当前不可达，尚未产生任何调用记录）",
@@ -235,11 +235,11 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     # 可达性由 `DEAD_MODULES` + `git grep` 实测复核（不靠本注释的断言）。
     "agent/mcp_executor.py::execute": {
         "reason": (
-            "**死模块**：`agent/mcp_executor.py` **生产范围内零调用方**"
+            "死模块：`agent/mcp_executor.py` 生产范围内零调用方"
             "（实测 `git grep -l agent.mcp_executor` 只命中自身、"
             "`scripts/check_mcp_log_level.py` 这个只调日志级别的运维脚本，"
             "以及测试）⇒ 该 `client.call_tool` 的 MockClient 路径不可达。"
-            "TASK-04 已把它判定为 `dead_mock`，**不登记为能力**"
+            "TASK-04 已把它判定为 `dead_mock`，不登记为能力"
         ),
         "identity": "无（死代码）",
         "audit": "无（不可达）",
@@ -262,9 +262,9 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     # ── ⑤ 本任务新增的两条入口（自身即收口实现，不是"绕过"）───────────────
     "agent/server_routes/routes_capabilities.py::api_capabilities_invoke": {
         "reason": (
-            "`/capabilities/invoke` **自身就是统一调用入口**，其实现"
+            "`/capabilities/invoke` 自身就是统一调用入口，其实现"
             "（`agent/capregistry/invoke.py::invoke_capability`）对本地能力"
-            "**唯一地**调用 `agent/tools/__init__.py::call()`（见 loader.LocalLoader）"
+            "唯一地调用 `agent/tools/__init__.py::call()`（见 loader.LocalLoader）"
         ),
         "identity": "由请求体/请求头显式声明（llm/human/system/service_account）",
         "audit": "有：`tools.call()` 的 trace/限流/审批记录；HTTP 层有 trace_route",
@@ -275,7 +275,7 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
         "reason": (
             "统一调用实现本身：对 `location=local` 的能力经 `LocalLoader._do_invoke` "
             "→ `agent.tools.call()`；对 `location=remote` 走 Loader 传输层。"
-            "它是**收口的定义处**，不是绕过点"
+            "它是收口的定义处，不是绕过点"
         ),
         "identity": "入参 `identity`（默认 human），映射到 tool_gate 的 session_source",
         "audit": "有：见上；另 `meta.timing`/`meta.contract` 提供可观测字段",
@@ -297,11 +297,11 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     # 可达性：`mcp_client` 有生产 importer（`mcp_connector.py:56`）⇒ **可达**。
     "agent/tools/mcp_connector.py::_handler": {
         "reason": (
-            "**不是绕过闸门**：该 `_handler` 经 `register_dynamic(source='mcp')` "
+            "不是绕过闸门：该 `_handler` 经 `register_dynamic(source='mcp')` "
             "注册进 `_registry`，调用方必经 `agent.tools.call()` ⇒ "
-            "闸门/限流/审计照常生效。缺的是**传输层治理**"
+            "闸门/限流/审计照常生效。缺的是传输层治理"
             "（MCP 无熔断、无连接状态机、无退避）—— "
-            "收敛到本任务的 `Loader` 属 **TASK-07**，本任务只登记并暴露"
+            "收敛到本任务的 `Loader` 属 TASK-07，本任务只登记并暴露"
         ),
         "identity": "由调用方决定（模型/人/后台）；`_handler` 自身不携带身份",
         "audit": "有：经 `tools.call()` ⇒ trace/限流/审计生效；传输层无独立审计",
@@ -317,14 +317,14 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     # ⇒ 这是"重构导致登记锚点漂移"，不是新增了一条绕过。
     "agent/skills_mgmt/mcp_adapter.py::_build": {
         "reason": (
-            "**远程原语的 SDK 调用点**：`session.call_tool(...)` 走官方 `mcp` SDK 的 "
-            "`ClientSession`。它**不经** `_registry`、**不过** `tool_gate`，"
-            "因为它是**技能侧 MCP 适配层**的一部分（技能调远端 MCP 工具），"
+            "远程原语的 SDK 调用点：`session.call_tool(...)` 走官方 `mcp` SDK 的 "
+            "`ClientSession`。它不经 `_registry`、不过 `tool_gate`，"
+            "因为它是技能侧 MCP 适配层的一部分（技能调远端 MCP 工具），"
             "与 `agent.tools` 的能力注册面是两条不同的链路。"
-            "可达性由 `_check_mcp_sdk()`（`:59`）把闸 —— **实测 `import mcp` 抛 ImportError**"
-            "（`No module named 'mcp'`）⇒ **当前不可达**，属"
-            "「**潜在风险、当前不可达**」，与 TASK-05 §2.3c 第 4 条同一处置口径。"
-            "⚠️ **一旦装上官方 SDK 该路径即生效**，届时应把它接入熔断/身份/审计后再登记为可达"
+            "可达性由 `_check_mcp_sdk()`（`:59`）把闸 —— 实测 `import mcp` 抛 ImportError"
+            "（`No module named 'mcp'`）⇒ 当前不可达，属"
+            "「潜在风险、当前不可达」，与 TASK-05 §2.3c 第 4 条同一处置口径。"
+            "⚠️ 一旦装上官方 SDK 该路径即生效，届时应把它接入熔断/身份/审计后再登记为可达"
         ),
         "identity": "无 —— 技能侧调用不经会话身份传播（装上 SDK 后需补）",
         "audit": "无独立审计（当前不可达故未触发）；装上 SDK 后需接入",
@@ -337,15 +337,15 @@ EXEMPT_CALL_SITES: Dict[str, Dict[str, Any]] = {
     #    才被识别出来。原实现漏检的原因未逐行追查（超出本轮范围），此处按"事实发现"登记。
     "mcp_services/test_mcp_windows.py::test_error_mode": {
         "reason": (
-            "**独立的手工 MCP 客户端兼容性脚本**，不是能力、不是入口、不被任何链路 import。"
+            "独立的手工 MCP 客户端兼容性脚本，不是能力、不是入口、不被任何链路 import。"
             "它自己 `MCPClient(...)` 起一个进程内客户端并直接 `client.call_tool(...)`，"
             "用途是人工验证 Windows 下的超时/重试/编码行为（文件 docstring 写明"
             "`python test_mcp_windows.py` 手工运行）。"
-            "⇒ 它**不经** `tools.call()` 也不应经（否则就不是在测 MCP 传输层本身了）。"
-            "另：`pytest.ini` 的 `testpaths = tests` ⇒ 本文件**不被 pytest 收集**，"
-            "且 `mcp_services/` **不在** `VIOLATION_SCOPE_PREFIXES`（硬失败范围仅 "
+            "⇒ 它不经 `tools.call()` 也不应经（否则就不是在测 MCP 传输层本身了）。"
+            "另：`pytest.ini` 的 `testpaths = tests` ⇒ 本文件不被 pytest 收集，"
+            "且 `mcp_services/` 不在 `VIOLATION_SCOPE_PREFIXES`（硬失败范围仅 "
             "`agent/`、`plugins/`、`cloudshu/`）⇒ 它只被列出、不阻断门禁。"
-            "登记的目的是让 `--check` 的**未登记数归零**，使真正的生产缺口不被噪声掩盖"
+            "登记的目的是让 `--check` 的未登记数归零，使真正的生产缺口不被噪声掩盖"
         ),
         "identity": "手工运行者（人在终端执行脚本）；脚本内无身份传播",
         "audit": "无独立审计 —— 但它是**离线的兼容性验证脚本**，其调用不进入生产可观测面；"
