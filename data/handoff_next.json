@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-12T04:08:37+08:00",
+ "updated_at": "2026-12-12T04:10:23+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -379,7 +379,7 @@
    "status": "frozen",
    "priority": "P3",
    "criteria": "干净 worktree / CI 均为绿；判绿以干净 worktree 为准",
-   "next": "本机：data/tool_definitions/{adaptive_skill_stack,api_multi_search_engine,byted_*}.yaml（5 个运行时登记工具，category=ingested/custom、缺 examples）⇒ test_tool_definitions_yaml 红；data/skills_repo/{adaptive-skill-stack,claude-code-analysis}/（未跟踪技能目录）⇒ test_capability_spec::test_清单与权威数据一致 红。两者在干净 worktree / CI 均为绿（2026-11-09 §11.78 已按干净 worktree 复核）。"
+   "next": "本机：data/tool_definitions/{adaptive_skill_stack,api_multi_search_engine,byted_*}.yaml（5 个运行时登记工具，category=ingested/custom、缺 examples）⇒ test_tool_definitions_yaml 红；data/skills_repo/{adaptive-skill-stack,claude-code-analysis}/（未跟踪技能目录）⇒ test_capability_spec::test_清单与权威数据一致 红。两者在干净 worktree / CI 均为绿（2026-11-09 §11.78 已按干净 worktree 复核）。 【2026-12-12 04:1x 复核】本机跑 test_tool_callability 7 红（清单同步/清单只依赖入库数据/工具与技能覆盖…）与 test_settings_registry 5 红（zero_gap 点名 ADAPTIVE_SKILL_STACK_ROOT、BYTEPLUS_*、根目录 .ci_watch*.py、agent/data/checkpoints 副本）——全部是本机未跟踪/被忽略文件造成；同批 CI（48858971440）这些用例在干净树里是绿的。判据不变：先看路径是不是被忽略的。"
   },
   {
    "id": "software-probe-install",
