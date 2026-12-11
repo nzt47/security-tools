@@ -83,7 +83,7 @@ const STEPS = [
   { id: 'identity', label: '① 身份与角色' },
   { id: 'brain', label: '② 大脑' },
   { id: 'memory', label: '③ 记忆' },
-  { id: 'hands', label: '④ 工具与技能（只读说明）' },
+  { id: 'hands', label: '④ 工具与技能' },
   { id: 'boundary', label: '⑤ 权限与边界' },
   { id: 'generate', label: '⑥ 生成与带走' },
 ] as const
@@ -426,47 +426,6 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
               </p>
             )}
 
-            {/* 主线（可选）：钉一条线 = 只收窄委派工具集（A2）。数据与投影都来自后端 */}
-            <div className="mt-3 border-t border-slate-800 pt-3">
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-body text-slate-400">主线（可选：只收窄<strong>这个分身</strong>的委派工具集）</span>
-                <span className="text-caption text-slate-500">母体自己的线不在这里改（见第 ④ 步说明）</span>
-              </div>
-              <Select
-                size="md"
-                value={form.lineId}
-                onChange={(v) => pickLine(v)}
-                data-testid="assembly-line-pick"
-                aria-label="主线（只收窄委派工具集）"
-                placeholder="不钉主线（与旧行为逐字相同）"
-                placeholderOptionDisabled={false}
-                options={lines.filter((l) => l.enabled !== false).map((l) => ({
-                  label: l.name ? l.name + "（" + l.id + "）" : l.id,
-                  value: l.id,
-                }))}
-              />
-              <div className="mt-1 text-caption text-slate-500" data-testid="assembly-line-pick-hint">
-                钉主线只会<strong>减少</strong>分身能用的工具（只读默认集 ∩ 该线装配集），不会放大；
-                不钉 = 与旧行为逐字相同。下面这行由后端按派发路径同一份判定算出。
-              </div>
-              {lineLoading && (
-                <div className="mt-1 text-caption text-slate-500">正在算这条线对分身开放什么…</div>
-              )}
-              {lineGrant && !lineLoading && (
-                <div className="mt-1 text-caption" data-testid="assembly-line-grant">
-                  {lineGrant.zero ? (
-                    <span className="text-amber-400">
-                      这条线与只读默认集<strong>零交集</strong>：分身将没有任何工具可用（一旦声称调工具，整次委派判越界失败）。
-                    </span>
-                  ) : (
-                    <span className="text-slate-400">
-                      派分身实际能拿到 {lineGrant.tools?.length ?? 0} 项：
-                      {(lineGrant.tools ?? []).join("、") || "（无）"}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
           </StepCard>
 
           <StepCard step={STEPS[1]} collapsed={isCollapsed('brain')} onToggle={() => toggleStep('brain')}>
@@ -519,6 +478,47 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
           </StepCard>
 
           <StepCard step={STEPS[3]} collapsed={isCollapsed('hands')} onToggle={() => toggleStep('hands')}>
+            {/* 主线（可选）：钉一条线 = 只收窄委派工具集（A2）。数据与投影都来自后端 */}
+            <div className="mb-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-body text-slate-400">主线（可选：只收窄<strong>这个分身</strong>的委派工具集）</span>
+                <span className="text-caption text-slate-500">母体自己的线不在这里改（见第 ④ 步说明）</span>
+              </div>
+              <Select
+                size="md"
+                value={form.lineId}
+                onChange={(v) => pickLine(v)}
+                data-testid="assembly-line-pick"
+                aria-label="主线（只收窄委派工具集）"
+                placeholder="不钉主线（与旧行为逐字相同）"
+                placeholderOptionDisabled={false}
+                options={lines.filter((l) => l.enabled !== false).map((l) => ({
+                  label: l.name ? l.name + "（" + l.id + "）" : l.id,
+                  value: l.id,
+                }))}
+              />
+              <div className="mt-1 text-caption text-slate-500" data-testid="assembly-line-pick-hint">
+                钉主线只会<strong>减少</strong>分身能用的工具（只读默认集 ∩ 该线装配集），不会放大；
+                不钉 = 与旧行为逐字相同。下面这行由后端按派发路径同一份判定算出。
+              </div>
+              {lineLoading && (
+                <div className="mt-1 text-caption text-slate-500">正在算这条线对分身开放什么…</div>
+              )}
+              {lineGrant && !lineLoading && (
+                <div className="mt-1 text-caption" data-testid="assembly-line-grant">
+                  {lineGrant.zero ? (
+                    <span className="text-amber-400">
+                      这条线与只读默认集<strong>零交集</strong>：分身将没有任何工具可用（一旦声称调工具，整次委派判越界失败）。
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">
+                      派分身实际能拿到 {lineGrant.tools?.length ?? 0} 项：
+                      {(lineGrant.tools ?? []).join("、") || "（无）"}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
             <div
               className="mb-3 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2 text-body text-slate-300"
               data-testid="assembly-active-line"
@@ -531,10 +531,10 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
             </div>
             <p id="step-hands" className="text-body text-slate-400">
               分身的工具集在<strong>委派时</strong>装配（去 govern、去 §5.7 机制 3 硬禁），来源有两个、<strong>别混</strong>：
-              <br />· 这里创建 / 套模板的分身走 <code>SubagentConfig.line_id</code>：第 ① 步钉了线就按该线<strong>收窄</strong>（只减不增），
-              不钉就是只读默认集（与旧行为逐字相同）；上面那条「母体当前生效主线」<strong>不参与</strong>这条链路。
-              <br />· <code>fan_out</code> 的任务若没点名 line，会回落到<strong>母体当前生效主线</strong> —— 这是两条委派入口的既有差异，本页改不了。
-              <br />要换母体的线，去「主线档案」；要让这个分身少拿工具，用第 ① 步的下拉。
+              <br />· <strong>本页这个分身</strong>：由<strong>上面那个「主线（可选）」下拉</strong>决定 —— 钉了线就按该线<strong>收窄</strong>
+              （只减不增），不钉就是只读默认集（5 个只读工具，与旧行为逐字相同）；下面这条「母体当前生效主线」<strong>不参与</strong>。
+              <br />· <strong><code>fan_out</code> 的任务</strong>：若没点名 line，会回落到<strong>母体当前生效主线</strong> —— 这是两条委派入口的既有差异，本页改不了。
+              <br />要换母体的线，去「主线档案」；要让这个分身少拿工具，用上面的下拉。
             </p>
             <Input value={form.toolSources} onChange={(e) => set('toolSources', e.target.value)} data-testid="assembly-tools" placeholder="工具源（逗号分隔；声明字段，尚未接线）" size="md" className="mt-3" />
           </StepCard>
