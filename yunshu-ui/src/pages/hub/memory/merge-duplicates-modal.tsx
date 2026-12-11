@@ -102,7 +102,7 @@ export default function MergeDuplicatesModal({ skillId, skillName, onClose, onDo
           <Button type="button" onClick={onClose} aria-label="关闭合并重复弹窗" variant="ghost" size="icon-sm"><X size={14} /></Button>
         </div>
         <p className="mb-3 text-caption leading-relaxed text-slate-400">
-          「合并到本技能」= 把对方的内容/标签并进来并删除对方；后端**先写两侧快照**，
+          「合并到本技能」= 把对方的内容/标签并进来并删除对方；后端<strong>先写两侧快照</strong>，
           可用「撤销合并」按 merge_id 回滚。判据是<strong className="text-slate-300">同一触发面只留一个主人</strong>；
           若对方确实是重复复述，也可以直接在行内「停用/删除」。
         </p>

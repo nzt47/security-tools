@@ -695,7 +695,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                 </Button>
               )}
               <p className="mt-2 text-micro text-slate-600">
-                合并 = 保留本技能、把对方内容作为一条版本并入并删除对方（**先写两侧快照**，可在这里撤销）。
+                合并 = 保留本技能、把对方内容作为一条版本并入并删除对方（<strong>先写两侧快照</strong>，可在这里撤销）。
                 这里按 Jaccard 阈值筛候选；「操作面重叠 / 共享触发面」的提示在报告面板里，两套口径互相独立。
               </p>
             </Section>

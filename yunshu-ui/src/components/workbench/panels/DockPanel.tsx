@@ -695,7 +695,7 @@ function CommandView() {
   return (
     <>
       <Hint>
-        白名单执行（**不是自由 shell**）：只能选命令，参数仅支持整数；argv 由服务端常量表拼出。
+        白名单执行（<strong>不是自由 shell</strong>）：只能选命令，参数仅支持整数；argv 由服务端常量表拼出。
       </Hint>
       <div className="shrink-0 border-b border-slate-800/60 px-2 py-1.5">
         <div className="flex flex-wrap gap-1">

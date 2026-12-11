@@ -165,7 +165,7 @@ export function ShareSessionDialog({
     >
       <div className="flex flex-col gap-3">
         <p className="text-caption text-muted-foreground">
-          生成一个只读链接：对方**无需登录**即可看这段对话（含之后的新消息），
+          生成一个只读链接：对方<strong>无需登录</strong>即可看这段对话（含之后的新消息），
           随时可撤销，默认 24 小时过期。
           {sessionTitle ? '当前会话：' : ''}
           {sessionTitle ? <span className="text-foreground">{sessionTitle}</span> : null}

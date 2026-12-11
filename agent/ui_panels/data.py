@@ -408,7 +408,7 @@ def _decision_card(decision: Mapping[str, Any]) -> Dict[str, Any]:
             "case_build_cost_range_cents": {
                 "low": roi.get("case_build_cost_low_cents"),
                 "high": roi.get("case_build_cost_high_cents"),
-                "note": ("右端 null = 人工/回放单价未配置 ⇒ **不可估**（不臆造）；"
+                "note": ("右端 null = 人工/回放单价未配置 ⇒ 不可估（不臆造）；"
                          "配置 CP_DIGESTION_CASE_BUILD_MANUAL_RATE_CENTS / "
                          "CP_DIGESTION_CASE_BUILD_REPLAY_RATE_CENTS 后可估"),
                 "lower_bound": bool(roi.get("case_build_cost_lower_bound")),
@@ -1074,7 +1074,7 @@ def roi_view(*, days: int = 7, events_dir: Optional[str] = None,
         "decision_body": metric(
             0.0474, source="TASK-S4-02_验收报告（决策缓存命中路径 p99）",
             formula="决策本体 p99（不含埋点开销）", unit="ms",
-            note="**不得**与全量埋点口径混用/相减/平均（U8）"),
+            note="不得与全量埋点口径混用/相减/平均（U8）"),
         "full_instrumentation": {
             "hit_ms": 3.764, "miss_ms": 7.97,
             "source": "TASK-S4-02_验收报告（全量埋点下三档实测）",
@@ -1237,7 +1237,7 @@ def _healing_latency(*, events_dir: Optional[str] = None,
             unit="ms", sample_size=len(mttr),
             dataset=f"最近 {days} 天"),
         "mttd_samples": len(mttd), "mttr_samples": len(mttr),
-        "note": ("MTTD/MTTR 只在事件**带该字段**时计入；未观测到即为 None"
+        "note": ("MTTD/MTTR 只在事件带该字段时计入；未观测到即为 None"
                  "（§0.3：不以 0 冒充）"),
     }
 

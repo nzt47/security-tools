@@ -185,7 +185,7 @@ export default function EngineOrchestration() {
             <Play size={11} className="text-cyan-400" /> 规划引擎（运行期开关）
           </div>
           <div className="mb-1 text-micro text-amber-400">
-            热生效、**不落配置**：重启后以 config.yaml 的 planning.enabled 为准。
+            热生效、<strong>不落配置</strong>：重启后以 config.yaml 的 planning.enabled 为准。
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Checkbox checked={confirmPlan} onChange={(e) => setConfirmPlan(e.target.checked)} label="我确认切换" aria-label="确认切换规划引擎" />

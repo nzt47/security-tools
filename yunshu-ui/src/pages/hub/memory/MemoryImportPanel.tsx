@@ -467,7 +467,7 @@ export default function MemoryImportPanel() {
         )}
         {orphanVectors.length > 0 && (
           <Notice tone="warning" size="sm" className="mt-2 text-micro">
-            另有 {orphanVectors.length} 条导入向量在向量库里、但**没有批次清单**（多半是清单被摘除），
+            另有 {orphanVectors.length} 条导入向量在向量库里、但<strong>没有批次清单</strong>（多半是清单被摘除），
             无法按批回滚：{orphanVectors.slice(0, 4).map((v) => v.id).join('、')}
             {orphanVectors.length > 4 ? ' …' : ''}
           </Notice>

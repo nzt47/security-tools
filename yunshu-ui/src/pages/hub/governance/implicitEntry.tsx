@@ -108,7 +108,7 @@ export function ImplicitEntryLog({
         <MousePointerClick size={13} />
         <span className="font-medium">{title}</span>
         <span className="text-slate-500">
-          （§7 UI 五坑③：隐式入口必留**可点击**记录）
+          （§7 UI 五坑③：隐式入口必留<strong>可点击</strong>记录）
         </span>
         <Button type="button" onClick={clear} className="ml-auto" variant="accent" size="xs">
           清空

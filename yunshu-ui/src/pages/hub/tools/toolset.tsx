@@ -434,7 +434,7 @@ export default function ToolsToolset() {
             <Button
               onClick={() => void openRemove(String(r.name))}
               variant="danger-outline" size="xs"
-              hint="移除这个**运行时登记**的工具：台账 + YAML + 实现 + 单测 + UI 开关（先预览再确认；内建工具需走 PR）"
+              hint="移除这个运行时登记的工具：台账 + YAML + 实现 + 单测 + UI 开关（先预览再确认；内建工具需走 PR）"
             >
               <Trash2 size={11} /> 移除
             </Button>

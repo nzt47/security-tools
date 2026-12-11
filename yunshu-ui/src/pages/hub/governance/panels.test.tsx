@@ -365,7 +365,9 @@ describe('4. ROI 面板（★ U8 双口径）', () => {
   it('两个延迟口径并列渲染且标注不可混用', async () => {
     api.fetchRoi.mockResolvedValue(roi)
     render(<GovernancePanels panel="roi" />)
-    expect(await screen.findByText(/two_scopes_not_interchangeable|不可互换/)).toBeInTheDocument()
+    expect(await screen.findByText(/two_scopes_not_interchangeable/)).toBeInTheDocument()
+    // 强调改成 <strong>（2026-12-11 星号上屏清理）：文字要在，星号不许上屏
+    expect(screen.getByText('不可互换/相减/平均').tagName).toBe('STRONG')
     expect(screen.getByText('0.047 ms')).toBeInTheDocument()
     expect(screen.getByText(/3.764 ms \/ 7.97 ms/)).toBeInTheDocument()
   })

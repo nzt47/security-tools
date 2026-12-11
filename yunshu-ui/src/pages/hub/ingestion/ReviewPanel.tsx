@@ -144,7 +144,7 @@ export default function ReviewPanel() {
 
   const registerDraft = async (d: DraftRow, enable: boolean) => {
     const label = enable ? '登记并启用' : '登记'
-    if (enable && !window.confirm('登记并**启用**「' + (d.skill_name || d.skill_id || d.draft_id) + '」？启用后模型即可调用。')) return
+    if (enable && !window.confirm('登记并启用「' + (d.skill_name || d.skill_id || d.draft_id) + '」？启用后模型即可调用。')) return
     setBusy((enable ? 'reg-on:' : 'reg:') + d.draft_id); setDraftErr(''); setMsg('')
     try {
       const r = await hubPost<{ data?: { result?: Record<string, unknown> }; message?: string }>(

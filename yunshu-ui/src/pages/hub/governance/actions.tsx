@@ -291,7 +291,7 @@ function NeverAutomatedPanel({
         <Ban size={13} />
         <span>
           永不自动化五类（§7 逐字：发布 / 转账 / 删库 / 改权限 / push --force）
-          —— 绑定单次 action + {maxTtl}s 时效，**不接受文本形式的「已批准」**
+          —— 绑定单次 action + {maxTtl}s 时效，<strong>不接受文本形式的「已批准」</strong>
           （accepts_text_approval={String(acceptsTextApproval)}）
         </span>
       </div>

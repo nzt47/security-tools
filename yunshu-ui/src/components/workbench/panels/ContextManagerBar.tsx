@@ -919,7 +919,7 @@ export function ContextManagerBar() {
                   // 值域对齐真实模型能力（deepseek-flash 实测 context_window=1048576 /
                   // max_output_tokens=393216）；原先 20000 / 8192 的上限让"想调大也调不动"。
                   { l: '最大 Token', hint: '上下文窗口上限；超限丢弃最旧消息（改完当场生效，重启后回落代码默认值；config.yaml 不参与运行时合成）', val: localLimit ?? status.token_limit ?? 131072, min: 8192, max: 1048576, step: 8192, set: (v: number) => { setLocalLimit(v); scheduleSave({ token_limit: v }) } },
-                  { l: '单次发送', hint: '单条消息最大 token —— **超限只告警，不截断原文**', val: localSend ?? status.per_message_send_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalSend(v); scheduleSave({ per_message_send_limit: v }) } },
+                  { l: '单次发送', hint: '单条消息最大 token —— 超限只告警，不截断原文', val: localSend ?? status.per_message_send_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalSend(v); scheduleSave({ per_message_send_limit: v }) } },
                   { l: '单次回复', hint: '单次回复的 max_tokens（真实生效，受模型能力约束）', val: localRecv ?? status.per_message_recv_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalRecv(v); scheduleSave({ per_message_recv_limit: v }) } },
                 ].map((s) => (
                   <div key={s.l} className="rounded-lg border border-slate-800 bg-slate-900/50 px-2.5 py-2">
@@ -1058,7 +1058,7 @@ export function ContextManagerBar() {
                       : String(status.token_limit_source ?? '').startsWith('runtime_override')
                         ? ' —— 你在面板上调过，进程内生效'
                         : ' —— 没有任何覆盖，用内置默认'}
-                    ；面板滑块 = **运行时覆盖**，可调 8K–1M，重启回落）· 到
+                    ；面板滑块 = <strong>运行时覆盖</strong>，可调 8K–1M，重启回落）· 到
                     <b className="text-slate-100"> {Math.round(status.compress_threshold * 100)}% </b>
                     自动压缩 · 单次发送上限 <b className="text-slate-100">{fmt(status.per_message_send_limit)}</b>（超限只告警不截断）·
                     单次回复 <b className="text-slate-100">{fmt(status.per_message_recv_limit)}</b> tok。
@@ -1102,7 +1102,7 @@ export function ContextManagerBar() {
                       <li>
                         <b className="text-slate-200">算力随长度近似 O(n²)</b>：长上下文显著抬高首 token 延迟与成本。
                         本机实测一次真实请求 <b className="text-slate-100">8.8k tok</b>，其中 tools 段约 7.6k、
-                        前缀缓存命中 <b className="text-slate-100">96.7%</b> ⇒ 砍 tools 省的是**上下文窗口**，几乎不省钱。
+                        前缀缓存命中 <b className="text-slate-100">96.7%</b> ⇒ 砍 tools 省的是<strong>上下文窗口</strong>，几乎不省钱。
                       </li>
                       <li>
                         <b className="text-slate-200">Agent 要做 token 预算</b>：系统指令 / 工具输出 / 检索片段 / 历史

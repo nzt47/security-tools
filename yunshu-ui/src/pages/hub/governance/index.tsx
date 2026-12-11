@@ -957,7 +957,7 @@ export function RoiPanel() {
               </div>
             </div>
             <div className="mt-2 text-caption text-red-300">
-              可比性：{data.policy_latency.comparability}（两个口径**不可互换/相减/平均**）
+              可比性：{data.policy_latency.comparability}（两个口径<strong>不可互换/相减/平均</strong>）
             </div>
           </Collapsible>
 
@@ -1090,7 +1090,7 @@ export function IncidentsPanel() {
           {data.auto_expand && <div className="mb-3"><IncidentBanner count={data.open_count.value ?? 0} note={data.auto_expand_rule} /></div>}
           {(data.open_blocked_count?.value ?? 0) > 0 && (
             <Notice tone="warning" size="sm" className="mb-2">
-              其中 {data.open_blocked_count?.value} 张缺要素，按 §3 契约**不可 resolve**（不是待办事故）：
+              其中 {data.open_blocked_count?.value} 张缺要素，按 §3 契约<strong>不可 resolve</strong>（不是待办事故）：
               补齐用 complete_incident()，或处置（归档）用 scripts/heal_incidents.py（默认 dry-run）。
             </Notice>
           )}

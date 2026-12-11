@@ -26,23 +26,23 @@ export interface BoardActionHelp {
 export const BOARD_ACTIONS_HELP: BoardActionHelp[] = [
   {
     key: 'claim', label: '认领', icon: UserCheck,
-    when: '这条任务还没有人认领（或认领人就是「认领身份」框里的你）。他人持有**未过期租约**时按钮是灰的。',
+    when: '这条任务还没有人认领（或认领人就是「认领身份」框里的你）。他人持有未过期租约时按钮是灰的。',
     effect: '把「认领」写成你，并给你一段默认 30 分钟的租约。不改任务状态：它不会因此开始、也不会因此停下。',
   },
   {
     key: 'release', label: '释放', icon: UserMinus,
-    when: '只有**当前认领人**能点（别人的任务你释放不了）。',
+    when: '只有当前认领人能点（别人的任务你释放不了）。',
     effect: '清空认领人与租约，任务回到「未认领」；之后任何人都可以认领或重试。',
   },
   {
     key: 'handoff', label: '交接', icon: Handshake,
-    when: '只有**当前认领人**能点；弹窗里必须填一个新的接手人。',
-    effect: '认领人换成对方、租约重算（30 分钟）；**重试权随之转移** —— 你不再能重试这条任务。',
+    when: '只有当前认领人能点；弹窗里必须填一个新的接手人。',
+    effect: '认领人换成对方、租约重算（30 分钟）；重试权随之转移 —— 你不再能重试这条任务。',
   },
   {
     key: 'retry', label: '重试', icon: RotateCcw,
-    when: '状态是**失败**、看板上有上一轮的 delegation_id、轮次 < 2，且不是他人持有效租约。已到第 2 轮 / 无派发记录时按钮不出现。',
-    effect: '用看板上记录的**目标**走既有的「二次派发」，记成第 2 轮；会**消耗 token**，所以点之前有确认对话框。',
+    when: '状态是「失败」、看板上有上一轮的 delegation_id、轮次 < 2，且不是他人持有效租约。已到第 2 轮 / 无派发记录时按钮不出现。',
+    effect: '用看板上记录的目标走既有的「二次派发」，记成第 2 轮；会消耗 token，所以点之前有确认对话框。',
   },
 ]
 
@@ -62,15 +62,15 @@ const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   },
   {
     q: '「本页失败全部标记已处理」会删数据吗？',
-    a: '不会。它只处理**当前这一页**（每页最多 100 条、后端批量上限 200），数据全在；切到「失败」视图仍然查得到，也仍然可以单条重试。',
+    a: '不会。它只处理当前这一页（每页最多 100 条、后端批量上限 200），数据全在；切到「失败」视图仍然查得到，也仍然可以单条重试。',
   },
   {
     q: '任务板上的「共 N 个任务（事件 M 行）」是什么？',
-    a: 'N 是**折叠后**的任务数（同一个 task_id 的多次更新算一条），M 是 append-only 的事件行数。两者分别披露，避免拿事件数冒充任务数；「当前显示 X / 命中 Y」= 本页 X 条、过滤命中 Y 条。',
+    a: 'N 是折叠后的任务数（同一个 task_id 的多次更新算一条），M 是 append-only 的事件行数。两者分别披露，避免拿事件数冒充任务数；「当前显示 X / 命中 Y」= 本页 X 条、过滤命中 Y 条。',
   },
   {
     q: '认领身份要不要填真名？',
-    a: '填你希望别人看到的名字即可。它是界面上的自由文本，**没有身份绑定**，所以不构成权限，只用于团队协作约定（同一台机器上换个名字就能改认领，这是已知边界）。',
+    a: '填你希望别人看到的名字即可。它是界面上的自由文本，没有身份绑定，所以不构成权限，只用于团队协作约定（同一台机器上换个名字就能改认领，这是已知边界）。',
   },
 ]
 
@@ -182,7 +182,7 @@ export default function TaskBoardHelp({ open, onClose }: { open: boolean; onClos
         <div className="mt-3 text-body font-medium text-slate-100">读数的意思</div>
         <ul className="mt-1 list-disc space-y-1 pl-4">
           <li><strong>共 N 个任务（事件 M 行）</strong>：N = 按 task_id 折叠后的任务数；M = append-only 事件行数（同一任务每次更新一行）。</li>
-          <li><strong>待介入</strong>：待办 / 进行中 / 失败，且**没有被标记已处理** —— 默认视图就只显示这些。</li>
+          <li><strong>待介入</strong>：待办 / 进行中 / 失败，且<strong>没有被标记已处理</strong> —— 默认视图就只显示这些。</li>
           <li><strong>当前显示 X / 命中 Y</strong>：本页 X 条，当前筛选一共命中 Y 条（还有更多就翻页/换筛选）。</li>
           <li><strong>"看板文件过大"</strong>：文件超过全量读上限，读数只覆盖最近窗口 —— 这时不要把它当全量。</li>
         </ul>
@@ -199,7 +199,7 @@ export default function TaskBoardHelp({ open, onClose }: { open: boolean; onClos
 
         <p className="mt-3 rounded-md border border-amber-900/50 bg-amber-950/20 px-2.5 py-1.5 text-amber-200">
           <strong>已知边界：</strong>认领身份是界面自由文本（没有身份绑定）⇒ 它不构成权限；重试最多两轮（再要请新建任务）；
-          claim / handoff **不接调度器**（不会自动派发）；「批量重试」刻意不做（避免一次烧 N 次 token）。
+          claim / handoff <strong>不接调度器</strong>（不会自动派发）；「批量重试」刻意不做（避免一次烧 N 次 token）。
         </p>
       </div>
     </ModalBase>

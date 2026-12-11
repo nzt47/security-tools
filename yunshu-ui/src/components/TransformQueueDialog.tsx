@@ -40,7 +40,7 @@ type DeletePreview = {
 /** 彻底删除确认框的正文：说清删什么、不动什么（已入库的技能/工具与文件轨） */
 export function deleteDialogDescription(p: DeletePreview): string {
   const title = p.job.title || p.job.source_ref
-  return `作业：${title}（${p.job.job_id}）。删除范围 = 台账行 + 下列工件目录；已入库的技能/工具与文件轨**不受影响**。`
+  return `作业：${title}（${p.job.job_id}）。删除范围 = 台账行 + 下列工件目录；已入库的技能/工具与文件轨不受影响。`
 }
 
 /** 彻底删除确认框的清单：目录 + 每个目录下要删的文件（最多 20 个，避免撑爆对话框） */

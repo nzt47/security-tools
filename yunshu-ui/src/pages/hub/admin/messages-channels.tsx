@@ -433,7 +433,7 @@ export default function HubChannelsPanel() {
       <div className="flex items-start gap-2 rounded-md border border-cyan-800/60 bg-cyan-500/10 px-2.5 py-1.5">
         <PlugZap size={12} className="mt-0.5 shrink-0 text-cyan-400" />
         <div className="text-caption text-cyan-100/90">
-          已接线：<span className="text-cyan-300">监控告警（触发 / 恢复）</span> 会经**已启用**的通道自动发送摘要
+          已接线：<span className="text-cyan-300">监控告警（触发 / 恢复）</span> 会经<strong>已启用</strong>的通道自动发送摘要
           （只带告警名/级别/指标与阈值/白名单标签；同一告警 60s 冷却；失败重试 1 次）。
           <code className="font-mono">POST /api/extensions/channels/send</code> 仍只供本页「手动发送（调试）」，
           产品事件走进程内桥接、不经过该 HTTP 端点。

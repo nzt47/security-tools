@@ -1562,9 +1562,9 @@ export default function PanoramaHealth() {
               )}
               <div className="mt-2 text-caption text-slate-600">
                 共 {alerts?.groups?.length ?? 0} 个告警组 / {alertRules.length} 条规则；
-                状态与触发时间来自**报警器的本进程规则引擎**（agent/alarms/rules.py，解析 alerts.yml 的
+                状态与触发时间来自<strong>报警器的本进程规则引擎</strong>（agent/alarms/rules.py，解析 alerts.yml 的
                 PromQL 子集求值）与 alert_evaluator 的运行态（runtime_state={String(alerts?.runtime_state ?? false)}）；
-                算不了的规则标「无数据 / 样本不足 / 需 Prometheus」并给原因，**不写成「未触发」**。
+                算不了的规则标「无数据 / 样本不足 / 需 Prometheus」并给原因，<strong>不写成「未触发」</strong>。
                 监控覆盖（/api/alarms/coverage + /api/alarms/rules）见本页顶部：事件源逐条「本轮已读 / 不可用」、
                 规则可求值数与逐条原因、采样环点数、外部 Prometheus 是否配置 —— 数据源不可用的那一轮
                 既不报警也不判恢复（keep），所以「本轮不可用」必须看得见。

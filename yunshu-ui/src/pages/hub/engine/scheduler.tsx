@@ -315,7 +315,7 @@ export default function EngineScheduler() {
       <Card className="mt-4" title="执行记录（/api/schedules 那一族调度器）">
         <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-slate-500">
           <HistoryIcon size={11} className="text-cyan-400" />
-          <span>与上方任务表**不是同一个调度器** —— 这里只列通过 /api/schedules 登记的调度器跑出的记录。</span>
+          <span>与上方任务表<strong>不是同一个调度器</strong> —— 这里只列通过 /api/schedules 登记的调度器跑出的记录。</span>
           <Button type="button" onClick={() => { setHistOpen((v) => !v); if (!histOpen) void loadHist() }} className="ml-auto" aria-label="展开执行记录" variant="default" size="xs">
             {histBusy ? <Loader2 size={10} className="animate-spin" /> : <HistoryIcon size={10} />} {histOpen ? '收起' : '查看最近 20 条'}
           </Button>

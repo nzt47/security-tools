@@ -57,7 +57,7 @@ export const CHAT_MODES: Record<ChatMode, { label: string; icon: string; hint: s
   full: {
     label: '完整',
     icon: '🧠',
-    hint: '走编排器全链路：意图分层 + 检索 + 规划 + 工具。回答最完整，但**非流式**且最贵（可能多轮模型调用）',
+    hint: '走编排器全链路：意图分层 + 检索 + 规划 + 工具。回答最完整，但非流式且最贵（可能多轮模型调用）',
   },
   full_stream: {
     label: '完整·流式',

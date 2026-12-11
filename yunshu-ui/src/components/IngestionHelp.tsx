@@ -26,7 +26,7 @@ export const STATIONS: HelpStation[] = [
     no: 1, title: '入口材料', auto: false,
     where: '「能力获取」→「1. 选择来源」',
     detail:
-      '本机路径（目录 / SKILL.md / zip / 文档）或直接粘贴文本。首屏会**自动探测** claude / openclaw / trae 等配置根，' +
+      '本机路径（目录 / SKILL.md / zip / 文档）或直接粘贴文本。首屏会自动探测 claude / openclaw / trae 等配置根，' +
       '列在「能力获取源」里勾选即可，不用手敲路径；探测失败也不挡手输。',
   },
   {
@@ -41,13 +41,13 @@ export const STATIONS: HelpStation[] = [
     where: '「2. 预览计划」里的「LLM 重写并预览」；批量时会自动重写',
     detail:
       'L2 来源（普通文档 / 提示词）不能直接成卡：自动做 1 次 LLM 重写并逐字校验引用，结果存档。' +
-      '校验不过就**不落草稿**，原因直接写在页面上（不会静默成功）。',
+      '校验不过就不落草稿，原因直接写在页面上（不会静默成功）。',
   },
   {
     no: 4, title: '生成草稿', auto: true,
     where: '「3. 确认落库」→「生成技能草稿 / 工具草稿 / 工作流草稿」',
     detail:
-      '写到 data/ingestion/drafts/<plan_id> 隔离区。**不注册、不启用**：三种形态都只是草稿，' +
+      '写到 data/ingestion/drafts/<plan_id> 隔离区。不注册、不启用：三种形态都只是草稿，' +
       '所以这里点错也不会污染线上能力。',
   },
   {
@@ -60,7 +60,7 @@ export const STATIONS: HelpStation[] = [
     where: '「草稿评审」的草稿行（登记 / 登记并启用）',
     detail:
       '技能进文件轨（data/skills_repo + 主轨台账）、工具写 agent/tools/custom + YAML + 单测、' +
-      '工作流写 data/learned_workflows.json。**登记 ≠ 启用**：这一步只是「存在于系统里」；' +
+      '工作流写 data/learned_workflows.json。登记 ≠ 启用：这一步只是「存在于系统里」；' +
       '技能也可以在「转化队列」批量登记（同一条链的批量入口）。',
   },
   {
