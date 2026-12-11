@@ -54,6 +54,13 @@ def _scan_file(path: Path) -> list[dict]:
                 if kw.arg in UI_KEYS and isinstance(kw.value, ast.Constant) \
                         and isinstance(kw.value.value, str):
                     tagged[(kw.value.lineno, kw.value.end_lineno)] = "kw:" + str(kw.arg)
+            # 【2026-12-12】位置参数描述：registry 的 _c/_a/_b/_d(key, cat, default, "desc", ...)
+            #   上一版只按"关键字参数名"打标 ⇒ 682 条开关说明全部漏掉（部署后真机才发现 71 条带星号）。
+            fname = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+            if fname in {"_c", "_a", "_b", "_d"} and len(node.args) >= 4:
+                arg = node.args[3]
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    tagged[(arg.lineno, arg.end_lineno)] = "pos:" + str(fname) + "[3]"
     out = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
