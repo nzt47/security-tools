@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-12T03:34:01+08:00",
+ "updated_at": "2026-12-12T04:08:37+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2116,9 +2116,9 @@
    "id": "backend-user-visible-markdown-bold",
    "status": "done",
    "priority": "P3",
-   "title": "后端拼给界面的文案里的 markdown 星号（UI 字段 44 处已清；其余提示词/日志/IM 不追）",
+   "title": "后端拼给界面的文案里的 markdown 星号（上屏类 37 处已清；工具 schema 7 处有意保留）",
    "criteria": "2026-12-11 用 ast 扫 agent/（跳过 data/checkpoints 与非 docstring 字符串）命中很多：agent/ui_panels 的 note 会原样上屏（已修 3 处）；alert_notifier 的告警标题、policy/simulator 的 PR 模板、process_distill 的提示词、observability 的日志文案都带星号对——它们分别是 IM markdown / 给 LLM 的提示词 / 日志，不是同一类问题，不能一把清。",
-   "next": "分三类判定：① 真的上屏给人看且渲染不了 markdown 的（继续找 note/hint/message 这类走 JSON 给前端的字段）→ 去星；② IM/邮件外发（alert_notifier 等）→ 保持 markdown，但要在文档里写明「这里的星号是有意的」；③ 喂给 LLM 的提示词 / 日志 → 不属本议题。建议先只做 ①，并给 ① 加一条后端侧守卫（扫 ui_panels + server_routes 里响应字典的字符串字面量）。 【2026-12-12 03:3x 收口】新增只读扫描 scripts/audit/backend_markdown_scan.py（AST + 字段名标注）：agent/ 共 502 处成对星号，其中带 UI 字段名（note/reason/description/detail/error）44 处 = 真上屏；按节点区间精确剥星 34 处（16 文件）+ 工具 schema description 7 处 + 多行拼接 3 处 ⇒ 复扫 44 → 0。余 495 处无字段名（提示词/日志/IM），星号在那里是有意的，不再追。"
+   "next": "分三类判定：① 真的上屏给人看且渲染不了 markdown 的（继续找 note/hint/message 这类走 JSON 给前端的字段）→ 去星；② IM/邮件外发（alert_notifier 等）→ 保持 markdown，但要在文档里写明「这里的星号是有意的」；③ 喂给 LLM 的提示词 / 日志 → 不属本议题。建议先只做 ①，并给 ① 加一条后端侧守卫（扫 ui_panels + server_routes 里响应字典的字符串字面量）。 【2026-12-12 03:3x 收口】新增只读扫描 scripts/audit/backend_markdown_scan.py（AST + 字段名标注）：agent/ 共 502 处成对星号，其中带 UI 字段名（note/reason/description/detail/error）44 处 = 真上屏；按节点区间精确剥星 34 处（16 文件）+ 工具 schema description 7 处 + 多行拼接 3 处 ⇒ 复扫 44 → 0。余 495 处无字段名（提示词/日志/IM），星号在那里是有意的，不再追。 【2026-12-12 04:0x 修正】工具 schema 的 7 处 description **不能改**：test_all_schemas_match / test_yaml_与_python_字面量逐字段一致 要求与 data/tool_definitions/*.yaml 逐字一致（第一次改导致 6 个 shard 红）。最终口径：上屏类 37 处（34 精确剥星 + 3 多行拼接）已清；44 - 37 = 7 处工具参数说明有意保留；余 495 处无字段名（提示词/日志/IM）。另：新增 env CP_UTC_CACHED_PRICE_RATIO 已按纪律登记进 settings registry（C 级只读），否则 test_settings_registry 会红。"
   },
   {
    "id": "history-cost-recalc-decision",
