@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-12T04:10:23+08:00",
+ "updated_at": "2026-12-12T04:13:30+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2086,7 +2086,7 @@
    "priority": "P3",
    "title": "data/handoff_next.json 被回退成旧版（写方未定位）：人工补写的条目会丢",
    "criteria": "2026-12-10 13:1x 发现队列回到旧内容：turn-1/3 写入的 5 条（A2 结论、shadow 结论、P3 新项、watchdog 记录）全部消失；文件 mtime 落在后端重启窗口内。全仓 git grep 只找到读者（handoff_snapshot / handoff_export / takeaway_catalog），没有写方；deploy_workbench 也不碰 data/。",
-   "next": "已用 data/_upd_hn_1210_*.py 把 5 条重新写回并核对。下次再出现时：先看 mtime 与后端重启/备份演练的时间关系，再查 takeaway backup 的 restore 分支与任何『整体还原 data』路径。在此之前，把结论同时写进 docs/handoff（已提交、不会丢）。 2026-12-10 19:5x 又见一次同形态：agent/subagent/takeaway_catalog.py 被**运行期功能**写入（盘点一键处理把 data/subagent_templates 落进 DATA_NEVER），并留下重复注释 —— 这个写方是**产品功能本身**（apply_new_top_level 改源码），不是外部还原；已修幂等。"
+   "next": "已用 data/_upd_hn_1210_*.py 把 5 条重新写回并核对。下次再出现时：先看 mtime 与后端重启/备份演练的时间关系，再查 takeaway backup 的 restore 分支与任何『整体还原 data』路径。在此之前，把结论同时写进 docs/handoff（已提交、不会丢）。 2026-12-10 19:5x 又见一次同形态：agent/subagent/takeaway_catalog.py 被**运行期功能**写入（盘点一键处理把 data/subagent_templates 落进 DATA_NEVER），并留下重复注释 —— 这个写方是**产品功能本身**（apply_new_top_level 改源码），不是外部还原；已修幂等。 【2026-12-12 04:2x 排查】全仓（agent/scripts/tools/.github）只有**读**方：scripts/handoff_snapshot.py、scripts/handoff_export.py、agent/subagent/takeaway_catalog.py（把 data/handoff_next.json 列进带走包）。**没有任何代码写它** ⇒ 改写来自外部：① 另一个 agent 会话/人工用 Python 脚本改（历史上 data/_upd_hn_*.py 就是这么来的）；② 带走包/备份**安装**时按清单恢复该文件（catalog 把它归在 handoff 条目）；③ 有人 git checkout/merge 覆盖。下次复发先看 mtime 与 git reflog，再看是否刚装过包。"
   },
   {
    "id": "jsx-literal-markdown-bold",
