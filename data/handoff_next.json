@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-12T00:00:48+08:00",
+ "updated_at": "2026-12-12T03:21:35+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2119,6 +2119,14 @@
    "title": "后端拼给界面的文案里也有 markdown 星号（ui_panels 三处已修，其余需分类）",
    "criteria": "2026-12-11 用 ast 扫 agent/（跳过 data/checkpoints 与非 docstring 字符串）命中很多：agent/ui_panels 的 note 会原样上屏（已修 3 处）；alert_notifier 的告警标题、policy/simulator 的 PR 模板、process_distill 的提示词、observability 的日志文案都带星号对——它们分别是 IM markdown / 给 LLM 的提示词 / 日志，不是同一类问题，不能一把清。",
    "next": "分三类判定：① 真的上屏给人看且渲染不了 markdown 的（继续找 note/hint/message 这类走 JSON 给前端的字段）→ 去星；② IM/邮件外发（alert_notifier 等）→ 保持 markdown，但要在文档里写明「这里的星号是有意的」；③ 喂给 LLM 的提示词 / 日志 → 不属本议题。建议先只做 ①，并给 ① 加一条后端侧守卫（扫 ui_panels + server_routes 里响应字典的字符串字面量）。"
+  },
+  {
+   "id": "history-cost-recalc-decision",
+   "status": "open",
+   "priority": "P3",
+   "title": "历史 LLM 成本是否按新价目补修正事件（等 Owner 拍板；工具已就绪）",
+   "criteria": "2026-12-12 修好 LLM 成本口径（usage 真值 + 缓存拆分 + deepseek 价目 + USD 标注）后，历史事件仍是旧价目：2026-12-10 台账 $42.42，按现价重算 $1.19、折观测命中率 98.16% 后 $0.14；10 月以来普遍虚高约 36 倍。历史行不会自动变，日归一成本/UTC/熔断的历史读数仍是旧值。",
+   "next": "用 python scripts/reconcile_llm_cost.py 出对照（只读）。若 Owner 选择重算：建议**追加**一条修正事件（source=cost.correction，写清原值/新值/依据），不改写既有事件（append-only 与审计链不能破）；同时把『按新价目』标注进日成本视图的口径说明。若不重算：在面板标注『口径切换日 2026-12-12，之前为价格锚定+兜底价』。"
   }
  ]
 }
