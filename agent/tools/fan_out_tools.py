@@ -252,6 +252,13 @@ def _task_problems(task: Any, elements: Mapping[str, Any]) -> Dict[str, str]:
     return element_problems(elements)
 
 
+def _flag_true(value: Any) -> bool:
+    """宽容布尔：1/true/yes/on 为真（字符串 false 不算真）"""
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _resolve_line(line_id: str, registry: Any) -> str:
     """解析任务生效主线：显式 ``line`` 优先，其次全局激活指针；都没有 → ``""``"""
     if line_id:
@@ -333,6 +340,7 @@ def _task_result(
     error: str = "",
     tools_granted: Any = (),
     needs_approval: Any = (),
+    withheld_approval: Any = (),
     toolset_note: str = "",
     executed: bool = False,
     budget_tokens: int = 0,
@@ -359,6 +367,7 @@ def _task_result(
         "error_code": str(error_code or ""),
         "tools_granted": list(tools_granted),
         "needs_approval": list(needs_approval),
+        "withheld_approval": list(withheld_approval),
         "executed": bool(executed),
         "budget_tokens": int(budget_tokens),
         "timeout_seconds": float(timeout_seconds),
@@ -558,11 +567,24 @@ def _run_fan_out(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
 
         assembly = entry["assembly"]
         # 三重交集：申请 ∩ 授权 − §7.0 矩阵拒绝（两者都用**同一份**真实工具名）
+        # 审批闸门 2026-12-11：派发前显式授权、默认收窄
+        # needs_approval 在母体是闸门，在分身侧没有闸门（子代理独立进程自己执行）；
+        # fail-closed：任务没有 allow_approval_tools=true 时一律不授予需确认的工具，
+        # 被扣下的逐项回显 withheld_approval，不静默。
+        allow_approval = _flag_true(
+            task.get("allow_approval_tools") if isinstance(task, Mapping) else None)
+        grant_tools = list(assembly.tools)
+        withheld: List[str] = []
+        if not allow_approval:
+            hesitant = set(assembly.needs_approval)
+            withheld = [t for t in grant_tools if t in hesitant]
+            grant_tools = [t for t in grant_tools if t not in hesitant]
         toolset = SubAgentToolset.build(
-            assembly.tools, assembly.tools, actor=f"sub_agent:fan_out-{idx + 1}")
+            grant_tools, grant_tools, actor=f"sub_agent:fan_out-{idx + 1}")
         visible = list(toolset.visible_tools())
         base["tools_granted"] = visible
         base["needs_approval"] = list(assembly.needs_approval)
+        base["withheld_approval"] = withheld
         base["note"] = assembly.note
         # 后半程：技能面（授权面，随契约下发）+ 提示词片段（进 ②约束，见 _prompt_constraint）。
         # 都取自**同一个装配单对象**（line_cache 复用），逐任务只是读它的字段——
@@ -708,6 +730,7 @@ def _run_fan_out(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
                 error=str(mapped.get("error") or ""),
                 tools_granted=item["tools_granted"],
                 needs_approval=item["needs_approval"],
+                withheld_approval=item.get("withheld_approval") or [],
                 toolset_note=item["note"],
                 # 建分身失败（容量上限等）没有真正进入执行器 ⇒ 如实标注 executed=False
                 executed=sub_reason != SUB_REASON_SUBAGENT_UNAVAILABLE,

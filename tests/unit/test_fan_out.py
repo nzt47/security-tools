@@ -64,6 +64,9 @@ VALID_TASK = {
     "budget_tokens": 20000,
     "timeout_seconds": 60,
     "callback_url": "internal://fan_out",
+    # 审批闸门（2026-12-11）：默认 fail-closed 不授予「需确认」工具；这里显式授权，
+    # 好让既有用例继续只测「主线接线」。闸门的缺省行为另有专测（TestApprovalGate）。
+    "allow_approval_tools": True,
 }
 
 _UNSET = object()
@@ -1115,3 +1118,40 @@ class TestBatchFollowUp:
         result = handler(tasks=[_task(previous_delegation_id="dlg-prev")])
         assert result["failed"] == 1
         assert result["results"][0]["error_code"] == "E_ROUND_SCOPE_MISMATCH"
+
+
+class TestApprovalGate:
+    """审批闸门（2026-12-11）：派发前显式授权、默认收窄（fail-closed）"""
+
+    def test_默认不授予需确认工具_并逐项回显(self, make_tool, full_pool):
+        handler, ex, _, _ = make_tool()
+        result = handler(tasks=[_task(allow_approval_tools=False)])
+        first = result["results"][0]
+        withheld = set(first["withheld_approval"])
+        assert withheld, "engineering 有需确认工具，默认应被扣下"
+        assert "shell_execute" in withheld and "write_file" in withheld
+        assert withheld.isdisjoint(set(first["tools_granted"])), "扣下的不许同时出现在授予集"
+        expected = set(_expected_tools_for_line("engineering"))
+        assert set(first["tools_granted"]) == expected - withheld
+
+    def test_显式授权才授予(self, make_tool, full_pool):
+        handler, ex, _, _ = make_tool()
+        result = handler(tasks=[_task(allow_approval_tools=True)])
+        first = result["results"][0]
+        assert first["withheld_approval"] == []
+        assert set(first["tools_granted"]) == set(_expected_tools_for_line("engineering"))
+
+    def test_字符串false不算授权(self, make_tool, full_pool):
+        handler, ex, _, _ = make_tool()
+        result = handler(tasks=[_task(allow_approval_tools="false")])
+        assert result["results"][0]["withheld_approval"], "字符串 false 不应被当成授权"
+
+    def test_收窄只影响需确认项(self, make_tool, full_pool):
+        """dev 自身也有需确认项 ⇒ 只钉住"扣下的必然来自该线期望集、且不出现在授予集"这条不变量"""
+        handler, ex, _, _ = make_tool()
+        result = handler(tasks=[_task(line="dev", allow_approval_tools=False)])
+        first = result["results"][0]
+        expected = set(_expected_tools_for_line("dev"))
+        withheld = set(first["withheld_approval"])
+        assert withheld <= expected
+        assert set(first["tools_granted"]) == expected - withheld
