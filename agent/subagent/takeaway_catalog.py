@@ -223,7 +223,7 @@ ITEMS: Tuple[CatalogItem, ...] = (
     CatalogItem(
         "docs_all", "其余文档（docs/ 全量）", "docs", SOURCE_TRACKED, ("docs/",),
         default_full=True, default_clone=False,
-        notes="全量设计记忆；独立分身只带 docs/ui + docs/handoff",
+        notes="全量设计记忆；分身包只带 docs/ui + docs/handoff",
     ),
     # ── 设置与身份 ──
     CatalogItem(
@@ -239,7 +239,7 @@ ITEMS: Tuple[CatalogItem, ...] = (
          "data/alarms_sources.json", "data/descriptors.json",
          "data/skills_mgmt.json", "data/capability_manifest.json"),
         default_full=True, default_clone=False,
-        notes="母体迁移要带上；独立分身由首跑自检重新生成",
+        notes="母体迁移要带上；分身包由首跑自检重新生成",
     ),
     CatalogItem(
         "tool_definitions", "工具定义（data/tool_definitions）", "settings", SOURCE_FS,

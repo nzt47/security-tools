@@ -101,7 +101,7 @@ PROFILE_META: Dict[str, Dict[str, Any]] = {
         "catalog": True,
     },
     "clone": {
-        "label": "独立分身",
+        "label": "分身包",
         "desc": "同一套代码/前端/依赖 + 最小数据骨架 + 轮换令牌的 .env；不带历史，装完能独立干活",
         "options": ["include_env"],
         "defaults": {"include_env": _legacy_defaults("clone")["include_env"]},

@@ -2704,10 +2704,10 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     _c("CP_SUBAGENT_OFFLINE_PACK_DIR", CAT_EXTERNAL, "",
        "分身子代理离线包（<name>.tar.gz）所在目录；空=不提供下载（只读）",
        owner="agent/subagent/offline_pack.py"),
-    # 【2026-12-05】带走包（母体完整迁移 / 独立分身）的交付目录。构建产物是
+    # 【2026-12-05】带走包（母体完整迁移 / 分身包）的交付目录。构建产物是
     # <profile>/out/<name>.tar.gz；只读（C 级）：改它等于改"下载从哪拿"。
     _c("CP_TAKEAWAY_PACK_DIR", CAT_EXTERNAL, "data/exports/takeaway",
-       "带走包（母体迁移/独立分身）构建与下载目录；相对路径按仓库根解析（只读）",
+       "带走包（母体迁移/分身包）构建与下载目录；相对路径按仓库根解析（只读）",
        owner="agent/subagent/takeaway_build.py"),
     # 【S4 cognitive_loop · 分身侧规划/反思/修订环（2026-10-10）】默认关（"0"）；开启后
     # 执行器在**通道咽喉**包一层有界环（plan→act→reflect→revise），四档后端同时受益。
