@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-10T23:58:38+08:00",
+ "updated_at": "2026-12-11T21:04:34+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2090,11 +2090,11 @@
   },
   {
    "id": "jsx-literal-markdown-bold",
-   "status": "done",
+   "status": "open",
    "priority": "P3",
    "title": "JSX 文本里的 markdown 星号会原样显示（组装台仍有 6 处 **…**）",
    "criteria": "2026-12-10 加「主线」下拉时自己踩到：JSX 文本不解析 markdown，**只会减少** 会连星号一起上屏。本轮修了自己新加的两处；同页既有 6 处未动（332/514/517/535/584/625 行附近）。",
-   "next": "2026-12-10 24:0x 复测范围：全 src 非注释行里出现成对星号的共 57 行 / 35 个文件（TaskBoardHelp 11、ContextManagerBar 5、IngestionHelp 4、governance/index 4、network/index 2、SubagentMenu 2、health 2，其余 1~2 行）。已有守卫只覆盖 src/pages/hub/workshop（7 处已清）。已顺手清 3 处（SessionAgentMenu 的「本会话」、SubagentMenu 的「临时分身」×2，改成 strong/「」）。剩余 54 行大多在帮助组件与 hint 里（同样会原样上屏）。做法建议：把 literalBold 守卫从 workshop 扩到 src，先按文件打一份 baseline（现有行数/文件）再逐个清，清一个删一条，避免一次改 35 个文件把 diff 撑爆。注意：极少数成对星号可能是 glob/正则（如 data 下的双星通配），扩范围前先逐条看，别把代码改坏。"
+   "next": "2026-12-10 24:0x 复测范围：全 src 非注释行里出现成对星号的共 57 行 / 35 个文件（TaskBoardHelp 11、ContextManagerBar 5、IngestionHelp 4、governance/index 4、network/index 2、SubagentMenu 2、health 2，其余 1~2 行）。已有守卫只覆盖 src/pages/hub/workshop（7 处已清）。已顺手清 3 处（SessionAgentMenu 的「本会话」、SubagentMenu 的「临时分身」×2，改成 strong/「」）。剩余 54 行大多在帮助组件与 hint 里（同样会原样上屏）。做法建议：把 literalBold 守卫从 workshop 扩到 src，先按文件打一份 baseline（现有行数/文件）再逐个清，清一个删一条，避免一次改 35 个文件把 diff 撑爆。注意：极少数成对星号可能是 glob/正则（如 data 下的双星通配），扩范围前先逐条看，别把代码改坏。 【2026-12-11 21:0x 更正】该条曾被标成 done（写方未定位，疑与 handoff-queue-reverted-1210 同源），但全仓仍有 54 行/约 30 文件未清 ⇒ 改回 open。已清的只有 workshop 7 处 + 本会话顺手 3 处（本会话 / 临时分身 ×2）。"
   },
   {
    "id": "needs-enable-badge-guidance",
