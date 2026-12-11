@@ -1155,3 +1155,32 @@ class TestApprovalGate:
         withheld = set(first["withheld_approval"])
         assert withheld <= expected
         assert set(first["tools_granted"]) == expected - withheld
+
+    def test_全局开关打开_默认放行(self, make_tool, full_pool, monkeypatch):
+        """CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS=1 ⇒ 回到闸门之前的行为（整机放行）"""
+        monkeypatch.setenv("CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS", "1")
+        handler, ex, _, _ = make_tool()
+        result = handler(tasks=[_task(allow_approval_tools=False)])
+        first = result["results"][0]
+        assert first["withheld_approval"] == []
+        assert set(first["tools_granted"]) == set(_expected_tools_for_line("engineering"))
+
+    def test_开关是OR_不是覆盖(self, make_tool, full_pool, monkeypatch):
+        """全局开 + 任务显式 false ⇒ 仍放行（OR 语义；要逐任务收紧就别开全局）"""
+        monkeypatch.setenv("CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS", "yes")
+        handler, ex, _, _ = make_tool()
+        result = handler(tasks=[_task(allow_approval_tools="false")])
+        assert result["results"][0]["withheld_approval"] == []
+
+    def test_开关为0等于没开(self, make_tool, full_pool, monkeypatch):
+        monkeypatch.setenv("CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS", "0")
+        handler, ex, _, _ = make_tool()
+        result = handler(tasks=[_task(allow_approval_tools=False)])
+        assert result["results"][0]["withheld_approval"], "0 不该被当成开启"
+
+    def test_开关的宽容布尔(self):
+        from agent.tools.fan_out_tools import _flag_true
+        for v in ("1", "true", "TRUE", "yes", "on"):
+            assert _flag_true(v) is True
+        for v in ("0", "false", "", None, "no"):
+            assert _flag_true(v) is False

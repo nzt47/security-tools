@@ -1375,6 +1375,12 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "单次 fan_out（并行多线委派）最多派发的任务数（越界/非法值回退默认 16）",
        owner="agent/tools/fan_out_tools.py", validator=Validator("int"),
        impact="影响面：并发子代理数量与成本放大倍数（单次调用的爆炸半径）"),
+     # 【A 级理由】它只影响「要不要逐任务显式授权」，不改任何工具的能力边界；
+     # 默认关 = 闸门收紧；开 = 回到 2026-12-11 之前的行为（Owner 要的过渡开关）。
+     _a("CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS", CAT_SELF_HEALING, "0",
+       "fan_out 全局放行「需确认」工具（1/true/yes/on 开启；默认 0 = 每个任务必须显式 "
+       "allow_approval_tools=true 才授予 shell/写/git 等需确认工具）",
+       owner="agent/tools/fan_out_tools.py"),
     _c("APPROVAL_RECORDS_PATH", CAT_SELF_HEALING, None,
        "审批记录落盘路径（只读）", owner="agent/skills_mgmt/approval.py"),
     _c("SKILLS_REVIEW_AUDIT_FILE", CAT_SELF_HEALING, None,

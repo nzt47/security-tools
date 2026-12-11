@@ -89,6 +89,9 @@ logger = logging.getLogger(__name__)
 #: 单次任务数上限的环境变量覆盖入口（正整数；非法值按默认处理）
 _ENV_MAX_TASKS = "CP_FAN_OUT_MAX_TASKS"
 
+#: 全局放行「需确认」工具（A 级开关；默认关 = 派发前必须逐任务显式授权）
+_ENV_ALLOW_APPROVAL_TOOLS = "CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS"
+
 #: 单次 fan_out 最多派发的任务数（本工具 risk=high：每个任务都是一个真实子代理）
 _DEFAULT_MAX_TASKS = 16
 
@@ -257,6 +260,18 @@ def _flag_true(value: Any) -> bool:
     if isinstance(value, bool):
         return value
     return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _allow_approval_tools_default() -> bool:
+    """全局放行「需确认」工具（``CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS``，A 级，默认关）
+
+    【为什么留这个开关】2026-12-11 的闸门默认收窄：工程类 fan_out 任务会失去
+    shell / 写 / git。过渡期需要一个「整机放行」的开关（A 级、可热改、每次派发都读），
+    而不是把默认值改回去——改默认值会让闸门等于没有。
+
+    任务级 ``allow_approval_tools`` 仍是**逐任务**的显式授权；两者是 OR：任一为真即放行。
+    """
+    return _flag_true(os.environ.get(_ENV_ALLOW_APPROVAL_TOOLS))
 
 
 def _resolve_line(line_id: str, registry: Any) -> str:
@@ -571,7 +586,7 @@ def _run_fan_out(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
         # needs_approval 在母体是闸门，在分身侧没有闸门（子代理独立进程自己执行）；
         # fail-closed：任务没有 allow_approval_tools=true 时一律不授予需确认的工具，
         # 被扣下的逐项回显 withheld_approval，不静默。
-        allow_approval = _flag_true(
+        allow_approval = _allow_approval_tools_default() or _flag_true(
             task.get("allow_approval_tools") if isinstance(task, Mapping) else None)
         grant_tools = list(assembly.tools)
         withheld: List[str] = []
