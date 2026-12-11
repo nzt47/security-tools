@@ -548,19 +548,19 @@ export function ContextManagerBar() {
   // 【2026-10-14 对齐 DSH】三组读数的取数（取不到就显示 —，不拿占位数字冒充）
   const ss = status?.session_stats ?? {}
   const bk = status?.context_breakdown ?? {}
-  // 【2026-11-29 · B 档「本轮装配」】只把 **已发生的事实** 拼成一行（取不到就不出现）：
-  //   · 系统 / 工具 / 历史 token 来自装配点实测（context_breakdown）；
-  //   · 工具条数、丢弃条数、技能层模式同样来自装配点（不是面板再算一遍）；
-  //   · 完整请求（system + messages + tools）在「提示词实验室 · LLM 通信监控」里逐条可查，
-  //     这里只做"要不要跳过去"的判断 —— 刻意不做成对话时间线的第三束（见交接 §11.19）。
+  // 【2026-12-12】装配读数（系统/工具/对话消息 token + 工具条数 + 丢弃条数 + 技能层）只构造一次，
+  //   直接进「上下文已用」卡的行（原「本轮装配」横条已并入，见交接 §11.145）；
+  //   取值全部来自装配点实测 context_breakdown，取不到就不 push（卡里显示 —，不冒充 0）。
+  //   完整请求（system + messages + tools）在「提示词实验室 · LLM 通信监控」里逐条可查，
+  //   「查看完整请求 →」在底部操作行（与「刷新」同一行），只做跳转、不做第二套读数。
   const assemblyItems: [string, string][] = []
-  if (bk.system_tokens != null) assemblyItems.push(['系统', `${fmt(bk.system_tokens)} tok`])
+  if (bk.system_tokens != null) assemblyItems.push(['系统提示词', `${fmt(bk.system_tokens)} tok`])
   if (bk.tool_count != null) {
-    assemblyItems.push(['工具', `${bk.tool_count} 个${bk.tools_tokens != null ? ` · ${fmt(bk.tools_tokens)} tok` : ''}`])
+    assemblyItems.push(['工具定义', `${bk.tool_count} 个${bk.tools_tokens != null ? ` · ${fmt(bk.tools_tokens)} tok` : ''}`])
   }
   if (bk.history_tokens != null) {
     const dropped = bk.dropped_messages ?? 0
-    assemblyItems.push(['历史', `${fmt(bk.history_tokens)} tok${dropped > 0 ? `（预算丢弃 ${dropped} 条）` : ''}`])
+    assemblyItems.push(['对话消息', `${fmt(bk.history_tokens)} tok${dropped > 0 ? `（预算丢弃 ${dropped} 条）` : ''}`])
   }
   if (bk.skill_layer_mode) {
     const canary = bk.skill_layer_canary ?? 0
@@ -569,7 +569,18 @@ export function ContextManagerBar() {
       : bk.skill_layer_mode])
   }
   const windowCompress = status?.compress_rounds_window ?? status?.compress_rounds ?? 0
-  if (windowCompress > 0) assemblyItems.push(['压缩', `${windowCompress} 次`])
+  // 后端两个字段都没有 ⇒ 次数未知，显示 —（不折算成 0）
+  const compressKnown = status?.compress_rounds_window != null || status?.compress_rounds != null
+  // 【2026-12-12 Owner】装配明细并入「上下文已用」卡：同一份 context_breakdown 不再并排显示两次。
+  // 压缩次数从这一行挪到「压缩」卡头与状态条（它属于压缩决策链，不是装配明细）。
+  const contextRows: [string, string][] = [
+    ...assemblyItems,
+    // 【2026-11-26 · E0-2④】实测装配量 = 压缩触发的第二个判据（与后端同一入口）。
+    // 没样本时 — ；有样本但口径是记忆窗口触发时，这里照旧显示实测值。
+    ['实测装配', status?.metered?.prompt_tokens != null
+      ? `${fmt(status.metered.prompt_tokens)} tok${status.metered.percentage != null ? `（${status.metered.percentage}%）` : ''}`
+      : '—'],
+  ]
   // 【2026-11-29】最近压缩：后端事件环（唯一执行点写的），失败必须说清原因 ——
   //   否则面板上"压缩 2 次"不动，用户不知道是没触发还是压失败了。
   const recentCompactions = status?.compactions_recent ?? []
@@ -650,6 +661,11 @@ export function ContextManagerBar() {
             <span className="font-mono text-slate-300">{fmtK(displayTokens)}/{fmtK(status?.token_limit)}</span>
             <span className="text-slate-700">·</span>
             <span className={`font-mono ${ctxTone}`}>{pctText}</span>
+            {/* 【2026-12-12 Owner】压缩次数同时上状态条（与「压缩」卡头同一口径：本窗口） */}
+            <span className="text-slate-700">·</span>
+            <span className="text-slate-500">
+              压缩 <span className="font-mono text-slate-300" data-testid="strip-compress">{compressKnown ? `${windowCompress} 次` : '— 次'}</span>
+            </span>
           </span>
         </span>
         <ChevronDown size={11} className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
@@ -685,6 +701,14 @@ export function ContextManagerBar() {
                     决定它的开关却在别处。三者是同一条决策链，拆在三处等于让用户自己拼。 */}
                 <div className="mb-1.5 flex flex-wrap items-center gap-2">
                   <span className="text-micro font-medium text-cyan-300">压缩</span>
+                  {/* 【2026-12-12 Owner】压缩次数上屏：当前窗口（本会话基线之上）的次数，不是全局累计 */}
+                  <span
+                    className="text-micro text-slate-400"
+                    data-testid="compaction-window-count"
+                    title="当前窗口（本会话基线之上）的压缩次数，不是全局累计；累计值见「上下文管理说明」②"
+                  >
+                    本窗口 <span className="font-mono text-slate-200">{compressKnown ? `${windowCompress} 次` : '— 次'}</span>
+                  </span>
                   <Button variant="primary" size="sm" onClick={manualCompress} disabled={busy}>
                     <Minimize2 size={11} /> {busy ? '压缩中…' : '手动压缩'}
                   </Button>
@@ -739,40 +763,6 @@ export function ContextManagerBar() {
                 )}
               </div>
 
-              {/* ── 本轮装配（只读摘要 + 跳转）────────────────────────────────
-                  取数全部来自装配点实测（见上方 assemblyItems 注释）；取不到就显示 — 与提示，
-                  不拿占位数字冒充。为什么不做成对话里第三束：完整请求已在 LLM 通信监控
-                  逐条可查，两处都做 = 第二套口径（交接 §11.19 的结论）。 */}
-              <div
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption"
-                data-testid="assembly-summary"
-              >
-                <span className="text-micro font-medium text-cyan-300">本轮装配</span>
-                {assemblyItems.length === 0 ? (
-                  <span className="text-slate-500">— 本轮还没有实测样本（演示模式 / 编排链路不写这份读数）</span>
-                ) : (
-                  assemblyItems.map(([label, value]) => (
-                    <span key={label} className="flex items-center gap-1">
-                      <span className="text-slate-500">{label}</span>
-                      <span className="font-mono text-slate-200">{value}</span>
-                    </span>
-                  ))
-                )}
-                {/* 【2026-12-02】带上当前会话 id：监控台账是**全部会话**的调用，只跳 Tab 还得
-                    自己从几十条里找"刚才那一轮"。带 session 过去 ⇒ 面板按会话过滤 + 定位最近一条
-                    （展开 + 高亮 + 滚到可见）。没有选中会话时退回纯 Tab 跳转。 */}
-                <a
-                  href={hubHref('prompt-lab', {
-                    tab: 'llm-monitor',
-                    ...(activeSessionId ? { session: activeSessionId } : {}),
-                  })}
-                  className="ml-auto shrink-0 text-micro text-cyan-400 hover:text-cyan-300 hover:underline"
-                  title="打开「提示词实验室 · LLM 通信监控」并定位到本会话最近一次调用：逐条查看完整请求（system prompt + messages + tools）与响应"
-                >
-                  查看完整请求 →
-                </a>
-              </div>
-
               <div className="grid gap-2 sm:grid-cols-3">
                 {([
                   {
@@ -782,7 +772,6 @@ export function ContextManagerBar() {
                       ? `${fmt(status.turns)} 轮 · ${fmt(status.steps_total)} 步`
                       : undefined,
                     rows: [
-                      ['轮数', status.turns != null ? `${fmt(status.turns)} 轮` : '—'],
                       ['模型用时', msText(ss.model_ms)],
                       ['工具调用用时', msText(ss.tool_ms)],
                       ['首 token 平均（TTFT）', ss.ttft_ms != null ? `${Math.round(ss.ttft_ms)} ms` : '—'],
@@ -803,19 +792,12 @@ export function ContextManagerBar() {
                     title: '上下文已用',
                     // 照 DSH：百分比 + 约量 / 上限（~22.2k / 131.1k）
                     summary: `${displayPct != null ? `${displayPct.toFixed(0)}%` : '—'} · ~${fmtK(displayTokens)} / ${fmtK(status.token_limit)}`,
-                    rows: [
-                      ['系统提示词', bk.system_tokens != null ? `${fmt(bk.system_tokens)} tok` : '—'],
-                      ['工具定义', bk.tools_tokens != null ? `${fmt(bk.tools_tokens)} tok` : '—'],
-                      ['对话消息', bk.history_tokens != null ? `${fmt(bk.history_tokens)} tok` : `${fmt(status.current_tokens)} tok`],
-                      // 【2026-11-26 · E0-2④】实测装配量 = 压缩触发的第二个判据（与后端同一入口）。
-                      // 没样本时 — ；有样本但口径是记忆窗口触发时，这里照旧显示实测值。
-                      ['实测装配', status.metered?.prompt_tokens != null
-                        ? `${fmt(status.metered.prompt_tokens)} tok${status.metered.percentage != null ? `（${status.metered.percentage}%）` : ''}`
-                        : '—'],
-                    ],
+                    // 系统提示词 / 工具定义 / 对话消息 / 技能层 / 实测装配 = 同一份装配读数（原「本轮装配」行并进来）
+                    rows: contextRows,
+                    footnote: assemblyItems.length === 0 ? '本轮还没有实测样本（演示模式 / 编排链路不写这份读数）' : undefined,
                   },
-                ] as { title: string; summary?: string; rows: [string, string][] }[]).map((g) => (
-                  <div key={g.title} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
+                ] as { title: string; summary?: string; rows: [string, string][]; footnote?: string }[]).map((g) => (
+                  <div key={g.title} data-testid={`card-${g.title}`} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
                     <div className="mb-1 flex items-baseline justify-between gap-2">
                       <span className="text-micro font-medium text-cyan-300">{g.title}</span>
                       {g.summary && <span className="shrink-0 text-micro text-slate-500" data-testid={`card-summary-${g.title}`}>{g.summary}</span>}
@@ -823,10 +805,11 @@ export function ContextManagerBar() {
                     <div className="space-y-0.5">
                       {g.rows.map(([label, value]) => (
                         <div key={label} className="flex items-center justify-between gap-2 text-caption">
-                          <span className="text-slate-500">{label}</span>
-                          <span className="font-mono text-slate-200">{value}</span>
+                          <span className="shrink-0 text-slate-500">{label}</span>
+                          <span className="text-right font-mono text-slate-200">{value}</span>
                         </div>
                       ))}
+                      {g.footnote && <div className="pt-0.5 text-micro text-slate-500">{g.footnote}</div>}
                     </div>
                   </div>
                 ))}
@@ -971,6 +954,20 @@ export function ContextManagerBar() {
                     <RefreshCw size={11} /> 刷新
                   </Button>
                 </div>
+                {/* 【2026-12-12 Owner】「查看完整请求 →」从装配摘要条移到这里：与「刷新」同一行（最下面一排）。
+                    它只是一次跳转（完整请求在提示词实验室逐条可查），不是读数，不该占读数区。
+                    【2026-12-02】带上当前会话 id：台账是全部会话的调用，带 session 过去才能定位最近一条。 */}
+                <a
+                  href={hubHref('prompt-lab', {
+                    tab: 'llm-monitor',
+                    ...(activeSessionId ? { session: activeSessionId } : {}),
+                  })}
+                  data-testid="full-request-link"
+                  className="shrink-0 text-micro text-cyan-400 hover:text-cyan-300 hover:underline"
+                  title="打开「提示词实验室 · LLM 通信监控」并定位到本会话最近一次调用：逐条查看完整请求（system prompt + messages + tools）与响应"
+                >
+                  查看完整请求 →
+                </a>
               </div>
 
               {/* 说明面板（Owner 2026-11-15）：原来常驻的机制正文收进「手动压缩」同一行的按钮。

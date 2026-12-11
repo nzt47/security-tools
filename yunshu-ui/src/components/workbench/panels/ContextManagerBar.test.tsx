@@ -171,14 +171,16 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.getByText('输出')).toBeTruthy()
     expect(screen.getByText('9,000')).toBeTruthy()
 
-    // 上下文已用：系统提示词 / 工具定义 / 对话消息
+    // 上下文已用：系统提示词 / 工具定义 / 对话消息（2026-12-12 起装配明细只在这里出现一次）
     expect(screen.getByText('系统提示词')).toBeTruthy()
-    // 「1,234 tok」现在出现两处：本轮装配摘要（系统）+ 上下文已用卡片 ⇒ 用 getAllByText
-    expect(screen.getAllByText('1,234 tok').length).toBeGreaterThan(0)
+    expect(screen.getByText('1,234 tok')).toBeTruthy()
     expect(screen.getByText('工具定义')).toBeTruthy()
-    expect(screen.getByText('6,700 tok')).toBeTruthy()
+    expect(screen.getByText(/26 个 · 6,700 tok/)).toBeTruthy()
     expect(screen.getByText('对话消息')).toBeTruthy()
-    expect(screen.getByText('12,000 tok')).toBeTruthy()
+    expect(screen.getByText(/12,000 tok（预算丢弃 3 条）/)).toBeTruthy()
+    // 技能层也在本卡（原来在「本轮装配」摘要行里）
+    expect(screen.getByText('技能层')).toBeTruthy()
+    expect(screen.getByText('l1（5）')).toBeTruthy()
     // 【2026-11-26 · E0-2④】实测装配量（压缩触发的第二个判据）与最近触发口径必须可见
     expect(screen.getByText('实测装配')).toBeTruthy()
     expect(screen.getByText('22,234 tok（17%）')).toBeTruthy()
@@ -216,13 +218,15 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(tip).toContain('对话消息 12,000 tok')
     expect(tip).toContain('实测装配 22,234 tok')
 
-    // 展开后轮数仍在「会话统计」卡（条上只是摘要）
+    // 压缩次数同时上状态条（本窗口口径，不是累计 7）
+    expect(strip.textContent).toContain('压缩 2 次')
+    expect(strip.textContent).not.toContain('7 次')
+
+    // 展开后轮数只在「会话统计」卡的摘要里（2026-12-12 去掉重复的「轮数」行）
     expand()
     await screen.findByText('会话统计')
-    expect(screen.getByText('轮数')).toBeTruthy()
-    expect(screen.getByText('10 轮')).toBeTruthy()
-    expect(screen.getByTestId('assembly-summary').textContent).toContain('压缩')
-    expect(screen.queryByText('7 次')).toBeNull()
+    expect(screen.queryByText('轮数')).toBeNull()
+    expect(screen.getByTestId('card-summary-会话统计').textContent).toContain('10 轮 · 45 步')
   })
 
   it('状态条没有 LLM 读数时如实显示 — 与「未上报」，不折算成 0', async () => {
@@ -352,40 +356,51 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(box.textContent).toContain('还没有压缩记录')
   })
 
-  it('本轮装配摘要：四个事实来自装配点实测，并可跳到 LLM 通信监控', async () => {
+  it('上下文已用卡片合并了本轮装配的事实（工具条数 / 预算丢弃 / 技能层 / 实测装配）', async () => {
     render(<ContextManagerBar />)
     expand()
 
-    const row = await screen.findByTestId('assembly-summary')
-    expect(row.textContent).toContain('本轮装配')
+    const card = await screen.findByTestId('card-上下文已用')
     // 工具条数 = 本轮裁剪后**真的下发**的个数（不是注册表总数 114）
-    expect(row.textContent).toContain('26 个')
+    expect(card.textContent).toContain('26 个')
     // 历史预算真实截断：丢了几条要说出来，而不是只给一个 token 数
-    expect(row.textContent).toContain('预算丢弃 3 条')
+    expect(card.textContent).toContain('预算丢弃 3 条')
     // 技能层模式 = 装配时那一档（含灰名单条数），不是面板另行猜测
-    expect(row.textContent).toContain('l1（5）')
-    // 压缩次数取「当前窗口」(2)，与窗口概览同一口径（不是累计 7）
-    expect(row.textContent).toContain('2 次')
+    expect(card.textContent).toContain('l1（5）')
+    expect(card.textContent).toContain('22,234 tok（17%）')
 
-    // 跳转：完整请求在 LLM 通信监控里逐条可查
-    const link = row.querySelector('a')
-    expect(link?.getAttribute('href')).toContain('panel=prompt-lab')
-    expect(link?.getAttribute('href')).toContain('tab=llm-monitor')
+    // 【2026-12-12 Owner】同一份装配读数不再并排两份：独立摘要条已删
+    expect(screen.queryByTestId('assembly-summary')).toBeNull()
+    expect(screen.queryByText('本轮装配')).toBeNull()
   })
 
-  it('本轮装配的「查看完整请求」带上当前会话（跳到监控后能定位）', async () => {
+  it('「查看完整请求」在底部与「刷新」同一行，并带上当前会话（跳到监控后能定位）', async () => {
     useLayoutStore.setState({ activeSessionId: 'sess-42' } as never)
     render(<ContextManagerBar />)
     expand()
 
-    const row = await screen.findByTestId('assembly-summary')
-    const link = row.querySelector('a')
-    expect(link?.getAttribute('href')).toContain('panel=prompt-lab')
-    expect(link?.getAttribute('href')).toContain('tab=llm-monitor')
-    expect(link?.getAttribute('href')).toContain('session=sess-42')
+    const link = await screen.findByTestId('full-request-link')
+    expect(link.getAttribute('href')).toContain('panel=prompt-lab')
+    expect(link.getAttribute('href')).toContain('tab=llm-monitor')
+    expect(link.getAttribute('href')).toContain('session=sess-42')
+    // 与「刷新」同一个操作行（同在最后一行）
+    expect((link.parentElement as HTMLElement).textContent).toContain('刷新')
   })
 
-  it('本轮装配无实测样本时如实显示 — 与提示（不冒充 0）', async () => {
+  it('压缩次数上屏：卡片头与状态条同一口径（本窗口 2 次，不是累计 7）', async () => {
+    render(<ContextManagerBar />)
+    const strip = document.querySelector(
+      'button[aria-label="点击展开/折叠上下文监视器"]',
+    ) as HTMLElement
+    await waitFor(() => expect(strip.textContent).toContain('压缩 2 次'))
+    expect(strip.textContent).not.toContain('7 次')
+
+    expand()
+    const count = await screen.findByTestId('compaction-window-count')
+    expect(count.textContent).toContain('本窗口 2 次')
+  })
+
+  it('无装配样本时如实显示 — 与提示（不冒充 0）', async () => {
     envMock.mockResolvedValue({
       current_tokens: 0,
       token_limit: 131072,
@@ -402,11 +417,10 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     render(<ContextManagerBar />)
     expand()
 
-    const row = await screen.findByTestId('assembly-summary')
-    expect(row.textContent).toContain('本轮装配')
-    expect(row.textContent).toContain('还没有实测样本')
+    const card = await screen.findByTestId('card-上下文已用')
+    expect(card.textContent).toContain('还没有实测样本')
     // 一个数字都不该冒出来（宁可显示 —）
-    expect(row.textContent).not.toContain('0 个')
+    expect(card.textContent).not.toContain('0 个')
   })
 
   it('占用率与压缩触发同源：口径说明 + 会话累计同屏', async () => {
