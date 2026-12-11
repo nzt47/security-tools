@@ -166,6 +166,10 @@ class TestWorkflowMatcherConcurrency:
             try:
                 while not stop.is_set():
                     matcher.rebuild(base)
+                    # 【2026-12-12】有界让步：rebuild 全程持 RLock，纯忙等会饿死 4 个 writer
+                    #   （CI 2 核 runner + xdist 抢 CPU 时实测 60s 超时；本机 4.5s 通过）。
+                    #   sleep 在锁外让出 CPU，不改变「注册与重建并发」的验证语义。
+                    time.sleep(0.002)
             except Exception as e:  # pragma: no cover
                 errors.append(e)
 
