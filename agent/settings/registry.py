@@ -538,14 +538,14 @@ _REGISTRY_ROWS: List[SettingSpec] = [
        owner="agent/guardrails/ssrf_guard.py",
        impact="影响面：全部出站的地址判定（含云元数据 169.254.169.254 / 环回 / 内网段）"),
     _b("CP_SSRF_STRICT_DNS", CAT_SELF_HEALING, False,
-       "SSRF 严格 DNS 模式：**解析不出结论**时也拒绝出站（默认关：解析失败通常只是网络不通）",
+       "SSRF 严格 DNS 模式：解析不出结论时也拒绝出站（默认关：解析失败通常只是网络不通）",
        owner="agent/guardrails/ssrf_guard.py"),
     _b("CP_SSRF_ALLOW_HOSTS", CAT_SELF_HEALING, None,
        "SSRF 白名单（逗号分隔的域名；支持 *.suffix）。用于确有必须访问的内网服务的部署",
        owner="agent/guardrails/ssrf_guard.py"),
     _b("CP_BROWSER_REMOTE_ALLOW_HOSTS", CAT_SELF_HEALING, None,
        "右坞「交互浏览器」的内网白名单（逗号分隔；host / *.suffix / IP / CIDR）。"
-       "**只影响右坞浏览器**，不改全局 SSRF 判定（web 工具/LLM 抓取仍按 CP_SSRF_* 口径）",
+       "只影响右坞浏览器，不改全局 SSRF 判定（web 工具/LLM 抓取仍按 CP_SSRF_* 口径）",
        owner="agent/browser_remote.py",
        impact="影响面：右坞「交互」浏览器可访问的内网/本机地址；其余出站判定不变"),
     _b("CP_SSRF_DNS_TIMEOUT", CAT_SELF_HEALING, None,
@@ -627,7 +627,7 @@ _REGISTRY_ROWS: List[SettingSpec] = [
               "单次 run 的墙钟/内存/输出/调用次数均受上限约束"),
     _mk("CP_ORCH_NODE_PATH", CAT_ORCHESTRATION, "node",
         "脚本编排使用的 node 可执行文件（默认 PATH 里的 node）；缺失回 no_node，"
-        "**不**降级成在服务进程内 eval 执行",
+        "不降级成在服务进程内 eval 执行",
         owner="agent/orchestration/runtime.py"),
     _mk("CP_ORCH_TIMEOUT_SEC", CAT_ORCHESTRATION, 120,
         "单次脚本编排的墙钟上限（1–600 秒）；越界杀整棵进程树并回 timeout",
@@ -654,13 +654,13 @@ _REGISTRY_ROWS: List[SettingSpec] = [
     #   追加副本（事件写失败只记指标、不影响消息落盘）；shadow 档只对拍不改读结果。
     #   回滚 = 开关改回默认（事件目录可删，messages.jsonl 从未被改写）。
     _a("CP_SESSION_EVENTS_WRITE", CAT_ORCHESTRATION, False,
-       "会话事件**双写**：新消息在写 messages.jsonl 之后再追加一条事件到 "
+       "会话事件双写：新消息在写 messages.jsonl 之后再追加一条事件到 "
        "data/session_events/<sid>.jsonl（append-only；写失败只记 session_events_write_failed，"
        "不影响消息落盘）。默认关",
        owner="agent/session_events.py"),
     _mk("CP_SESSION_EVENTS_READ", CAT_ORCHESTRATION, "off",
-        "会话读链路的**灰度档**：off（默认，读 messages.jsonl）/ shadow（读 events 仅对拍，"
-        "差异只记日志、计数与「每日零差异报告」，返回值仍是 messages）/ events（**以事件为准**，"
+        "会话读链路的灰度档：off（默认，读 messages.jsonl）/ shadow（读 events 仅对拍，"
+        "差异只记日志、计数与「每日零差异报告」，返回值仍是 messages）/ events（以事件为准，"
         "只对 CP_SESSION_EVENTS_READ_SESSIONS 白名单内会话生效；放行条件 = 白名单 + 连续 30 天"
         "shadow 零差异，见 scripts/audit/session_events_shadow_report.py；非法值回落 off）",
         owner="agent/session_events.py",
@@ -670,7 +670,7 @@ _REGISTRY_ROWS: List[SettingSpec] = [
             "events": "以 events 为准（仅白名单会话）；事件为空而消息非空时回落 messages 并计数。",
         })),
     _mk("CP_SESSION_EVENTS_READ_SESSIONS", CAT_ORCHESTRATION, "",
-        "events 档的**会话白名单**（逗号分隔的 sess_* id；空 = 谁都不读 events）。"
+        "events 档的会话白名单（逗号分隔的 sess_* id；空 = 谁都不读 events）。"
         "名单外的会话即使 CP_SESSION_EVENTS_READ=events 也一律回落 messages.jsonl",
         owner="agent/session_events.py",
         validator=Validator("str")),
@@ -702,7 +702,7 @@ _REGISTRY_ROWS: List[SettingSpec] = [
         "yunshu.session.v1 / deepseek.export.v1）并只读预览；默认关",
         owner="agent/server_routes/routes_session_import.py"),
     _mk("CP_SESSION_IMPORT_WRITE_ENABLED", CAT_ORCHESTRATION, False,
-        "会话导入的**写路径**：仅当此开关打开且请求带 confirm=1 时才建会话 + 写消息；默认关",
+        "会话导入的写路径：仅当此开关打开且请求带 confirm=1 时才建会话 + 写消息；默认关",
         owner="agent/server_routes/routes_session_import.py"),
     # ── E3-4 语音输入（STT）与思考过程翻译（CoT）（2026-11-28）──────────
     # 【为什么是 A 级】两者都是"旁路增强"：默认关 = 今天的行为；打开后只增加
@@ -752,7 +752,7 @@ _REGISTRY_ROWS: List[SettingSpec] = [
     # 【为什么默认开】水位闸门让它保守（实测过阈值 **且** 比上次压缩水位长够 10% 才压），
     #   而它补的正是代理指标的盲区：真正装进请求的系统提示/工具 schema 不算在记忆池里。
     _mk("CP_TOKEN_METER", CAT_ORCHESTRATION, True,
-        "压缩触发同时参考**实测**装配量（系统提示+工具 schema+历史，tiktoken 实量）："
+        "压缩触发同时参考实测装配量（系统提示+工具 schema+历史，tiktoken 实量）："
         "实测占用过阈值且比上次压缩水位长够 growth 倍才压；关闭即只按记忆窗口口径",
         owner="memory/token_meter.py"),
     # ── E0-4 工具治理小件（2026-11-24）────────────────────────────────────
@@ -1189,16 +1189,16 @@ _c("CP_SUBAGENT_CALLBACK_ALLOW", CAT_SELF_HEALING, "",
        owner="agent/tool_gate.py",
        impact="影响面：开启=write_file/edit/git/apply_patch/run_program 等 13 个 "
               "risk: high 工具的调用会要求人工确认（交互路径挂单，非交互路径直接拒绝）；"
-              "关闭=退回改动前的二值口径。**实测当前部署没有定时任务**（0 条），"
+              "关闭=退回改动前的二值口径。实测当前部署没有定时任务（0 条），"
               "故不存在「夜间任务集体失败」的既有风险",
        rollback="回滚：置 CP_TOOL_CONFIRM_LEVEL_ENFORCE=0（立即回到旧口径，不写数据文件）；"
                 "或先置 CP_TOOL_CONFIRM_LEVEL_SHADOW=1 只告警不拦截"),
     # 【A 级理由】影子模式是"更宽"而非"更严"的开关：打开它只会让拦截变少（只告警），
     #   属于迁移期观测手段，不改变风险姿态，故不需要二次认证。
     _a("CP_TOOL_CONFIRM_LEVEL_SHADOW", CAT_SELF_HEALING, False,
-       "工具侧确认分级**影子模式**（TASK-06 §6 迁移第一步）：置 1/true/yes/on ⇒ "
+       "工具侧确认分级影子模式（TASK-06 §6 迁移第一步）：置 1/true/yes/on ⇒ "
        "只记录「若按新规则将会要求确认」（告警 + 审计 decision=shadow_alert），"
-       "**不实际拦截**。用于在真正开启拦截前先观察一个周期的命中面",
+       "不实际拦截。用于在真正开启拦截前先观察一个周期的命中面",
        owner="agent/tool_gate.py",
        impact="影响面：开启=分级判定只告警不拦截（不改变任何调用结果）；关闭=按 "
               "confirm_level 实际拦截",
@@ -1214,12 +1214,12 @@ _c("CP_SUBAGENT_CALLBACK_ALLOW", CAT_SELF_HEALING, "",
     #   · 变更仍受 `settings.change` 矩阵约束：**只有 human 放行**（auto / sub_agent /
     #     service_account 一律拒）⇒ 云枢无法给自己松绑；每次改动进审计链。
     _a("CP_TOOL_CONFIRM_LEVEL_EXEMPT", CAT_SELF_HEALING, "",
-       "确认分级**豁免名单**（逗号分隔的工具名 / 能力 id）：列出的能力免「摘要确认」，"
+       "确认分级豁免名单（逗号分隔的工具名 / 能力 id）：列出的能力免「摘要确认」，"
        "不再进审批收件箱。界面入口：治理面板的「能力地图」与主线管理里的逐工具徽章开关",
        env_name="CP_TOOL_CONFIRM_LEVEL_EXEMPT", owner="agent/tool_gate.py",
        impact="影响面：只放大分级层里的「摘要确认」——权限策略黑名单 / 描述符 "
               "requires_approval（shell_execute、run_sandbox、ext_* 等仍要人工确认）/ "
-              "伦理硬规则（禁 rm -rf /、格式化、关机…）/ RBAC 严格模式**全部不受影响**；"
+              "伦理硬规则（禁 rm -rf /、格式化、关机…）/ RBAC 严格模式全部不受影响；"
               "子代理自己发出的工具调用仍各自过闸门",
        rollback="回滚：POST /api/cp/settings/CP_TOOL_CONFIRM_LEVEL_EXEMPT/reset 清除覆盖层，"
                 "或把值置空（= 一个都不豁免）"),
@@ -1236,22 +1236,22 @@ _c("CP_SUBAGENT_CALLBACK_ALLOW", CAT_SELF_HEALING, "",
        env_name="CP_TOOL_PERMISSION_MODE", owner="agent/tool_gate.py",
        impact="影响面：直接决定本次会话里多少工具需要人工审批。full 会跳过 L1–L3、"
               "描述符 requires_approval 与兜底审批（权限策略黑名单、受限会话 sandbox_allowed、"
-              "伦理硬规则**不受影响**）——这是主动放宽自己的授权，请只在可信环境使用。",
+              "伦理硬规则不受影响）——这是主动放宽自己的授权，请只在可信环境使用。",
        rollback="回滚：POST /api/cp/settings/CP_TOOL_PERMISSION_MODE/reset 清除覆盖层，"
                 "或把值设为 auto"),
     _c("CP_SERVICE_ACCOUNTS_PATH", CAT_SELF_HEALING,
        "data/service_accounts.json",
-       "service_account 凭据文件路径（**加密落盘**，Fernet；只记账号 scope、"
-       "已签发 jti 与吊销黑名单，**不存令牌原文**）。缺省在仓库 data/ 下；"
+       "service_account 凭据文件路径（加密落盘，Fernet；只记账号 scope、"
+       "已签发 jti 与吊销黑名单，不存令牌原文）。缺省在仓库 data/ 下；"
        "测试应指向临时目录（D6 不碰生产数据）",
        owner="agent/security/service_account.py"),
     _secret("CP_SERVICE_ACCOUNT_KEY", CAT_SELF_HEALING,
             "service_account 令牌的 HMAC-SHA256 签名密钥。未配置 ⇒ 本进程生成临时密钥，"
-            "该进程签发的 SA 令牌在重启后一律失效（**不放宽任何权限**，故按可用性优先"
+            "该进程签发的 SA 令牌在重启后一律失效（不放宽任何权限，故按可用性优先"
             "并留 WARNING）。生产使用必须显式配置",
             owner="agent/security/service_account.py"),
     _secret("CP_SERVICE_ACCOUNT_ENCRYPT_KEY", CAT_SELF_HEALING,
-            "service_account **凭据文件**的 Fernet 加密密钥（标准 Fernet key，"
+            "service_account 凭据文件的 Fernet 加密密钥（标准 Fernet key，"
             "即 cryptography.fernet.Fernet.generate_key() 的产物）。未配置 ⇒ "
             "凭据明文落盘并在日志告警（不放宽任何权限判定）。"
             "【不易】未复用 Yunshu_ENCRYPT_KEY：该名含小写，"
@@ -1263,7 +1263,7 @@ _c("CP_SUBAGENT_CALLBACK_ALLOW", CAT_SELF_HEALING, "",
     _a("CP_SCHEDULER_ACTION_EXECUTION", CAT_SELF_HEALING, False,
        "定时任务 action 是否真的会被执行（TASK-06 E13）。实测："
        "agent/scheduling.py::_execute_task 的 action 分支是 pass ⇒ 工具面 "
-       "schedule_task 创建的任务会按时触发但**不执行任何动作**（谎报成功）。"
+       "schedule_task 创建的任务会按时触发但不执行任何动作（谎报成功）。"
        "默认 0 ⇒ schedule_task 直接返回 error_code=NOT_IMPLEMENTED 并拒绝创建，"
        "使模型不再收到「成功」。注意：本开关只在代码里 "
        "agent/scheduling.ACTION_EXECUTION_IMPLEMENTED=True（action 分支真的接线）后才生效；"
@@ -1292,8 +1292,8 @@ _c("CP_SUBAGENT_CALLBACK_ALLOW", CAT_SELF_HEALING, "",
 # 要求"每个 os.environ 读取点都在登记表里"，否则开关中心与登记表之间会出现**无声缺口**
 # （本次集成实测：L2 引入该键后那两条零缺口用例立刻变红，正是这个机制在起作用）。
 _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
-   "审批消费台账**跨进程锁**的等锁上限（秒）：超过该时长仍拿不到锁即按 fail-closed 处理"
-   "（**不得静默放行**）；默认 5.0，置 0 = 不等待（立即失败）",
+   "审批消费台账跨进程锁的等锁上限（秒）：超过该时长仍拿不到锁即按 fail-closed 处理"
+   "（不得静默放行）；默认 5.0，置 0 = 不等待（立即失败）",
    owner="agent/tool_approval.py"),
     _c("CP_TOOL_APPROVAL_USES_PATH", CAT_SELF_HEALING,
        "data/tool_approval_uses.jsonl",
@@ -1597,7 +1597,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        config_path="learning.lifecycle.archive_days"),
     _a("LEARNING_LIFECYCLE_UPGRADE_THRESHOLD", CAT_LEARNING, None,
        "技能升级判定阈值；config.yaml 路径 skills_mgmt.scale.upgrade_threshold"
-       "（**备用路径** learning.lifecycle.upgrade_threshold，见 "
+       "（备用路径 learning.lifecycle.upgrade_threshold，见 "
        "agent/skills_mgmt/lifecycle.py:164-168：前者为 None 才读后者；"
        "两条路径都登记，取值次序与模块一致）",
        owner="agent/skills_mgmt/lifecycle.py",
@@ -1712,7 +1712,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "（agent/learning/perception_cycle.py::change_detect_seconds）",
        owner="agent/learning/perception_cycle.py"),
     _a("SENSOR_CHANGE_DETECT_SLOW_INTERVAL_SECONDS", CAT_LEARNING, 3600,
-       "快照 diff 的**贵分片**（设备 WMI / 磁盘分区扫描）刷新间隔（秒，默认 3600，最小 300）："
+       "快照 diff 的贵分片（设备 WMI / 磁盘分区扫描）刷新间隔（秒，默认 3600，最小 300）："
        "便宜分片（进程/服务/注册表/环境/系统信息，实测 ~0.5s）仍按上一项 30 分钟一轮；"
        "本项决定设备插拔这类重活多久看一次（agent/learning/perception_cycle.py::"
        "change_detect_slow_seconds）",
@@ -1906,7 +1906,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        owner="agent/observability/utc.py",
        config_path="llm.model"),
     _a("CP_MODEL_FALLBACK_ENABLED", CAT_ORCHESTRATION, False,
-       "模型降级链开关（主力模型不可用时回退）；本键**只有 env 一层**，"
+       "模型降级链开关（主力模型不可用时回退）；本键只有 env 一层，"
        "config.yaml 无对应路径（agent/observability/model_degrade.py:57）",
        owner="agent/observability/model_degrade.py"),
     _a("CP_MODEL_FALLBACK_CHAIN", CAT_ORCHESTRATION, "",
@@ -2081,11 +2081,11 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   风险级保持 A（它降级的是**能力**——退化为纯 BM25 这条既有、被测试覆盖的
     #   路径——不是拆除任何防护闸门，与同族 AGENT_HYBRID_RERANKER 同级）。
     _a("AGENT_HYBRID_EMBEDDING", CAT_SKILLS, True,
-       "混合检索**向量腿开关**（不是模型名；向量模型是固定常量，本环境变量不选型）。"
+       "混合检索向量腿开关（不是模型名；向量模型是固定常量，本环境变量不选型）。"
        "默认启用。关法：置 0/false/no/off —— 关到「抑制预热」这一层："
        "HybridRetriever 构造时不再启动 EmbeddingIndex.preheat 子进程，本次进程不拉模型"
        "（省约 18s/450MB），检索退化为纯 BM25（degraded=True，下发集相应变小）；"
-       "但**不是硬禁用**：若另有调用方直接触发 EmbeddingIndex.search/preheat"
+       "但不是硬禁用：若另有调用方直接触发 EmbeddingIndex.search/preheat"
        "（内部会 _ensure_worker），向量腿仍会被拉起。置 1/true/yes/on 与默认同为启用。",
        owner="agent/tool_router_hybrid.py"),
     _a("AGENT_HYBRID_ALPHA", CAT_SKILLS, None,
@@ -2182,8 +2182,8 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   shell_execute / workspace_delete …）静默从模型可见集里拿掉 —— 风险姿态变宽，
     #   故按 B 级（需二次认证 + 双人确认）登记。回滚 = 置 0/false/no/off。
     _b("CP_TOOLSET_PRUNE_PROTECT", CAT_SKILLS, True,
-       "工具裁剪保护（TASK-08 E8）：默认开启 ⇒ risk >= high **或** "
-       "confirm_level >= L2 的工具**不参与裁剪**（工具级 token 预算裁剪与主线名额"
+       "工具裁剪保护（TASK-08 E8）：默认开启 ⇒ risk >= high 或 "
+       "confirm_level >= L2 的工具不参与裁剪（工具级 token 预算裁剪与主线名额"
        "截断两处共用同一判据）；置 0/false/no/off = 退回无保护的旧裁剪行为",
        owner="agent/capregistry/pruning.py",
        impact="影响面：开启=实测 20 个受保护工具（13 个 risk: high + 3 个 critical "
@@ -2195,7 +2195,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   姿态，且受上面那条保护开关约束 ⇒ A 级。
     _a("CP_TOOLSET_SCHEMA_TOKEN_BUDGET", CAT_SKILLS, 0,
        "工具 schema 的 token 预算上限（TASK-08 E8）：>0 ⇒ 超预算时从尾部裁掉"
-       "**可裁**工具；≤0（默认）= 不裁剪。受保护工具（risk >= high 或 "
+       "可裁工具；≤0（默认）= 不裁剪。受保护工具（risk >= high 或 "
        "confirm_level >= L2）一律不裁，故实际占用可能略超预算",
        owner="agent/capregistry/pruning.py",
        # 【2026-12-10】pruning 在**模块导入时**把该值读成常量（default_token_budget
@@ -2206,9 +2206,9 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     # 【A 级理由】影子模式**不改变任何裁剪结果**（工具集与不开时逐字相同），只是多记一份账；
     #   属于"先观察再开"的迁移手段，不改变风险姿态 ⇒ A 级。
     _a("CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW", CAT_SKILLS, False,
-       "工具 schema token 预算的**影子模式**：置 1/true/yes/on ⇒ 只计算「若按 "
+       "工具 schema token 预算的影子模式：置 1/true/yes/on ⇒ 只计算「若按 "
        "CP_TOOLSET_SCHEMA_TOKEN_BUDGET 会裁掉哪些工具」并写进日志与 "
-       "context_breakdown.tools_budget_shadow，**不真的裁**（工具集不变）",
+       "context_breakdown.tools_budget_shadow，不真的裁（工具集不变）",
        owner="agent/capregistry/pruning.py",
        impact="影响面：开启=工具集与裁剪结果不变，仅多一条计划日志与一个只读读数；"
               "关闭=无变化",
@@ -2510,7 +2510,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     # 报警通道页写入的是 CP_ALERT_SMTP_*（见本表 CAT_EXTERNAL 末尾那组），
     # 这里**不由通道页写**——否则"配报警通道"会顺手改掉审计邮件的去���（串台）。
     _c("SMTP_HOST", CAT_EXTERNAL, "",
-       "SMTP 主机（只读）：知识审计日报邮件用；也是**报警通道的回落层**"
+       "SMTP 主机（只读）：知识审计日报邮件用；也是报警通道的回落层"
        "（通道页写入 CP_ALERT_SMTP_HOST）",
        owner="agent/knowledge/audit_job.py"),
     _c("SMTP_PORT", CAT_EXTERNAL, 587,
@@ -2582,7 +2582,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        owner="agent/error_reporting_config.py", validator=Validator("int")),
     _c("ERROR_REPORTING_WEBHOOK_URL", CAT_EXTERNAL, "",
        "错误上报：Webhook 地址（外部端点，只读脱敏）；"
-       "**同时也是报警通道 webhook 的回落层**（报警通道页写入的是 CP_ALERT_WEBHOOK_URL）",
+       "同时也是报警通道 webhook 的回落层（报警通道页写入的是 CP_ALERT_WEBHOOK_URL）",
        owner="agent/error_reporting_config.py", secret=True),
 
     # ────────────────────────────────────────────────────────
@@ -2632,7 +2632,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "（agent/extensions/channel_env_bridge.py）",
        owner="agent/extensions/channel_env_bridge.py", secret=True),
     _secret("CP_ALERT_WEBHOOK_SIGN_SECRET", CAT_EXTERNAL,
-            "报警通道（Webhook）的**加签密钥**（飞书/钉钉自定义机器人开启签名校验时用）："
+            "报警通道（Webhook）的加签密钥（飞书/钉钉自定义机器人开启签名校验时用）："
             "由消息通道页写入 .env，此处只读脱敏；空 = 该机器人未开加签"
             "（agent/extensions/channel_env_bridge.py 读，agent/extensions/channels_installer.py 用它算 sign）",
             owner="agent/extensions/channel_env_bridge.py"),
@@ -2652,7 +2652,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "学习经验是否落盘（reflector 经验/教训写入 data/reflection/）；"
        "config.yaml 路径 learning.experience_persist"
        "（planning/core.py:462-464 读 config、:468 读 env）"
-       "—— ★ 它此前**根本不在登记表里**：扫描根只有 agent/，看不到 planning/",
+       "—— ★ 它此前根本不在登记表里：扫描根只有 agent/，看不到 planning/",
        owner="planning/core.py",
        config_path="learning.experience_persist"),
     _a("SENSOR_LEARNING_CHANGE_LOG_MAX_ENTRIES", CAT_LEARNING, 10000,
@@ -2664,29 +2664,29 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        validator=Validator("int")),
     _a("YUNSHU_DISABLE_WINDOW_SENSOR", CAT_LEARNING, False,
        "开发/沙箱环境屏蔽窗口传感器（win32gui 依赖链在受限环境会产生访问噪音）；"
-       "**只有 env 一层**（sensor/registry.py:122 与 app_server.py:605 两处同口径读取，"
+       "只有 env 一层（sensor/registry.py:122 与 app_server.py:605 两处同口径读取，"
        "全仓无对应 config.yaml 路径 ⇒ config_path 留空）",
        owner="sensor/registry.py"),
     _a("BM25_K1", CAT_SKILLS, 1.5,
        "BM25 词频饱和参数 k1（记忆向量库检索用；模块导入时一次性读取）；"
-       "**只有 env 一层**（memory/vector_store/vector_store.py:49）",
+       "只有 env 一层（memory/vector_store/vector_store.py:49）",
        owner="memory/vector_store/vector_store.py", validator=Validator("float")),
     _a("BM25_B", CAT_SKILLS, 0.5,
        "BM25 文档长度归一参数 b（0.75 对短文档虚高，项目实测降到 0.5；"
-       "设 BM25_B=0.75 可回滚原行为）；**只有 env 一层**"
+       "设 BM25_B=0.75 可回滚原行为）；只有 env 一层"
        "（memory/vector_store/vector_store.py:50）",
        owner="memory/vector_store/vector_store.py", validator=Validator("float")),
     _c("CP_CAPABILITY_ENDPOINT", CAT_EXTERNAL, "http://127.0.0.1:5678",
        "能力服务地址（cloudshu CLI 客户端用；未设则用内置默认）；"
-       "**只有 env 一层**（cloudshu/cli.py:354-356）",
+       "只有 env 一层（cloudshu/cli.py:354-356）",
        owner="cloudshu/cli.py"),
     _secret("CP_API_TOKEN", CAT_EXTERNAL,
             "能力服务访问令牌（cloudshu CLI；只读脱敏，永不返回明文）；"
-            "**只有 env 一层**（cloudshu/cli.py:357）",
+            "只有 env 一层（cloudshu/cli.py:357）",
             owner="cloudshu/cli.py"),
     _secret("API_TOKEN", CAT_EXTERNAL,
-            "能力服务访问令牌的**兼容别名**（CP_API_TOKEN 未设时兜底；只读脱敏）；"
-            "**只有 env 一层**（cloudshu/cli.py:358）",
+            "能力服务访问令牌的兼容别名（CP_API_TOKEN 未设时兜底；只读脱敏）；"
+            "只有 env 一层（cloudshu/cli.py:358）",
             owner="cloudshu/cli.py"),
     # 【S5 通信 · 静态对端 + 心跳（PR-E，2026-10-09）】对端**只来自这一条静态白名单**：
     # JSON 数组或 name=url,name=url。解析器 agent/subagent/peers.py **刻意不做**
@@ -2694,7 +2694,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     # C 级：对端回调地址是外部端点，属"只读脱敏"口径；默认空串 = 一个对端都不配。
     _c("CP_SUBAGENT_PEERS", CAT_EXTERNAL, "",
        "子代理静态对端清单（JSON 数组或 name=url,name=url；空=无对端）；"
-       "**不做任何服务发现/探测**，对端地址不构成对外的密钥面（只读）",
+       "不做任何服务发现/探测，对端地址不构成对外的密钥面（只读）",
        owner="agent/subagent/peers.py"),
     # 心跳周期；**缺失即不注册**（peers.py 不写死数字默认，宁可显式"未接线"）。
     _c("CP_SUBAGENT_PEER_HEARTBEAT_SEC", CAT_EXTERNAL, None,
@@ -2754,43 +2754,43 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        owner="agent/subagent/llm_factory.py"),
     _c("CP_SUBAGENT_RUNTIME_TOOL_DECLS", CAT_EXTERNAL, "",
        "运行期工具声明文件（JSON：{工具名: {plane, effect, risk, tags?, description?}}）；"
-       "只有**已注册且在此显式声明**的插件/MCP 工具才进入分身装配候选；空=关闭（只读）",
+       "只有已注册且在此显式声明的插件/MCP 工具才进入分身装配候选；空=关闭（只读）",
        owner="agent/subagent/runtime_tool_decls.py"),
     _b("CP_MCP_SERVER_TOOLS", CAT_EXTERNAL, "",
        "MCP 服务对外暴露的工具白名单（逗号分隔；未设则用内置默认集）；"
        "放宽即扩大对外暴露面（与「关闭即降低防护」同性质，故取 B）；"
-       "**只有 env 一层**（mcp_services/yunshu_mcp_server.py:223）",
+       "只有 env 一层（mcp_services/yunshu_mcp_server.py:223）",
        owner="mcp_services/yunshu_mcp_server.py"),
     _a("CP_MCP_SERVER_LOG_LEVEL", CAT_OBSERVABILITY, "INFO",
-       "MCP 服务进程日志级别；**只有 env 一层**"
+       "MCP 服务进程日志级别；只有 env 一层"
        "（mcp_services/yunshu_mcp_server.py:539）",
        owner="mcp_services/yunshu_mcp_server.py",
        validator=_enum("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")),
     _a("ENV", CAT_OBSERVABILITY, "development",
        "运行环境标识（development / production）：production 时 MCP 服务日志只留 ERROR，"
-       "否则 DEBUG；**只有 env 一层**（mcp_services/log_config.py:44/92/119）",
+       "否则 DEBUG；只有 env 一层（mcp_services/log_config.py:44/92/119）",
        owner="mcp_services/log_config.py"),
     _a("LOG_LEVEL", CAT_OBSERVABILITY, "INFO",
        "启动入口日志级别（main.py 的调试分支与 file_monitor 服务启动时读取）；"
-       "**只有 env 一层**（main.py:94、file_monitor.py:24，两处同口径）",
+       "只有 env 一层（main.py:94、file_monitor.py:24，两处同口径）",
        owner="main.py"),
     _a("LOG_REQUEST_PRINT", CAT_OBSERVABILITY, True,
        "Flask 接口日志是否打印请求/响应详情（设 0/false/no 降噪，退回 logger.debug）；"
-       "**只有 env 一层**（app_server.py:371）",
+       "只有 env 一层（app_server.py:371）",
        owner="app_server.py"),
     _a("MONITOR_ROOT", CAT_OBSERVABILITY, "",
        "文件监控服务的监控根目录（Docker 部署用；未设则取该文件所在目录）；"
-       "**只有 env 一层**（file_monitor.py:35）",
+       "只有 env 一层（file_monitor.py:35）",
        owner="file_monitor.py", validator=Validator("path")),
     _c("COVERAGE_XML", CAT_OBSERVABILITY, "",
        "文件监控服务读取的覆盖率报告路径（未设则为 MONITOR_ROOT/coverage.xml）；"
-       "**只有 env 一层**（file_monitor.py:44）",
+       "只有 env 一层（file_monitor.py:44）",
        owner="file_monitor.py", validator=Validator("path")),
     # B 级：放宽即扩大暴露面 —— 该服务 5 条路由（/、/api/dashboard、/api/config、
     # /api/health、/api/mock-dashboard）**全部无鉴权**，dashboard 会吐出仓库文件清单、
     # git 作者与提交日期、覆盖率与阶段分布。
     _b("CP_FILE_MONITOR_HOST", CAT_OBSERVABILITY, "127.0.0.1",
-       "文件监控服务的监听地址。**默认回环**；设为 0.0.0.0 即向同网段暴露无鉴权 dashboard"
+       "文件监控服务的监听地址。默认回环；设为 0.0.0.0 即向同网段暴露无鉴权 dashboard"
        "（file_monitor.py:51 / main()）",
        owner="file_monitor.py",
        validator=_enum("127.0.0.1", "0.0.0.0", "localhost", "::1"),
@@ -2881,7 +2881,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #  SLO 周报调度 与 成本校准件（2026-09-13）
     # ────────────────────────────────────────────────────────
     _a("CP_SLO_SCHEDULE_ENABLED", CAT_OBSERVABILITY, True,
-       "SLO 指标周报定时生成开关（零 token，**默认开启**；每周自动生成并存档到 "
+       "SLO 指标周报定时生成开关（零 token，默认开启；每周自动生成并存档到 "
        "docs/zh/周报存档/，置 false 可停）",
        owner="agent/monitoring/slo_report_scheduler.py",
        config_path="slo_report.enabled", needs_restart=True),
@@ -2927,7 +2927,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #  LLM 禁用时段（2026-11-20）
     # ────────────────────────────────────────────────────────
     _a("LLM_IDLE_GATE_ENABLED", CAT_OBSERVABILITY, False,
-       "LLM 禁用时段闸门的**初始开关**（仅在 data/llm_gate_config.json 不存在时生效）："
+       "LLM 禁用时段闸门的初始开关（仅在 data/llm_gate_config.json 不存在时生效）："
        "置 1/true 后，按配置的禁用时段（默认工作日 09:00-12:00、14:00-18:00，"
        "中国法定节假日除外）拒绝所有 LLM 请求（含用户对话）；"
        "运行期请用工作台顶栏开关/配置弹窗，保存后写入 data/llm_gate_config.json 并即时生效",
@@ -2971,7 +2971,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        config_path="retention.enabled", needs_restart=True),
     _a("CP_RETENTION_DRY_RUN", CAT_OBSERVABILITY, True,
        "保留策略是否只做 dry-run（默认 true＝只列清单与体积、不落盘；"
-       "**无论此值如何，本进程首跑强制 dry-run**）",
+       "无论此值如何，本进程首跑强制 dry-run）",
        owner="agent/retention/archiver.py",
        config_path="retention.dry_run", needs_restart=True),
     _b("CP_RETENTION_DELETE_SOURCE", CAT_OBSERVABILITY, False,
@@ -3132,7 +3132,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "隔离能力探测结果缓存 TTL（秒，默认 60.0）",
        owner="agent/digestion/isolation.py"),
     _b("CP_DIGESTION_REAL_TAKEOVER", CAT_SKILLS, False,
-       "灰度**真实流量接管**总开关（默认关；最高危动作，代码另要求显式接管比例）",
+       "灰度真实流量接管总开关（默认关；最高危动作，代码另要求显式接管比例）",
        owner="agent/digestion/takeover.py"),
     _b("CP_DIGESTION_REAL_TAKEOVER_BUDGET_CAP", CAT_SKILLS, 50,
        "真实接管预算上限（默认 50）；放开即放宽接管的成本护栏",
@@ -3216,7 +3216,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "【主审计改判 B：关闭即拆除背压】",
        owner="agent/rate_limiter.py", needs_restart=True),
     _a("CP_HTTP_MAX_CONCURRENT", CAT_ORCHESTRATION, 8,
-       "HTTP 入口**同时执行**的请求上限（默认 8 = waitress threads=16 的一半，给健康采集/"
+       "HTTP 入口同时执行的请求上限（默认 8 = waitress threads=16 的一半，给健康采集/"
        "后台留余量）；非法值回退默认并告警 [C2；agent/rate_limiter.py:1279]",
        owner="agent/rate_limiter.py", needs_restart=True),
     _a("CP_HTTP_QUEUE_TIMEOUT", CAT_ORCHESTRATION, 20.0,
@@ -3240,7 +3240,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "【主审计改判 B：关闭即拆除背压】",
        owner="agent/rate_limiter.py", needs_restart=True),
     _a("CP_TOOL_MAX_CONCURRENT", CAT_ORCHESTRATION, 16,
-       "同时**执行**的工具调用上限（默认 16，与 LLM 池/线程数同量级，非主约束；闸门关闭时"
+       "同时执行的工具调用上限（默认 16，与 LLM 池/线程数同量级，非主约束；闸门关闭时"
        "该字段无实际作用）[C2；agent/rate_limiter.py:1307]",
        owner="agent/rate_limiter.py", needs_restart=True),
     _a("CP_TOOL_LEVEL_BUCKET", CAT_ORCHESTRATION, True,
@@ -3261,7 +3261,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
 
     # · G1-B 卡：技能描述单源治理（每次调用都读 ⇒ 热生效）
     _a("CP_SKILL_DESC_FROM_FILE_TRACK", CAT_SKILLS, True,
-       "技能 description 是否**文件轨优先**（默认开）；置 0/false/no/off ⇒ as_legacy_rows() "
+       "技能 description 是否文件轨优先（默认开）；置 0/false/no/off ⇒ as_legacy_rows() "
        "回退主轨文案（description_zh 仍读文件轨）[G1-B；agent/skills_mgmt/registry.py:44-47]",
        owner="agent/skills_mgmt/registry.py"),
 
@@ -3271,7 +3271,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   category），不是拆掉某道防护；但代价要写明：中文 query 的生产 Layer-1 召回会
     #   回落到 2/8（实测），即回到"迁移技能只对英文 query 可召回"的状态。
     _a("CP_SKILL_META_INCLUDE_ZH", CAT_SKILLS, True,
-       "生产 Layer-1（SkillLoader 的 _meta_to_meta_text）索引文本是否并入**中文** "
+       "生产 Layer-1（SkillLoader 的 _meta_to_meta_text）索引文本是否并入中文 "
        "description_zh（默认开 = 新行为）；置 0/false/no/off ⇒ 逐字回到只拼 "
        "name/description/tags/category 的旧行为（中文 query 召回回落、打分与倒排索引"
        "回到改动前）[G1C-U1；agent/skills_mgmt/loader.py:88,132,383]",
@@ -3287,17 +3287,17 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
 
     # · P0-1 补（2026-09-29）：向量腿预热 + CI 离线否决
     _a("CP_SKILL_VECTOR_PREWARM", CAT_SKILLS, True,
-       "启动期是否**后台预热技能检索的向量腿**（默认开）。Why：SkillLoader 默认不初始化向量"
-       "后端，而其两处 fast-exit 在后端未初始化时**静默跳过**向量腿 ⇒ 生产会长期跑在"
+       "启动期是否后台预热技能检索的向量腿（默认开）。Why：SkillLoader 默认不初始化向量"
+       "后端，而其两处 fast-exit 在后端未初始化时静默跳过向量腿 ⇒ 生产会长期跑在"
        "tfidf+bm25 降级态（实测：向量腿在线时中文召回 8/8，降级态 4/8）。置 0/false/no/off ⇒"
        "不预热、保持旧行为（服务照常启，检索走降级态，日志会记跳过原因）。"
-       "【成本】BGE-m3 首次加载实测 87.7s ⇒ 预热在**后台线程**里做，不阻塞启动就绪门"
+       "【成本】BGE-m3 首次加载实测 87.7s ⇒ 预热在后台线程里做，不阻塞启动就绪门"
        "[P0-1；agent/skills_mgmt/service.py::warm_vector_leg]",
        owner="agent/skills_mgmt/service.py"),
     _a("SKILLS_OFFLINE", CAT_SKILLS, False,
-       "技能检索的**离线否决**（默认关）。CI 一直在设 `SKILLS_OFFLINE=1`，但本轮实测"
-       "**此前没有任何代码读它**（全仓只在注释里出现过）⇒ 那个声明一直是空转的。"
-       "现在把它真正接上：置 1/true/yes ⇒ 启动期**不预热向量腿**。"
+       "技能检索的离线否决（默认关）。CI 一直在设 `SKILLS_OFFLINE=1`，但本轮实测"
+       "此前没有任何代码读它（全仓只在注释里出现过）⇒ 那个声明一直是空转的。"
+       "现在把它真正接上：置 1/true/yes ⇒ 启动期不预热向量腿。"
        "【不改判据】它只影响要不要预热，不参与任何打分/过滤"
        "[P0-1；agent/skills_mgmt/service.py::warm_vector_leg]",
        owner="agent/skills_mgmt/service.py"),
@@ -3309,9 +3309,9 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   【为什么是 A 级】切 l1 只是少给示例（L1 不含示例），不拆任何防护；且失配一律回落 L2。
     _a("CP_SKILL_LAYER_MODE", CAT_SKILLS, "full",
        "上下文注入技能「使用说明」时取哪一层（默认 full = 逐字旧行为：L2 全文）。"
-       "置 l1 ⇒ **只对 CP_SKILL_LAYER_L1_IDS 名单内**的技能改注入 L1 能力卡"
+       "置 l1 ⇒ 只对 CP_SKILL_LAYER_L1_IDS 名单内的技能改注入 L1 能力卡"
        "（实测省 51.7% token；L1 不含示例，灰度期接受）。取值只接受 full/l1，其余（含拼错）"
-       "回退 full 并留 WARNING；L1 缺卡/技能目录缺失时**逐条回落 L2**，不会让技能用不了。"
+       "回退 full 并留 WARNING；L1 缺卡/技能目录缺失时逐条回落 L2，不会让技能用不了。"
        "【回滚】改回 full（或清空白名单）即逐字恢复；L2 全文随时可从 "
        "GET /api/skills-mgmt/<id>/card?layer=L2 取回 [C-8；agent/skills_mgmt/layered.py:l1_enabled_for]",
        owner="agent/skills_mgmt/layered.py",
@@ -3324,7 +3324,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
                      "但 L1 不含示例；缺卡/目录缺失时逐条回落 full（不会让技能用不了）。",
            })),
     _c("CP_SKILL_LAYER_L1_IDS", CAT_SKILLS, "pdf,gh-cli,code-refactor,engineering-test-delivery,handoff",
-       "CP_SKILL_LAYER_MODE=l1 时的**灰度白名单**（逗号分隔技能 id；默认 = 2026-11-06 点头的 5 条试点）。"
+       "CP_SKILL_LAYER_MODE=l1 时的灰度白名单（逗号分隔技能 id；默认 = 2026-11-06 点头的 5 条试点）。"
        "空串/只有空白 ⇒ 名单为空 ⇒ 即便 MODE=l1 也不灰任何技能（等价回滚，比改 MODE 更细的刹车）。"
        "【对拍】灰名单内 L1 必须覆盖 L2 的全部步骤/触发面，守卫用例 "
        "tests/unit/test_skill_layer_l1_canary.py 与 scripts/audit/skill_layer_coverage.py 同口径"
@@ -3335,14 +3335,14 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   读取点：agent/skills_mgmt/overlap_vector.py 的 enabled()/provider()/model_name()，
     #   由 native_functions.vector_candidates() 在每次打开「元生功能」面板时读取 ⇒ 热生效。
     _a("CP_SKILL_OVERLAP_VECTOR", CAT_SKILLS, False,
-       "元生功能面板是否算「技能 × 元生功能」的**向量候选**（默认关）。关闭时面板只给字面口径"
+       "元生功能面板是否算「技能 × 元生功能」的向量候选（默认关）。关闭时面板只给字面口径"
        "（阈值 0.25，全语料上限 0.133 ⇒ 清单恒空，已如实说明）；打开后按 CP_SKILL_OVERLAP_VECTOR_PROVIDER"
-       "取 embedding，余弦 ≥ 0.25 的 top-3 与字面候选**并列**呈现（不合并计数、不下调阈值）。"
+       "取 embedding，余弦 ≥ 0.25 的 top-3 与字面候选并列呈现（不合并计数、不下调阈值）。"
        "【成本】local provider 首次加载 BGE-m3 实测 ~87.7s；结果按文本摘要缓存，重复打开面板不再重算"
        " [C-7；agent/skills_mgmt/overlap_vector.py:enabled]",
        owner="agent/skills_mgmt/overlap_vector.py"),
     _a("CP_SKILL_OVERLAP_VECTOR_PROVIDER", CAT_SKILLS, "st_bge_m3",
-       "向量候选用**哪一种** embedding —— **三选一、排它生效**（设置中心是单选下拉，不是三个布尔）："
+       "向量候选用哪一种 embedding —— 三选一、排它生效（设置中心是单选下拉，不是三个布尔）："
        "st_bge_m3（默认，sentence-transformers BGE-m3，1024 维，中文最好，首次加载 ~87.7s）、"
        "native_minilm（chromadb 自带 onnxruntime all-MiniLM-L6-v2，384 维，不拉 torch、内存最省，中文弱）、"
        "api（OpenAI 兼容 POST {base}/embeddings，无本地依赖，按量计费/需联网，需配 "
@@ -3384,20 +3384,20 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   【风险级一律 A】六项都只调"召回面/融合策略"，关闭它们不拆除任何防护，
     #   且**显式传参优先**：会话内传参即可覆盖 env，不改任何既有调用方的行为。
     _a("SKILLS_USE_INVERTED_INDEX", CAT_SKILLS, True,
-       "技能检索是否走 **TF-IDF 倒排索引**（默认开 = loader.py:447 的 _env_bool 默认 True）。"
+       "技能检索是否走 TF-IDF 倒排索引（默认开 = loader.py:447 的 _env_bool 默认 True）。"
        "置 0/false/no/off ⇒ 回退 O(n) 全量遍历（旧行为）：匹配语义不变（仍用 _match_score 精确"
        "计算，索引序与全量遍历逐位一致），只是由 O(k) 变回 O(n)、更慢。"
        "【不改判据】它不参与打分/过滤 [§10 A-3；agent/skills_mgmt/loader.py:378,443-447]",
        owner="agent/skills_mgmt/loader.py"),
     _a("SKILLS_CANDIDATE_LIMIT", CAT_SKILLS, 0,
-       "候选集上限（默认 0 = **不限制**，即 loader.py:454 的 _env_int 默认 0 与下限 minimum=0；"
+       "候选集上限（默认 0 = 不限制，即 loader.py:454 的 _env_int 默认 0 与下限 minimum=0；"
        "负数/非数字一律回退 0 并留 WARNING）。>0 时在倒排/全量两条路径共用：只保留打分最高的"
-       "前 N 条再截 top_k —— 它是**召回面收紧**旋钮（调小可能把正确答案挡在候选集外）"
+       "前 N 条再截 top_k —— 它是召回面收紧旋钮（调小可能把正确答案挡在候选集外）"
        " [§10 A-3；agent/skills_mgmt/loader.py:379,450-454]",
        owner="agent/skills_mgmt/loader.py",
        validator=Validator("int", min=0, note="0 = 不限制；负数/非数字回退 0")),
     _a("SKILLS_USE_VECTOR", CAT_SKILLS, False,
-       "技能检索的**向量路**开关（默认关 = loader.py:461 的 _env_bool 默认 False）。"
+       "技能检索的向量路开关（默认关 = loader.py:461 的 _env_bool 默认 False）。"
        "置 1/true/yes 且融合模式为 rrf/rrf_rerank 时启用向量腿（BGE-m3）；后端未就绪或失败时"
        "仍降级（有 BM25 则 tfidf+bm25，否则 TF-IDF 单路，守【不易】兼容）。"
        "【成本】首次加载实测 87.7s，故默认关、由 CP_SKILL_VECTOR_PREWARM 预热"
@@ -3406,7 +3406,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     _a("SKILLS_USE_BM25", CAT_SKILLS, False,
        "BM25 路的开关（默认关 = loader.py:468 的 _env_bool 默认 False）。"
        "置 1/true/yes ⇒ 触发 tfidf+bm25（向量腿在线则三路）加权 RRF 融合：单路 BM25 无排名"
-       "融合价值，故 loader.py:805-806 在 use_bm25=True 且模式为 none 时**自动升级为 rrf**"
+       "融合价值，故 loader.py:805-806 在 use_bm25=True 且模式为 none 时自动升级为 rrf"
        "（与 use_reranker 同模式，让运维只置一个开关即生效）"
        " [§10 A-3；agent/skills_mgmt/loader.py:382,464-468,805-806]",
        owner="agent/skills_mgmt/loader.py"),
@@ -3418,7 +3418,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "agent/skills_mgmt/loader.py:383,471-475]",
        owner="agent/skills_mgmt/loader.py"),
     _a("SKILLS_FUSION_MODE", CAT_SKILLS, "none",
-       "技能检索的**融合模式**（默认 none = loader.py:482 的 _env_fusion_mode 实参默认“none”；"
+       "技能检索的融合模式（默认 none = loader.py:482 的 _env_fusion_mode 实参默认“none”；"
        "大小写不敏感）。取值只接受 none/rrf/rrf_rerank（= loader.py:387 的 _FUSION_MODES），"
        "其余值回退默认并留 WARNING（记 allowed 列表）。none = 逐字等同旧版 TF-IDF 单路；"
        "rrf = 多路 RRF 融合（需 use_vector 或 use_bm25）；rrf_rerank = RRF + Cross-Encoder 精排。"
@@ -3428,11 +3428,11 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     # · C1 卡：LLM 客户端显式超时与重试（读取点 adapters.py:158-173；客户端懒加载，
     #   新建实例即取新值 ⇒ 不标重启，但已建实例仍持旧值）
     _a("LLM_ADAPTER_CONNECT_TIMEOUT", CAT_ORCHESTRATION, 5.0,
-       "LLM 客户端**建连**超时秒数（默认 5.0 = adapters.py:57 _DEFAULT_CONNECT_TIMEOUT）；"
+       "LLM 客户端建连超时秒数（默认 5.0 = adapters.py:57 _DEFAULT_CONNECT_TIMEOUT）；"
        "非法/非正值回退默认并告警 [C1；agent/model_router/adapters.py:161]",
        owner="agent/model_router/adapters.py"),
     _a("LLM_ADAPTER_READ_TIMEOUT", CAT_ORCHESTRATION, 45.0,
-       "LLM 客户端**读**超时秒数（默认 45.0 = adapters.py:58 _DEFAULT_READ_TIMEOUT，同时用作 "
+       "LLM 客户端读超时秒数（默认 45.0 = adapters.py:58 _DEFAULT_READ_TIMEOUT，同时用作 "
        "write/pool 值）；旧行为吃 SDK 默认 600s [C1；agent/model_router/adapters.py:162]",
        owner="agent/model_router/adapters.py"),
     _a("LLM_ADAPTER_MAX_RETRIES", CAT_ORCHESTRATION, 1,
@@ -3478,7 +3478,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     # · 摘要按会话分家（默认关 = 全仓一份 summary.txt；见 docs/handoff §11.74）
     _a("CP_SESSION_SUMMARY_SCOPED", CAT_ORCHESTRATION, False,
        "摘要是否按会话分家：默认关 = 全仓一份 summary.txt（逐字旧行为）；置 1/true/yes/on ⇒ "
-       "压缩落 summary_<sha256(sid)[:16]>.txt，get_context/load_summary 缺省读**当前会话**。"
+       "压缩落 summary_<sha256(sid)[:16]>.txt，get_context/load_summary 缺省读当前会话。"
        "首压迁移：该会话没有自己的摘要时以全局摘要作基底（不丢历史要点）。"
        "热生效；回滚 = 置 0（已分的会话文件保留、不读不写）"
        " [2026-11-09；memory/memory_manager.py::_session_summary_scoped]",
@@ -3554,7 +3554,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "建议先对某个通道观察一段时间再开（agent/alarms/notify.py）",
        owner="agent/alarms/notify.py"),
     _a("CP_ALARM_NOTIFY_WARNING_DIGEST", CAT_OBSERVABILITY, True,
-       "warning 摘要外发（默认开）：不再逐条发，而是**每小时最多一条**汇总，"
+       "warning 摘要外发（默认开）：不再逐条发，而是每小时最多一条汇总，"
        "列出积压的 warning 键与次数；留空=开，0/false/no/off 关闭。"
        "30 分钟内无新增不发（agent/alarms/notify.py dispatch_warning_digest）",
        owner="agent/alarms/notify.py"),
@@ -3612,7 +3612,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   故取 ≥ 实测值的 5× 作为纵深防御；它只在预热线程里生效、不在请求路径上，
     #   所以拉长它不增加任何一次查询的时延。
     _a("AGENT_HYBRID_WORKER_READY_TIMEOUT", CAT_SKILLS, 120.0,
-       "工具检索 embedding worker 的**就绪等待上限**（秒；代码级默认 120.0）。"
+       "工具检索 embedding worker 的就绪等待上限（秒；代码级默认 120.0）。"
        "非法值/非正数一律回退 120.0 并留 WARNING（不静默接受垃圾值）。"
        "超时即降级为纯 BM25（向量腿整条失效）—— 故本值是「静默降级」这条路径的唯一旋钮"
        " [E1-F1-A；agent/tool_router_hybrid.py:_WORKER_READY_TIMEOUT]",
@@ -3627,7 +3627,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #   不适用 B 级（:19「关闭即降低防护」）。
     #   回滚 = 置 0/false/no/off/disable，不改代码。
     _a("WORKFLOW_LEARNING_GATE_ON_EVIDENCE", CAT_LEARNING, True,
-       "工作流自动执行门槛是否按**证据分**(sim × confidence)比较（默认开 = 新口径，"
+       "工作流自动执行门槛是否按证据分(sim × confidence)比较（默认开 = 新口径，"
        "priority 只用于排序）；置 0/false/no/off/disable ⇒ 回到旧的乘性门槛 "
        "(sim × confidence × priority_factor)，即改前行为（逃生开关）"
        " [F11-C-2；agent/workflow_learning/matcher.py:gate_on_evidence]",
@@ -3655,7 +3655,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
 
     # 吞噬存档：隔离副本保留天数（S5「读完即弃」）
     _b("CP_RETAIN_QUARANTINE_COPY_DAYS", CAT_SKILLS, 0,
-       "外来原文隔离副本的保留天数：**0（默认）= 不保留**，只留 sha256 指纹 + 抽取要点 + 逐字引用；"
+       "外来原文隔离副本的保留天数：0（默认）= 不保留，只留 sha256 指纹 + 抽取要点 + 逐字引用；"
        "设成正数才会在 ingest 存档与转化归档里留下原文与 retain_until（查纠纷用）。"
        "调大即延长外来原文在本机的留存时间",
        owner="agent/ingestion/rewrite.py",
@@ -3677,10 +3677,10 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "缺位时由代码默认 data/experience/samples.ndjson",
        owner="agent/orchestrator/orchestrator.py"),
     _a("CP_EXPERIENCE_MIN_SCORE", CAT_SKILLS, 30.0,
-       "经验检索相关性下限（BM25 原始分）。**置 0 即关闭判定**，"
+       "经验检索相关性下限（BM25 原始分）。置 0 即关闭判定，"
        "此时任何查询都会返回 top-K，「命中率」指标将失去意义。"
        "⚠️ 该阈值的原标定依据已被独立复核证伪：所谓「可分间隔 24.9~36.4」"
-       "实为**查询长度差异**而非相关性（BM25 原始分不做长度归一）；"
+       "实为查询长度差异而非相关性（BM25 原始分不做长度归一）；"
        "自然提问实测 7.4~19.3 落在离题提问 8.9~24.9 的内部 ⇒ 当前值会拒掉"
        "几乎全部自然提问。详见 agent/skills_mgmt/experience_index.py 中"
        "_DEFAULT_MIN_BM25_SCORE 的注释。",
@@ -3688,7 +3688,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        validator=_range_validator(0, 1000)),
     _b("CP_EXPERIENCE_INJECT_ENABLED", CAT_SKILLS, False,
        "是否把经验库命中注入 system prompt 尾部（方案 P4）。"
-       "**默认关**：开启会改变 system prompt 组成，属「既有公开行为不变」的例外"
+       "默认关：开启会改变 system prompt 组成，属「既有公开行为不变」的例外"
        " [agent/orchestrator/orchestrator.py:_context_assembler_experience]",
        owner="agent/orchestrator/orchestrator.py",
        impact="影响面：开启后每轮按相关性下限命中经验条目并追加到 system prompt 尾部"),
@@ -3697,7 +3697,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     #  E1-4 会话智能（2026-11-26）：标题 / 全文索引
     # ────────────────────────────────────────────────────────
     _a("CP_SESSION_TITLE_ENABLED", CAT_ORCHESTRATION, True,
-       "会话标题自动生成开关：一轮收尾后**旁路**用 LLM 起一个 ≤24 字标题"
+       "会话标题自动生成开关：一轮收尾后旁路用 LLM 起一个 ≤24 字标题"
        "（人工改名永不覆盖；LLM 不可用回退首条用户消息）。置 0/false/no/off/disable ⇒ 只保留"
        "占位/人工标题（逃生开关）"
        " [E1-4a；agent/context/session_title.py:enabled]",
