@@ -337,7 +337,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
         <div className="lm-stat-box"><b className="ok">{formatNum(stats?.total_request_tokens ?? 0)}</b><span>发送 Tokens</span></div>
         <div className="lm-stat-box"><b className="warn">{formatNum(stats?.total_response_tokens ?? 0)}</b><span>接收 Tokens</span></div>
         <div className="lm-stat-box"><b>{stats?.avg_duration_ms ?? 0}</b><span>平均耗时(ms)</span></div>
-        <div className="lm-stat-box"><b>${(stats?.estimated_cost_usd ?? 0).toFixed(6)}</b><span>估算费用</span></div>
+        <div className="lm-stat-box"><b>${(stats?.estimated_cost_usd ?? 0).toFixed(6)}</b><span>估算费用（USD）</span></div>
       </div>
 
       <div className="pl-monitor-toolbar">

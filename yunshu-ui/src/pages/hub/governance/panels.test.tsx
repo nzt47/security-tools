@@ -385,6 +385,15 @@ describe('4. ROI 面板（★ U8 双口径）', () => {
     expect((await screen.findAllByText(/披露不考核/)).length).toBeGreaterThan(0)
   })
 
+  it('日成本按 USD 显示（成本事件的"分"是美元分，不是人民币分）', async () => {
+    api.fetchRoi.mockResolvedValue(roi)
+    render(<GovernancePanels panel="roi" />)
+    expect(await screen.findByText('日归一成本（USD）')).toBeInTheDocument()
+    // 130 分 → $1.30（旧口径会显示 ¥1.30）
+    expect(screen.getByText('$1.30')).toBeInTheDocument()
+    expect(screen.queryByText('¥1.30')).toBeNull()
+  })
+
   it('日成本视图缺位时给出 absent 说明而非 0', async () => {
     api.fetchRoi.mockResolvedValue({ ...roi, daily: { value: null, available: false, reason: 'cost_brake 不可用' } })
     render(<GovernancePanels panel="roi" />)

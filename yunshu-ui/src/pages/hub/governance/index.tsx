@@ -258,7 +258,7 @@ function KpiTile({
 }: {
   label: string
   metric?: import('@/lib/cpPanelsTypes').Metric
-  format?: 'number' | 'percent' | 'cents' | 'ms'
+  format?: 'number' | 'percent' | 'cents' | 'usd_cents' | 'ms'
   icon?: React.ReactNode
 }) {
   return (
@@ -923,9 +923,9 @@ export function RoiPanel() {
             <AbsentBox label="日成本视图不可用" reason={(data.daily as { reason?: string }).reason} />
           ) : (
             <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-              <KpiTile label="日归一成本" metric={daily.cost_normalized_cents as never} format="cents" icon={<TrendingUp size={13} />} />
-              <KpiTile label="日有效成本" metric={daily.cost_effective_cents as never} format="cents" />
-              <KpiTile label="日预算阈值" metric={daily.daily_budget_cents as never} format="cents" />
+              <KpiTile label="日归一成本（USD）" metric={daily.cost_normalized_cents as never} format="usd_cents" icon={<TrendingUp size={13} />} />
+              <KpiTile label="日有效成本（USD）" metric={daily.cost_effective_cents as never} format="usd_cents" />
+              <KpiTile label="日预算阈值（USD）" metric={daily.daily_budget_cents as never} format="usd_cents" />
               <KpiTile label="日/基线比" metric={daily.ratio as never} format="number" />
             </div>
           )}

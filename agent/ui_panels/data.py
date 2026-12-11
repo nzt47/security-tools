@@ -939,6 +939,9 @@ def roi_view(*, days: int = 7, events_dir: Optional[str] = None,
         view = cost_daily_view(directory=events_dir)
         out["daily"] = {
             "date": view.get("date"),
+            # 【2026-12-12】成本事件的"分"是 **USD 分**（anchor 价目以美元计）⇒ 显式声明币种，
+            #   前端按 $ 显示；此前按 ¥ 显示，把 $41.6 显示成 ¥41.64。
+            "cost_currency": "USD",
             "cost_normalized_cents": metric(
                 view.get("cost_normalized_cents"),
                 source="agent/observability/utc.py::utc_daily（COST_SOURCE_OF_TRUTH=events）",

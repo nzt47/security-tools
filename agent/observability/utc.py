@@ -130,6 +130,12 @@ ENV_ANCHOR_MODEL = "CP_UTC_ANCHOR_MODEL"
 ENV_COEFFICIENTS = "CP_UTC_COEFFICIENTS"
 ENV_PRICE_OVERRIDES = "CP_UTC_PRICES"
 
+#: 缓存命中 token 的计费比例（相对未命中输入价）。默认 1/10 ——
+#: 与 prometheus 的 _DEFAULT_CACHED_PRICE_RATIO 同口径，
+#: 避免「同一批 token 在两条链路里两个价」。
+ENV_CACHED_PRICE_RATIO = "CP_UTC_CACHED_PRICE_RATIO"
+DEFAULT_CACHED_PRICE_RATIO = 0.1
+
 #: 未计价模型的单价兜底（**必须与 `cost_tracker.CostTracker.record` 的默认一致**，
 #: 否则归一成本与既有成本监控无法对账）
 DEFAULT_MODEL_PRICE_USD_PER_1K: Dict[str, float] = {"input": 0.01, "output": 0.02}
@@ -140,6 +146,9 @@ _BUILTIN_MODEL_COSTS: Dict[str, Dict[str, float]] = {
     "gpt-4": {"input": 0.03, "output": 0.06},
     "gpt-3.5-turbo": {"input": 0.0015, "output": 0.002},
     "gpt-4o-mini": {"input": 0.00015, "output": 0.0006},
+    # 与 cost_tracker.MODEL_COSTS 保持同值（reconcile_pricing 断言二者一致）
+    "deepseek-flash": {"input": 0.00028, "output": 0.00042},
+    "deepseek-chat": {"input": 0.00028, "output": 0.00042},
 }
 
 _CONFIG_CACHE: Dict[str, Any] = {}
@@ -298,6 +307,27 @@ def price_usd_per_1k(model: str) -> Dict[str, float]:
                 "output": float(entry.get("output", 0.0))}
     except (TypeError, ValueError) as e:
         raise UTCNormalizationError(f"模型单价非法 model={model!r} entry={entry!r}") from e
+
+
+def cached_price_ratio() -> float:
+    """缓存命中 token 的计费比例（相对未命中输入价；默认 0.1，可 env 覆盖）。
+
+    非法值（非数字 / 越界 / 空）一律回落默认 —— 计费口径不允许被坏配置静默改掉。
+    """
+    raw = str(os.getenv(ENV_CACHED_PRICE_RATIO) or "").strip()
+    if not raw:
+        return DEFAULT_CACHED_PRICE_RATIO
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        logger.warning("%s=%r 非法，回落默认 %.3f", ENV_CACHED_PRICE_RATIO, raw,
+                       DEFAULT_CACHED_PRICE_RATIO)
+        return DEFAULT_CACHED_PRICE_RATIO
+    if not (0.0 <= value <= 1.0):
+        logger.warning("%s=%r 越界（应在 0..1），回落默认 %.3f", ENV_CACHED_PRICE_RATIO,
+                       raw, DEFAULT_CACHED_PRICE_RATIO)
+        return DEFAULT_CACHED_PRICE_RATIO
+    return value
 
 
 def _price_overrides() -> Dict[str, Dict[str, float]]:
@@ -538,12 +568,20 @@ def coefficient_table(models: Optional[Iterable[str]] = None) -> Dict[str, Any]:
 
 def normalize_cost(tokens_in: int = 0, tokens_out: int = 0, model: str = "",
                    *, cache_hit: bool = False,
+                   prompt_cache_hit_tokens: int = 0,
+                   prompt_cache_miss_tokens: int = 0,
                    retry_tokens_in: int = 0, retry_tokens_out: int = 0,
                    shadow_overhead_ms: float = 0.0,
                    shadow_overhead_cents: float = 0.0) -> Dict[str, Any]:
     """成本归一（T6 修正公式；可复现、可对账）
 
-    ``billable = 0 if cache_hit else tokens``（P7.1-18：缓存命中不计 token 成本）。
+    **两种缓存口径**（2026-12-12 补第二种）：
+
+    1. 只有布尔 cache_hit：沿用 P7.1-18 —— 命中时 billable 归零
+       （只有「整次命中」才算命中；历史事件走这条）。
+    2. 给了 prompt_cache_hit_tokens / prompt_cache_miss_tokens（API usage 真值）：
+       billable_in = miss + hit x cached_price_ratio() —— 命中部分按 1/10 价计，
+       未命中按全价。这才是真实账单形态（命中率 98% 的会话不再被按全价记）。
     重试 token 默认**不重复计**：若上游已把重试消耗并入 ``tokens_in/out``，
     ``retry_tokens_*`` 应保持 0；仅在「重试消耗未被上游计入」时显式传入。
 
@@ -553,8 +591,16 @@ def normalize_cost(tokens_in: int = 0, tokens_out: int = 0, model: str = "",
     anchor, anchor_source = resolve_anchor_model()
     coef = coefficient(model)
     base = anchor_prices_cents()
-    billable_in = 0 if cache_hit else max(0, int(tokens_in or 0))
-    billable_out = 0 if cache_hit else max(0, int(tokens_out or 0))
+    hit = max(0, int(prompt_cache_hit_tokens or 0))
+    miss = max(0, int(prompt_cache_miss_tokens or 0))
+    ratio = cached_price_ratio()
+    if hit or miss:
+        # usage 真值拆分优先：命中按比例价、未命中按全价；输出照常按输出价
+        billable_in = miss + int(round(hit * ratio))
+        billable_out = max(0, int(tokens_out or 0))
+    else:
+        billable_in = 0 if cache_hit else max(0, int(tokens_in or 0))
+        billable_out = 0 if cache_hit else max(0, int(tokens_out or 0))
     billable_in += max(0, int(retry_tokens_in or 0))
     billable_out += max(0, int(retry_tokens_out or 0))
     shadow = max(0.0, float(shadow_overhead_cents or 0.0))
@@ -571,6 +617,9 @@ def normalize_cost(tokens_in: int = 0, tokens_out: int = 0, model: str = "",
         "anchor_model": anchor,
         "anchor_source": anchor_source,
         "cache_hit": bool(cache_hit),
+        "prompt_cache_hit_tokens": hit,
+        "prompt_cache_miss_tokens": miss,
+        "cached_price_ratio": round(ratio, 6),
         "tokens_in": max(0, int(tokens_in or 0)),
         "tokens_out": max(0, int(tokens_out or 0)),
         "billable_tokens_in": billable_in,
@@ -587,7 +636,10 @@ def normalize_cost(tokens_in: int = 0, tokens_out: int = 0, model: str = "",
 
 def record_cost(*, model: str = "", provider: str = "", source: str = "",
                 tokens_in: int = 0, tokens_out: int = 0,
-                cache_hit: bool = False, retries: int = 0,
+                cache_hit: bool = False,
+                prompt_cache_hit_tokens: int = 0,
+                prompt_cache_miss_tokens: int = 0,
+                retries: int = 0,
                 shadow_overhead_ms: float = 0.0,
                 shadow_overhead_cents: float = 0.0,
                 retry_tokens_in: int = 0, retry_tokens_out: int = 0,
@@ -608,7 +660,10 @@ def record_cost(*, model: str = "", provider: str = "", source: str = "",
     """
     calc = normalize_cost(
         tokens_in=tokens_in, tokens_out=tokens_out, model=model,
-        cache_hit=cache_hit, retry_tokens_in=retry_tokens_in,
+        cache_hit=cache_hit,
+        prompt_cache_hit_tokens=prompt_cache_hit_tokens,
+        prompt_cache_miss_tokens=prompt_cache_miss_tokens,
+        retry_tokens_in=retry_tokens_in,
         retry_tokens_out=retry_tokens_out,
         shadow_overhead_ms=shadow_overhead_ms,
         shadow_overhead_cents=shadow_overhead_cents)

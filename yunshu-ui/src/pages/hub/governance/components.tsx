@@ -243,7 +243,7 @@ export function MetricValue({
 }: {
   metric: Metric | null | undefined
   label?: string
-  format?: 'number' | 'percent' | 'cents' | 'ms' | 'text'
+  format?: 'number' | 'percent' | 'cents' | 'usd_cents' | 'ms' | 'text'
   digits?: number
   unit?: string
   className?: string
@@ -260,6 +260,10 @@ export function MetricValue({
       break
     case 'cents':
       text = absent ? '—' : `¥${((metric.value as number) / 100).toFixed(2)}`
+      break
+    // 【2026-12-12】成本事件里的分是 **USD 分**（anchor 价目以美元计），不能按人民币分显示
+    case 'usd_cents':
+      text = absent ? '—' : `$${((metric.value as number) / 100).toFixed(2)}`
       break
     case 'ms':
       text = absent

@@ -369,14 +369,23 @@ class LLMMonitor:
             task_id = interaction.task_id or fields.get("task_id") or ""
             workspace_id = interaction.workspace_id or fields.get("workspace_id") or ""
             subject_id = interaction.subject_id or fields.get("subject_id") or ""
+            # 【2026-12-12】有 API usage 真值就用真值，并把「命中/未命中」拆分一起送进台账：
+            #   此前一律传本地估算（request_tokens/response_tokens），且 cache_hit 是布尔、
+            #   工具轮 response_tokens 恒 0 ⇒ 台账既不计缓存折扣、也不计输出 token。
+            use_usage = bool(interaction.usage_available)
+            _tin = interaction.usage_prompt_tokens if use_usage else interaction.request_tokens
+            _tout = interaction.usage_completion_tokens if use_usage else interaction.response_tokens
             envelope = _utc.record_cost(
                 model=interaction.model, provider=interaction.provider,
-                source=interaction.source, tokens_in=interaction.request_tokens,
-                tokens_out=interaction.response_tokens,
-                cache_hit=interaction.cache_hit, retries=interaction.retries,
+                source=interaction.source, tokens_in=_tin, tokens_out=_tout,
+                cache_hit=interaction.cache_hit,
+                prompt_cache_hit_tokens=interaction.prompt_cache_hit_tokens if use_usage else 0,
+                prompt_cache_miss_tokens=interaction.prompt_cache_miss_tokens if use_usage else 0,
+                retries=interaction.retries,
                 shadow_overhead_ms=interaction.shadow_overhead_ms,
                 task_id=task_id, interaction_id=interaction.id,
-                duration_ms=interaction.duration_ms, error=interaction.error)
+                duration_ms=interaction.duration_ms, error=interaction.error,
+                extra={"tokens_source": "usage" if use_usage else "estimate"})
             if envelope is not None:
                 interaction.cost_normalized_cents = float(
                     envelope.payload.get("cost_normalized_cents") or 0.0)
@@ -457,13 +466,23 @@ class LLMMonitor:
                 return {"total": 0, "total_request_tokens": 0,
                         "total_response_tokens": 0, "total_tokens": 0,
                         "total_cost_estimate": 0, "estimated_cost_usd": 0.0,
+                        "cost_basis": "none", "cost_currency": "USD",
                         "avg_duration_ms": 0, "total_duration_ms": 0, "by_source": {},
                         "tok_per_s": 0.0, "cache_hit_tokens": 0,
                         "cache_miss_tokens": 0, "cache_reported_calls": 0,
                         "cache_hit_ratio": None}
 
-            total_req_tok = sum(r.request_tokens for r in records)
-            total_res_tok = sum(r.response_tokens for r in records)
+            # 【2026-12-12】token 与费用必须同源：有 usage 真值就一律用真值。
+            #   此前这里只吃本地估算（request_tokens），与台账/usage 各说一套；
+            #   面板数字还会随环形缓冲轮转而变化（同一会话 0.62 USD → 0.088 USD）。
+            usage_records = [r for r in records if getattr(r, "usage_available", False)]
+            has_usage = bool(usage_records)
+            if has_usage:
+                total_req_tok = sum(int(getattr(r, "usage_prompt_tokens", 0) or 0) for r in records)
+                total_res_tok = sum(int(getattr(r, "usage_completion_tokens", 0) or 0) for r in records)
+            else:
+                total_req_tok = sum(r.request_tokens for r in records)
+                total_res_tok = sum(r.response_tokens for r in records)
             total_dur_ms = sum(r.duration_ms for r in records)
             avg_dur = total_dur_ms / total
 
@@ -490,9 +509,16 @@ class LLMMonitor:
                 by_source[s]["req_tokens"] += r.request_tokens
                 by_source[s]["res_tokens"] += r.response_tokens
 
-            # 估算费用（用 gpt-4o-mini 价格近似：$0.15/M 输入, $0.60/M 输出）
-            cost_input = total_req_tok * 0.15 / 1_000_000
-            cost_output = total_res_tok * 0.60 / 1_000_000
+            # 费用：优先用每条记录的 usage_cost_usd（= API usage 真值 × 模型价目 × 缓存分档，
+            #   由 agent.monitoring.prometheus.compute_llm_cost_usd 逐次算出）；只有完全没有
+            #   usage 样本时才回落到"估算 token × 占位价"，并在 cost_basis 里如实标注。
+            usage_cost = sum(float(getattr(r, "usage_cost_usd", 0.0) or 0.0) for r in records)
+            if has_usage and usage_cost > 0:
+                estimated_cost = usage_cost
+                cost_basis = "usage"
+            else:
+                estimated_cost = total_req_tok * 0.15 / 1_000_000 + total_res_tok * 0.60 / 1_000_000
+                cost_basis = "estimate"
 
             return {
                 "total": total,
@@ -503,7 +529,9 @@ class LLMMonitor:
                 # 【2026-10-14 对齐 DSH】会话统计的「模型用时」= 全部 LLM 调用耗时之和
                 # （此前只有 avg，面板拿不到总量）。
                 "total_duration_ms": round(total_dur_ms, 1),
-                "estimated_cost_usd": round(cost_input + cost_output, 6),
+                "estimated_cost_usd": round(estimated_cost, 6),
+                "cost_basis": cost_basis,
+                "cost_currency": "USD",
                 "by_source": by_source,
                 "tok_per_s": tok_per_s,
                 "cache_hit_tokens": cache_hit_tokens,

@@ -40,6 +40,13 @@ MODEL_COSTS = {
     "gpt-4": {"input": 0.03, "output": 0.06},
     "gpt-3.5-turbo": {"input": 0.0015, "output": 0.002},
     "gpt-4o-mini": {"input": 0.00015, "output": 0.0006},
+    # 【2026-12-12】补 DeepSeek 家族：此前缺项 ⇒ 落"未知模型兜底" 0.01/0.02
+    #   （=$10/$20 每 M），把 4.2M token 的会话记成 $41.6（真实约 $0.15）。
+    #   默认取 DeepSeek 公开价（输入缓存未命中 $0.28/M、输出 $0.42/M；
+    #   缓存命中价由 utc 的 cached 比例另算，默认 1/10）。
+    #   实际 SKU 价格若不同，用 CP_UTC_PRICES 覆盖（JSON，见 utc.price_usd_per_1k）。
+    "deepseek-flash": {"input": 0.00028, "output": 0.00042},
+    "deepseek-chat": {"input": 0.00028, "output": 0.00042},
 }
 
 #: 旧轨写入回滚开关（**默认关闭 = 停写**；Owner 裁定 D）

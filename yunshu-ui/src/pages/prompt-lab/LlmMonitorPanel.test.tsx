@@ -140,6 +140,12 @@ describe('需求③：LLM 通信监控（折叠面板 / Token 替代时间 / 会
     expect(screen.getByText('接收 Tokens')).toBeTruthy()
     expect(screen.getByText('总调用')).toBeTruthy()
   })
+
+  it('估算费用标币种（USD）：0.62 曾被当成 0.62 元读', async () => {
+    render(<LlmMonitorPanel />)
+    expect(await screen.findByText('估算费用（USD）')).toBeTruthy()
+    expect(screen.getAllByText(/0\.00042/).length).toBeGreaterThan(0)
+  })
 })
 
 describe('深链定位：按会话过滤并高亮最近一条（2026-12-02）', () => {
