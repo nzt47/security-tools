@@ -420,7 +420,7 @@ describe('hubNav 导航结构（2026-11-21 · 按「看/改」重组：观测 / 
   })
 })
 
-describe('visibleHubNav（独立分身运行时隐藏观测/治理）', () => {
+describe('visibleHubNav（分身包运行时隐藏观测/治理）', () => {
   it('full / 空 / 未知值都返回全量（一个版本接口抖动不许删导航）', () => {
     expect(visibleHubNav(HUB_NAV, 'full')).toBe(HUB_NAV)
     expect(visibleHubNav(HUB_NAV, '')).toBe(HUB_NAV)

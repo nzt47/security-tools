@@ -1,8 +1,8 @@
 /**
- * 带走包：母体完整迁移 / 独立分身（2026-12-05，2026-12-06 合并目录表）
+ * 带走包：母体完整迁移 / 分身包（2026-12-05，2026-12-06 合并目录表）
  * ------------------------------------------------------------------
  * 【它补的是什么】离线包只带依赖 + 可选运行时；旧的「带走/自复制」只导出 bundle JSON。
- * 真正"把云枢带走"是两种包：full（装完等价原机）/ clone（能干活的独立实例）。
+ * 真正"把云枢带走"是两种包：full（装完等价原机）/ clone（能干活的分身包）。
  * 后端：agent/subagent/takeaway_build.py（detached、单飞、可取消）+ routes_takeaway.py。
  * 判定权威在后端（status 由 pid + 日志标记 + 产物是否存在决定），前端只展示、不自己猜。
  *
@@ -12,7 +12,7 @@
  *
  * 两种包的**条目是同一份 24 条**，差别只在"默认勾哪些"（full 20 / clone 12）⇒ 不再画两张
  * 24 行的表（48 行、内容完全重复），改成**一张表 + 两列勾选**：
- *   · 左列勾选 = 母体完整迁移带不带，右列勾选 = 独立分身带不带；
+ *   · 左列勾选 = 母体完整迁移带不带，右列勾选 = 分身包带不带；
  *   · 与默认值不同时行内标「已改」（鼠标悬停看默认是带/不带）；
  *   · 底部两个构建块各自显示"已选 N 项 · 约 X"与构建/取消/下载/刷新。
  * 必须项（代码骨架/前端产物/启动配置）两列都禁用；后端仍会 409。
@@ -179,7 +179,7 @@ const AUTO_STAGE_TEXT: Record<string, string> = {
   classify: '归类新增',
   offline: '重建离线包',
   build_full: '重建母体完整迁移',
-  build_clone: '重建独立分身',
+  build_clone: '重建分身包',
   done: '完成',
   needs_owner: '需要拍板',
   dry_run: '预演',
@@ -526,7 +526,7 @@ export default function TakeawayPacks() {
 
   const profileLabel = (profile: string): string => {
     const meta = profiles.find((p) => p.profile === profile)
-    return meta?.label || (profile === 'full' ? '母体完整迁移' : '独立分身')
+    return meta?.label || (profile === 'full' ? '母体完整迁移' : '分身包')
   }
 
   /** 两列勾选（full / clone）；必须项禁用，与默认不同则标「已改」 */
@@ -617,10 +617,10 @@ export default function TakeawayPacks() {
     },
     {
       key: 'clone',
-      header: <span className="whitespace-nowrap">独立分身</span>,
+      header: <span className="whitespace-nowrap">分身包</span>,
       align: 'center',
       width: '132px',
-      hint: '独立分身默认带 ' + defaultCount('clone') + ' 项（含轮换令牌的 .env）；必须项不可取消',
+      hint: '分身包默认带 ' + defaultCount('clone') + ' 项（含轮换令牌的 .env）；必须项不可取消',
       render: (item) => pickCell(item, 'clone'),
     },
   ]
@@ -631,7 +631,7 @@ export default function TakeawayPacks() {
         <Package size={14} className="text-primary" />
         <span className="text-ui font-medium text-slate-200">带走：两种包</span>
         <span className="text-caption text-slate-500">
-          母体完整迁移（装完等价原机）/ 独立分身（能独立干活）。两种包<strong>共用同一份目录</strong>，只是默认勾选不同。
+          母体完整迁移（装完等价原机）/ 分身包（能独立干活）。两种包<strong>共用同一份目录</strong>，只是默认勾选不同。
         </span>
       </div>
       <p className="mb-2 text-micro leading-5 text-slate-500">
@@ -854,7 +854,7 @@ export default function TakeawayPacks() {
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <span className="text-ui font-medium text-slate-200">内容目录</span>
           <span className="text-micro text-slate-500">
-            两种包共用这 {items.length || '—'} 个条目；左列勾选=母体完整迁移，右列=独立分身。
+            两种包共用这 {items.length || '—'} 个条目；左列勾选=母体完整迁移，右列=分身包。
             与默认不同会标「已改」（悬停看默认）。
           </span>
           {!catalog?.complete && (
@@ -928,7 +928,7 @@ export default function TakeawayPacks() {
                     className="w-auto min-w-[12rem]"
                     value={bundleName[p.profile] || ''}
                     onChange={(v) => setBundleName((prev) => ({ ...prev, [p.profile]: v }))}
-                    aria-label="选择独立分身包里的分身身份"
+                    aria-label="选择分身包里的分身身份"
                     placeholder="仓库根 bundle.json（没有则由目标机自建）"
                     data-testid="takeaway-bundle-select"
                     options={[
@@ -1200,7 +1200,7 @@ export default function TakeawayPacks() {
         onCancel={() => setAutoOpen(false)}
       />
       <p className="mt-2 text-micro text-slate-600">
-        安全：勾了「环境变量（.env）」的产物含明文密钥，只走离线介质；独立分身的 FLASK_API_TOKEN 会被轮换。
+        安全：勾了「环境变量（.env）」的产物含明文密钥，只走离线介质；分身包的 FLASK_API_TOKEN 会被轮换。
       </p>
     </div>
   )

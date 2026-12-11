@@ -704,7 +704,7 @@ export const SUBAGENT_BUNDLE_BY_NAME = (name: string) => `/api/subagent/${encode
 export const SUBAGENT_RUNS = '/api/subagent/runs';
 export const subagentRunMessage = (runId: string) => `/api/subagent/runs/${encodeURIComponent(runId)}/message`;
 export const subagentRunInterrupt = (runId: string) => `/api/subagent/runs/${encodeURIComponent(runId)}/interrupt`;
-// 带走包（2026-12-05）：母体完整迁移 / 独立分身 —— 后台构建、状态、取消、下载（下载受保护，走 hubDownload）
+// 带走包（2026-12-05）：母体完整迁移 / 分身包 —— 后台构建、状态、取消、下载（下载受保护，走 hubDownload）
 export const TAKEAWAY_PROFILES = '/api/takeaway/profiles';
 export const TAKEAWAY_CATALOG = '/api/takeaway/catalog';
 /** 新增盘点一键处理（POST）：noise→DATA_NEVER，baseline→顶层基线；ask_owner 不动 */

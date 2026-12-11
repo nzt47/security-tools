@@ -4,7 +4,7 @@
  * 锁死六件事：
  *   ① 目录只有**一张表**（24 行），不再按 profile 画两张 —— 两张表的条目完全一样，
  *      差别只在"默认勾哪些"，重复渲染 48 行是噪音；
- *   ② 表里两列勾选（母体完整迁移 / 独立分身），初始值来自后端 profiles[*].items；
+ *   ② 表里两列勾选（母体完整迁移 / 分身包），初始值来自后端 profiles[*].items；
  *   ③ 必须项两列都禁用（前端不可取消；后端还会 409）；
  *   ④ 勾选结果按**完整 items 映射**提交（每条都给布尔值），且与另一个 profile 互不影响；
  *   ⑤ 与默认不同时行内标「已改」（让用户知道自己改过什么）；
@@ -33,7 +33,7 @@ const PROFILES = {
   ok: true,
   profiles: [
     { profile: 'full', label: '母体完整迁移', desc: '装完等价原机', options: [], defaults: {} },
-    { profile: 'clone', label: '独立分身', desc: '能独立干活', options: [], defaults: {} },
+    { profile: 'clone', label: '分身包', desc: '能独立干活', options: [], defaults: {} },
   ],
 }
 
@@ -106,7 +106,7 @@ describe('TakeawayPacks 合并目录表', () => {
     const table = screen.getByTestId('takeaway-catalog')
     const headers = [...table.querySelectorAll('th')].map((th) => th.textContent || '')
     expect(headers.join('|')).toContain('母体完整迁移')
-    expect(headers.join('|')).toContain('独立分身')
+    expect(headers.join('|')).toContain('分身包')
 
     // full 默认：code_backend/sessions/audit 勾，env 不勾
     expect(screen.getByTestId('takeaway-pick-full-code_backend')).toBeChecked()

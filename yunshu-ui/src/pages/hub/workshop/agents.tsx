@@ -952,7 +952,7 @@ function SubagentView({ onShowAssembly }: { onShowAssembly?: () => void }) {
           <span className="text-xs text-slate-500">
             装配一个分身请到「组装台」（六步 + 主权清单 + 装配预览，唯一创建入口）。
             本页只列<strong>存活分身</strong>与生效来源：<span className="text-slate-400">模型已接线</span>
-            （空 = 跟随母体{deploymentModel ? `：${deploymentModel}` : '（母体模型未知）'}，指定则派生独立实例），
+            （空 = 跟随母体{deploymentModel ? `：${deploymentModel}` : '（母体模型未知）'}，指定则派生独立模型实例），
             <span className="text-slate-400">角色已接线</span>
             （受控模板；自由文本须显式选 template+text / full-system 档）。
             记忆提供商业已接线（scoped 档按 provider 选真实后端）；工具源（tool_sources）仍是<strong>声明字段</strong>（尚未接线）。
