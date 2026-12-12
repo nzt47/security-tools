@@ -57,6 +57,9 @@
   跨模型可比与预算判据）；旁边「日成本（CNY / USD）」才是**真实账单**，币种取当日成本事件的实际币种
   （DeepSeek = 人民币）。两者**不是同一个数、不得相加**；2026-12-12 前误把指数按人民币符号显示。
 - 口径切换（2026-12-12）前的历史行仍是旧价目，对照见 `scripts/reconcile_llm_cost.py`。
+- 「日成本」只统计**带币种的账单事件**（2026-12-12 起）。更早的事件是按锚价 + 兜底价估的（实测虚高约 36 倍），
+  把它们当账单会把日成本算大几十倍 ⇒ 一律不计入，只在信息行如实写「另有 N 条旧口径调用未计账单」；
+  历史日的真实金额查 `cost.correction` 修正事件（`scripts/append_cost_correction.py`）。
 
 ## 相关
 - 前端：`yunshu-ui/src/pages/hub/governance/index.tsx`、`governance/ui-guard.tsx`

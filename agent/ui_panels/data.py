@@ -950,6 +950,7 @@ def roi_view(*, days: int = 7, events_dir: Optional[str] = None,
                 formula="Σ cost 事件 cost_cents（日内，币种见 cost_currency；USD/CNY 不混加）",
                 unit="cents", dataset=str(view.get("date") or "")),
             "cost_cents_by_currency": view.get("cost_cents_by_currency") or {},
+            "cost_legacy_calls": int(view.get("cost_legacy_calls") or 0),
             "cost_normalized_cents": metric(
                 view.get("cost_normalized_cents"),
                 source="agent/observability/utc.py::utc_daily（COST_SOURCE_OF_TRUTH=events）",

@@ -881,6 +881,7 @@ def _empty_totals() -> Dict[str, Any]:
         "shadow_overhead_cents": 0.0,
         "errors": 0,
         "cost_cents_by_currency": {},
+        "legacy_cost_calls": 0,
         "by_model": {},
         # 成本两栏（S8-04）：按 `source` 分桶，`_finalize()` 据此派生 business/judge
         "by_source": {},
@@ -904,26 +905,28 @@ def _fold(totals: Dict[str, Any], env: EventEnvelope) -> None:
     totals["cost_raw_cents"] += raw
     totals["cost_normalized_cents"] += norm
     # ── 真实账单按币种分桶（USD / CNY 不混加：币种不同，分不是同一种分）──
-    # 【兼容口径】2026-12-12 之前的事件没有 currency / cost_cents 字段：
-    #   那时 cost_raw_cents 就是「按模型自有价目算的金额」，且一律 USD ⇒ 回落它，
-    #   币种记 USD。**不冒充人民币账单**，也不把历史记成 0（记 0 会让日成本显示"没花钱"）。
-    raw_bill = payload.get("cost_cents")
-    if raw_bill is None:
-        raw_bill = payload.get("cost_raw_cents")
-        legacy_currency = "USD"
-    else:
-        legacy_currency = ""
-    try:
-        bill_cents = float(raw_bill or 0.0)
-    except (TypeError, ValueError):
+    # 【旧口径不计账单】2026-12-12 之前的事件没有 currency / cost_cents：那时的金额
+    #   是按「anchor=gpt-4 × 未知模型兜底价」算的估值（实测普遍虚高 ~36 倍），把它当
+    #   「真实账单」会把日成本算大几十倍；记 0 又会让历史日显示"没花钱"。两者都不行 ⇒
+    #   **一律不计入账单**，只计 legacy_cost_calls，让读面能如实说"n 条旧口径未计账单"；
+    #   历史日的真实金额在 cost.correction 事件里（scripts/append_cost_correction.py）。
+    if payload.get("cost_cents") is None or not payload.get("currency"):
+        totals["legacy_cost_calls"] = int(totals.get("legacy_cost_calls") or 0) + 1
+        currency = ""
         bill_cents = 0.0
-    currency = (legacy_currency
-                or str(payload.get("currency") or "USD").strip().upper()
-                or "USD")
-    cur_bucket = totals["cost_cents_by_currency"].setdefault(
-        currency, {"cost_cents": 0.0, "calls": 0})
-    cur_bucket["cost_cents"] = round(cur_bucket["cost_cents"] + bill_cents, 6)
-    cur_bucket["calls"] += 1
+    else:
+        try:
+            bill_cents = float(payload.get("cost_cents") or 0.0)
+        except (TypeError, ValueError):
+            bill_cents = 0.0
+        currency = str(payload.get("currency") or "").strip().upper()
+    if not currency:
+        currency = ""
+    if currency:
+        cur_bucket = totals["cost_cents_by_currency"].setdefault(
+            currency, {"cost_cents": 0.0, "calls": 0})
+        cur_bucket["cost_cents"] = round(cur_bucket["cost_cents"] + bill_cents, 6)
+        cur_bucket["calls"] += 1
     totals["llm_calls"] += 1
     totals["cache_hits"] += 1 if payload.get("cache_hit") else 0
     for field in ("tokens_in", "tokens_out", "billable_tokens_in",
@@ -1066,6 +1069,8 @@ def _finalize(totals: Dict[str, Any], tasks: Dict[str, int]) -> Dict[str, Any]:
                if by_currency else "")
     out["cost_currency"] = primary
     out["cost_cents"] = by_currency.get(primary, 0.0) if primary else 0.0
+    # 旧口径（无 currency/cost_cents）事件数：不计账单，只如实报数
+    out["cost_legacy_calls"] = int(totals.get("legacy_cost_calls") or 0)
     out["by_model"] = {k: v for k, v in sorted(totals["by_model"].items())}
     # ── 成本两栏（S8-04；**新增字段，既有字段语义不变**）──────────────────
     columns = _cost_columns(totals)

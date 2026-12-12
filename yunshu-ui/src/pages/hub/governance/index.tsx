@@ -942,6 +942,11 @@ export function RoiPanel() {
               口径版本 {String(daily.cost_schema_version ?? '—')} / {String(daily.calibration_version ?? '—')}
             </span>
             <span className="text-slate-500">数据源 {String(daily.source_of_truth ?? '—')}</span>
+            {Number(daily.cost_legacy_calls || 0) > 0 && (
+              <span className="text-slate-500">
+                另有 {String(daily.cost_legacy_calls)} 条旧口径调用未计账单（金额见 cost.correction 修正事件）
+              </span>
+            )}
           </div>
 
           {/* ★ U8：策略延迟两个口径并列（不得混用） */}

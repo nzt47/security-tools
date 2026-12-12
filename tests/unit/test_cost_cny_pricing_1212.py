@@ -129,9 +129,11 @@ class TestEventCurrency:
         assert p["cost_normalized_cents"] > 0
 
     def test_历史事件无币种字段时按旧USD口径计入(self, tmp_path):
-        """2026-12-12 之前的事件没有 currency/cost_cents ⇒ 回落 cost_raw_cents（USD 分）。
+        """2026-12-12 之前的事件没有 currency/cost_cents ⇒ 不计账单，只计 legacy_cost_calls。
 
-        记 0 会让日成本显示「没花钱」；记成人民币则是把旧口径冒充账单。两者都不行。
+        旧金额是「anchor=gpt-4 × 兜底价」的估值（实测虚高 ~36 倍），当真实账单会把日成本
+        算大几十倍；记 0 又会让历史日显示「没花钱」。两者都不行 ⇒ 不进币种桶、如实报条数；
+        真实金额在 cost.correction 事件里。归一化指数照旧累计，历史趋势不断档。
         """
         d = tmp_path / "events"
         d.mkdir(parents=True, exist_ok=True)
@@ -143,9 +145,13 @@ class TestEventCurrency:
         (d / "events-2026-12-11.jsonl").write_text(
             json.dumps(legacy, ensure_ascii=False) + chr(10), encoding="utf-8")
         row = U.utc_daily("2026-12-11", directory=str(d))
-        assert row["cost_cents_by_currency"] == {"USD": 12.5}
-        assert row["cost_currency"] == "USD"
-        assert row["cost_cents"] == pytest.approx(12.5)
+        # 旧口径金额是「虚高的估值」，不能当真实账单 ⇒ 不计入任何币种桶，只记数
+        assert row["cost_cents_by_currency"] == {}
+        assert row["cost_currency"] == ""
+        assert row["cost_cents"] == pytest.approx(0.0)
+        assert row["cost_legacy_calls"] == 1
+        # 归一化指数（USD 锚定）仍照旧累计，历史趋势不断档
+        assert row["cost_normalized_cents"] == pytest.approx(30.0)
 
     def test_日聚合按币种分桶(self, tmp_path):
         self._record(tmp_path, tokens_in=1000, tokens_out=100, ts=PEAK)

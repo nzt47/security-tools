@@ -1081,6 +1081,7 @@ def cost_daily_view(*, day: Optional[str] = None, now: Optional[datetime] = None
         "cost_currency": row.get("cost_currency"),
         "cost_cents": row.get("cost_cents"),
         "cost_cents_by_currency": row.get("cost_cents_by_currency"),
+        "cost_legacy_calls": row.get("cost_legacy_calls"),
         "llm_calls": row.get("llm_calls"),
         "cache_hits": row.get("cache_hits"),
         "cache_hit_rate": row.get("cache_hit_rate"),
