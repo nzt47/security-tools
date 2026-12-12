@@ -348,6 +348,9 @@ export const agentLineById = (lineId: string) =>
 export const CP = '/api/cp';
 // 【2026-12-12】观测摘要（观测组六叶子顶部横幅）：?leaf=<key>，无变化 ⇒ items 为空
 export const CP_INSIGHTS = '/api/cp/insights';
+// 【2026-12-12】观测摘要**历史**（顶栏入口）：?leaf=&hours=24&limit=100
+// 与 CP_INSIGHTS 的分工：那个会判变化并写抑制状态（弹一次）；这个只读回放日志，不消费提示。
+export const CP_INSIGHTS_HISTORY = '/api/cp/insights/history';
 export const CP_TOOL_EXEMPTIONS = '/api/cp/tool-exemptions';
 /** 开关中心：一次拿全量登记表（items 里带 value/editable/locked_reason/needs_restart） */
 export const CP_SETTINGS = '/api/cp/settings';

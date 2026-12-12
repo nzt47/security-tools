@@ -1,9 +1,10 @@
-"""观测摘要引擎（2026-12-12）：规则 / 抑制 / 空态。
+"""观测摘要引擎（2026-12-12）：规则 / 抑制 / 空态 / 历史。
 
-判据三件事：
+判据四件事：
   1. 有变化才输出（无变化 ⇒ items 空；币种不同不可比）；
   2. 抑制：同一 key 在 suppress_hours 内只出一次，过窗后再出；
-  3. 每条都带 basis（来源/窗口/基准），供「依据」展开与事后回放。
+  3. 每条都带 basis（来源/窗口/基准），供「依据」展开与事后回放；
+  4. **历史入口只读**：history() 不读写抑制状态 ⇒ 点开历史不消费下一次提示。
 """
 from __future__ import annotations
 
@@ -32,6 +33,112 @@ def _run(tmp_path, rules, metrics, leaf="governance/board", now=1_000_000.0):
                    config_path=_cfg(tmp_path, rules),
                    state_path=tmp_path / "state.json",
                    log_path=tmp_path / "log.jsonl")
+
+
+class TestHistory:
+    """最近 N 小时的历史（只读回放日志）"""
+
+    @staticmethod
+    def _log(tmp_path, rows):
+        p = tmp_path / "log.jsonl"
+        with p.open("w", encoding="utf-8") as fh:
+            for r in rows:
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+        return p
+
+    def test_按窗口与叶子过滤_新的在前(self, tmp_path):
+        now = 1_000_000.0
+        p = self._log(tmp_path, [
+            {"ts": now - 60, "leaf": "governance/board", "id": "a", "level": "info", "text": "新"},
+            {"ts": now - 7200, "leaf": "governance/board", "id": "b", "level": "warn", "text": "旧"},
+            {"ts": now - 30, "leaf": "panorama/health", "id": "c", "level": "info", "text": "别的叶子"},
+            {"ts": now - 90 * 3600, "leaf": "governance/board", "id": "d", "level": "info", "text": "过窗"},
+        ])
+        out = I.history("governance/board", hours=24, now=now, log_path=p)
+        assert [r["id"] for r in out["items"]] == ["a", "b"]
+        assert out["total"] == 2
+
+        every = I.history("", hours=24, now=now, log_path=p)
+        assert [r["id"] for r in every["items"]] == ["c", "a", "b"], "不限叶子时按时间新旧排"
+
+    def test_limit_与_truncated(self, tmp_path):
+        now = 1_000_000.0
+        rows = [{"ts": now - i, "leaf": "governance/board", "id": "x%d" % i,
+                 "level": "info", "text": "t"} for i in range(10)]
+        p = self._log(tmp_path, rows)
+        out = I.history("governance/board", hours=24, limit=3, now=now, log_path=p)
+        assert out["total"] == 10 and len(out["items"]) == 3 and out["truncated"] is True
+
+    def test_坏行与缺文件都不抛(self, tmp_path):
+        p = tmp_path / "log.jsonl"
+        p.write_text("{not json}\n\n" + json.dumps({"ts": 1_000_000.0, "id": "ok", "text": "x"}) + "\n",
+                     encoding="utf-8")
+        out = I.history("", hours=24, now=1_000_001.0, log_path=p)
+        assert [r["id"] for r in out["items"]] == ["ok"]
+        missing = I.history("", hours=24, now=1_000_001.0, log_path=tmp_path / "nope.jsonl")
+        assert missing["items"] == [] and missing["total"] == 0
+
+    def test_历史不消费抑制状态(self, tmp_path):
+        """关键判据：读过历史后，同一条仍能被 build() 正常弹出。"""
+        now = 1_000_000.0
+        rules = {"cost_legacy_calls": {"enabled": True, "leaf": "governance/board",
+                                       "level": "info", "suppress_hours": 24}}
+        state = tmp_path / "state.json"
+        log = tmp_path / "log.jsonl"
+        m = {"legacy_calls": 2}
+        first = I.build("governance/board", now=now, metrics=m,
+                        config_path=_cfg(tmp_path, rules), state_path=state, log_path=log)
+        assert len(first["items"]) == 1
+
+        hist = I.history("governance/board", hours=24, now=now + 60, log_path=log)
+        assert len(hist["items"]) == 1 and state.exists(), "历史只读，不改抑制状态"
+
+        # 早于窗口时仍被抑制 ⇒ 说明 history 没把状态顶掉
+        again = I.build("governance/board", now=now + 120, metrics=m,
+                        config_path=_cfg(tmp_path, rules), state_path=state, log_path=log)
+        assert again["items"] == []
+
+
+class TestHistoryRoute:
+    """GET /api/cp/insights/history：参数夹紧 + 原样返回引擎读数"""
+
+    @staticmethod
+    def _client():
+        from flask import Flask
+        from agent.server_routes import routes_ui_panels as R
+        app = Flask(__name__)
+        R.register_routes(app, None)
+        app.config["TESTING"] = True
+        return app.test_client()
+
+    def test_参数夹紧并返回引擎读数(self, monkeypatch):
+        from agent.monitoring import insights as I
+        seen = {}
+
+        def fake(leaf, hours, limit):
+            seen.update(leaf=leaf, hours=hours, limit=limit)
+            return {"ok": True, "leaf": leaf, "hours": hours, "total": 1,
+                    "items": [{"id": "x", "text": "t"}]}
+
+        monkeypatch.setattr(I, "history", fake)
+        resp = self._client().get(
+            "/api/cp/insights/history?leaf=governance/board&hours=999&limit=9999")
+        assert resp.status_code == 200
+        assert resp.get_json()["items"][0]["id"] == "x"
+        assert seen == {"leaf": "governance/board", "hours": 168.0, "limit": 500}
+
+    def test_非法参数回落默认值(self, monkeypatch):
+        from agent.monitoring import insights as I
+        seen = {}
+
+        def fake(leaf, hours, limit):
+            seen.update(leaf=leaf, hours=hours, limit=limit)
+            return {"ok": True, "items": []}
+
+        monkeypatch.setattr(I, "history", fake)
+        resp = self._client().get("/api/cp/insights/history?hours=abc&limit=xyz")
+        assert resp.status_code == 200
+        assert seen == {"leaf": "", "hours": 24.0, "limit": 100}
 
 
 COST_RULE = {"enabled": True, "leaf": "governance/board", "level": "info",

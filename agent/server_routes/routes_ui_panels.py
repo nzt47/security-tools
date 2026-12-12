@@ -230,6 +230,35 @@ def register_routes(app: Any, state: Any = None) -> None:  # noqa: ARG001
             logger.warning("[insights] 生成失败: %s", e)
             return jsonify({"ok": True, "leaf": leaf, "items": [], "error": _safe(e, logger)})
 
+    @app.route(f"{PREFIX}/insights/history", methods=["GET"])
+    @require_token
+    def cp_insights_history():
+        """观测摘要历史（**只读**）：?leaf=&hours=24&limit=100
+
+        与 /insights 的分工：那个端点会判变化并写抑制状态（一次提示只弹一次），
+        本端点只读回放日志、**不碰抑制状态** ⇒ 点开历史不会消费下一次提示。
+        leaf 为空 = 不限叶子（顶栏是全局入口）。
+        """
+        from agent.monitoring.insights import history as _history
+        leaf = str(request.args.get("leaf") or "").strip()
+        try:
+            hours = float(request.args.get("hours") or 24)
+        except (TypeError, ValueError):
+            hours = 24.0
+        try:
+            limit = int(request.args.get("limit") or 100)
+        except (TypeError, ValueError):
+            limit = 100
+        # 夹紧：历史是旁路读面，别让它一次吐出全库或算 10 年窗口
+        hours = min(max(hours, 1.0), 168.0)
+        limit = min(max(limit, 1), 500)
+        try:
+            return jsonify(_history(leaf, hours, limit))
+        except Exception as e:  # noqa: BLE001 历史读失败不得挡住页面
+            logger.warning("[insights] 历史读取失败: %s", e)
+            return jsonify({"ok": True, "leaf": leaf, "hours": hours,
+                            "total": 0, "items": [], "error": _safe(e, logger)})
+
     @app.route(f"{PREFIX}/panels", methods=["GET"])
     @require_token
     def cp_panels_index():

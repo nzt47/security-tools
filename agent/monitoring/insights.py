@@ -23,7 +23,7 @@ import os
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -228,6 +228,67 @@ def _emit_log(path: Path, leaf: str, item: Mapping[str, Any], now: float) -> Non
             fh.write(line + "\n")
     except Exception as e:  # noqa: BLE001 回放日志是旁路
         logger.debug("[insights] 回放日志写入失败: %s", e)
+
+
+#: 历史读取的字节上限（回放日志是 append-only；只读尾部足够回答"最近 24h"）
+HISTORY_MAX_BYTES = 2 * 1024 * 1024
+
+
+def history(leaf: str = "", hours: float = 24.0, limit: int = 100, *,
+            now: Optional[float] = None,
+            log_path: Optional[Path] = None) -> Dict[str, Any]:
+    """最近 N 小时的观测摘要（**只读回放日志**）。
+
+    【与 build() 的分工】build() 是"判变化 + 写抑制状态"（一次提示只弹一次）；
+    本函数只读 LOG_PATH，**不读写抑制状态** —— 所以点开历史既不会把下一次提示吃掉，
+    也不会因为"已经弹过了"就查不到（这正是加这个入口的原因）。
+
+    leaf 为空 ⇒ 不限叶子（顶栏是全局入口）；hours/limit 由路由层夹紧。
+    """
+    ts = float(now if now is not None else time.time())
+    hours = max(0.0, float(hours))
+    limit = max(1, int(limit))
+    cutoff = ts - hours * 3600.0
+    path = Path(log_path) if log_path else LOG_PATH
+    rows: List[Dict[str, Any]] = []
+    if path.exists():
+        raw = ""
+        try:
+            with path.open("rb") as fh:
+                fh.seek(0, os.SEEK_END)
+                size = fh.tell()
+                fh.seek(max(0, size - HISTORY_MAX_BYTES))
+                raw = fh.read().decode("utf-8", "replace")
+        except OSError as e:  # noqa: BLE001 读不到 ⇒ 空历史（页面显示"没有"而不是报错）
+            logger.debug("[insights] 历史日志不可读: %s", e)
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            try:
+                rts = float(rec.get("ts") or 0)
+            except (TypeError, ValueError):
+                continue
+            if rts < cutoff:
+                continue
+            if leaf and str(rec.get("leaf") or "") != leaf:
+                continue
+            rows.append(rec)
+    rows.sort(key=lambda r: float(r.get("ts") or 0), reverse=True)
+    return {
+        "ok": True,
+        "leaf": leaf,
+        "hours": hours,
+        "total": len(rows),
+        "truncated": len(rows) > limit,
+        "items": rows[:limit],
+    }
 
 
 def build(leaf: str, *, now: Optional[float] = None,
