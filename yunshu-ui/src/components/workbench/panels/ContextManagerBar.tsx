@@ -659,6 +659,24 @@ export function ContextManagerBar() {
             <span className="font-mono text-slate-300">{fmtK(displayTokens)}/{fmtK(status?.token_limit)}</span>
             <span className="text-slate-700">·</span>
             <span className={`font-mono ${ctxTone}`}>{pctText}</span>
+            {/* 【2026-12-12 Owner】状态条上下文加进度条：一眼看水位，不用读两个数字再心算。
+                与展开区「进度明细」同一套 pct / barColor（不是第二套口径）；水位未知时不画，不假装 0%。 */}
+            {displayPct != null && (
+              <span
+                className="inline-flex h-1 w-12 shrink-0 overflow-hidden rounded-full bg-slate-800"
+                data-testid="strip-context-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(displayPct)}
+                title={`上下文已用 ${Math.round(displayPct)}%`}
+              >
+                <span
+                  className={`h-full ${barColor}`}
+                  style={{ width: `${Math.min(Math.max(displayPct, 0), 100)}%` }}
+                />
+              </span>
+            )}
             {/* 【2026-12-12 Owner】压缩次数同时上状态条（与「压缩」卡头同一口径：本窗口） */}
             <span className="text-slate-700">·</span>
             <span className="text-slate-500">
@@ -714,6 +732,13 @@ export function ContextManagerBar() {
                       这一次压缩怎么算钱，两个问题在同一处可见（开关中心是同一份登记表）。 */}
                   <CompressPrefixSwitch />
                   <span className="ml-auto text-micro text-slate-600">压缩为写操作，需 FLASK_API_TOKEN</span>
+                  {/* 【2026-12-12 Owner】空态移到首行最右：原本在卡片主体占一整行，把「最近压缩」的视线挤走；
+                      它说的只是「没记录」，属于卡头状态，不该占正文。 */}
+                  {recentCompactions.length === 0 && (
+                    <span className="text-micro text-slate-500" data-testid="compaction-empty">
+                      — 本会话还没有压缩记录（没触发过 / 后端刚重启）
+                    </span>
+                  )}
                 </div>
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-micro text-slate-500">最近压缩</span>
@@ -732,9 +757,7 @@ export function ContextManagerBar() {
                     </Button>
                   </span>
                 </div>
-                {recentCompactions.length === 0 ? (
-                  <div className="text-slate-500">— 本会话还没有压缩记录（没触发过 / 后端刚重启）</div>
-                ) : (
+                {recentCompactions.length === 0 ? null : (
                   <div className="space-y-0.5">
                     {recentCompactions.map((c, index) => {
                       const reason = COMPACT_REASON[String(c.reason ?? '')] ?? '执行失败'
@@ -792,7 +815,6 @@ export function ContextManagerBar() {
                     summary: `${displayPct != null ? `${displayPct.toFixed(0)}%` : '—'} · ~${fmtK(displayTokens)} / ${fmtK(status.token_limit)}`,
                     // 系统提示词 / 工具定义 / 对话消息 / 技能层 / 实测装配 = 同一份装配读数（原「本轮装配」行并进来）
                     rows: contextRows,
-                    footnote: hasAssemblySample ? undefined : '本轮还没有实测样本（演示模式 / 编排链路不写这份读数）',
                   },
                 ] as { title: string; summary?: string; rows: [string, string][]; footnote?: string }[]).map((g) => (
                   <div key={g.title} data-testid={`card-${g.title}`} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
@@ -955,6 +977,14 @@ export function ContextManagerBar() {
                 {/* 【2026-12-12 Owner】「查看完整请求 →」从装配摘要条移到这里：与「刷新」同一行（最下面一排）。
                     它只是一次跳转（完整请求在提示词实验室逐条可查），不是读数，不该占读数区。
                     【2026-12-02】带上当前会话 id：台账是全部会话的调用，带 session 过去才能定位最近一条。 */}
+                <span className="flex items-center gap-2">
+                  {/* 【2026-12-12 Owner】「本轮还没有实测样本」从卡片底部挪到跳转链接前面：
+                      它解释的是「为什么这屏没有实测读数」，跟「去看完整请求」是同一个动作的两半。 */}
+                  {!hasAssemblySample && (
+                    <span className="text-micro text-slate-500" data-testid="assembly-sample-empty">
+                      本轮还没有实测样本（演示模式 / 编排链路不写这份读数）
+                    </span>
+                  )}
                 <a
                   href={hubHref('prompt-lab', {
                     tab: 'llm-monitor',
@@ -966,6 +996,7 @@ export function ContextManagerBar() {
                 >
                   查看完整请求 →
                 </a>
+                </span>
               </div>
 
               {/* 说明面板（Owner 2026-11-15）：原来常驻的机制正文收进「手动压缩」同一行的按钮。

@@ -346,14 +346,20 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(box.textContent).toContain('80 条')
   })
 
-  it('没有压缩记录时如实说没有（不伪造历史）', async () => {
+  it('没有压缩记录时如实说没有，且落在首行最右（不伪造历史、不占正文）', async () => {
     const base = await envMock()
     envMock.mockResolvedValue({ ...(base as Record<string, unknown>), compactions_recent: [] })
     render(<ContextManagerBar />)
     expand()
 
     const box = await screen.findByTestId('compaction-recent')
-    expect(box.textContent).toContain('还没有压缩记录')
+    const note = await screen.findByTestId('compaction-empty')
+    expect(note.textContent).toContain('还没有压缩记录')
+    // 【2026-12-12 Owner】它属于卡头状态：必须在**第一行**里（不是卡片主体那一段）
+    const firstRow = box.firstElementChild as HTMLElement
+    expect(firstRow.contains(note)).toBe(true)
+    // 首行最右：提示语与空态同一行，空态排在它后面
+    expect(firstRow.textContent).toContain('需 FLASK_API_TOKEN')
   })
 
   it('上下文已用卡片合并了本轮装配的事实（工具条数 / 预算丢弃 / 技能层 / 实测装配）', async () => {
@@ -384,7 +390,8 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(link.getAttribute('href')).toContain('tab=llm-monitor')
     expect(link.getAttribute('href')).toContain('session=sess-42')
     // 与「刷新」同一个操作行（同在最后一行）
-    expect((link.parentElement as HTMLElement).textContent).toContain('刷新')
+    // 2026-12-12：链接与「无实测样本」提示包在同一个右对齐小组里，所以「刷新」在上一层操作行
+    expect((link.parentElement?.parentElement as HTMLElement).textContent).toContain('刷新')
   })
 
   it('压缩次数上屏：卡片头与状态条同一口径（本窗口 2 次，不是累计 7）', async () => {
@@ -422,9 +429,25 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(card.textContent).toContain('系统提示词')
     expect(card.textContent).toContain('工具定义')
     expect(card.textContent).toContain('对话消息')
-    expect(card.textContent).toContain('还没有实测样本')
+    // 【2026-12-12 Owner】这句从卡底挪到「查看完整请求 →」前面 ⇒ 卡片里不该再有它
+    expect(card.textContent).not.toContain('还没有实测样本')
+    const note = await screen.findByTestId('assembly-sample-empty')
+    expect(note.textContent).toContain('还没有实测样本')
+    const link = screen.getByTestId('full-request-link')
+    expect(note.parentElement).toBe(link.parentElement)
+    // 水位未知时不画进度条（不假装 0%）
+    expect(screen.queryByTestId('strip-context-bar')).toBeNull()
     // 一个数字都不该冒出来（宁可显示 —）
     expect(card.textContent).not.toContain('0 个')
+  })
+
+  it('状态条上下文带进度条：宽度 = 已用比例（与展开区水位条同一套 pct）', async () => {
+    render(<ContextManagerBar />)
+    const bar = await screen.findByTestId('strip-context-bar')
+    expect(bar.getAttribute('role')).toBe('progressbar')
+    expect(bar.getAttribute('aria-valuenow')).toBe('17')
+    const fill = bar.firstElementChild as HTMLElement
+    expect(fill.style.width).toBe('17%')
   })
 
   it('占用率与压缩触发同源：口径说明 + 会话累计同屏', async () => {
