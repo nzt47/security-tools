@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-12T18:29:03",
+  "generated_at": "2026-12-12T20:18:51",
   "scope": "仓库可复现口径：data/tool_definitions/*.yaml + data/skill_callability.yaml + data/skills_repo/*/skill.md + data/permission_policies.json + 注册点静态扫描（不含 .gitignore 里的运行时技能目录/台账）",
   "runtime_only_declarations": [
     "global-core-principles",
@@ -8403,6 +8403,7 @@
         "_check.get",
         "_gate_check",
         "_image_offload",
+        "_inbound_guard",
         "_maybe_snapshot",
         "_name_conflicts.append",
         "_perf_time.perf_counter",
@@ -24412,6 +24413,7 @@
         "_check.get",
         "_gate_check",
         "_image_offload",
+        "_inbound_guard",
         "_maybe_snapshot",
         "_name_conflicts.append",
         "_perf_time.perf_counter",
