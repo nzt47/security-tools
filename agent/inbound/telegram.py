@@ -61,6 +61,17 @@ MAX_REPLY_CHARS = 3800
 #: 审计动作名（外部可见口径，别改）
 AUDIT_ACTION = "inbound.telegram.message"
 
+#: 连续拉取失败时的退避台阶（秒）——网络不可达时别每秒重试刷日志。
+#: 真机实测（2026-12-12）：本机 DNS 能解析 api.telegram.org，但 TCP/TLS 连不上
+#: （出站被阻断）⇒ 不配代理时每轮都会失败，必须**可见且不刷屏**。
+_BACKOFF_STEPS = (5.0, 10.0, 20.0, 30.0, 60.0)
+
+
+def backoff_delay(consecutive_errors: int) -> float:
+    """第 n 次连续失败后的等待秒数（n<=0 取第一档）。"""
+    idx = min(max(int(consecutive_errors), 1), len(_BACKOFF_STEPS)) - 1
+    return _BACKOFF_STEPS[idx]
+
 
 def _flag(value: Any) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
@@ -410,12 +421,24 @@ class TelegramInbound:
     def _loop(self) -> None:
         logger.info("[inbound] Telegram 长轮询已启动（chat 白名单 %d / user 白名单 %d）",
                     len(self._cfg.allow_chats), len(self._cfg.allow_users))
+        errors = 0
         while not self._stop.is_set():
+            before = self.counters.get("poll_err", 0)
             try:
                 self.run_once()
             except Exception as exc:  # noqa: BLE001 线程不能死
                 logger.error("[inbound] 轮询循环异常: %s", type(exc).__name__)
-                self._stop.wait(5.0)
+            if self.counters.get("poll_err", 0) > before:
+                errors += 1
+                if errors == 1:
+                    # 只提示一次：具体原因在 run_once 的日志里（异常类名），这里给**处置办法**。
+                    logger.warning(
+                        "[inbound] Telegram 拉取失败：本机可能无法直连 api.telegram.org"
+                        "（DNS 通但 TCP 不通时，配 HTTPS_PROXY 即可——urllib 自动读取环境变量）；"
+                        "已按 5s→60s 退避重试，不刷屏")
+                self._stop.wait(backoff_delay(errors))
+            else:
+                errors = 0
         logger.info("[inbound] Telegram 长轮询已停止")
 
     def start(self) -> bool:

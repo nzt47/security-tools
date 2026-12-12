@@ -193,6 +193,15 @@ class TestTransport:
             bot._send(-100, "hi")
         assert token not in caplog.text
 
+    def test_连续失败退避台阶(self):
+        """网络不可达时按 5→60 秒退避，不是每秒重试（真机实测出站被阻断）"""
+        assert tg.backoff_delay(0) == 5.0
+        assert tg.backoff_delay(1) == 5.0
+        assert tg.backoff_delay(2) == 10.0
+        assert tg.backoff_delay(3) == 20.0
+        assert tg.backoff_delay(4) == 30.0
+        assert tg.backoff_delay(9) == 60.0, "封顶 60s，不许无限增长"
+
     def test_正常拉取并处理一条(self):
         bot_calls = []
         bot = tg.TelegramInbound(
