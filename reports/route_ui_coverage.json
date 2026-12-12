@@ -1,22 +1,22 @@
 {
-  "generated_at": "2026-12-12T18:29:15",
+  "generated_at": "2026-12-12T23:19:30",
   "totals": {
-    "routes": 578,
-    "live": 578,
+    "routes": 579,
+    "live": 579,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 518,
+    "ui": 519,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 34,
     "live_by_category": {
-      "ui": 518,
+      "ui": 519,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 34
     },
     "by_intent": {
-      "should_be_in_ui": 461,
+      "should_be_in_ui": 462,
       "should_not_be_in_ui": 80,
       "unclassified": 37
     },
@@ -25,7 +25,7 @@
       "分身与主线": 44,
       "观测与诊断": 85,
       "系统与配置": 51,
-      "治理与审批": 51,
+      "治理与审批": 52,
       "对话与会话": 58,
       "资产与文件": 21,
       "管理与后台": 19,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 522,
+  "frontend_endpoints": 523,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -63,7 +63,7 @@
         "scripts/_check_page.py"
       ],
       "where": [
-        "app_server.py:2243"
+        "app_server.py:2259"
       ],
       "description": "首页：重定向到统一工作台（2026-10-03 R0-b legacy 收敛）。",
       "description_source": "handler",
@@ -831,8 +831,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:303",
-        "agent/server_routes/routes_assets.py:405"
+        "agent/server_routes/routes_assets.py:395",
+        "agent/server_routes/routes_assets.py:497"
       ],
       "description": "获取指定类别的资产列表",
       "description_source": "handler",
@@ -858,8 +858,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:330",
-        "agent/server_routes/routes_assets.py:358"
+        "agent/server_routes/routes_assets.py:422",
+        "agent/server_routes/routes_assets.py:450"
       ],
       "description": "删除指定资产项",
       "description_source": "handler",
@@ -884,7 +884,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:435"
+        "agent/server_routes/routes_assets.py:527"
       ],
       "description": "创建资产备份",
       "description_source": "handler",
@@ -909,7 +909,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:487"
+        "agent/server_routes/routes_assets.py:579"
       ],
       "description": "删除指定备份",
       "description_source": "handler",
@@ -934,7 +934,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:463"
+        "agent/server_routes/routes_assets.py:555"
       ],
       "description": "获取备份列表",
       "description_source": "handler",
@@ -959,7 +959,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:547"
+        "agent/server_routes/routes_assets.py:639"
       ],
       "description": "导出所有资产为 JSON 文件",
       "description_source": "handler",
@@ -984,7 +984,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:285"
+        "agent/server_routes/routes_assets.py:373"
       ],
       "description": "获取8类资产的概览（各类数量）",
       "description_source": "handler",
@@ -1009,7 +1009,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_assets.py:503"
+        "agent/server_routes/routes_assets.py:595"
       ],
       "description": "从备份恢复资产数据",
       "description_source": "handler",
@@ -2055,7 +2055,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:509"
+        "agent/server_routes/routes_ui_panels.py:538"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2080,7 +2080,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:941"
+        "agent/server_routes/routes_ui_panels.py:970"
       ],
       "description": "批量裁决（**逐条复用单条审批的完整安全链，不新增旁路**）",
       "description_source": "handler",
@@ -2105,7 +2105,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:859"
+        "agent/server_routes/routes_ui_panels.py:888"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2130,7 +2130,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:301"
+        "agent/server_routes/routes_ui_panels.py:330"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2155,7 +2155,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:417"
+        "agent/server_routes/routes_ui_panels.py:446"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2180,7 +2180,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:441"
+        "agent/server_routes/routes_ui_panels.py:470"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2230,7 +2230,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:467"
+        "agent/server_routes/routes_ui_panels.py:496"
       ],
       "description": "签发「永不自动化五类」操作的单次确认凭据",
       "description_source": "handler",
@@ -2255,7 +2255,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:283"
+        "agent/server_routes/routes_ui_panels.py:312"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2280,7 +2280,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:267"
+        "agent/server_routes/routes_ui_panels.py:296"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2305,7 +2305,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:354"
+        "agent/server_routes/routes_ui_panels.py:383"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2342,6 +2342,31 @@
       "domain": "治理与审批"
     },
     {
+      "path": "/api/cp/insights/history",
+      "norm": "/api/cp/insights/history",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_ui_panels.py:233"
+      ],
+      "description": "观测摘要历史（**只读**）：?leaf=&hours=24&limit=100",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "治理中心",
+      "intent_note": "治理面板面：审批收件箱、开关中心、可观测、ROI；面板尚未接线。",
+      "ui_pending": false,
+      "domain": "治理与审批"
+    },
+    {
       "path": "/api/cp/memory/skills",
       "norm": "/api/cp/memory/skills",
       "methods": [
@@ -2356,7 +2381,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:369"
+        "agent/server_routes/routes_ui_panels.py:398"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2381,7 +2406,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:340"
+        "agent/server_routes/routes_ui_panels.py:369"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2406,7 +2431,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:233"
+        "agent/server_routes/routes_ui_panels.py:262"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2431,7 +2456,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:327"
+        "agent/server_routes/routes_ui_panels.py:356"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2456,7 +2481,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:392"
+        "agent/server_routes/routes_ui_panels.py:421"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -2481,7 +2506,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_ui_panels.py:406"
+        "agent/server_routes/routes_ui_panels.py:435"
       ],
       "description": "治理可观测面板 HTTP 面（TASK-S6-01）",
       "description_source": "module",
@@ -4319,7 +4344,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:1921"
+        "app_server.py:1937"
       ],
       "description": "混合检索器（embedding worker）健康状态（**只读**；永不 500）。",
       "description_source": "handler",
@@ -7154,7 +7179,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:1442"
+        "app_server.py:1458"
       ],
       "description": "插件元信息 manifest（插件化机制 T1.1）",
       "description_source": "handler",
@@ -7181,7 +7206,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:1448"
+        "app_server.py:1464"
       ],
       "description": "刷新插件清单（动态装载 T4.1）：扫描 plugins/ 目录重建注册表，无需重启进程。",
       "description_source": "handler",
@@ -12728,7 +12753,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2399"
+        "app_server.py:2415"
       ],
       "description": "测试端点：测试除法运算（正常情况）",
       "description_source": "handler",
@@ -12753,7 +12778,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2375"
+        "app_server.py:2391"
       ],
       "description": "测试端点：触发除零错误以验证堆栈捕获",
       "description_source": "handler",
@@ -12778,7 +12803,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2388"
+        "app_server.py:2404"
       ],
       "description": "测试端点：触发空指针错误以验证堆栈捕获",
       "description_source": "handler",
@@ -14398,7 +14423,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2290"
+        "app_server.py:2306"
       ],
       "description": "云枢 React SPA 入口（build:flask 同步自 yunshu-ui/dist → templates/yunshu.html）。",
       "description_source": "handler",
@@ -14759,7 +14784,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2354"
+        "app_server.py:2370"
       ],
       "description": "[简易] 用户行为回放页面",
       "description_source": "handler",
@@ -14784,7 +14809,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2346"
+        "app_server.py:2362"
       ],
       "description": "搜索引擎状态监控页面",
       "description_source": "handler",
@@ -14810,7 +14835,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2327"
+        "app_server.py:2343"
       ],
       "description": "云枢 Web 应用 — 感知底座 + 数字生命对话",
       "description_source": "module",
@@ -14821,5 +14846,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "5d38110a0311d159"
+  "content_hash": "ca43a6d0c3e70a6b"
 }
