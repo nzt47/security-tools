@@ -926,6 +926,11 @@ export function RoiPanel() {
               <KpiTile label="日归一成本（USD）" metric={daily.cost_normalized_cents as never} format="usd_cents" icon={<TrendingUp size={13} />} />
               <KpiTile label="日有效成本（USD）" metric={daily.cost_effective_cents as never} format="usd_cents" />
               <KpiTile label="日预算阈值（USD）" metric={daily.daily_budget_cents as never} format="usd_cents" />
+              <KpiTile
+                label={'日成本（' + String(daily.cost_currency || 'USD') + '）'}
+                metric={daily.cost_cents as never}
+                format={String(daily.cost_currency || 'USD') === 'USD' ? 'usd_cents' : 'cents'}
+              />
               <KpiTile label="日/基线比" metric={daily.ratio as never} format="number" />
             </div>
           )}

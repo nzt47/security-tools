@@ -466,7 +466,9 @@ class LLMMonitor:
                 return {"total": 0, "total_request_tokens": 0,
                         "total_response_tokens": 0, "total_tokens": 0,
                         "total_cost_estimate": 0, "estimated_cost_usd": 0.0,
-                        "cost_basis": "none", "cost_currency": "USD",
+                        "estimated_cost": 0.0, "cost_cents": 0.0,
+                        "cost_by_currency": {},
+                        "cost_basis": "none", "cost_currency": "",
                         "avg_duration_ms": 0, "total_duration_ms": 0, "by_source": {},
                         "tok_per_s": 0.0, "cache_hit_tokens": 0,
                         "cache_miss_tokens": 0, "cache_reported_calls": 0,
@@ -513,7 +515,10 @@ class LLMMonitor:
             #   缓存命中/未命中分档，与事件台账同一套价目与算法）；无 usage 的记录才回落
             #   "估算 token × 占位价"。此前这里用 usage_cost_usd，而它来自 prometheus 的
             #   全局占位价（0.15/0.60 每 M，不区分模型）⇒ 面板与台账又是两个价。
-            estimated_cost = 0.0
+            #   【2026-12-12 二修】DeepSeek 改用**官方人民币价目**（高峰/空闲两档），
+            #   费用按币种分桶累计：USD 与 CNY 的「分」不是同一种分，**不混加**；
+            #   主币种只作展示默认值（取金额最大者）。
+            cost_by_currency: Dict[str, Dict[str, float]] = {}
             cost_basis = "usage" if has_usage else "estimate"
             try:
                 from agent.observability import utc as _utc_cost
@@ -527,20 +532,39 @@ class LLMMonitor:
                             else getattr(_r, "response_tokens", 0)) or 0)
                 _hit = int(getattr(_r, "prompt_cache_hit_tokens", 0) or 0) if _usage else 0
                 _miss = int(getattr(_r, "prompt_cache_miss_tokens", 0) or 0) if _usage else 0
-                if _usage and _utc_cost is not None:
+                _model = str(getattr(_r, "model", "") or "")
+                _ts = float(getattr(_r, "timestamp", 0.0) or 0.0)
+                _cur, _cents = "", None
+                if _utc_cost is not None:
                     try:
-                        _calc = _utc_cost.normalize_cost(
-                            model=str(getattr(_r, "model", "") or ""),
-                            tokens_in=_req, tokens_out=_res,
-                            prompt_cache_hit_tokens=_hit, prompt_cache_miss_tokens=_miss)
-                        estimated_cost += float(_calc["cost_normalized_cents"]) / 100.0
-                        continue
+                        _bill = _utc_cost.bill_cost(
+                            _model, tokens_in=_req, tokens_out=_res,
+                            cache_hit=bool(getattr(_r, "cache_hit", False)),
+                            prompt_cache_hit_tokens=_hit,
+                            prompt_cache_miss_tokens=_miss,
+                            ts=_ts if _ts > 0 else None)
+                        _cur = str(_bill.get("currency") or "USD")
+                        _cents = float(_bill.get("cost_cents") or 0.0)
                     except Exception:  # noqa: BLE001 单条重算失败 → 该条走估算
-                        pass
-                estimated_cost += _req * 0.15 / 1_000_000 + _res * 0.60 / 1_000_000
-                if _usage:
-                    cost_basis = "usage+estimate"
+                        _cents = None
+                if _cents is None:
+                    # 兜底占位价（仅当成本层不可用时；不冒充模型真实价）
+                    _cur = "USD"
+                    _cents = (_req * 0.15 + _res * 0.60) / 1_000_000 * 100.0
+                    if _usage:
+                        cost_basis = "usage+estimate"
+                _bucket = cost_by_currency.setdefault(
+                    _cur, {"cost_cents": 0.0, "calls": 0})
+                _bucket["cost_cents"] += _cents
+                _bucket["calls"] += 1
 
+            primary_currency = ""
+            if cost_by_currency:
+                primary_currency = max(
+                    cost_by_currency.items(),
+                    key=lambda _kv: _kv[1]["cost_cents"])[0]
+            primary_cents = (cost_by_currency.get(primary_currency, {})
+                             .get("cost_cents", 0.0)) if primary_currency else 0.0
             return {
                 "total": total,
                 "total_request_tokens": total_req_tok,
@@ -550,9 +574,17 @@ class LLMMonitor:
                 # 【2026-10-14 对齐 DSH】会话统计的「模型用时」= 全部 LLM 调用耗时之和
                 # （此前只有 avg，面板拿不到总量）。
                 "total_duration_ms": round(total_dur_ms, 1),
-                "estimated_cost_usd": round(estimated_cost, 6),
+                # 兼容旧键：USD 账单（人民币计费下为 0，仅 USD 模型才有值）
+                "estimated_cost_usd": round(
+                    cost_by_currency.get("USD", {}).get("cost_cents", 0.0) / 100.0, 6),
+                "estimated_cost": round(primary_cents / 100.0, 6),
+                "cost_cents": round(primary_cents, 6),
+                "cost_currency": primary_currency or "",
+                "cost_by_currency": {
+                    _k: {"cost_cents": round(_v["cost_cents"], 6),
+                         "calls": int(_v["calls"])}
+                    for _k, _v in sorted(cost_by_currency.items())},
                 "cost_basis": cost_basis,
-                "cost_currency": "USD",
                 "by_source": by_source,
                 "tok_per_s": tok_per_s,
                 "cache_hit_tokens": cache_hit_tokens,

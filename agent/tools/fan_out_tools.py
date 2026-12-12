@@ -76,10 +76,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
 import uuid
+from datetime import datetime
 from typing import Any, Dict, List, Mapping, Tuple
 
 from agent import tools as _tools
@@ -94,6 +96,57 @@ _ENV_ALLOW_APPROVAL_TOOLS = "CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS"
 
 #: 单次 fan_out 最多派发的任务数（本工具 risk=high：每个任务都是一个真实子代理）
 _DEFAULT_MAX_TASKS = 16
+
+#: 审批扣留台账（运行期观测；data/monitoring 在 DATA_NEVER 里 ⇒ 不进带走包、
+#: 也不会被 data 顶层归类闸当「新增名」点名——与 shadow 台账同一处口径）。
+WITHHELD_LEDGER_RELPATH = os.path.join("data", "monitoring", "fan_out_withheld.jsonl")
+_WITHHELD_LEDGER_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    WITHHELD_LEDGER_RELPATH)
+
+
+def record_withheld_observation(items, *, path=None) -> bool:
+    """把「这一批 fan_out 扣下了哪些需确认工具」落一行台账（best-effort）
+
+    【为什么要有它】「审批闸门默认收窄是否长期保留」这个决定，之前只能靠翻对话记忆；
+    口径 §29 的教训是同一条：**观察 N 天再决定的事，观察值必须落盘**，否则等于没观察。
+
+    每次调用都写一行（含「没有扣留」的那种）——有了分母才知道「扣留频率」，
+    只记扣留样本会把比率算成 100%。写失败只记 debug，绝不影响委派本身。
+    """
+    try:
+        rows = []
+        tools = set()
+        total = 0
+        with_withheld = 0
+        for item in items or []:
+            if not isinstance(item, Mapping):
+                continue
+            total += 1
+            withheld = [str(x) for x in (item.get("withheld_approval") or [])]
+            if withheld:
+                with_withheld += 1
+                tools.update(withheld)
+            rows.append({"index": item.get("index"),
+                         "line": str(item.get("line") or ""),
+                         "tools": withheld})
+        record = {
+            "ts": datetime.now().isoformat(timespec="seconds"),
+            "tasks": total,
+            "tasks_with_withheld": with_withheld,
+            "withheld_tools": sorted(tools),
+            "withheld_by_task": rows,
+        }
+        target = str(path or _WITHHELD_LEDGER_PATH)
+        parent = os.path.dirname(target)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(target, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        return True
+    except Exception as e:  # noqa: BLE001 旁路观测：失败不打断委派
+        logger.debug("[fan_out] 扣留台账写入失败（不影响委派）: %s", e)
+        return False
 
 #: 并发上限的合法下界（上界取 ``executor.DEFAULT_MAX_CONCURRENCY``）
 MIN_CONCURRENCY = 1
@@ -611,6 +664,10 @@ def _run_fan_out(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
         base["prompt_constraint"] = _prompt_constraint(
             assembly.prompt_source, assembly.prompt_note)
         prepared.append(base)
+
+    # 审批闸门观测（2026-12-12）：这一批扣下了什么，落一行台账再往下走。
+    #   「默认收窄是否长期保留」要看**扣留频率**，而它此前只活在返回体里（无分母、无历史）。
+    record_withheld_observation(prepared)
 
     # ── 步骤 5：构造委派上下文 + 分身配置（预算/超时逐任务透传给 ctx）──
     from agent.subagent.container import SubagentConfig

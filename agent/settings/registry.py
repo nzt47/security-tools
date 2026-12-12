@@ -1900,6 +1900,10 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "缓存命中 token 的计费比例（相对未命中输入价，只读）；默认 0.1，非法值回落默认"
        "（与 prometheus 的 cached 单价同口径）",
        owner="agent/observability/utc.py"),
+    _a("CP_UTC_CNY_PRICING", CAT_ORCHESTRATION, True,
+       "成本按 DeepSeek 官方人民币价目计费（高峰/空闲两档，改完立即生效）；"
+       "关闭后回落美元价目表（回滚开关）",
+       owner="agent/observability/utc.py"),
     _c("CP_UTC_ANCHOR_MODEL", CAT_ORCHESTRATION, None,
        "UTC 锚模型（成本口径基准，只读）；config.yaml 路径 llm.model"
        "（agent/observability/utc.py:356，docstring :325 自述三层优先级）",

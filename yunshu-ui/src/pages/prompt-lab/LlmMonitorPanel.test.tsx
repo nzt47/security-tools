@@ -63,6 +63,10 @@ beforeEach(() => {
     total_response_tokens: 340,
     total_tokens: 1540,
     estimated_cost_usd: 0.00042,
+    // 2026-12-12：面板改用真实账单口径（币种随模型价目）；USD 模型仍显示 $ 与（USD）
+    estimated_cost: 0.00042,
+    cost_cents: 0.042,
+    cost_currency: 'USD',
     max_records: 500,
     buffer_usage: '1/500',
     persisted: { file: 'llm_monitor_last.json', persisted_at: '2026-09-19 23:05:00' },
@@ -145,6 +149,13 @@ describe('需求③：LLM 通信监控（折叠面板 / Token 替代时间 / 会
     render(<LlmMonitorPanel />)
     expect(await screen.findByText('估算费用（USD）')).toBeTruthy()
     expect(screen.getAllByText(/0\.00042/).length).toBeGreaterThan(0)
+  })
+
+  it('估算费用按真实币种显示：DeepSeek 走人民币官方价目时是 ¥ + （CNY）', async () => {
+    h.stats = { ...h.stats, cost_currency: 'CNY', estimated_cost: 0.001592, cost_cents: 0.1592 }
+    render(<LlmMonitorPanel />)
+    expect(await screen.findByText('估算费用（CNY）')).toBeTruthy()
+    expect(screen.getAllByText(/¥0\.001592/).length).toBeGreaterThan(0)
   })
 })
 

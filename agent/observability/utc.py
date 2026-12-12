@@ -52,7 +52,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -307,6 +307,159 @@ def price_usd_per_1k(model: str) -> Dict[str, float]:
                 "output": float(entry.get("output", 0.0))}
     except (TypeError, ValueError) as e:
         raise UTCNormalizationError(f"模型单价非法 model={model!r} entry={entry!r}") from e
+
+
+# ════════════════════════════════════════════════════════════
+#  账单成本（真实币种）：DeepSeek 官方人民币价目（高峰 / 空闲两档）
+# ════════════════════════════════════════════════════════════
+
+#: 人民币计费开关（回滚用；关掉一律回落 USD 价目表）。**改完立即生效**（每次调用读 env）。
+ENV_CNY_PRICING = "CP_UTC_CNY_PRICING"
+
+#: 北京时间（DeepSeek 高峰时段的判定基准；官方口径按北京时间）
+BEIJING_TZ = timezone(timedelta(hours=8))
+#: 高峰窗口（北京时间，左闭右开）：周一至周五 9:00-12:00 / 14:00-18:00
+PEAK_WINDOWS = ((9.0, 12.0), (14.0, 18.0))
+
+
+def cny_pricing_enabled() -> bool:
+    """人民币计费是否启用（默认 True；非法值回落 True，口径不允许被坏配置静默改掉）"""
+    raw = str(os.getenv(ENV_CNY_PRICING) or "").strip().lower()
+    if not raw:
+        return True
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    logger.warning("%s=%r 非法，回落默认 True（人民币官方价目）", ENV_CNY_PRICING, raw)
+    return True
+
+
+def pricing_period(ts: Any = None) -> Dict[str, Any]:
+    """计费时段（北京时间）：peak / offpeak
+
+    ts 支持 epoch 秒、ISO 字符串（带/不带时区）、None=当前时刻。
+    无法解析的时间戳**按高峰计**并标 basis="unparsed_peak" —— 宁可高估不低估；
+    **法定节假日离线不可知，一律按工作日计**（同样偏保守）。
+    """
+    local: Optional[datetime] = None
+    basis = "now"
+    if ts is None:
+        local = datetime.now(BEIJING_TZ)
+    else:
+        basis = "ts"
+        try:
+            if isinstance(ts, (int, float)) and not isinstance(ts, bool):
+                local = datetime.fromtimestamp(float(ts), BEIJING_TZ)
+            else:
+                text = str(ts).strip()
+                if text.endswith("Z"):
+                    text = text[:-1] + "+00:00"
+                dt = datetime.fromisoformat(text)
+                if dt.tzinfo is None:
+                    # 仓内事件 ts 一律带 +08:00；无时区按北京时间解释，不按本机时区
+                    local = dt.replace(tzinfo=BEIJING_TZ)
+                else:
+                    local = dt.astimezone(BEIJING_TZ)
+        except (TypeError, ValueError):
+            local = None
+            basis = "unparsed_peak"
+    if local is None:
+        return {"period": "peak", "basis": "unparsed_peak", "local": ""}
+    hour = local.hour + local.minute / 60.0
+    is_peak = local.weekday() < 5 and any(a <= hour < b for a, b in PEAK_WINDOWS)
+    return {"period": "peak" if is_peak else "offpeak", "basis": basis,
+            "local": local.isoformat(timespec="seconds")}
+
+
+def _cny_price_table(model: str) -> Dict[str, Any]:
+    """人民币价目（惰性导入 cost_tracker，与 model_costs() 同一来源）"""
+    if not cny_pricing_enabled():
+        return {}
+    try:
+        from agent.model_router.cost_tracker import cny_prices
+        return cny_prices(model) or {}
+    except Exception as e:  # noqa: BLE001 价目不可用 → 回落 USD 表（不臆造 0 价）
+        logger.debug("人民币价目不可用，回落 USD 价目表: %s", e)
+        return {}
+
+
+def bill_cost(model: str = "", *, tokens_in: int = 0, tokens_out: int = 0,
+              cache_hit: bool = False,
+              prompt_cache_hit_tokens: int = 0,
+              prompt_cache_miss_tokens: int = 0,
+              ts: Any = None) -> Dict[str, Any]:
+    """**真实账单金额**（币种见 currency）：人民币价目优先，否则 USD 价目
+
+    与 normalize_cost 的分工：本函数回答「这一笔到底花了多少钱、什么币种」；
+    normalize_cost 仍是**跨模型可比指数**（USD 锚定），历史与趋势不改口径。
+
+    缓存口径：给了命中/未命中拆分就分别按官方**命中价 / 未命中价**计
+    （人民币价目有独立命中价，不再用 1/10 比例近似）；只有布尔 cache_hit 时，
+    命中按命中价计；USD 表无命中价 ⇒ 命中一律按 0 计（沿用 P7.1-18）。
+    """
+    hit = max(0, int(prompt_cache_hit_tokens or 0))
+    miss = max(0, int(prompt_cache_miss_tokens or 0))
+    tin = max(0, int(tokens_in or 0))
+    tout = max(0, int(tokens_out or 0))
+    split = bool(hit or miss)
+    table = _cny_price_table(model)
+    if table:
+        period = pricing_period(ts)
+        price = dict(table[period["period"]])
+        hit_price = float(price["input_hit"])
+        miss_price = float(price["input_miss"])
+        out_price = float(price["output"])
+        if split:
+            billable_in = miss + hit
+            cost_in = (hit / 1000.0) * hit_price + (miss / 1000.0) * miss_price
+        elif cache_hit:
+            billable_in = tin
+            cost_in = (tin / 1000.0) * hit_price
+        else:
+            billable_in = tin
+            cost_in = (tin / 1000.0) * miss_price
+        cost_out = (tout / 1000.0) * out_price
+        total_cents = (cost_in + cost_out) * 100.0
+        return {
+            "currency": "CNY",
+            "sku": str(table["sku"]),
+            "pricing_period": period["period"],
+            "period_basis": period["basis"],
+            "pricing_version": str(table["version"]),
+            "price_source": "deepseek_official_cny",
+            "unit_prices_cny_per_1k": {"input_hit": hit_price,
+                                       "input_miss": miss_price,
+                                       "output": out_price},
+            "billable_input_tokens": billable_in,
+            "billable_output_tokens": tout,
+            "cost_input_cents": round(cost_in * 100.0, 6),
+            "cost_output_cents": round(cost_out * 100.0, 6),
+            "cost_cents": round(total_cents, 6),
+        }
+    own = price_usd_per_1k(model)
+    if split:
+        billable_in = miss + int(round(hit * cached_price_ratio()))
+        billable_out = tout
+    else:
+        billable_in = 0 if cache_hit else tin
+        billable_out = 0 if cache_hit else tout
+    cost_in = (billable_in / 1000.0) * float(own["input"])
+    cost_out = (billable_out / 1000.0) * float(own["output"])
+    return {
+        "currency": "USD",
+        "sku": str(model or ""),
+        "pricing_period": "none",
+        "period_basis": "n/a",
+        "pricing_version": "model_costs_usd",
+        "price_source": "model_costs_usd",
+        "unit_prices_cny_per_1k": {},
+        "billable_input_tokens": billable_in,
+        "billable_output_tokens": billable_out,
+        "cost_input_cents": round(cost_in * 100.0, 6),
+        "cost_output_cents": round(cost_out * 100.0, 6),
+        "cost_cents": round((cost_in + cost_out) * 100.0, 6),
+    }
 
 
 def cached_price_ratio() -> float:
@@ -667,6 +820,12 @@ def record_cost(*, model: str = "", provider: str = "", source: str = "",
         retry_tokens_out=retry_tokens_out,
         shadow_overhead_ms=shadow_overhead_ms,
         shadow_overhead_cents=shadow_overhead_cents)
+    bill = bill_cost(
+        model, tokens_in=tokens_in, tokens_out=tokens_out,
+        cache_hit=cache_hit,
+        prompt_cache_hit_tokens=prompt_cache_hit_tokens,
+        prompt_cache_miss_tokens=prompt_cache_miss_tokens,
+        ts=ts)
     fields = ev.trace_fields()
     cid = correlation_id or fields.get("trace_id") or ""
     payload = {
@@ -681,6 +840,15 @@ def record_cost(*, model: str = "", provider: str = "", source: str = "",
         "error": str(error or "")[:200],
         "interaction_id": str(interaction_id or ""),
         **calc,
+        # ── 真实账单（币种见 currency；*_cents = 该币种的「分」）──
+        "currency": bill["currency"],
+        "cost_cents": bill["cost_cents"],
+        "cost_input_cents": bill["cost_input_cents"],
+        "cost_output_cents": bill["cost_output_cents"],
+        "pricing_period": bill["pricing_period"],
+        "period_basis": bill["period_basis"],
+        "pricing_version": bill["pricing_version"],
+        "price_source": bill["price_source"],
     }
     if extra:
         # 附加字段只能**新增**：既有一律以显式参数为准（防口径被悄悄改写）
@@ -712,6 +880,7 @@ def _empty_totals() -> Dict[str, Any]:
         "shadow_overhead_ms": 0.0,
         "shadow_overhead_cents": 0.0,
         "errors": 0,
+        "cost_cents_by_currency": {},
         "by_model": {},
         # 成本两栏（S8-04）：按 `source` 分桶，`_finalize()` 据此派生 business/judge
         "by_source": {},
@@ -734,6 +903,16 @@ def _fold(totals: Dict[str, Any], env: EventEnvelope) -> None:
         raw = norm = 0.0
     totals["cost_raw_cents"] += raw
     totals["cost_normalized_cents"] += norm
+    # ── 真实账单按币种分桶（USD / CNY 不混加：币种不同，分不是同一种分）──
+    try:
+        bill_cents = float(payload.get("cost_cents") or 0.0)
+    except (TypeError, ValueError):
+        bill_cents = 0.0
+    currency = str(payload.get("currency") or "USD").strip().upper() or "USD"
+    cur_bucket = totals["cost_cents_by_currency"].setdefault(
+        currency, {"cost_cents": 0.0, "calls": 0})
+    cur_bucket["cost_cents"] = round(cur_bucket["cost_cents"] + bill_cents, 6)
+    cur_bucket["calls"] += 1
     totals["llm_calls"] += 1
     totals["cache_hits"] += 1 if payload.get("cache_hit") else 0
     for field in ("tokens_in", "tokens_out", "billable_tokens_in",
@@ -865,6 +1044,17 @@ def _finalize(totals: Dict[str, Any], tasks: Dict[str, int]) -> Dict[str, Any]:
     out["shadow_overhead_ms"] = round(totals["shadow_overhead_ms"], 3)
     out["shadow_overhead_cents"] = round(totals["shadow_overhead_cents"], 6)
     out["cache_hit_rate"] = round(totals["cache_hits"] / calls, 6) if calls else None
+    # ── 真实账单（按币种；主币种 = 金额最大者，只作展示默认值，不用于跨币种相加）──
+    by_currency = {k: round(float(v.get("cost_cents") or 0.0), 6)
+                   for k, v in sorted(totals["cost_cents_by_currency"].items())}
+    out["cost_cents_by_currency"] = by_currency
+    out["cost_calls_by_currency"] = {
+        k: int(v.get("calls") or 0)
+        for k, v in sorted(totals["cost_cents_by_currency"].items())}
+    primary = (max(by_currency, key=lambda k: by_currency[k])
+               if by_currency else "")
+    out["cost_currency"] = primary
+    out["cost_cents"] = by_currency.get(primary, 0.0) if primary else 0.0
     out["by_model"] = {k: v for k, v in sorted(totals["by_model"].items())}
     # ── 成本两栏（S8-04；**新增字段，既有字段语义不变**）──────────────────
     columns = _cost_columns(totals)

@@ -939,9 +939,17 @@ def roi_view(*, days: int = 7, events_dir: Optional[str] = None,
         view = cost_daily_view(directory=events_dir)
         out["daily"] = {
             "date": view.get("date"),
-            # 【2026-12-12】成本事件的"分"是 **USD 分**（anchor 价目以美元计）⇒ 显式声明币种，
-            #   前端按 $ 显示；此前按 ¥ 显示，把 $41.6 显示成 ¥41.64。
-            "cost_currency": "USD",
+            # 【2026-12-12 二修】成本事件分两个口径，必须分别标币种：
+            #   · cost_cents：**真实账单**（DeepSeek = 人民币分，USD 模型 = 美元分，见 cost_currency）；
+            #   · cost_normalized_cents：**USD 锚定指数**（跨模型可比，不是账单）。
+            #   前端按 cost_currency 选 ¥ / $，两者不得相加。
+            "cost_currency": str(view.get("cost_currency") or "USD"),
+            "cost_cents": metric(
+                view.get("cost_cents"),
+                source="agent/observability/utc.py::utc_daily（cost 事件 cost_cents 按币种分桶）",
+                formula="Σ cost 事件 cost_cents（日内，币种见 cost_currency；USD/CNY 不混加）",
+                unit="cents", dataset=str(view.get("date") or "")),
+            "cost_cents_by_currency": view.get("cost_cents_by_currency") or {},
             "cost_normalized_cents": metric(
                 view.get("cost_normalized_cents"),
                 source="agent/observability/utc.py::utc_daily（COST_SOURCE_OF_TRUTH=events）",

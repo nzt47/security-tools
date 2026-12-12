@@ -33,23 +33,21 @@ def _events_dir() -> Path:
 
 
 def _iter_cost_events(dates: set[str]):
+    """遍历 cost 事件：**活动文件 events.jsonl + 按日归档分片**（两者都要）
+
+    【2026-12-12 修】此前只 glob 按日分片（events-YYYY-MM-DD.jsonl）⇒ 线上写的是
+    单文件 events.jsonl，当天与最近几天的账根本读不到（对账结果"看起来只有历史"）。
+    改为走 events.iter_events()（同一套文件发现 + event_id 去重），日期从事件 ts 取。
+    """
     d = _events_dir()
     if not d.is_dir():
         return
-    for path in sorted(d.glob("events-*.jsonl")):
-        day = path.stem.replace("events-", "")
+    from agent.observability.events import iter_events
+    for env in iter_events(types=["cost"], directory=str(d)):
+        day = str(getattr(env, "ts", "") or "")[:10]
         if dates and day not in dates:
             continue
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                ev = json.loads(line)
-            except (json.JSONDecodeError, ValueError):
-                continue
-            if ev.get("type") == "cost":
-                yield day, ev
+        yield day, {"type": env.type, "ts": env.ts, "payload": dict(env.payload or {})}
 
 
 def _observed_hit_ratio() -> float | None:
@@ -81,7 +79,9 @@ def build_report(dates: set[str]) -> dict:
     hit_ratio = _observed_hit_ratio()
     per_day = defaultdict(lambda: {"calls": 0, "tokens_in": 0, "tokens_out": 0,
                                    "ledger_cents": 0.0, "recalc_cents": 0.0,
-                                   "cached_aware_cents": 0.0, "models": defaultdict(int)})
+                                   "cached_aware_cents": 0.0,
+                                   "bill_cny_cents": 0.0, "bill_usd_cents": 0.0,
+                                   "models": defaultdict(int)})
     for day, ev in _iter_cost_events(dates):
         p = ev.get("payload") or {}
         ti = int(p.get("tokens_in") or 0)
@@ -102,6 +102,17 @@ def build_report(dates: set[str]) -> dict:
                                      prompt_cache_hit_tokens=hit,
                                      prompt_cache_miss_tokens=max(ti - hit, 0))
             row["cached_aware_cents"] += float(calc2["cost_normalized_cents"])
+        # 真实账单（DeepSeek 官方人民币价目，高峰/空闲按事件 ts 判；无拆分的按未命中价）
+        bill = U.bill_cost(
+            model, tokens_in=ti, tokens_out=to,
+            cache_hit=bool(p.get("cache_hit")),
+            prompt_cache_hit_tokens=int(p.get("prompt_cache_hit_tokens") or 0),
+            prompt_cache_miss_tokens=int(p.get("prompt_cache_miss_tokens") or 0),
+            ts=ev.get("ts"))
+        if bill["currency"] == "CNY":
+            row["bill_cny_cents"] += float(bill["cost_cents"])
+        else:
+            row["bill_usd_cents"] += float(bill["cost_cents"])
     out = {
         "events_dir": str(_events_dir()),
         "cached_price_ratio": ratio,
@@ -119,6 +130,9 @@ def build_report(dates: set[str]) -> dict:
             "cached_aware_usd": round(row["cached_aware_cents"] / 100.0, 4),
             "ledger_over_recalc": (round(row["ledger_cents"] / row["recalc_cents"], 2)
                                    if row["recalc_cents"] else None),
+            # 真实账单：人民币（DeepSeek 官方价目，元）与美元（非人民币模型，美元）
+            "bill_cny": round(row["bill_cny_cents"] / 100.0, 4),
+            "bill_usd": round(row["bill_usd_cents"] / 100.0, 4),
         }
     return out
 
@@ -142,15 +156,18 @@ def main(argv=None) -> int:
         print("没有找到任何 cost 事件（目录为空或日期过滤掉了）。")
         return 0
     print("")
-    print(f"{'日期':<12} {'调用':>5} {'输入tok':>12} {'输出tok':>9} {'台账$':>10} {'重算$':>10} {'折缓存$':>10} {'倍数':>7}")
+    print(f"{'日期':<12} {'调用':>5} {'输入tok':>12} {'输出tok':>9} {'台账$':>10} {'重算$':>10} {'折缓存$':>10} {'账单¥':>10} {'倍数':>7}")
     for day, row in report["days"].items():
         print(f"{day:<12} {row['calls']:>5} {row['tokens_in']:>12} {row['tokens_out']:>9} "
               f"{row['ledger_usd']:>10.4f} {row['recalc_usd']:>10.4f} "
-              f"{row['cached_aware_usd']:>10.4f} {str(row['ledger_over_recalc']):>7}")
+              f"{row['cached_aware_usd']:>10.4f} {row['bill_cny']:>10.4f} "
+              f"{str(row['ledger_over_recalc']):>7}")
     print("")
     print("说明：台账 = 事件流里已记账的 cost_normalized_cents（历史价目）；")
     print("      重算 = 用当前价目表 + 同批 token 重算（保守：全部按未命中价）；")
     print("      折缓存 = 再按观测命中率折算（历史事件没有 hit/miss 拆分，只能近似）。")
+    print("      账单¥ = 按 DeepSeek 官方人民币价目重算的真实账单（高峰/空闲按事件 ts 判；")
+    print("              法定节假日按工作日计，偏保守）；USD 模型走美元价目，不计入本列。")
     print("      历史行不会自己变；要不要补一条修正事件由 Owner 决定。")
     return 0
 

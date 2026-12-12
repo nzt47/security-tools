@@ -49,6 +49,68 @@ MODEL_COSTS = {
     "deepseek-chat": {"input": 0.00028, "output": 0.00042},
 }
 
+
+#: DeepSeek **官方人民币价目**（元 / 1k tokens；唯一来源 = 2026-12 官方价目页
+#: https://api-docs.deepseek.com/zh-cn/quick_start/pricing/ ）。
+#: 高峰时段 = 北京时间 周一至周五 9:00-12:00 / 14:00-18:00（不含中国法定节假日）；
+#: 空闲时段 = 高峰价的一半（官方口径）。法定节假日离线不可知 ⇒ 一律按高峰计
+#: （**偏保守**：宁可高估、不低估账单）。
+CNY_PRICING_VERSION = "deepseek_cny_2026-12"
+
+MODEL_COSTS_CNY = {
+    "deepseek-flash": {
+        "peak": {"input_hit": 0.00004, "input_miss": 0.002, "output": 0.008},
+        "offpeak": {"input_hit": 0.00002, "input_miss": 0.001, "output": 0.004},
+    },
+    "deepseek-v4-pro": {
+        "peak": {"input_hit": 0.0003, "input_miss": 0.009, "output": 0.027},
+        "offpeak": {"input_hit": 0.00015, "input_miss": 0.0045, "output": 0.0135},
+    },
+}
+
+#: 旧模型名 / 别名 → 现行 SKU（官方页脚注：旧名仍可调用，按 Flash 价格计费）
+CNY_MODEL_ALIASES = {
+    "deepseek-chat": "deepseek-flash",
+    "deepseek-v4-flash": "deepseek-flash",
+    "deepseek-v4-flash-vision-exp": "deepseek-flash",
+    "deepseek-reasoner": "deepseek-v4-pro",
+}
+
+
+def cny_priced_model(model: str) -> str:
+    """返回该模型适用的人民币价目 SKU；不在人民币价目内返回空串（不臆造价格）"""
+    name = str(model or "").strip().lower()
+    if not name:
+        return ""
+    if name in MODEL_COSTS_CNY:
+        return name
+    if name in CNY_MODEL_ALIASES:
+        return CNY_MODEL_ALIASES[name]
+    tail = name.rsplit("/", 1)[-1]          # 允许 deepseek/deepseek-flash 这类带前缀写法
+    if tail in MODEL_COSTS_CNY:
+        return tail
+    if tail in CNY_MODEL_ALIASES:
+        return CNY_MODEL_ALIASES[tail]
+    for sku in MODEL_COSTS_CNY:
+        if tail == sku or tail.startswith(sku + "-") or tail.startswith(sku + "."):
+            return sku
+    return ""
+
+
+def cny_prices(model: str) -> Dict[str, Any]:
+    """人民币价目（元 / 1k tokens）
+
+    Returns: 含 sku / peak / offpeak / version 的字典；非人民币模型返回空字典
+    """
+    sku = cny_priced_model(model)
+    if not sku:
+        return {}
+    entry = MODEL_COSTS_CNY[sku]
+    return {"sku": sku,
+            "peak": dict(entry["peak"]),
+            "offpeak": dict(entry["offpeak"]),
+            "version": CNY_PRICING_VERSION}
+
 #: 旧轨写入回滚开关（**默认关闭 = 停写**；Owner 裁定 D）
 ENV_LEGACY_WRITE = "CP_COST_LEGACY_LOG_WRITE"
 

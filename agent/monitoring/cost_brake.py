@@ -1077,7 +1077,10 @@ def cost_daily_view(*, day: Optional[str] = None, now: Optional[datetime] = None
         # ── 成本（utc.utc_daily 原样透传）──
         "cost_raw_cents": row.get("cost_raw_cents"),
         "cost_normalized_cents": row.get("cost_normalized_cents"),
-        "cost_effective_cents": round(effective, 6),
+        "cost_effective_cents": round(effective, 6),        # 真实账单（币种见 cost_currency）：与归一化指数（USD）分开报，不混加
+        "cost_currency": row.get("cost_currency"),
+        "cost_cents": row.get("cost_cents"),
+        "cost_cents_by_currency": row.get("cost_cents_by_currency"),
         "llm_calls": row.get("llm_calls"),
         "cache_hits": row.get("cache_hits"),
         "cache_hit_rate": row.get("cache_hit_rate"),

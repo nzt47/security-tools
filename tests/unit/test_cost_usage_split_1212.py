@@ -13,10 +13,16 @@ from __future__ import annotations
 
 import threading
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from agent.observability import utc as U
 from agent.observability.events import EventStore
+
+#: 固定高峰时刻（2026-12-14 周一 10:00 北京）：价目随时段变，用例必须钉死时段
+PEAK_TS = datetime(2026, 12, 14, 10, 0,
+                   tzinfo=timezone(timedelta(hours=8))).timestamp()
 
 
 def _store(tmp_path):
@@ -31,6 +37,7 @@ def _interaction(**kw):
         response_text="", response_full="", tool_calls=[], reasoning="",
         request_tokens=1000, response_tokens=0, total_tokens=1000,
         duration_ms=100.0, error="", retries=0, shadow_overhead_ms=0.0,
+        timestamp=PEAK_TS,
     )
     base.update(kw)
     return LLMInteraction(**base)
@@ -123,22 +130,27 @@ class TestStatsPreferUsage:
         ]
         st = self._monitor(recs).get_stats("s1")
         assert st["total_tokens"] == 30300          # 20000+200 + 10000+100
-        # 费用按**实际模型价目**逐条重算（deepseek-flash 0.00028/0.00042 每 1k + 命中 1/10 价）：
-        #   r1: 400 + 1960 = 2360 计费输入 + 200 输出；r2: 100 + 990 = 1090 + 100
-        #   = (2.36*0.00028 + 0.2*0.00042 + 1.09*0.00028 + 0.1*0.00042) / 1000 * 100 美分
-        assert st["estimated_cost_usd"] == pytest.approx(0.001092, rel=1e-3)
+        # 费用按**DeepSeek 官方人民币价目**逐条重算（高峰：命中 0.04/M、未命中 2/M、输出 8/M）：
+        #   r1: 19600 命中 + 400 未命中 + 200 输出 = 0.003184 元 = 0.3184 分
+        #   r2: 9900 命中 + 100 未命中 + 100 输出 = 0.001396 元 = 0.1396 分
+        assert st["cost_cents"] == pytest.approx(0.458, rel=1e-6)
+        assert st["estimated_cost"] == pytest.approx(0.00458, rel=1e-6)
         assert st["cost_basis"] == "usage"
-        assert st["cost_currency"] == "USD"
+        assert st["cost_currency"] == "CNY"
 
     def test_无usage时回落估算并标注(self):
         recs = [_interaction(request_tokens=1000, response_tokens=100)]
         st = self._monitor(recs).get_stats("s1")
         assert st["total_tokens"] == 1100
         assert st["cost_basis"] == "estimate"
-        assert st["estimated_cost_usd"] == pytest.approx(1000 * 0.15 / 1e6 + 100 * 0.60 / 1e6)
+        # 无 usage 时用本地估算 token，但价目仍是真实模型价（不回落占位价）：
+        #   1000 未命中输入 * 2/M + 100 输出 * 8/M = 0.0028 元
+        assert st["estimated_cost"] == pytest.approx(0.0028, rel=1e-6)
+        assert st["cost_currency"] == "CNY"
 
     def test_空会话的键集一致(self):
         st = self._monitor([]).get_stats("s1")
         assert st["cost_basis"] == "none"
-        assert st["cost_currency"] == "USD"
+        # 零样本不臆造币种（此前硬写 USD；人民币计费下不知道就是不知道）
+        assert st["cost_currency"] == ""
         assert st["estimated_cost_usd"] == 0.0

@@ -39,6 +39,11 @@ interface LlmStats {
   total_response_tokens?: number
   total_tokens?: number
   estimated_cost_usd?: number
+  /** 【2026-12-12】真实账单：DeepSeek 走官方人民币价目 ⇒ cost_currency=CNY、estimated_cost 为元 */
+  estimated_cost?: number
+  cost_cents?: number
+  cost_currency?: string
+  cost_by_currency?: Record<string, { cost_cents?: number; calls?: number }>
   buffer_usage?: string
   max_records?: number
   persisted?: { file?: string; persisted_at?: string; timestamp_full?: string; count?: number }
@@ -337,7 +342,10 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
         <div className="lm-stat-box"><b className="ok">{formatNum(stats?.total_request_tokens ?? 0)}</b><span>发送 Tokens</span></div>
         <div className="lm-stat-box"><b className="warn">{formatNum(stats?.total_response_tokens ?? 0)}</b><span>接收 Tokens</span></div>
         <div className="lm-stat-box"><b>{stats?.avg_duration_ms ?? 0}</b><span>平均耗时(ms)</span></div>
-        <div className="lm-stat-box"><b>${(stats?.estimated_cost_usd ?? 0).toFixed(6)}</b><span>估算费用（USD）</span></div>
+        <div className="lm-stat-box">
+          <b>{(stats?.cost_currency === 'CNY' ? '¥' : '$') + (stats?.estimated_cost ?? stats?.estimated_cost_usd ?? 0).toFixed(6)}</b>
+          <span>估算费用（{stats?.cost_currency || 'USD'}）</span>
+        </div>
       </div>
 
       <div className="pl-monitor-toolbar">

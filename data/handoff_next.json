@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-12T04:13:30+08:00",
+ "updated_at": "2026-12-12T11:30:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2122,11 +2122,19 @@
   },
   {
    "id": "history-cost-recalc-decision",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "历史 LLM 成本是否按新价目补修正事件（等 Owner 拍板；工具已就绪）",
    "criteria": "2026-12-12 修好 LLM 成本口径（usage 真值 + 缓存拆分 + deepseek 价目 + USD 标注）后，历史事件仍是旧价目：2026-12-10 台账 $42.42，按现价重算 $1.19、折观测命中率 98.16% 后 $0.14；10 月以来普遍虚高约 36 倍。历史行不会自动变，日归一成本/UTC/熔断的历史读数仍是旧值。",
-   "next": "用 python scripts/reconcile_llm_cost.py 出对照（只读）。若 Owner 选择重算：建议**追加**一条修正事件（source=cost.correction，写清原值/新值/依据），不改写既有事件（append-only 与审计链不能破）；同时把『按新价目』标注进日成本视图的口径说明。若不重算：在面板标注『口径切换日 2026-12-12，之前为价格锚定+兜底价』。"
+   "next": "用 python scripts/reconcile_llm_cost.py 出对照（只读）。若 Owner 选择重算：建议**追加**一条修正事件（source=cost.correction，写清原值/新值/依据），不改写既有事件（append-only 与审计链不能破）；同时把『按新价目』标注进日成本视图的口径说明。若不重算：在面板标注『口径切换日 2026-12-12，之前为价格锚定+兜底价』。 【2026-12-12 已完成】Owner 批准 append-only 修正：scripts/append_cost_correction.py 按日写一条 type=cost.correction（幂等键 cost:correction:<date>），63 天全部写入、第二次执行写 0 条；台账 $1449.58 / 人民币重算 ¥232.00（历史无命中拆分 ⇒ 全按未命中价，是上界）。既有 cost 事件未改写，日成本/UTC 历史读数保持原样。"
+  },
+  {
+   "id": "fanout-gate-withheld-ledger",
+   "status": "open",
+   "priority": "P3",
+   "title": "审批闸门「默认收窄」是否长期：先攒扣留频率再判",
+   "criteria": "withheld_approval 此前只活在 fan_out 返回体里，没有历史也没有分母 ⇒「默认收窄是否长期保留」只能靠记忆判断。2026-12-12 起每次 fan_out 调用写一行 data/monitoring/fan_out_withheld.jsonl（含没有扣留的那次，否则算不出频率）。",
+   "next": "攒 1-2 周后看 tasks_with_withheld / tasks 的比率与 withheld_tools 分布：若长期为 0，可评估恢复默认放宽；若集中在少数工具，按工具白名单处理；比率高且分散则维持默认收窄。台账在 DATA_NEVER（不进带走包），删文件即回滚。"
   }
  ]
 }
