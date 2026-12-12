@@ -731,13 +731,18 @@ export function ContextManagerBar() {
                   {/* 【2026-11-09】压缩复用对话前缀：紧挨「手动压缩」—— 按下去压什么、
                       这一次压缩怎么算钱，两个问题在同一处可见（开关中心是同一份登记表）。 */}
                   <CompressPrefixSwitch />
-                  <span className="ml-auto text-micro text-slate-600">压缩为写操作，需 FLASK_API_TOKEN</span>
                   {/* 【2026-12-12 Owner】空态移到首行最右：原本在卡片主体占一整行，把「最近压缩」的视线挤走；
-                      它说的只是「没记录」，属于卡头状态，不该占正文。 */}
-                  {recentCompactions.length === 0 && (
-                    <span className="text-micro text-slate-500" data-testid="compaction-empty">
+                      它说的只是「没记录」，属于卡头状态，不该占正文。
+                      实测坑（真机 556px 卡宽）：两段都用 ml-auto 时 hint 先吃掉自由空间、空态被挤到**第二行**左侧，
+                      所以空态时改用空态自己占 ml-auto（hint 不显示），才能真的落在首行最右。 */}
+                  {recentCompactions.length === 0 ? (
+                    // flex-1（basis 0）而不是 ml-auto：flex-wrap 下 max-content 装不进剩余宽度时
+                    // 整块会被换到**第二行**；basis 0 让它吃满剩余空间、文字内部换行，仍在首行右端。
+                    <span className="min-w-0 flex-1 text-right text-micro leading-tight text-slate-500" data-testid="compaction-empty">
                       — 本会话还没有压缩记录（没触发过 / 后端刚重启）
                     </span>
+                  ) : (
+                    <span className="ml-auto text-micro text-slate-600">压缩为写操作，需 FLASK_API_TOKEN</span>
                   )}
                 </div>
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">

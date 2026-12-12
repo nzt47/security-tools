@@ -358,8 +358,11 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     // 【2026-12-12 Owner】它属于卡头状态：必须在**第一行**里（不是卡片主体那一段）
     const firstRow = box.firstElementChild as HTMLElement
     expect(firstRow.contains(note)).toBe(true)
-    // 首行最右：提示语与空态同一行，空态排在它后面
-    expect(firstRow.textContent).toContain('需 FLASK_API_TOKEN')
+    // 首行最右：空态用 flex-1 + text-right（真机 556px 宽下 ml-auto 会被挤到第二行），
+    // 且不再与 token 提示争位置
+    expect(note.className).toContain('flex-1')
+    expect(note.className).toContain('text-right')
+    expect(firstRow.textContent).not.toContain('需 FLASK_API_TOKEN')
   })
 
   it('上下文已用卡片合并了本轮装配的事实（工具条数 / 预算丢弃 / 技能层 / 实测装配）', async () => {
