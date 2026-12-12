@@ -258,7 +258,7 @@ function KpiTile({
 }: {
   label: string
   metric?: import('@/lib/cpPanelsTypes').Metric
-  format?: 'number' | 'percent' | 'cents' | 'usd_cents' | 'ms'
+  format?: 'number' | 'percent' | 'cents' | 'usd_cents' | 'cny_cents4' | 'usd_cents4' | 'ms'
   icon?: React.ReactNode
 }) {
   return (
@@ -929,7 +929,7 @@ export function RoiPanel() {
               <KpiTile
                 label={'日成本（' + String(daily.cost_currency || 'USD') + '）'}
                 metric={daily.cost_cents as never}
-                format={String(daily.cost_currency || 'USD') === 'USD' ? 'usd_cents' : 'cents'}
+                format={String(daily.cost_currency || 'USD') === 'USD' ? 'usd_cents4' : 'cny_cents4'}
               />
               <KpiTile label="日/基线比" metric={daily.ratio as never} format="number" />
             </div>

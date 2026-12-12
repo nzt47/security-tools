@@ -243,7 +243,7 @@ export function MetricValue({
 }: {
   metric: Metric | null | undefined
   label?: string
-  format?: 'number' | 'percent' | 'cents' | 'usd_cents' | 'ms' | 'text'
+  format?: 'number' | 'percent' | 'cents' | 'usd_cents' | 'cny_cents4' | 'usd_cents4' | 'ms' | 'text'
   digits?: number
   unit?: string
   className?: string
@@ -264,6 +264,14 @@ export function MetricValue({
     // 【2026-12-12】成本事件里的分是 **USD 分**（anchor 价目以美元计），不能按人民币分显示
     case 'usd_cents':
       text = absent ? '—' : `$${((metric.value as number) / 100).toFixed(2)}`
+      break
+    // 【2026-12-12】日成本是「真实账单」，金额可以很小（一次对话约 ¥0.002）⇒ 两位小数会显示 0.00；
+    //   这里给四位小数。币种跟着事件的 currency 选，两个格式各自钉死符号。
+    case 'cny_cents4':
+      text = absent ? '—' : `¥${((metric.value as number) / 100).toFixed(4)}`
+      break
+    case 'usd_cents4':
+      text = absent ? '—' : `$${((metric.value as number) / 100).toFixed(4)}`
       break
     case 'ms':
       text = absent
