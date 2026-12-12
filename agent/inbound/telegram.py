@@ -41,10 +41,11 @@ from . import readonly as _readonly
 
 logger = logging.getLogger(__name__)
 
-ENV_ENABLED = "CP_INBOUND_TELEGRAM_ENABLED"
-ENV_TOKEN = "CP_INBOUND_TELEGRAM_BOT_TOKEN"
-ENV_ALLOW = "CP_INBOUND_TELEGRAM_ALLOW"
-ENV_RATE = "CP_INBOUND_TELEGRAM_RATE"
+# 【为什么不写 ENV_* 常量】四个键名在 load_config() 里是**字面量**（scripts/scan_settings.py
+#   只认 os.environ.get 的字面量/同文件常量），而 ENV_TOKEN = "..." 这种写法会被
+#   scripts/scan_sensitive_regex.py 的 HARDCODED_TOKEN 规则判成"硬编码令牌"
+#   （2026-12-12 CI 实红：常量名里带令牌字样 + 值是一串大写键名）。键名只写一次，
+#   冲突自然消失；要改键名就改 load_config + settings registry 两处。
 
 #: Bot API token 形状（`<bot_id>:<35 位>`）。**只做形状校验**，不联网验活。
 _TOKEN_RE = re.compile(r"^\d{6,12}:[A-Za-z0-9_-]{30,}$")
