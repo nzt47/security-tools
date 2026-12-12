@@ -138,6 +138,7 @@ class SessionManager:
         locale: str | None = None,
         project_id: str | None = None,
         agent: str | None = None,
+        line: str | None = None,
         session_id: str | None = None,
     ) -> dict:
         """创建新会话
@@ -152,6 +153,9 @@ class SessionManager:
                 get_session_workspace_dir 的优先级
             agent: 会话级智能体（分身名；空 = 母体）。语义 A：整段会话都由该分身回答
                 （模型与角色按 agent/subagent 的受控模板解析，见 _workbench_real_stream）
+            line: 会话级主线 id（空 = 跟随全局激活指针）。主线只影响**装配**
+                （prompt 片段 / 工具排序与上限 / 记忆 topics / 窗口默认），不是换身份；
+                只在新建会话时绑定，进行中不改（要换线请新建会话）
             session_id: 【2026-08-15 并发修复】显式指定会话 ID（请求级会话隔离，
                 外部调用方可通过该参数传入自定义 ID）。默认 None 自动生成。
 
@@ -190,6 +194,7 @@ class SessionManager:
             "locale": locale,
             "project_id": project_id,
             "agent": agent,
+            "line": (line or "").strip() or None,
         }
 
         session_dir = self._sessions_dir / session_id
@@ -429,6 +434,28 @@ class SessionManager:
                 return False
             self._write_index(index)
         self.update_session_metadata(session_id, agent=agent)
+        return True
+
+    def set_session_line(self, session_id: str, line: str | None) -> bool:
+        """设置/清除会话级主线（空 = 跟随全局激活指针）。
+
+        与 set_session_agent 同款：索引 + meta 同步写（list_sessions 读索引、
+        get_session_metadata 以 meta 优先；只写一处会让两处对不上）。
+        """
+        line = (line or "").strip() or None
+        with self._lock:
+            index = self._read_index()
+            found = False
+            for s in index:
+                if s.get("id") == session_id:
+                    s["line"] = line
+                    s["updated_at"] = datetime.now(timezone.utc).isoformat()
+                    found = True
+                    break
+            if not found:
+                return False
+            self._write_index(index)
+        self.update_session_metadata(session_id, line=line)
         return True
 
     def set_project_root_resolver(self, resolver) -> None:

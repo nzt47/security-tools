@@ -31,6 +31,7 @@ import {
   sessionGroupById,
   sessionProject,
   sessionAgent,
+  sessionLine,
   projectById,
 } from '@/api/endpoints';
 
@@ -48,6 +49,8 @@ export interface SessionMeta {
   project_id?: string | null;
   /** 本会话使用的分身名（null/缺失 = 母体） */
   agent?: string | null;
+  /** 本会话绑定的主线 id（null/缺失 = 跟随全局激活指针） */
+  line?: string | null;
   /** 标题来源（E1-4a）：manual 人工锁定 / auto 模型生成 / fallback 首条消息 / placeholder 占位 */
   title_source?: 'manual' | 'auto' | 'fallback' | 'placeholder' | null;
   /** 标题最近一次写入时间（ISO） */
@@ -164,6 +167,13 @@ export const sessionApi = {
     request<{ ok: boolean; agent: string | null }>(
       sessionAgent(id),
       { method: 'PUT', body: { agent } },
+    ),
+
+  /** 设置会话主线（null = 跟随全局）；后端只允许空会话改（已开始 ⇒ 409） */
+  setLine: (id: string, line: string | null) =>
+    request<{ ok: boolean; line: string | null }>(
+      sessionLine(id),
+      { method: 'PUT', body: { line } },
     ),
 
   /** 删除会话（后端同时删除会话目录与工作空间） */

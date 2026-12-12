@@ -653,14 +653,35 @@ class Orchestrator:
         # 【审计改进】参数传递埋点：记录 chat 入口收到的显式会话上下文，
         # 与 process.session_ctx / user_context.source 串联，便于排查参数传递是否正确
         logger.info(log_dict({'module_name': 'orchestrator', 'action': 'orchestrator.chat.session_ctx', 'session_id': session_id or getattr(self, '_session_id', 'default'), 'session_mgr_present': session_mgr is not None, 'message': '[chat] 显式传参: session_id=%s, session_mgr=%s' % (session_id or '(未传，回退实例)', '已传入' if session_mgr is not None else '未传入(回退实例)')}))
-        _autonomy_level = resolve_autonomy_level(
-            session_id=session_id or getattr(self, "_session_id", None))
-        with AutonomyContext(_autonomy_level):
-            result = self.process(
-                user_input,
-                session_id=session_id,
-                session_mgr=session_mgr,
-            )
+        # 【2026-12-12】会话级主线：本轮把会话绑定挂到上下文（prompt/工具/记忆/窗口四处同源），
+        #   结束后必须复位 —— 请求线程复用，不复位会让下一个会话继承上一个会话的线。
+        _line_token = None
+        try:
+            from agent.lines import set_session_line as _set_session_line
+            _session_line = ""
+            if session_mgr is not None and session_id:
+                try:
+                    _session_line = str((session_mgr.get_session_metadata(session_id) or {}).get("line") or "")
+                except Exception:  # noqa: BLE001 读不到元数据 ⇒ 跟随全局
+                    _session_line = ""
+            _line_token = _set_session_line(_session_line)
+        except Exception:  # noqa: BLE001 主线上下文不可用 ⇒ 保持全局口径
+            _line_token = None
+        try:
+            _autonomy_level = resolve_autonomy_level(
+                session_id=session_id or getattr(self, "_session_id", None))
+            with AutonomyContext(_autonomy_level):
+                result = self.process(
+                    user_input,
+                    session_id=session_id,
+                    session_mgr=session_mgr,
+                )
+        finally:
+            try:
+                from agent.lines import reset_session_line as _reset_session_line
+                _reset_session_line(_line_token)
+            except Exception:  # noqa: BLE001 复位失败不阻断响应
+                pass
         if isinstance(result, dict):
             # TASK-S11-03 R5：把本轮响应元数据按会话留存，供 HTTP 层读取转发。
             # 修复前 `chat()` 只取 text、**直接丢弃 metadata** ⇒ S10-03 把上下文告警

@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-12T16:10:00+08:00",
+ "updated_at": "2026-12-12T18:25:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2135,6 +2135,22 @@
    "title": "审批闸门「默认收窄」是否长期：先攒扣留频率再判",
    "criteria": "withheld_approval 此前只活在 fan_out 返回体里，没有历史也没有分母 ⇒「默认收窄是否长期保留」只能靠记忆判断。2026-12-12 起每次 fan_out 调用写一行 data/monitoring/fan_out_withheld.jsonl（含没有扣留的那次，否则算不出频率）。",
    "next": "攒 1-2 周后看 tasks_with_withheld / tasks 的比率与 withheld_tools 分布：若长期为 0，可评估恢复默认放宽；若集中在少数工具，按工具白名单处理；比率高且分散则维持默认收窄。台账在 DATA_NEVER（不进带走包），删文件即回滚。"
+  },
+  {
+   "id": "session-line-binding",
+   "status": "done",
+   "priority": "P2",
+   "title": "会话级主线：只读显示 + 空会话绑定 + 派发继承",
+   "criteria": "母体主线原为全局激活指针；会话页只能选智能体，不能选装配档。",
+   "next": "2026-12-12 交付：SessionManager.line + POST/PUT 路由（空会话才可改，409 session_started） + lines ContextVar（显式 > 会话 > 全局）+ Orchestrator.chat finally 复位 + fan_out 继承 + SessionLineMenu（显示/选择，含工具上限/窗口/记忆主题）。用例：后端 7 条、前端 3 条。不做进行中切换（记忆 topics 与缓存前缀会跳变）。"
+  },
+  {
+   "id": "session-line-usage-watch",
+   "status": "open",
+   "priority": "P3",
+   "title": "会话主线用了一周后再判：要不要做中途切换 / 主线级预算",
+   "criteria": "当前只允许空会话绑定；若实际使用中「新建会话才能换线」成本太高，再评估中途切换（需要同时解决：记忆 topics 跳变提示、system prompt 片段变化导致的缓存前缀失效、审计字段）。",
+   "next": "观察 1-2 周：看有多少会话绑定了非全局主线、绑定后是否真的用到该线的工具/话题。"
   }
  ]
 }

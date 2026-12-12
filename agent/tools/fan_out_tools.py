@@ -328,9 +328,20 @@ def _allow_approval_tools_default() -> bool:
 
 
 def _resolve_line(line_id: str, registry: Any) -> str:
-    """解析任务生效主线：显式 ``line`` 优先，其次全局激活指针；都没有 → ``""``"""
+    """解析任务生效主线：显式 ``line`` > **会话绑定** > 全局激活指针；都没有 → ``""``
+
+    为什么要有会话这一层：母体若绑定了主线，派出去的分身必须落同一条线，否则
+    同一会话里母体跑 A 线、分身跑全局 B 线，两套装配在 trace 上说不清。
+    """
     if line_id:
         return line_id
+    try:
+        from agent.lines import current_session_line as _current_line
+        _session_line = _current_line()
+        if _session_line:
+            return str(_session_line)
+    except Exception:  # noqa: BLE001 取不到会话主线 ⇒ 回退全局
+        pass
     try:
         return str(registry.get_active() or "")
     except Exception as e:  # noqa: BLE001  激活指针读不到按「未装线」处理

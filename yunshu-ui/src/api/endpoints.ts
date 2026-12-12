@@ -236,6 +236,8 @@ export const projectById = (id: string) => `/api/projects/${encodeURIComponent(i
 export const sessionProject = (id: string) => `/api/sessions/${encodeURIComponent(id)}/project`;
 /** 会话使用的分身（PUT 设置 / 传 null 回到母体） */
 export const sessionAgent = (id: string) => `/api/sessions/${encodeURIComponent(id)}/agent`;
+// 【2026-12-12】会话级主线（只影响装配：prompt 片段 / 工具排序与上限 / 记忆 topics / 窗口默认）
+export const sessionLine = (id: string) => `/api/sessions/${encodeURIComponent(id)}/line`;
 
 // ═══════════════════════════════════════════════════════════════
 //  计划模式（/api/plan-mode/*，E1-1）

@@ -25,10 +25,50 @@ from .skillpack import SkillPack, resolve_skill_pack, unrestricted_pack
 logger = logging.getLogger(__name__)
 
 
+try:
+    from contextvars import ContextVar as _ContextVar
+    _SESSION_LINE_CTX = _ContextVar("yunshu_session_line", default=None)
+except Exception:  # noqa: BLE001 极端环境没有 contextvars ⇒ 视为跟随全局
+    _SESSION_LINE_CTX = None
+
+
+def set_session_line(line_id: Optional[str]):
+    """把「本会话的主线」挂到当前请求/本轮上下文；返回 token 供 reset"""
+    if _SESSION_LINE_CTX is None:
+        return None
+    return _SESSION_LINE_CTX.set((str(line_id or "")).strip() or None)
+
+
+def reset_session_line(token) -> None:
+    """恢复上一层上下文（token 来自 set_session_line；异常一律吞掉）"""
+    if _SESSION_LINE_CTX is None or token is None:
+        return
+    try:
+        _SESSION_LINE_CTX.reset(token)
+    except Exception:  # noqa: BLE001 token 跨上下文 reset 会抛
+        return
+
+
+def current_session_line() -> Optional[str]:
+    """当前请求/本轮绑定的主线（没有 ⇒ None，调用方回退全局激活指针）"""
+    if _SESSION_LINE_CTX is None:
+        return None
+    return _SESSION_LINE_CTX.get()
+
+
 def resolve_line_id(explicit: Optional[str] = None) -> Optional[str]:
-    """解析本次生效的主线 id：显式 > 全局激活指针 > None"""
+    """解析本次生效的主线 id：显式 > 会话绑定 > 全局激活指针 > None
+
+    【为什么会话绑定排第二】主线在四处被读取（prompt 片段 / 工具装配 / 记忆 topics /
+    窗口默认）；逐处加 session 参数要改十几条调用链，任何一处漏改都会让「会话选了线、
+    实际没生效」。会话绑定挂在请求上下文里（见 set_session_line），这四处读
+    resolve_line_id() 就自动一致；背景任务没有上下文 ⇒ 跟随全局。
+    """
     if explicit:
         return explicit
+    session_line = current_session_line()
+    if session_line:
+        return session_line
     try:
         return get_line_registry().get_active()
     except Exception as e:  # noqa: BLE001

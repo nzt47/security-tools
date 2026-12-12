@@ -753,7 +753,18 @@ def api_sessions_create():
         _err = _agent_exists(agent)
         if _err:
             return jsonify({"error": _err}), 404
-    session = _session_mgr.create_session(title=title, project_id=project_id, agent=agent)
+    # 【2026-12-12】会话级主线：新会话可绑定（null/空 = 跟随全局激活指针）
+    line = (data.get("line") or "").strip() or None
+    if line is not None:
+        try:
+            from agent.lines import get_line_registry as _get_lines
+            _line_profile = _get_lines().load(line)
+        except Exception:  # noqa: BLE001 档案读不到按不存在处理
+            _line_profile = None
+        if _line_profile is None or not getattr(_line_profile, "enabled", False):
+            return jsonify({"error": "主线不存在或已停用"}), 404
+    session = _session_mgr.create_session(title=title, project_id=project_id,
+                                          agent=agent, line=line)
     logger.info("通过 Web 界面创建新会话: %s（项目 %s，智能体 %s）",
                 session["id"], project_id or "无", agent or "母体")
     return jsonify(session), 201
@@ -838,6 +849,40 @@ def api_sessions_set_agent(session_id):
         return jsonify({"error": "会话不存在"}), 404
     logger.info("会话 %s 智能体: %s", session_id, agent or "母体")
     return jsonify({"ok": True, "agent": agent})
+
+
+@bp.route("/api/sessions/<session_id>/line", methods=["PUT"])
+@_require_token
+def api_sessions_set_line(session_id):
+    """设置/清除会话级主线：body {line: string|null}；null/空 = 跟随全局。
+
+    【为什么只允许空会话改】主线改的是**装配口径**（prompt 片段 / 工具排序与上限 /
+    记忆 topics / 窗口默认）：进行中换线会让「它突然不记得」「缓存前缀失效一次」这类
+    变化无人解释 ⇒ 本版只在会话还没有消息时允许设置，要换线请新建会话。
+    """
+    from app_server import _session_mgr, logger
+    if not _session_mgr.get_session(session_id):
+        return jsonify({"error": "会话不存在"}), 404
+    line = str((request.get_json(silent=True) or {}).get("line") or "").strip() or None
+    if line is not None:
+        try:
+            from agent.lines import get_line_registry as _get_lines
+            _line_profile = _get_lines().load(line)
+        except Exception:  # noqa: BLE001 档案读不到按不存在处理
+            _line_profile = None
+        if _line_profile is None or not getattr(_line_profile, "enabled", False):
+            return jsonify({"error": "主线不存在或已停用"}), 404
+    try:
+        _msgs = _session_mgr.get_messages(session_id, limit=1) or []
+    except Exception:  # noqa: BLE001 读不到消息按空会话处理（不因读失败放开限制）
+        _msgs = []
+    if _msgs:
+        return jsonify({"error": "会话已开始，不能改主线；请新建会话后选择",
+                        "code": "session_started"}), 409
+    if not _session_mgr.set_session_line(session_id, line):
+        return jsonify({"error": "会话不存在"}), 404
+    logger.info("会话 %s 主线: %s", session_id, line or "跟随全局")
+    return jsonify({"ok": True, "line": line})
 
 
 @bp.route("/api/sessions/current", methods=["POST"])

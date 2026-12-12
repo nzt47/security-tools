@@ -26,6 +26,7 @@ import { HistoryDrawer } from '../components/workbench/panels/HistoryDrawer'
 import HandoffPanel from './panels/HandoffPanel'
 import { SubagentMenu } from '../components/workbench/chat/SubagentMenu'
 import { SessionAgentMenu } from '../components/workbench/chat/SessionAgentMenu'
+import { SessionLineMenu } from '../components/workbench/chat/SessionLineMenu'
 import { BackgroundTasksMenu } from '../components/workbench/chat/BackgroundTasksMenu'
 import { LlmHealthMenu } from '../components/workbench/chat/LlmHealthMenu'
 import { SessionMoreMenu } from '../components/workbench/chat/SessionMoreMenu'
@@ -480,6 +481,14 @@ export default function WorkbenchChatPage() {
     [sessionId],
   )
 
+  /** 会话主线切换成功 → 同步会话列表本地状态（与 GET /api/sessions 对齐） */
+  const handleLineChange = useCallback(
+    (line: string | null) => {
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? { ...s, line } : s)))
+    },
+    [sessionId],
+  )
+
   // 右键选中文本 → 「生成技能要求」
   const openFromSelection = () => {
     if (!ctx) return
@@ -563,6 +572,13 @@ export default function WorkbenchChatPage() {
               sessionId={sessionId || null}
               agent={activeSession?.agent ?? null}
               onChanged={handleAgentChange}
+            />
+            {/* 本会话主线：只影响装配（prompt/工具/记忆/窗口），不是换身份；空会话才可改 */}
+            <SessionLineMenu
+              sessionId={sessionId || null}
+              line={activeSession?.line ?? null}
+              messageCount={activeSession?.message_count ?? 0}
+              onChanged={handleLineChange}
             />
             {/* 子代理：展示并选择当前任务委托的子代理 */}
             <SubagentMenu defaultTask={lastUserMsg} />
