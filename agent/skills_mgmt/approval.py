@@ -24,7 +24,10 @@
 
 【配置（.env，全部带默认值）】
     APPROVAL_ENABLED              审批总开关，默认 1（开启）
-    APPROVAL_RECORDS_PATH         审批记录 JSONL 路径，默认 agent/data/approval_records.jsonl
+    APPROVAL_RECORDS_PATH         审批记录 JSONL 路径，默认 data/approval_records.jsonl（仓库根）
+                              【2026-12-12】此前注释写成 agent/data/...，与代码默认不符；
+                              本机 .env 据此把它覆盖到另一份文件，导致
+                              「消息中心报待审批、收件箱看不到」（见口径 §36）。
 
 【TASK-S4-01 Actor 矩阵接线（v7.2 §7.0 / §5.7⑦）】
     审批入口加 **执行体校验**（`agent/security/actor_matrix.py` 为唯一权威表）：

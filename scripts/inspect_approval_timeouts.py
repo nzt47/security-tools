@@ -26,7 +26,18 @@ import sys
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-DEFAULT_PATH = os.path.join("agent", "data", "approval_records.jsonl")
+#: 与审批流**同一解析**（APPROVAL_RECORDS_PATH 优先，否则仓库默认 data/）。
+#  【2026-12-12】原写死 agent/data/...；台账已并回 data/（scripts/migrate_approval_ledger.py），
+#  写死会让本探针永远读到一个已改名的旧文件。
+def _default_path() -> str:
+    try:
+        from agent.skills_mgmt.approval import _env_records_path
+        return str(_env_records_path())
+    except Exception:  # noqa: BLE001 解析失败退回历史默认
+        return os.path.join("data", "approval_records.jsonl")
+
+
+DEFAULT_PATH = _default_path()
 #: 终态（不在这些里的都算「未决待办」）
 TERMINAL_STATES = ("approved", "rejected", "auto_approved", "denied", "done")
 TIMEOUT_MARK = "超时未审批"
