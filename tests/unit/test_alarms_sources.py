@@ -159,6 +159,29 @@ def test_审批台账缺失不编告警(env):
     assert src.approval_rows() == []
 
 
+def test_审批提醒跟随_APPROVAL_RECORDS_PATH(tmp_path, monkeypatch):
+    """消息中心与审批收件箱必须是**同一个文件**（2026-12-12 幽灵待办实伤）。
+
+    实伤：.env 把 APPROVAL_RECORDS_PATH 指到 agent/data/...，服务端（含收件箱）
+    读写那一份；而本模块写死 data/... ⇒ 消息中心报 1 条待审批、收件箱永远看不到。
+    """
+    monkeypatch.setattr(src, "CONFIG_PATH", str(tmp_path / "sources.json"))
+    default_file = tmp_path / "default.jsonl"
+    monkeypatch.setattr(src, "APPROVAL_RECORDS", str(default_file))
+    # 让"是否被显式覆盖"的判定看到这两个是同一个默认值 ⇒ 走 env 解析分支
+    monkeypatch.setattr(src, "_DEFAULT_APPROVAL_RECORDS", str(default_file))
+    _write(default_file, [_approval("pending_review", datetime.now() - timedelta(hours=1))])
+
+    other = tmp_path / "agent_data.jsonl"
+    monkeypatch.setenv("APPROVAL_RECORDS_PATH", str(other))
+    assert src.approval_rows() == [], "env 指向的文件里没有待办 ⇒ 不许报默认文件里的单"
+
+    _write(other, [_approval("pending_review", datetime.now() - timedelta(hours=2))])
+    rows = src.approval_rows()
+    assert len(rows) == 1 and "1 条待办" in rows[0]["title"]
+    assert rows[0]["source"].endswith("agent_data.jsonl"), "来源要写真实读面"
+
+
 def _make_feedback_db(path, rows):
     con = sqlite3.connect(str(path))
     con.execute("CREATE TABLE feedback (id INTEGER PRIMARY KEY AUTOINCREMENT,"

@@ -52,6 +52,41 @@ ZERO_TOKEN = os.path.join(_REPO_ROOT, "data", "maintenance", "zero_token_pending
 P5_DAILY = os.path.join(_REPO_ROOT, "data", "session_events", "_shadow_daily.json")
 #: B 档（2026-12-03）新增的四类既有落盘
 APPROVAL_RECORDS = os.path.join(_REPO_ROOT, "data", "approval_records.jsonl")
+#: 内置默认（用于判定 APPROVAL_RECORDS 是否被显式覆盖）
+_DEFAULT_APPROVAL_RECORDS = APPROVAL_RECORDS
+
+
+def _display_path(path: str) -> str:
+    """给告警 detail 用的路径：仓库内用相对路径，仓外保留绝对路径。"""
+    try:
+        rel = os.path.relpath(path, _REPO_ROOT)
+    except (TypeError, ValueError):
+        return str(path)
+    return rel.replace(chr(92), "/") if not rel.startswith("..") else str(path).replace(chr(92), "/")
+
+
+def _approval_records_path() -> str:
+    """审批台账路径 —— 与审批流同一解析（APPROVAL_RECORDS_PATH 优先）。
+
+    【为什么不能写死 data/approval_records.jsonl】2026-12-12 实伤：本机 .env 把
+    APPROVAL_RECORDS_PATH 指到 agent/data/approval_records.jsonl，服务端（含审批收件箱 /
+    工具闸门）读写的是那一份；而本模块写死仓库默认路径 ⇒ 消息中心报「有 1 条待审批」，
+    收件箱里永远看不到（写侧与读侧不是同一个文件）。
+
+    提醒必须与收件箱同一个真源：提醒没有可执行对象就是幽灵待办。
+    未配置该 env 时保持旧行为（也兼容单测 monkeypatch APPROVAL_RECORDS）。
+    """
+    if APPROVAL_RECORDS != _DEFAULT_APPROVAL_RECORDS:
+        return APPROVAL_RECORDS  # 显式覆盖优先（单测隔离 / 调用方指定）
+    raw = str(os.environ.get("APPROVAL_RECORDS_PATH", "") or "").strip()
+    if not raw:
+        return APPROVAL_RECORDS
+    try:
+        from agent.skills_mgmt.approval import _env_records_path
+        return str(_env_records_path())
+    except Exception as e:  # noqa: BLE001 解析失败 ⇒ 退回默认（旧行为）
+        logger.debug("[alarms] 审批台账路径解析失败，按默认: %s", e)
+        return APPROVAL_RECORDS
 FEEDBACK_DB = os.path.join(_REPO_ROOT, "data", "feedback", "feedback.db")
 SUBAGENT_RUNS = os.path.join(_REPO_ROOT, "data", "subagent_runs.json")
 
@@ -375,7 +410,8 @@ def approval_rows() -> Optional[List[Dict[str, Any]]]:
     【为什么排除 inline_chat】对话内审批已经在对话框里弹过（审批面标记
     payload.origin=inline_chat），再提醒一次等于重复打扰。
     """
-    rows = _read_tail(APPROVAL_RECORDS, APPROVAL_SCAN_LINES)
+    path = _approval_records_path()
+    rows = _read_tail(path, APPROVAL_SCAN_LINES)
     if rows is None:
         return []  # 台账还没生成 = 从没有待办
     fresh: List[Dict[str, Any]] = []
@@ -405,7 +441,8 @@ def approval_rows() -> Optional[List[Dict[str, Any]]]:
         "title": "[待审批] %d 条待办（24 小时内新挂）" % len(fresh),
         "detail": detail[:400],
         "subject": "approval",
-        "source": "data/approval_records.jsonl",
+        # 写真实读面（含 .env 覆盖后的路径），别再让人以为来源恒为 data/...
+        "source": _display_path(path),
     }]
 
 
