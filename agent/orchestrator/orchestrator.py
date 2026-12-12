@@ -3493,6 +3493,8 @@ class Orchestrator:
         # 【不易】`_tool_defs is None` 表示**未定稿**：无 LLM（下方走离线兜底，
         # 提示词不出网）或定稿失败时保持修复前的默认渲染口径，绝不因此抛穿主链路。
         _tool_defs = None
+        # 【2026-12-12】本轮 shadow 计划（prune_tool_defs 回填）；只在 shadow 模式下非空
+        _shadow_plan = None
         if self._llm:
             try:
                 from agent import tools as _tools
@@ -3527,11 +3529,14 @@ class Orchestrator:
                 try:
                     from agent.tool_schema_pruner import prune_tool_defs
                     _orig_tool_count = len(_tool_defs)
+                    _prune_ctx = {"selected_tools": list(_whitelist or [])}
                     _tool_defs = prune_tool_defs(
                         _tool_defs,
-                        intent_context={"selected_tools": list(_whitelist or [])},
+                        intent_context=_prune_ctx,
                         budget_order=_whitelist,
                     ) or _tool_defs
+                    _plan = _prune_ctx.get("prune_plan")
+                    _shadow_plan = _plan if isinstance(_plan, dict) else None
                     _pruned_count = _orig_tool_count - len(_tool_defs)
                     logger.info(log_dict({'module_name': 'orchestrator', 'action': 'orchestrator._call_llm.schema_prune', 'message': '[SchemaPruner] 工具数 %d → %d (移除 %d 个工具级 deprecated)' % (_orig_tool_count, len(_tool_defs), _pruned_count)}))
                 except Exception as _spe:
@@ -3855,6 +3860,14 @@ class Orchestrator:
                                     "content": _tool_summary[:2000],
                                 })
                             self._set_turn_state(_turn_key, tool_steps=_current_steps)
+                            # 【2026-12-12】shadow 观测落盘（P1）：台账此前**没有生产调用方**（9 行全是探针写的）
+                            #   ⇒ 7/14 判据永远到不了。这里在「本轮真的调了工具」之后记一行：
+                            #   若按预算会裁谁 × 本轮调了谁；纯文本轮不记（否则把判据刷成一堆 safe）。
+                            try:
+                                from agent.capregistry.pruning import record_round_from_steps as _rec_shadow
+                                _rec_shadow(plan=_shadow_plan, steps=_current_steps)
+                            except Exception:  # noqa: BLE001 旁路观测，绝不影响对话
+                                pass
                             _working.append({
                                 "role": "assistant", "content": _msg_content_clean,
                                 "tool_calls": _assistant_tc,
@@ -3915,6 +3928,12 @@ class Orchestrator:
                         })
 
                     self._set_turn_state(_turn_key, tool_steps=_current_steps)
+                    # 【2026-12-12】shadow 观测落盘（P1）：同 DSML 分支，一行台账/轮（只记有工具调用的轮次）
+                    try:
+                        from agent.capregistry.pruning import record_round_from_steps as _rec_shadow
+                        _rec_shadow(plan=_shadow_plan, steps=_current_steps)
+                    except Exception:  # noqa: BLE001 旁路观测，绝不影响对话
+                        pass
                     _working.append({
                         "role": "assistant", "content": _msg.content,
                         "tool_calls": _assistant_tc,

@@ -81,6 +81,7 @@ __all__ = [
     "shadow_ledger_path",
     "shadow_verdict",
     "record_shadow_observation",
+    "record_round_from_steps",
     "read_shadow_observations",
 ]
 
@@ -652,6 +653,48 @@ def record_shadow_observation(*, budget: int = 0, tool_count: int = 0,
         _trim_shadow_ledger(target)
         return record
     except Exception:  # noqa: BLE001 观测失败绝不影响对话
+        return None
+
+
+def record_round_from_steps(*, plan: Optional[Mapping[str, Any]] = None,
+                            steps: Optional[Iterable[Any]] = None,
+                            source: str = "chat",
+                            path: Optional[Any] = None,
+                            now: Optional[float] = None,
+                            ) -> Optional[Dict[str, Any]]:
+    """从**本轮 steps**里取真实调用过的工具，连同 shadow 计划落一行台账。
+
+    【为什么需要它（2026-12-12）】台账上线（12-10）后一直**没有生产调用方**：
+    9 行全是探针写的（used_tools 全 None）⇒ 判据「≥14 轮 would_drop 恒空」永远到不了，
+    「继续攒」实际上没在攒。真正的观测点是编排器每轮：那里同时握着
+      ① 本轮 shadow 计划（钳制前会裁谁），② 本轮真的执行了哪些工具。
+    本函数把两者对拍成一行，判定沿用 shadow_verdict（同一口径，不另算一套）。
+
+    Args:
+        plan: BudgetPlan.to_dict()（必须带 shadow=True；真裁的轮次不记）
+        steps: 编排器的 _current_steps（tool_call / tool_result 交替）
+        source/path/now: 来源标注与用例注入点
+
+    Returns:
+        落盘记录；**不是 shadow 轮 / 本轮没调工具 / 任何异常** 一律 None ——
+        纯文本轮没有用量可对拍，记进去会把判据刷成一堆无意义的 safe。
+    """
+    try:
+        if not isinstance(plan, Mapping) or not plan.get("shadow"):
+            return None
+        used = [str(s.get("tool") or "") for s in (steps or ())
+                if isinstance(s, Mapping) and s.get("type") == "tool_call" and s.get("tool")]
+        if not used:
+            return None
+        dropped = [str(x) for x in (plan.get("dropped") or [])]
+        return record_shadow_observation(
+            budget=int(plan.get("budget_tokens") or 0),
+            tool_count=int(plan.get("kept_count") or 0) + len(dropped),
+            would_drop=dropped,
+            used_tools=used,
+            used_tokens=int(plan.get("used_tokens") or 0),
+            source=source, path=path, now=now)
+    except Exception:  # noqa: BLE001 旁路观测，绝不影响对话
         return None
 
 

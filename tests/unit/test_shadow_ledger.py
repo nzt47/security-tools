@@ -253,3 +253,60 @@ def test_退出码_未达为1_soft为0(tmp_path, monkeypatch):
 def test_退出码_天数越界为2():
     assert R.main(["--days", "0"]) == 2
     assert R.main(["--days", "999"]) == 2
+
+
+# ── 编排器每轮接入（2026-12-12）───────────────────────────────
+#
+# 台账 12-10 上线后一直**没有生产调用方**：9 行全是探针写的（used_tools 全 None）⇒
+# 「≥14 轮 would_drop 恒空」永远到不了。下面是接入点的契约：
+#   · 只有 shadow 轮 + 本轮真的调了工具，才写一行（纯文本轮不记，否则判据被刷成 safe）；
+#   · 判定沿用 shadow_verdict，不另算一套；
+#   · 真实调用工具 ∩ 会裁工具 ⇒ counterexample（这正是闸门要拦的那一类）。
+
+
+def _plan(shadow=True, dropped=(), budget=12000, kept=35, used_tokens=9000):
+    return {"shadow": shadow, "dropped": list(dropped), "budget_tokens": budget,
+            "kept_count": kept, "used_tokens": used_tokens}
+
+
+def _steps(*names):
+    out = []
+    for i, name in enumerate(names):
+        out.append({"type": "tool_call", "tool": name, "args": {}, "id": f"c{i}"})
+        out.append({"type": "tool_result", "tool": name, "id": f"c{i}",
+                    "status": "success", "summary": ""})
+    return out
+
+
+def test_每轮接入_把本轮真调用的工具写进台账(tmp_path):
+    target = tmp_path / "ledger.jsonl"
+    rec = P.record_round_from_steps(plan=_plan(dropped=["compress"]),
+                                    steps=_steps("read_file"), path=target)
+    assert rec is not None
+    assert rec["used_tools_count"] == 1 and rec["verdict"] == "safe"
+    assert rec["budget"] == 12000
+    assert rec["tool_count"] == 36          # kept 35 + dropped 1
+    on_disk = json.loads(target.read_text(encoding="utf-8").strip())
+    assert on_disk["used_tools_count"] == 1
+
+
+def test_每轮接入_真用到会裁的工具就是反例(tmp_path):
+    target = tmp_path / "ledger.jsonl"
+    rec = P.record_round_from_steps(plan=_plan(dropped=["read_spill"]),
+                                    steps=_steps("read_spill"), path=target)
+    assert rec["verdict"] == "counterexample"
+    assert rec["used_dropped"] == ["read_spill"]
+
+
+def test_每轮接入_非shadow轮不记(tmp_path):
+    target = tmp_path / "ledger.jsonl"
+    assert P.record_round_from_steps(plan=_plan(shadow=False, dropped=["compress"]),
+                                     steps=_steps("compress"), path=target) is None
+    assert not target.exists()
+
+
+def test_每轮接入_纯文本轮不记_否则判据被刷成safe(tmp_path):
+    target = tmp_path / "ledger.jsonl"
+    assert P.record_round_from_steps(plan=_plan(dropped=["compress"]),
+                                     steps=[], path=target) is None
+    assert not target.exists()
