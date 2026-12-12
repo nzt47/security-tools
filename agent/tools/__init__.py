@@ -572,6 +572,20 @@ def call(*args, **params) -> Any:
     if _injection_denied is not None:
         return _injection_denied
 
+    # ── 入站只读闸门（2026-12-12 inbound-message-channel）──────────────────
+    # 【为什么放在这里】本函数是工具分发的**唯一汇聚点**（见上文「集中式工具闸门」），
+    #   所有调用方——tool_calling 的 _execute_safe、orchestrator 直连、未来新增入口——
+    #   都必经此处。只读上下文（外部 IM 回合）下拒绝 effect != read 的工具，
+    #   连"审批"类工具也一并拒绝；不在只读上下文时**零开销放行**（首行判断即返回 None）。
+    #   与编排器的"只下发只读工具"是双保险：那条只是"看不见"，这条才是"做不了"。
+    try:
+        from agent.inbound.readonly import guard_call as _inbound_guard
+        _inbound_denied = _inbound_guard(name)
+    except Exception:  # noqa: BLE001 闸门模块故障 ⇒ 按旧路径执行，绝不因此拒绝全部工具
+        _inbound_denied = None
+    if _inbound_denied is not None:
+        return _inbound_denied
+
     # 边界确认凭据是**保留参数**：摘掉后再交给 handler（handler 不该看到它）
     params.pop(BOUNDARY_TOKEN_PARAM, None)
 

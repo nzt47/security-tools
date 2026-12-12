@@ -3520,6 +3520,15 @@ class Orchestrator:
             try:
                 from agent import tools as _tools
                 _whitelist = self._get_enabled_tools_whitelist()
+                # ── 入站只读闸门（2026-12-12 inbound-message-channel）──
+                # 外部 IM 进来的回合只能"问"：把下发集收窄到 effect=read 的工具。
+                # 这一层只是"看不见"；"做不了"由 agent.tools.call() 的闸门保证。
+                # 非只读上下文 ⇒ 原样返回（含 None），旧行为逐位不变。
+                try:
+                    from agent.inbound.readonly import filter_whitelist as _ro_filter
+                    _whitelist = _ro_filter(_whitelist)
+                except Exception as _ro_err:  # noqa: BLE001 闸门故障不得击穿对话
+                    logger.debug(log_dict({'module_name': 'orchestrator', 'action': 'orchestrator._call_llm.readonly_filter_failed', 'message': '只读白名单过滤失败，按原白名单继续: %s' % (_ro_err,)}))
                 # ── 主线装配（Agent 身份层的能力边界）──
                 # 有激活主线 ⇒ 用装配器算工具集（effect 上限 + 平面保底）；
                 # 无激活主线 ⇒ 完全回退旧行为。装配故障一律回退，绝不断对话。
@@ -4441,6 +4450,12 @@ class Orchestrator:
         if self._tool_calling_service and allow_tools:
             try:
                 tools_whitelist = self._get_enabled_tools_whitelist()
+                # ── 入站只读闸门（2026-12-12）：与 _call_llm 同一口径，两条下发路径都要收 ──
+                try:
+                    from agent.inbound.readonly import filter_whitelist as _ro_filter
+                    tools_whitelist = _ro_filter(tools_whitelist)
+                except Exception as _ro_err:  # noqa: BLE001
+                    logger.debug(log_dict({'module_name': 'orchestrator', 'action': 'orchestrator._call_llm_v2.readonly_filter_failed', 'message': '只读白名单过滤失败V2，按原白名单继续: %s' % (_ro_err,)}))
                 # ── 主线装配：身份层先做减法（effect 上限 / mute / 平面启用）──
                 # 这是 V2 主路径；未装线时 _line_tools 为空，继续走下面的智能选择。
                 _line_used = False

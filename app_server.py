@@ -515,6 +515,22 @@ try:
 except Exception as _be:  # noqa: BLE001 绑定失败不阻断启动，但必须可见
     logger.warning("[启动] 插件 app 绑定失败（/api/plugins 的 routes 将无法派生）: %s", _be)
 
+# ── 外部入站通道（2026-12-12 inbound-message-channel）──────────────────────
+# 默认关（CP_INBOUND_TELEGRAM_ENABLED 未设）；开了才有后台长轮询线程。
+# 【为什么在装配完成后起】轮询线程要用 _Yunshu / _session_mgr（本文件后部初始化），
+#   且插件模块顶层不许起线程（plugins/loader.py 红线）⇒ 由宿主显式调 maybe_start()。
+# 未启用 / token 形状不对 / 白名单为空 ⇒ 直接返回，**不带病启动**；异常不阻断后端。
+try:
+    from plugins import inbound_telegram as _inbound_tg
+    _inbound_state = _inbound_tg.maybe_start()
+    if (_inbound_state or {}).get("running"):
+        logger.info("[启动] Telegram 只读入站已启动")
+    else:
+        logger.info("[启动] Telegram 只读入站未启动（%s）",
+                    ((_inbound_state or {}).get("config") or {}).get("reason", "disabled"))
+except Exception as _inbound_err:  # noqa: BLE001 入站失败绝不阻断后端启动
+    logger.warning("[启动] 入站通道初始化失败（已跳过）: %s", _inbound_err)
+
 # 注册模块聚合蓝图（S2: /api/modules/topology + <id>/detail + <id>/actions）
 # 说明: provider 用模块级 def 延迟解析 _Yunshu（_Yunshu 在文件后部初始化），
 #       注册动作本身不执行采集，运行时才调用，避免注册时序依赖。

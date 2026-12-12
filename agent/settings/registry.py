@@ -2717,6 +2717,22 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     _c("CP_TAKEAWAY_PACK_DIR", CAT_EXTERNAL, "data/exports/takeaway",
        "带走包（母体迁移/分身包）构建与下载目录；相对路径按仓库根解析（只读）",
        owner="agent/subagent/takeaway_build.py"),
+    # 【2026-12-12 inbound-message-channel】外部入站（Telegram 长轮询，只读问答）。
+    # 四个键一组：开关 / 令牌 / 白名单 / 限流。
+    # · 全部 needs_restart：轮询线程只在启动时读一次配置（改完重启才生效，别显示假生效）。
+    # · 启用与白名单按 B 级（它们就是"谁能从外面进来"的暴露面）；令牌按密钥类（C 级脱敏）。
+    _b("CP_INBOUND_TELEGRAM_ENABLED", CAT_EXTERNAL, False,
+       "外部入站（Telegram 长轮询）总开关；开启后白名单用户可只读问答（不能写、不能审批）",
+       owner="agent/inbound/telegram.py", needs_restart=True),
+    _c("CP_INBOUND_TELEGRAM_BOT_TOKEN", CAT_EXTERNAL, "",
+       "Telegram Bot API 令牌；形状不对即整条通道关闭（永不打印、不进日志）",
+       secret=True, owner="agent/inbound/telegram.py", needs_restart=True),
+    _b("CP_INBOUND_TELEGRAM_ALLOW", CAT_EXTERNAL, "",
+       "入站白名单：逗号分隔 user:<id> / chat:<id> / 裸 <id>；空=谁都不许（fail-closed）",
+       owner="agent/inbound/telegram.py", needs_restart=True),
+    _b("CP_INBOUND_TELEGRAM_RATE", CAT_EXTERNAL, 1.0,
+       "同一 chat 的最小处理间隔（秒，默认 1=每秒最多 1 条）；调小即放宽外部压力上限",
+       owner="agent/inbound/telegram.py", needs_restart=True),
     # 【S4 cognitive_loop · 分身侧规划/反思/修订环（2026-10-10）】默认关（"0"）；开启后
     # 执行器在**通道咽喉**包一层有界环（plan→act→reflect→revise），四档后端同时受益。
     # 【2026-12-10 Owner 定：改成 A 级可切】它只是开关：开启会增加母体侧 LLM 调用（成本），
