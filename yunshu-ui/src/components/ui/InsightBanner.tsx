@@ -11,8 +11,8 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Info, Lightbulb, Siren } from 'lucide-react'
 import { Button } from '@/components/ui'
-import { getEnvelope } from '@/api/envelope'
 import { CP_INSIGHTS } from '@/api/endpoints'
+import { request } from '@/lib/apiClient'
 
 export type InsightLevel = 'info' | 'warn' | 'critical'
 
@@ -57,7 +57,9 @@ export function InsightBanner({ leaf }: { leaf: string }) {
     let alive = true
     void (async () => {
       try {
-        const d = await getEnvelope<{ items?: InsightItem[] }>(
+        // 【为什么用 request 而不是 getEnvelope】观测摘要端点返回**普通 JSON**（不是 v2 信封）；
+        // 信封解析器对无信封头的响应会抛错 ⇒ 横幅永远取不到数据（真机实测：接口 200 但页面不显示）。
+        const d = await request<{ items?: InsightItem[] }>(
           `${CP_INSIGHTS}?leaf=${encodeURIComponent(leaf)}`,
         )
         if (alive) setItems(Array.isArray(d?.items) ? d.items : [])

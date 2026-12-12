@@ -15,11 +15,11 @@ const h = vi.hoisted(() => ({
   calls: [] as string[],
 }))
 
-vi.mock('@/api/envelope', async (importOriginal) => {
+vi.mock('@/lib/apiClient', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return {
     ...actual,
-    getEnvelope: vi.fn(async (url: string) => {
+    request: vi.fn(async (url: string) => {
       h.calls.push(url)
       return { ok: true, items: h.items }
     }),
