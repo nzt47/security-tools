@@ -8,6 +8,7 @@
 import logging
 import json
 import os
+import sqlite3
 import time
 import shutil
 from pathlib import Path
@@ -149,6 +150,93 @@ def _memory_total(state) -> int:
     if storage is None:
         return 0
     return len(storage.load_recent_messages(limit=1000000))
+
+
+#: 记忆「长期」真源（**只读计数**）。2026-12-12 口径（Owner 反馈 #53）：
+#: 卡片上的数字必须分清三处 —— ①②③ 彼此**不是同一份数据**，谁也不能顶替谁：
+#:   ① 对话缓冲 = MemoryManager 的 messages（压缩后清空重建，18 条属正常）；
+#:   ② 长期记忆 = data/memory/long_term.db · long_term_memory（MemoryRouter 的 L3）；
+#:   ③ 向量库   = data/memory/agent_memory_vec.db（已向量化条数）。
+#: 写成模块常量是为了单测能替换（与 ASSETS_DIR 同口径）；表名是**常量字面量**、
+#: 不来自请求 ⇒ 不构成 path / SQL 注入面。
+MEMORY_LONG_TERM_DB = Path("data/memory/long_term.db")
+MEMORY_VECTOR_DB = Path("data/memory/agent_memory_vec.db")
+#: 迁移前的旧 JSON 源（非运行时真源，只做「历史条数」旁注）
+MEMORY_LEGACY_JSON = Path("data/memory/agent_memory.json")
+
+#: 只读连接等待上限（秒）：这是读面旁路，库被写连接占住时宁可记「未知」也不排队。
+_MEMORY_SQLITE_TIMEOUT_SEC = 1.0
+
+
+def _sqlite_count(db_path: Path, table: str) -> Optional[int]:
+    """只读计数。库不存在 / 表不存在 / 被占用 ⇒ None（**不折算 0**）。
+
+    「读不到」与「0 条」是两件事：把前者写成 0 会让用户以为"记忆丢了"，
+    这正是本卡原先被误读成「长期记忆只有 18 条」的同一类错误。
+    """
+    try:
+        if not db_path.is_file():
+            return None
+        con = sqlite3.connect(
+            "file:%s?mode=ro" % db_path.as_posix(), uri=True,
+            timeout=_MEMORY_SQLITE_TIMEOUT_SEC,
+        )
+        try:
+            row = con.execute("SELECT COUNT(*) FROM %s" % table).fetchone()
+        finally:
+            con.close()
+        return int(row[0]) if row else None
+    except (sqlite3.Error, OSError, ValueError):
+        return None
+
+
+def _json_list_count(path: Path) -> Optional[int]:
+    """旧 JSON 记忆条数（迁移前源）。读不到 / 不是数组 ⇒ None。"""
+    try:
+        if not path.is_file():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return len(data) if isinstance(data, list) else None
+
+
+def _memory_truth(state) -> dict:
+    """记忆数据的「两栏真源」（2026-12-12 方案 C：两栏分开列，各自标口径与来源）。
+
+    左栏 = **对话缓冲**（与「记忆管理」同一个 MemoryManager，读 messages.jsonl）；
+    右栏 = **长期记忆**（long_term.db 行数 + 向量库条数，两处来源分开写）。
+
+    三项都可能是 None（子系统没注入 / 库还没建 / 被占用）⇒ 前端显示「—」。
+    不要在这里把 None 折算成 0：那会把"读不到"伪装成"没有记忆"。
+    """
+    buffer_count = None
+    storage = _memory_storage(state)
+    if storage is not None:
+        try:
+            buffer_count = len(storage.load_recent_messages(limit=1000000))
+        except Exception as e:  # noqa: BLE001 读失败 = 未知，不当 0
+            logger.warning("[AssetsAPI] 读对话缓冲失败: %s", e)
+            buffer_count = None
+    return {
+        "buffer": {
+            "count": buffer_count,
+            "source": "data/messages.jsonl",
+            "basis": "对话缓冲（messages 条数）",
+            "note": "摘要压缩后清空重建；与「记忆管理」同源",
+        },
+        "long_term": {
+            "count": _sqlite_count(MEMORY_LONG_TERM_DB, "long_term_memory"),
+            "vector_count": _sqlite_count(MEMORY_VECTOR_DB, "vec_agent_memory_rowids"),
+            "source": "data/memory/long_term.db · long_term_memory；data/memory/agent_memory_vec.db",
+            "basis": "长期记忆（long_term 条数 / 向量条数）",
+        },
+        "legacy_json": {
+            "count": _json_list_count(MEMORY_LEGACY_JSON),
+            "source": "data/memory/agent_memory.json",
+            "basis": "旧 JSON（迁移前源，非运行时真源）",
+        },
+    }
 
 
 def _read_memory_items(state) -> list:
@@ -295,7 +383,11 @@ def register_routes(app, state):
                     # 真实子系统总数（不受上屏上限影响）+ 本地补录条数
                     overview[cat] = _non_file_count(cat, state)
             overview["total"] = sum(overview.values())
-            return jsonify({"ok": True, "overview": overview})
+            # 记忆卡片的**两栏真源**与 8 类计数一起给（2026-12-12 方案 C）：
+            # overview["memory"] 仍=对话缓冲条数（口径不变，总数照旧），
+            # 但卡片不再让人把它当成"长期记忆"—— 另给 long_term / 向量 / 旧 JSON 三处来源。
+            return jsonify({"ok": True, "overview": overview,
+                            "memory_truth": _memory_truth(state)})
         except Exception as e:
             logger.error("[AssetsAPI] overview 失败: %s", e)
             return jsonify({"ok": False, "error": _internal_error(e)}), 500

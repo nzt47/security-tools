@@ -23,7 +23,25 @@ vi.mock('../components/ui', async (importOriginal) => ({
 
 import AssetsPage from './index'
 
-const OVERVIEW = { overview: { memory: 2, prompts: 0, tools: 0, skills: 0, habits: 0, inspires: 0, hobbies: 0, interactions: 0, total: 2 } }
+const MEMORY_TRUTH = {
+  buffer: {
+    count: 18,
+    source: 'data/messages.jsonl',
+    basis: '对话缓冲（messages 条数）',
+    note: '摘要压缩后清空重建；与「记忆管理」同源',
+  },
+  long_term: {
+    count: 5,
+    vector_count: 848,
+    source: 'data/memory/long_term.db · long_term_memory；data/memory/agent_memory_vec.db',
+    basis: '长期记忆（long_term 条数 / 向量条数）',
+  },
+  legacy_json: { count: 1659, source: 'data/memory/agent_memory.json', basis: '旧 JSON（迁移前源，非运行时真源）' },
+}
+const OVERVIEW = {
+  overview: { memory: 2, prompts: 0, tools: 0, skills: 0, habits: 0, inspires: 0, hobbies: 0, interactions: 0, total: 2 },
+  memory_truth: MEMORY_TRUTH,
+}
 const MEMORY = {
   items: [
     { id: 'sys_1', title: '系统记忆', description: 'user', source: 'system' },
@@ -73,6 +91,52 @@ describe('AssetsPage', () => {
     await waitFor(() => expect(api.hubPut).toHaveBeenCalledWith('/api/assets/memory/local_1', { title: '改后的内容' }))
     // 编辑保存绝不能变成"再 POST 一条"
     expect(api.hubPost).not.toHaveBeenCalled()
+  })
+
+  it('记忆两栏分开列：对话缓冲 / 长期记忆（long_term + 向量）各自标来源', async () => {
+    mockRoutes()
+    render(<AssetsPage />)
+    await screen.findByText('本地补录')
+
+    // 左栏 = 对话缓冲（18），右栏 = 长期记忆（5 条 + 848 向量）：三个数来自三处真源
+    expect(screen.getByText('对话缓冲（messages 条数）')).toBeTruthy()
+    expect(screen.getByText('18')).toBeTruthy()
+    expect(screen.getByText('长期记忆（long_term 条数 / 向量条数）')).toBeTruthy()
+    expect(screen.getByText('5')).toBeTruthy()
+    expect(screen.getByText('848')).toBeTruthy()
+    // 两栏来源必须分别写出（同源就等于又退回"一张卡一个数"）
+    expect(screen.getByText(/来源：data\/messages\.jsonl/)).toBeTruthy()
+    expect(screen.getByText(/来源：data\/memory\/long_term\.db/)).toBeTruthy()
+    // 旧 JSON 只是旁注：明确标成"非运行时真源"
+    expect(document.body.textContent).toContain('1659')
+  })
+
+  it('取不到真源时显示「—」，不折算 0', async () => {
+    api.hubGet.mockImplementation((url: string) => {
+      if (url === '/api/assets/overview') {
+        return Promise.resolve({
+          overview: { memory: 0 },
+          memory_truth: {
+            buffer: { count: null, source: 'data/messages.jsonl', basis: '对话缓冲（messages 条数）' },
+            long_term: {
+              count: null,
+              vector_count: null,
+              source: 'data/memory/long_term.db · long_term_memory；data/memory/agent_memory_vec.db',
+              basis: '长期记忆（long_term 条数 / 向量条数）',
+            },
+            legacy_json: { count: null, source: 'data/memory/agent_memory.json', basis: '旧 JSON（迁移前源，非运行时真源）' },
+          },
+        })
+      }
+      if (url === '/api/assets/memory') return Promise.resolve(MEMORY)
+      if (url === '/api/assets/backup/list') return Promise.resolve({ backups: [] })
+      return Promise.resolve({})
+    })
+    render(<AssetsPage />)
+    await screen.findByText('本地补录')
+
+    // 两栏 + 旧 JSON 三处都显示「—」（把"读不到"与"0 条"分开）
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3)
   })
 
   it('新增仍走 POST；多行内容允许换行（回车不提交）', async () => {

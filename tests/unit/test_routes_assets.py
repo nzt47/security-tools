@@ -12,6 +12,7 @@ SimpleNamespace fake 对象, 无需真实子系统。
 # pylint: disable=redefined-outer-name,missing-function-docstring,protected-access
 
 import json
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -177,6 +178,100 @@ class TestOverview:
         resp = client.get("/api/assets/overview")
         assert resp.status_code == 500
         assert resp.get_json()["ok"] is False
+
+
+class TestMemoryTruth:
+    """记忆数据「两栏真源」（2026-12-12 方案 C）
+
+    Owner 反馈 #53：卡片上的 18 条是**对话缓冲**（摘要压缩后清空重建），不是长期记忆。
+    这里钉四件：
+      ① 两栏来源不同（buffer=messages.jsonl / long_term=long_term.db + 向量库）；
+      ② 取不到时是 None（前端显示「—」），**不折算 0**；
+      ③ 旧 JSON 不是数组 / 坏了 ⇒ 也是 None；
+      ④ overview["memory"] 口径不变（仍=对话缓冲条数，8 类总数照旧）。
+    """
+
+    @staticmethod
+    def _make_dbs(tmp_path):
+        con = sqlite3.connect(tmp_path / "long_term.db")
+        con.execute("CREATE TABLE long_term_memory (id INTEGER PRIMARY KEY, content TEXT)")
+        con.executemany("INSERT INTO long_term_memory (content) VALUES (?)",
+                        [("a",), ("b",), ("c",)])
+        con.commit()
+        con.close()
+        con = sqlite3.connect(tmp_path / "vec.db")
+        con.execute("CREATE TABLE vec_agent_memory_rowids (rowid INTEGER PRIMARY KEY, id TEXT)")
+        con.executemany("INSERT INTO vec_agent_memory_rowids (id) VALUES (?)",
+                        [("v%d" % i,) for i in range(7)])
+        con.commit()
+        con.close()
+
+    def test_two_columns_are_different_sources(self, tmp_path, monkeypatch):
+        """左栏对话缓冲、右栏长记忆+向量：三个数各来自不同真源"""
+        self._make_dbs(tmp_path)
+        monkeypatch.setattr(routes_assets, "MEMORY_LONG_TERM_DB", tmp_path / "long_term.db")
+        monkeypatch.setattr(routes_assets, "MEMORY_VECTOR_DB", tmp_path / "vec.db")
+        monkeypatch.setattr(routes_assets, "MEMORY_LEGACY_JSON", tmp_path / "legacy.json")
+        storage = SimpleNamespace(load_recent_messages=lambda limit=0: [{"content": "x"}, {"content": "y"}])
+        state = SimpleNamespace(memory_mgr=SimpleNamespace(_storage=storage))
+
+        truth = routes_assets._memory_truth(state)
+
+        assert truth["buffer"]["count"] == 2
+        assert truth["long_term"]["count"] == 3
+        assert truth["long_term"]["vector_count"] == 7
+        assert truth["legacy_json"]["count"] is None       # 旧 JSON 不存在
+        # 两栏必须是**不同来源**（同源就等于又退回"一张卡一个数"）
+        assert truth["buffer"]["source"] != truth["long_term"]["source"]
+        assert "long_term.db" in truth["long_term"]["source"]
+        assert "对话缓冲" in truth["buffer"]["basis"]
+        assert "长期记忆" in truth["long_term"]["basis"]
+
+    def test_missing_sources_are_none_not_zero(self, tmp_path, monkeypatch):
+        """取不到 ⇒ None（页面显示「—」），不折算 0"""
+        monkeypatch.setattr(routes_assets, "MEMORY_LONG_TERM_DB", tmp_path / "nope.db")
+        monkeypatch.setattr(routes_assets, "MEMORY_VECTOR_DB", tmp_path / "nope2.db")
+        monkeypatch.setattr(routes_assets, "MEMORY_LEGACY_JSON", tmp_path / "nope.json")
+
+        truth = routes_assets._memory_truth(SimpleNamespace(memory_mgr=None))
+
+        assert truth["buffer"]["count"] is None
+        assert truth["long_term"]["count"] is None
+        assert truth["long_term"]["vector_count"] is None
+        assert truth["legacy_json"]["count"] is None
+
+    def test_legacy_json_bad_shape_is_none(self, tmp_path, monkeypatch):
+        """旧 JSON 坏了 / 不是数组 ⇒ None，不当 0"""
+        p = tmp_path / "legacy.json"
+        p.write_text("{not-a-list", encoding="utf-8")
+        monkeypatch.setattr(routes_assets, "MEMORY_LEGACY_JSON", p)
+        monkeypatch.setattr(routes_assets, "MEMORY_LONG_TERM_DB", tmp_path / "n1.db")
+        monkeypatch.setattr(routes_assets, "MEMORY_VECTOR_DB", tmp_path / "n2.db")
+
+        truth = routes_assets._memory_truth(SimpleNamespace(memory_mgr=None))
+
+        assert truth["legacy_json"]["count"] is None
+
+    def test_overview_carries_both_columns(self, client, tmp_path, monkeypatch):
+        """端点层：memory_truth 随 overview 一起给，且 overview["memory"] 口径不变"""
+        self._make_dbs(tmp_path)
+        monkeypatch.setattr(routes_assets, "MEMORY_LONG_TERM_DB", tmp_path / "long_term.db")
+        monkeypatch.setattr(routes_assets, "MEMORY_VECTOR_DB", tmp_path / "vec.db")
+        monkeypatch.setattr(routes_assets, "MEMORY_LEGACY_JSON", tmp_path / "legacy.json")
+
+        resp = client.get("/api/assets/overview")
+        data = resp.get_json()
+
+        assert data["ok"] is True
+        mt = data["memory_truth"]
+        assert set(mt) == {"buffer", "long_term", "legacy_json"}
+        assert mt["long_term"]["count"] == 3
+        # client fixture 没有 memory_mgr ⇒ 缓冲是「未知」而不是 0
+        assert mt["buffer"]["count"] is None
+        # 8 类计数的口径不变（memory 仍=对话缓冲，缺省 0，总数照旧）
+        assert data["overview"]["memory"] == 0
+        assert data["overview"]["total"] == sum(
+            v for k, v in data["overview"].items() if k != "total")
 
 
 class TestList:

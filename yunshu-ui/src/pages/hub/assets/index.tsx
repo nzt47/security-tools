@@ -57,6 +57,30 @@ interface BackupItem {
 interface AssetsOverview {
   ok?: boolean
   overview?: Record<string, number>
+  /** 记忆「两栏真源」（后端 2026-12-12 起与 overview 一起给；缺省 = 老后端） */
+  memory_truth?: MemoryTruth
+}
+
+/** 一栏真源：count 为 null = **取不到**（页面显示「—」），不是 0。 */
+interface MemoryTruthColumn {
+  count?: number | null
+  /** 仅长期记忆栏：向量库条数（另一处来源） */
+  vector_count?: number | null
+  source?: string
+  basis?: string
+  note?: string
+}
+
+/** 记忆真源（方案 C：两栏分开列，各自标口径与来源） */
+interface MemoryTruth {
+  buffer?: MemoryTruthColumn
+  long_term?: MemoryTruthColumn
+  legacy_json?: MemoryTruthColumn
+}
+
+/** 数字或「—」：null/undefined 表示**读不到**，不要折算成 0（否则像是"记忆丢了"）。 */
+function numOrDash(v?: number | null): string {
+  return typeof v === 'number' ? String(v) : '—'
 }
 
 /** `GET /api/assets/<category>` 的业务载荷（后端：`{ok, items, count, category}`）。 */
@@ -83,6 +107,7 @@ interface AssetsPageProps {
 
 export default function AssetsPage({ initialCategory = 'memory' }: AssetsPageProps) {
   const [overview, setOverview] = useState<Record<string, number>>({})
+  const [memoryTruth, setMemoryTruth] = useState<MemoryTruth | null>(null)
   const [active, setActive] = useState(initialCategory)
   const [items, setItems] = useState<AssetItem[]>([])
   const [total, setTotal] = useState(0)
@@ -100,6 +125,8 @@ export default function AssetsPage({ initialCategory = 'memory' }: AssetsPagePro
       // 两个候选键都显式写出，取不到就是空对象（与迁移前行为一致）。
       const ov = r?.overview ?? (r as unknown as Record<string, number>)
       setOverview(ov ?? {})
+      // 记忆两栏真源：老后端没有这个键 ⇒ null（页面显示「—」而不是假装 0）
+      setMemoryTruth(r?.memory_truth ?? null)
     }).catch(() => {})
   }
 
@@ -219,6 +246,39 @@ export default function AssetsPage({ initialCategory = 'memory' }: AssetsPagePro
           </RowButton>
         ))}
       </div>
+
+      {/* 记忆真源（2026-12-12 方案 C）：两栏分开列、各自标口径与来源。
+          Owner 反馈 #53：上面类别卡上的「记忆数据」是**对话缓冲**（压缩后清空重建），
+          不是长期记忆库条数；这里把三处真源并排摆出来，取不到显示「—」（不折算 0）。 */}
+      {active === 'memory' && (
+        <Card title="记忆真源（两栏不同源）" className="mb-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-lg border border-border bg-card p-3">
+              <div className="text-caption text-muted-foreground">
+                {memoryTruth?.buffer?.basis ?? '对话缓冲（messages 条数）'}
+              </div>
+              <div className="mt-1 text-h2 font-semibold text-foreground">{numOrDash(memoryTruth?.buffer?.count)}</div>
+              <div className="mt-1 text-micro text-muted-foreground">来源：{memoryTruth?.buffer?.source ?? '—'}</div>
+              <div className="text-micro text-muted-foreground">{memoryTruth?.buffer?.note ?? ''}</div>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-3">
+              <div className="text-caption text-muted-foreground">
+                {memoryTruth?.long_term?.basis ?? '长期记忆（long_term 条数 / 向量条数）'}
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="text-h2 font-semibold text-foreground">{numOrDash(memoryTruth?.long_term?.count)}</span>
+                <span className="text-caption text-muted-foreground">long_term 条</span>
+                <span className="text-h2 font-semibold text-foreground">{numOrDash(memoryTruth?.long_term?.vector_count)}</span>
+                <span className="text-caption text-muted-foreground">向量条</span>
+              </div>
+              <div className="mt-1 text-micro text-muted-foreground">来源：{memoryTruth?.long_term?.source ?? '—'}</div>
+            </div>
+          </div>
+          <div className="mt-2 text-micro text-muted-foreground">
+            旧 JSON（迁移前源，非运行时真源）：{numOrDash(memoryTruth?.legacy_json?.count)} 条 · 来源：{memoryTruth?.legacy_json?.source ?? '—'}
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
