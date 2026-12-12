@@ -16,8 +16,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Layers, Loader2, RefreshCw, X } from 'lucide-react'
 import { Button, RowButton } from '@/components/ui'
-import { getEnvelope } from '@/api/envelope'
-import { AGENT_LINES } from '@/api/endpoints'
+// 【2026-12-12 修正】这个端点返回**裸 JSON**（没有 X-Envelope 头），必须走 lib/agentLinesApi
+// 的 fetchLines()（内部就是 apiClient.request）。原先用 getEnvelope（v2 信封解析）——
+// 它对没有信封头的响应按契约**抛错** ⇒ 接口 200、下拉却显示「主线列表不可用」。
+// 两条链路别混用：只有后端真发了 X-Envelope: v2 的端点才用 getEnvelope（见 api/envelope.ts 纪律）。
+import { fetchLines } from '../../../lib/agentLinesApi'
 import { sessionApi } from '../../../lib/sessionApi'
 
 interface LineRow {
@@ -57,9 +60,9 @@ export function SessionLineMenu({ sessionId, line, messageCount = 0, onChanged }
     setLoading(true)
     setError('')
     try {
-      const d = await getEnvelope<{ ok?: boolean; active?: string; lines?: LineRow[]; error?: string }>(AGENT_LINES)
+      const d = await fetchLines()
       if (d?.ok === false) {
-        setError(String(d.error ?? '主线列表查询失败'))
+        setError('主线列表查询失败')
         setRows([])
       } else {
         setRows(Array.isArray(d?.lines) ? d.lines : [])

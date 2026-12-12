@@ -13,14 +13,23 @@ import { SessionLineMenu } from './SessionLineMenu'
 const h = vi.hoisted(() => ({
   lines: [] as any[],
   active: '',
+  /** 取数记录：这个端点是**裸 JSON**，必须打 /api/agent-lines 且走 request（不走信封解析） */
+  calls: [] as string[],
   setLine: vi.fn(async () => ({ ok: true, line: null as string | null })),
 }))
 
-vi.mock('@/api/envelope', async (importOriginal) => {
+// 【为什么 mock 传输层而不是解析器】上一版 mock 了 getEnvelope 本身 ⇒ 把"标签对不上"
+// 这件事整个盖住了：组件用信封解析、后端发裸 JSON，用例却照绿（真机才炸）。
+// 现在只替换 apiClient.request（传输），返回值就是后端真实形态的裸 JSON；
+// 组件若改回 getEnvelope，会走真的 fetch ⇒ 用例直接红。
+vi.mock('@/lib/apiClient', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return {
     ...actual,
-    getEnvelope: vi.fn(async () => ({ ok: true, active: h.active, lines: h.lines })),
+    request: vi.fn(async (url: string) => {
+      h.calls.push(url)
+      return { ok: true, active: h.active, lines: h.lines }
+    }),
   }
 })
 
@@ -29,6 +38,7 @@ vi.mock('../../../lib/sessionApi', () => ({
 }))
 
 beforeEach(() => {
+  h.calls = []
   h.active = 'engineering'
   h.lines = [
     { id: 'engineering', name: '工程', max_tools: 26, context_window_tokens: 65536, topics: ['general', 'ops'] },
@@ -46,6 +56,8 @@ describe('SessionLineMenu · 会话主线', () => {
     expect(btn).toBeTruthy()
     fireEvent.click(btn)
     expect(await screen.findByText(/全局激活主线/)).toBeTruthy()
+    // 端点必须按裸 JSON 取（/api/agent-lines），且**只**打一次
+    expect(h.calls).toEqual(['/api/agent-lines'])
     // 全局激活主线在头部，列表里也有同名行 ⇒ 用 getAllByText 断言「至少出现」
     expect(screen.getAllByText('engineering').length).toBeGreaterThan(0)
   })
