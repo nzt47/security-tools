@@ -212,6 +212,24 @@ def register_routes(app: Any, state: Any = None) -> None:  # noqa: ARG001
 
     # ── 面板元信息（优先级 / 数据源台账；验收与前端"来源"入口共用）──
 
+    @app.route(f"{PREFIX}/insights", methods=["GET"])
+    @require_token
+    def cp_insights():
+        """观测摘要（只读）：?leaf=panorama/health|governance/board|...（无变化 ⇒ items 为空）
+
+        每条都带 basis（来源/窗口/基准）与 link；后端只做「有没有变化」的判断，
+        不在这里复算页面读数（口径 §34：横幅只引用同名读面）。
+        """
+        from agent.monitoring.insights import build as _build_insights
+        leaf = str(request.args.get("leaf") or "").strip()
+        if not leaf:
+            return jsonify({"ok": False, "error": "leaf 必填"}), 400
+        try:
+            return jsonify(_build_insights(leaf))
+        except Exception as e:  # noqa: BLE001 摘要失败不得挡住页面
+            logger.warning("[insights] 生成失败: %s", e)
+            return jsonify({"ok": True, "leaf": leaf, "items": [], "error": _safe(e, logger)})
+
     @app.route(f"{PREFIX}/panels", methods=["GET"])
     @require_token
     def cp_panels_index():

@@ -18,6 +18,7 @@ import { Loader2 } from 'lucide-react'
 import { useWorkbenchNav } from '../../../workbench/navStore'
 import { derivePanelParams, findNavItem, type HubPanelParams } from '../../../workbench/hubNav'
 import PanelErrorBoundary from './PanelErrorBoundary'
+import { InsightBanner } from '@/components/ui'
 
 export function ContentPanel() {
   const activeKey = useWorkbenchNav((s) => s.activeKey)
@@ -30,6 +31,8 @@ export function ContentPanel() {
 
   return (
     <div className="h-full min-h-0 overflow-y-auto bg-slate-950">
+      {/* 【2026-12-12】观测组每个叶子最上面：有变化的摘要（无变化 ⇒ 不渲染，不占位） */}
+      <InsightBanner leaf={activeKey} />
       {Component ? (
         <Suspense
           fallback={

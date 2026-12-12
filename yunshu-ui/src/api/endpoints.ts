@@ -346,6 +346,8 @@ export const agentLineById = (lineId: string) =>
 //  口径不一，现收口于此。
 // ═══════════════════════════════════════════════════════════════
 export const CP = '/api/cp';
+// 【2026-12-12】观测摘要（观测组六叶子顶部横幅）：?leaf=<key>，无变化 ⇒ items 为空
+export const CP_INSIGHTS = '/api/cp/insights';
 export const CP_TOOL_EXEMPTIONS = '/api/cp/tool-exemptions';
 /** 开关中心：一次拿全量登记表（items 里带 value/editable/locked_reason/needs_restart） */
 export const CP_SETTINGS = '/api/cp/settings';

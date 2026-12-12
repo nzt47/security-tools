@@ -50,3 +50,6 @@ export { default as Tabs } from './Tabs'
 export type { TabsProps, TabItem, TabsVariant, TabsSize } from './Tabs'
 export { default as SectionTitle } from './SectionTitle'
 export type { SectionTitleProps, SectionTitleLevel } from './SectionTitle'
+export { InsightBanner, INSIGHT_LEAVES } from './InsightBanner'
+export type { InsightItem, InsightLevel } from './InsightBanner'
+

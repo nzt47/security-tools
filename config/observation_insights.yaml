@@ -1,0 +1,37 @@
+# 观测摘要规则表（2026-12-12）
+# ------------------------------------------------------------
+# 只放「判据参数」，判据逻辑在 agent/monitoring/insights.py（唯一实现）。
+# 每条规则的输出必须带 basis（来源/窗口/基准）与 link；无变化不输出。
+version: 1
+rules:
+  cost_daily_change:
+    enabled: true
+    leaf: governance/board
+    level: info
+    threshold_pct: 30
+    suppress_hours: 12
+  cost_legacy_calls:
+    enabled: true
+    leaf: governance/board
+    level: info
+    suppress_hours: 24
+  shadow_counterexample:
+    enabled: true
+    leaf: governance/board
+    level: warn
+    suppress_hours: 6
+  shadow_ready:
+    enabled: true
+    leaf: governance/board
+    level: info
+    suppress_hours: 24
+  ci_latest_failed:
+    enabled: true
+    leaf: panorama/health
+    level: warn
+    suppress_hours: 2
+  ci_consecutive_red:
+    enabled: true
+    leaf: panorama/health
+    level: critical
+    suppress_hours: 1
