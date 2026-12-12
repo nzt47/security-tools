@@ -416,7 +416,12 @@ class PerformanceAlertManager:
         # [2026-08-13 并发审计] 冷却时间戳读加锁：防与并发写交错
         with self._lock:
             last_time = self._last_alert_time.get(alert_type, 0)
-        return (current_time - last_time) < self.config.cooldown_seconds
+        # [2026-12-12] delta < 0 不是「刚告警过」，而是**系统时钟回拨**（NTP 校时 / 虚拟化
+        #   时钟步进）：time.time() 差值会短暂为负。按冷却处理会**静默吞掉**告警 ——
+        #   CI shard6 ubuntu 实测 5 线程只出 4 条（assert 4 == 5 红），本机 8/8 跑不出来，
+        #   正是这种时序依赖。只认 0 <= delta < cooldown（delta>=0 时行为与旧版逐字一致）。
+        delta = current_time - last_time
+        return 0.0 <= delta < self.config.cooldown_seconds
 
     def _trigger_alert(self, alert: Dict):
         if self.config.enable_logging:

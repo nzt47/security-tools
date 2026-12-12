@@ -353,6 +353,19 @@ class TestConcurrentAlertProcessing:
         # 由于冷却时间为0，所有线程都会触发告警
         assert alert_count == 5
 
+    def test_时钟回拨不会把告警吞掉(self):
+        """冷却判据必须忽略 delta<0：时钟回拨不等于「刚告警过」。
+
+        CI shard6 ubuntu 实测：cooldown=0 时 5 线程只出 4 条（assert 4 == 5）。
+        本机 8/8 跑不出来 ⇒ 时序依赖；用「上一次告警时间在将来」直接钉死这条判据。
+        """
+        config = AlertConfig(cpu_threshold=80.0, cooldown_seconds=60.0)
+        manager = PerformanceAlertManager(config)
+        manager._last_alert_time['cpu'] = 1000.0
+        assert manager._is_in_cooldown('cpu', 999.0) is False     # 时钟回拨：不吞告警
+        assert manager._is_in_cooldown('cpu', 1000.5) is True     # 正常冷却仍生效
+        assert manager._is_in_cooldown('memory', 999.0) is False  # 无记录 ⇒ 不在冷却
+
     def test_cooldown_with_concurrent_access(self):
         """测试并发访问时的冷却机制"""
         config = AlertConfig(cpu_threshold=80.0, cooldown_seconds=0.5)
