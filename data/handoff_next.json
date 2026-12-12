@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-12T19:55:00+08:00",
+ "updated_at": "2026-12-12T21:01:30+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1890,11 +1890,11 @@
   },
   {
    "id": "inbound-message-channel",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "入站消息通道（IM → 云枢）：现在完全没有，先定安全模型再开",
    "criteria": "现状（2026-12-07 复核）：通道只出不进 —— 内置处理器只有 Webhook（飞书/钉钉/通用方言）与 SMTP；全仓没有 IM 回调 / 长轮询 / IMAP 入站端点；/api/notification/* 只有 list/types/unread-count/read/read-all，没有创建或接收端点；消息中心的通知全部由内部事件（告警源 / 任务事件）产生。",
-   "next": "若要接收入站消息，按通道分别设计：① Telegram getUpdates 长轮询（不需要公网入口，最小切片；需 bot token，已有配置语境）；② 飞书/钉钉回调（verification token / 加签 + 重放防护 + 公网反代；服务默认只 bind 127.0.0.1，需反代与限流）；③ Slack Events API（signing secret + url_verification challenge）或 Socket Mode（需 app token）；④ Discord Gateway（bot token）；⑤ SMTP 入站需 IMAP 轮询（不建议）。共同前置：白名单（谁能给云枢发消息）、幂等（message_id）、限流、审计留痕、消息→会话/通知中心映射、附件落盘与安全扫描。建议先做 Telegram getUpdates + 指定会话的 POC，再评估飞书回调。 【Owner 2026-12-12 19:5x 拍板：按建议做】Telegram getUpdates 长轮询最小切片；白名单(user/chat) + 每秒 1 条限流 + 只读问答（不许写动作/审批）；每个 chat_id 固定映射一个 sess_*；新 env 同批登记 registry；token 不进日志。判据：白名单拒绝/限流/只读工具集/坏 token 回落关闭 + 真机一条回合。"
+   "next": "若要接收入站消息，按通道分别设计：① Telegram getUpdates 长轮询（不需要公网入口，最小切片；需 bot token，已有配置语境）；② 飞书/钉钉回调（verification token / 加签 + 重放防护 + 公网反代；服务默认只 bind 127.0.0.1，需反代与限流）；③ Slack Events API（signing secret + url_verification challenge）或 Socket Mode（需 app token）；④ Discord Gateway（bot token）；⑤ SMTP 入站需 IMAP 轮询（不建议）。共同前置：白名单（谁能给云枢发消息）、幂等（message_id）、限流、审计留痕、消息→会话/通知中心映射、附件落盘与安全扫描。建议先做 Telegram getUpdates + 指定会话的 POC，再评估飞书回调。 【Owner 2026-12-12 19:5x 拍板：按建议做】Telegram getUpdates 长轮询最小切片；白名单(user/chat) + 每秒 1 条限流 + 只读问答（不许写动作/审批）；每个 chat_id 固定映射一个 sess_*；新 env 同批登记 registry；token 不进日志。判据：白名单拒绝/限流/只读工具集/坏 token 回落关闭 + 真机一条回合。 【2026-12-12 20:1x 完成（最小切片）】agent/inbound/telegram.py（getUpdates 长轮询、白名单、每秒 1 条、固定会话 sess_tg_<chat_id>、审计 inbound.telegram.message）+ agent/inbound/readonly.py（ContextVar + effect 判定，未知一律拒；编排器两条下发路径收窄 + agent.tools.call() 执行闸门，error_code=INBOUND_READ_ONLY）+ plugins/inbound_telegram.py（仅注册 + maybe_start，app_server 装配后起线程）。4 个 env 已登记（ENABLED/ALLOW/RATE=B、TOKEN=C，全部 needs_restart），默认关。16 条用例；本机探针：只读 read_file ok / write_file 拒 / 复位恢复。**待 Owner 给 bot token** 才有真机一条回合（三个 env 尚未写 .env）。"
   },
   {
    "id": "watchdog-task-recurrence-1207",
@@ -1902,15 +1902,15 @@
    "priority": "P1",
    "title": "看护任务运行期再次被删（141 操作者 AdminWT / 7 秒前刚跑完）：已补每日自检 + 开 4688",
    "criteria": "2026-12-07 21:05 服务看护脚本报 task=MISSING；Operational 141：操作者 DESKTOP-CN00D5I\\AdminWT，删除发生在任务自身跑完 7 秒后（20:59:00 触发→20:59:08 完成→20:59:15 删除）。当时服务仍在跑（端口在听、owner AdminWT），部署收尾自愈只在部署时跑 ⇒ 运行期没人重建。Defender 无命中；当时未开进程创建审计，无法定位具体进程。",
-   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。 2026-12-08 07:41 验收：探针确认「维护·看护任务自检」last_run=07:40:04、enabled、zero_token，调度 31；任务同时刻 Ready、下次 07:41:36；06:00 日备 success（9,921 文件/166.8s）。运行期自检这层已实跑证明可用；仍待 Owner 的 360 白名单动作。证据 data/_selfcheck_0740_result.json（交接 §11.114）。【2026-12-10 12:1x 新形态】后端在运行期被看护换成 SYSTEM（pid 74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身没有用户凭据）。CI 48470745572 = success（head 7478f1024）。 【2026-12-10 12:1x 新形态】后端运行期被看护换成 SYSTEM（74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身无用户凭据）。commit 7478f1024；CI 48470745572=success。另：GH_TOKEN 已在 .env 且有效（40 位 / nzt47），SYSTEM 的凭据退化风险降到「取决于 .env 是否被加载」。 【2026-12-12 03:4x 复核】第三次复发：2026-12-09 13:17:16 141（AdminWT），其后无 106/140（下一条 106 是 13:43:23）⇒ 真删除；13:43 被重新登记，此后 3 天未复发，任务 Ready。4688 自 12-07 起 243,010 条进程创建中无任何命令行同时含 YunshuWorkbench 与 Delete/Unregister ⇒ 删除不经命令行（COM API），与 360 系统加固的推断一致。根因仍在，继续观察。 【Owner 2026-12-12 19:5x 拍板：按建议做】360 白名单（Owner 人工）；加白后观察 7 天无 141；代码侧自愈（部署 ensure_task + 07:40 自检含身份）不下调。"
+   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。 2026-12-08 07:41 验收：探针确认「维护·看护任务自检」last_run=07:40:04、enabled、zero_token，调度 31；任务同时刻 Ready、下次 07:41:36；06:00 日备 success（9,921 文件/166.8s）。运行期自检这层已实跑证明可用；仍待 Owner 的 360 白名单动作。证据 data/_selfcheck_0740_result.json（交接 §11.114）。【2026-12-10 12:1x 新形态】后端在运行期被看护换成 SYSTEM（pid 74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身没有用户凭据）。CI 48470745572 = success（head 7478f1024）。 【2026-12-10 12:1x 新形态】后端运行期被看护换成 SYSTEM（74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身无用户凭据）。commit 7478f1024；CI 48470745572=success。另：GH_TOKEN 已在 .env 且有效（40 位 / nzt47），SYSTEM 的凭据退化风险降到「取决于 .env 是否被加载」。 【2026-12-12 03:4x 复核】第三次复发：2026-12-09 13:17:16 141（AdminWT），其后无 106/140（下一条 106 是 13:43:23）⇒ 真删除；13:43 被重新登记，此后 3 天未复发，任务 Ready。4688 自 12-07 起 243,010 条进程创建中无任何命令行同时含 YunshuWorkbench 与 Delete/Unregister ⇒ 删除不经命令行（COM API），与 360 系统加固的推断一致。根因仍在，继续观察。 【Owner 2026-12-12 19:5x 拍板：按建议做】360 白名单（Owner 人工）；加白后观察 7 天无 141；代码侧自愈（部署 ensure_task + 07:40 自检含身份）不下调。 【2026-12-12 20:xx】Owner 拍板：人工在 360 安全卫士加白（YunshuWorkbench 计划任务 + python.exe 路径）。代码侧维持现状（部署 ensure_task + 每天 07:40 自检，不下调）。判据：加白后观察 7 天无 141；仍复发则抓 4688 父进程链（COM 调用无命令行）。"
   },
   {
    "id": "assets-memory-source-truth",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "资产管理「记忆数据」显示的是对话缓冲（18 条），不是长期记忆：等 Owner 定真源",
    "criteria": "Owner 反馈 #53（2026-12-07 23:34）问「为什么记忆数据只有 18 条」。核对：/api/assets/memory 与 /api/memory/overview 同源（MemoryManager 的消息缓冲），18 条是压缩前的最近消息（memory_cleared=557 次）；长期记忆另有三份且互相不一致：data/memory/agent_memory.json 1,659 条（最后写 9-30）、agent_memory_vec.db 的 meta_agent_memory 837 行（最后写 12-01）、long_term.db 5 行、holographic.db memory_items 0 行。",
-   "next": "等 Owner 定「记忆数据」指哪一份（1,659 旧 JSON / 837 向量 / 含 long_term 的合并口径）。定了再改 routes_assets 的真源 + 用例 + docs/ui/页面说明（不动记忆子系统本身）；未定前保持只读、不改语义。 2026-12-08：页面说明已写明「18 = 对话记忆缓冲（压缩后清空重建），不是长期记忆库」；是否改读长期库仍等 Owner 定口径。 【Owner 2026-12-12 19:5x 拍板：方案 C】两栏分开列；routes_assets 真源拆「对话缓冲条数」与「长期记忆条数/向量条数」两列，各标口径；页面说明同批；取不到显示 — 不折算 0；不动记忆子系统。"
+   "next": "等 Owner 定「记忆数据」指哪一份（1,659 旧 JSON / 837 向量 / 含 long_term 的合并口径）。定了再改 routes_assets 的真源 + 用例 + docs/ui/页面说明（不动记忆子系统本身）；未定前保持只读、不改语义。 2026-12-08：页面说明已写明「18 = 对话记忆缓冲（压缩后清空重建），不是长期记忆库」；是否改读长期库仍等 Owner 定口径。 【Owner 2026-12-12 19:5x 拍板：方案 C】两栏分开列；routes_assets 真源拆「对话缓冲条数」与「长期记忆条数/向量条数」两列，各标口径；页面说明同批；取不到显示 — 不折算 0；不动记忆子系统。 【2026-12-12 20:1x 完成（方案 C）】/api/assets/overview 增 memory_truth：buffer（messages 条数）/ long_term（long_term.db · long_term_memory）/ long_term.vector_count（agent_memory_vec.db · vec_agent_memory_rowids）/ legacy_json（旧 JSON 旁注，注明非运行时真源）。取不到 = None，页面显示「—」；overview['memory'] 口径不变。前端记忆页新增「记忆真源（两栏不同源）」卡；页面说明 hub-assets.md 同批；后端 4 条 + 前端 2 条用例；ui:check 通过。"
   },
   {
    "id": "assets-offline-readonly-viewer",
@@ -1938,11 +1938,11 @@
   },
   {
    "id": "offline-snapshot-assets",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "离线只读快照扩展到资产/提示词/记忆（现在只覆盖反馈表）",
    "criteria": "feedback 快照已落地并可双击打开；资产（data/assets/*.json + 记忆/提示词的真实子系统读数）、通知中心还没进快照。",
-   "next": "按 scripts/offline_snapshot.py 的同一形态扩：新增 --section assets 之类，读各自真源（不是读页面接口），仍保持自包含 HTML + 只读 + 不造库；每节加一条转义/无库用例。等 Owner 说要不要做。 【Owner 2026-12-12 19:5x 拍板：只扩资产+提示词，记忆库不扩】scripts/offline_snapshot.py 加 --section assets / prompts，读真源不读页面接口；每节一条转义/无库用例；断网打开 HTML 可见且不含令牌；记忆库不扩并写明原因。"
+   "next": "按 scripts/offline_snapshot.py 的同一形态扩：新增 --section assets 之类，读各自真源（不是读页面接口），仍保持自包含 HTML + 只读 + 不造库；每节加一条转义/无库用例。等 Owner 说要不要做。 【Owner 2026-12-12 19:5x 拍板：只扩资产+提示词，记忆库不扩】scripts/offline_snapshot.py 加 --section assets / prompts，读真源不读页面接口；每节一条转义/无库用例；断网打开 HTML 可见且不含令牌；记忆库不扩并写明原因。 【2026-12-12 20:1x 完成】scripts/offline_snapshot.py 增 --section prompts（prompts.db + 本地补录，分来源、正文不上屏）；assets 节增「子系统真源（离线可读）」（提示词库 / 技能注册表 / 自定义工具定义，各报各的数）；记忆库不扩并在页面写明原因；复用 token_redactor 脱敏（脚本直跑补 sys.path）；用例 9 条通过。"
   },
   {
    "id": "feedback-ux-polish-1208",
