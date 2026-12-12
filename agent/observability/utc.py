@@ -904,11 +904,22 @@ def _fold(totals: Dict[str, Any], env: EventEnvelope) -> None:
     totals["cost_raw_cents"] += raw
     totals["cost_normalized_cents"] += norm
     # ── 真实账单按币种分桶（USD / CNY 不混加：币种不同，分不是同一种分）──
+    # 【兼容口径】2026-12-12 之前的事件没有 currency / cost_cents 字段：
+    #   那时 cost_raw_cents 就是「按模型自有价目算的金额」，且一律 USD ⇒ 回落它，
+    #   币种记 USD。**不冒充人民币账单**，也不把历史记成 0（记 0 会让日成本显示"没花钱"）。
+    raw_bill = payload.get("cost_cents")
+    if raw_bill is None:
+        raw_bill = payload.get("cost_raw_cents")
+        legacy_currency = "USD"
+    else:
+        legacy_currency = ""
     try:
-        bill_cents = float(payload.get("cost_cents") or 0.0)
+        bill_cents = float(raw_bill or 0.0)
     except (TypeError, ValueError):
         bill_cents = 0.0
-    currency = str(payload.get("currency") or "USD").strip().upper() or "USD"
+    currency = (legacy_currency
+                or str(payload.get("currency") or "USD").strip().upper()
+                or "USD")
     cur_bucket = totals["cost_cents_by_currency"].setdefault(
         currency, {"cost_cents": 0.0, "calls": 0})
     cur_bucket["cost_cents"] = round(cur_bucket["cost_cents"] + bill_cents, 6)
