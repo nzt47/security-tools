@@ -266,6 +266,51 @@ def _p5_window() -> Dict[str, Any]:
     }
 
 
+LAST_BOOT_PATH = ROOT / "data" / "maintenance" / "last_boot.json"
+
+
+_SHUTDOWN_LABEL = {"intentional": "主动", "marked": "计划内", "unexpected": "非预期", "unknown": "未知"}
+
+
+def _last_shutdown() -> Dict[str, Any]:
+    """上次停机性质（scripts/boot_report.py 落的 last_boot.json）。
+
+    读不到 ⇒ 明确写「未记录」而不是编一个"正常"；超过 7 天 ⇒ 标注"记录偏旧"。
+    为什么卡片上要有这一行：夜里停机后，第二天满屏"数据没更新"分不清是**人去关机**
+    还是**崩了**；有了这一行，接手的人第一眼就知道该不该排查（口径 §37）。
+    """
+    try:
+        doc = json.loads(LAST_BOOT_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"missing": True}
+    except (OSError, ValueError) as e:
+        return {"error": "%s: %s" % (type(e).__name__, e)}
+    if not isinstance(doc, dict):
+        return {"error": "last_boot.json 不是对象"}
+    out = dict(doc)
+    try:
+        ts = datetime.fromisoformat(str(doc.get("checked_at") or ""))
+        out["age_days"] = (datetime.now() - ts).days
+    except ValueError:
+        out["age_days"] = None
+    return out
+
+
+def _render_last_shutdown(info: Dict[str, Any]) -> str:
+    if info.get("missing"):
+        return "未记录（开机后跑一次 python scripts/boot_report.py）"
+    if info.get("error"):
+        return "⚠ 读数不可用：%s" % info["error"]
+    label = _SHUTDOWN_LABEL.get(str(info.get("kind")), str(info.get("kind") or "未知"))
+    text = "%s（%s）" % (label, info.get("reason") or "无说明")
+    if info.get("boot_at"):
+        text += " · 开机 %s" % info["boot_at"]
+    age = info.get("age_days")
+    if isinstance(age, int) and age > 7:
+        text += " · 记录偏旧（%d 天前），建议重跑 boot_report" % age
+    return text
+
+
 def _next_actions() -> Dict[str, Any]:
     """读下一步清单。
 
@@ -295,6 +340,7 @@ def collect() -> Dict[str, Any]:
         "repo": {"branch": branch, "head": head, "origin_master": upstream,
                  "tracked_dirty_lines": len([x for x in dirty.splitlines() if x.strip()])},
         "service": _version(),
+        "last_shutdown": _last_shutdown(),
         "skills": _skills(),
         "scheduler": _scheduler(),
         "units": _units(),
@@ -400,6 +446,7 @@ def render_card(state: Dict[str, Any]) -> str:
             "三处一致" if same else "**不一致**", svc.get("bundle") or "-", svc.get("pid") or "-",
             svc.get("user") or "-",
             "（**服务账号：缺用户凭据，口径 §18**）" if svc.get("service_account") else ""),
+        "- 上次停机：%s" % _render_last_shutdown(state.get("last_shutdown") or {}),
         "- 技能：文件轨 %s · 能力卡 %s" % (skills.get("file_track", "-"), skills.get("cards", "-")),
         "- 调度：%s 个 / 启用 %s" % (sched.get("total", "-"), sched.get("enabled", "-")),
         "- 工具：%s 条 · 停用 %s" % (tools.get("total", "-"),
