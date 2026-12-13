@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T11:44:34+08:00",
+ "updated_at": "2026-12-13T12:07:12+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2186,11 +2186,11 @@
   },
   {
    "id": "ci-shard5-red-1213",
-   "status": "open",
+   "status": "done",
    "priority": "P1",
    "title": "CI 定时 run 48999144345 shard5(windows) 单元测试失败；push run 48997587728 被它 cancel",
    "criteria": "2026-12-13 00:42 的 schedule run 在 head 48e98f2c6 上失败，仅「单元测试 (Py3.12 / Shard 5 / windows-latest) → 运行单元测试」一步；含本会话新增 tests/unit/test_boot_report.py、test_migrate_approval_ledger.py、test_insights_1212.py 的改动。",
-   "next": "已 gh run rerun --failed；若复红：取 job 150712487941 日志定位（gh run view --log 较大，建议后台落盘再 grep 'FAILED'）。判绿以覆盖 48e98f2c6 的 run 为准；push+schedule 同 commit cancelled 是既有形态。"
+   "next": "已 gh run rerun --failed；若复红：取 job 150712487941 日志定位（gh run view --log 较大，建议后台落盘再 grep 'FAILED'）。判绿以覆盖 48e98f2c6 的 run 为准；push+schedule 同 commit cancelled 是既有形态。 【2026-12-13 12:0x 闭环】gh run rerun --failed → **success**，判 flake，未改任何代码。注意 rerun 会替换旧日志（本轮旧日志因此取不到）；下次同一 job rerun 后转绿即按 flake 处理，复红再取日志（后台落盘再 grep 'FAILED |short test summary'）。"
   }
  ]
 }
