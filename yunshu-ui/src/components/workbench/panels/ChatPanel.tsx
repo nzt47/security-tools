@@ -404,29 +404,6 @@ export function ChatPanel() {
         {/* 权限档位（工具要不要逐条审批）—— 紧邻对话模式：一个管"怎么跑"，一个管"授权多大" */}
         <PermissionModeMenu />
 
-        {/* 繁忙时的发送行为（2026-12-13）：Enter/按钮按此模式，⌘/Ctrl+Enter 走另一个 */}
-        <BusySendMenu />
-
-        {/* 计划模式（E1-1）：管"先规划还是直接做"；与权限档位正交，不改变审批边界 */}
-        <Button
-          data-testid="plan-mode-toggle"
-          onClick={togglePlanMode}
-          aria-pressed={!!plan?.plan_mode}
-          disabled={!activeSessionId || planBusy}
-          title={
-            plan?.plan_mode
-              ? '退出计划模式（计划文件与历史保留）'
-              : '进入计划模式：只做只读调研并产出一份计划，批准后才执行'
-          }
-          size="xs"
-          variant="default"
-          active={!!plan?.plan_mode}
-        >
-          🧭 计划
-          {plan?.plan_mode && plan.status === 'pending_approval' && (
-            <Badge tone="warning" size="sm" data-testid="plan-pending-badge">待批</Badge>
-          )}
-        </Button>
 
         {/* 内联审批弹窗：SSE approval 事件 ⇒ 点头即批并自动续跑（不必去审批面板/手打继续） */}
         <ApprovalPrompt />
@@ -583,7 +560,10 @@ export function ChatPanel() {
             ))}
           </div>
         )}
-        <div className="flex items-center gap-2">
+        {/* 输入区工具栏：附件 / 语音 / 繁忙时 / 计划 —— 与输入框同一块，不再占顶部工具条一行。
+            【2026-12-13 Owner】「繁忙时」与「计划」从顶部工具条移到「语音输入」同一行：
+            这三个都是"发这条消息时的行为"，跟输入框一起看才连得上；顶部只留显示开关与档位。 */}
+        <div className="flex flex-wrap items-center gap-2" data-testid="input-tools">
           <AttachmentPicker
             sessionId={activeSessionId ?? undefined}
             value={attachments}
@@ -595,6 +575,28 @@ export function ChatPanel() {
             disabled={streaming}
             onText={(text) => setInput((prev) => (prev ? prev + ' ' + text : text))}
           />
+          {/* 繁忙时的发送行为（2026-12-13）：Enter/按钮按此模式，⌘/Ctrl+Enter 走另一个 */}
+          <BusySendMenu />
+          {/* 计划模式（E1-1）：管"先规划还是直接做"；与权限档位正交，不改变审批边界 */}
+          <Button
+            data-testid="plan-mode-toggle"
+            onClick={togglePlanMode}
+            aria-pressed={!!plan?.plan_mode}
+            disabled={!activeSessionId || planBusy}
+            title={
+              plan?.plan_mode
+                ? '退出计划模式（计划文件与历史保留）'
+                : '进入计划模式：只做只读调研并产出一份计划，批准后才执行'
+            }
+            size="xs"
+            variant="default"
+            active={!!plan?.plan_mode}
+          >
+            🧭 计划
+            {plan?.plan_mode && plan.status === 'pending_approval' && (
+              <Badge tone="warning" size="sm" data-testid="plan-pending-badge">待批</Badge>
+            )}
+          </Button>
         </div>
         <MessageInput
           value={input}
