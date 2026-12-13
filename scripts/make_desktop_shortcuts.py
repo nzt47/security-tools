@@ -50,6 +50,12 @@ SHORTCUTS = [
     ("云枢反馈快照.lnk", None,
      "生成并打开离线只读快照（反馈中心 + 本地资产；不需要云枢在跑，只读 data/feedback/feedback.db 与 data/assets/*.json）",
      (PYTHONW_EXE, r'scripts\offline_snapshot.py --open')),
+    # 【2026-12-13】计划内停机标记（Owner 点头加的第二入口）：双击 → 问一句"关多久" →
+    # 写标记 → 窗口停住等回车。**故意用 python.exe（有控制台）**：它要人答两个问题，
+    # 不是"生成完就退出"的那一类；用 pythonw 会变成点了没反应。
+    ("云枢停机标记.lnk", None,
+     "标记「接下来这段时间算计划内停机」（问一句关多久，到期自动失效）——打算硬断/断电或关很久时用",
+     (PYTHON_EXE, r'scripts\mark_shutdown.py --prompt')),
 ]
 
 #: 快捷方式窗口样式：1 = 常规窗口（wscript 自身没有控制台 ⇒ 不会出现黑窗）

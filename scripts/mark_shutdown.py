@@ -15,6 +15,7 @@
     python scripts/mark_shutdown.py --hours 8 --reason "夜间主动关机"
     python scripts/mark_shutdown.py --until 2026-12-15T09:00 --reason "出差"
     python scripts/mark_shutdown.py --status     # 看当前标记 + 上次停机判定
+    python scripts/mark_shutdown.py --prompt     # 交互式（桌面快捷方式用：问一句关多久）
     python scripts/mark_shutdown.py --clear      # 取消标记
 """
 from __future__ import annotations
@@ -86,6 +87,66 @@ def _last_boot() -> Optional[Dict[str, Any]]:
     return doc if isinstance(doc, dict) else None
 
 
+#: 交互模式的默认/上限（小时）：上限 60 天，防止手滑输入把窗口拖成"永久计划内停机"
+DEFAULT_PROMPT_HOURS = 8.0
+MAX_PROMPT_HOURS = 24.0 * 60
+
+
+def _clean(text: str) -> str:
+    """去掉首尾空白与 BOM。
+
+    从管道/PowerShell 喂进来时首字符常带 U+FEFF（UTF-8 BOM），float() 会当场拒绝 ——
+    输入本身是对的，不该因此让人重打一遍。
+    """
+    return str(text).strip().lstrip("\ufeff").strip()
+
+
+def prompt_marker(now: Optional[datetime] = None) -> int:
+    """交互式标记（桌面快捷方式入口）：问一句关多久，写标记，窗口停住让人看见结果。
+
+    返回进程退出码（0 成功 / 2 输入不合法 / 1 被中断）。
+    设计取舍：只问两个问题（时长、原因），不做确认页 —— 开机后自动过期，标错了改一次
+    也比"因为太麻烦所以不标"强。
+    """
+    print("云枢 · 计划内停机标记")
+    print("  （日常关机不需要标记：Windows 的 1074 事件已能区分主动/非预期）")
+    print("  适用于：打算硬断/断电、或要关很久（出差）—— 让这段时间的空窗不被当成故障。")
+    try:
+        raw_hours = _clean(input("这次打算关多久（小时，直接回车 = %.0f）: " % DEFAULT_PROMPT_HOURS))
+    except (EOFError, KeyboardInterrupt):
+        print("\n[已取消] 没有写标记")
+        return 1
+    if raw_hours:
+        try:
+            hours = float(raw_hours)
+        except ValueError:
+            print("[错误] 不是数字：%s（没有写标记）" % raw_hours)
+            return 2
+        if hours <= 0 or hours > MAX_PROMPT_HOURS:
+            print("[错误] 时长必须在 0 到 %.0f 小时之间：%s（没有写标记）"
+                  % (MAX_PROMPT_HOURS, raw_hours))
+            return 2
+    else:
+        hours = DEFAULT_PROMPT_HOURS
+    try:
+        reason = _clean(input("原因（直接回车 = 主动关机）: "))
+    except (EOFError, KeyboardInterrupt):
+        print("\n[已取消] 没有写标记")
+        return 1
+    start = now or datetime.now()
+    doc = write_marker(start + timedelta(hours=hours), reason or "主动关机", now=start)
+    print("")
+    print("[已标记] 现在起到 %s 算计划内停机（原因：%s）" % (doc["until"], doc["reason"]))
+    print("  这段时间里「采集已停摆 / 自检已停摆 / CI 已过期」会标成「计划内停机」而不是异常。")
+    print("  开机后自动失效；想提前取消：python scripts/mark_shutdown.py --clear")
+    if sys.stdin is not None and sys.stdin.isatty():
+        try:
+            input("\n按回车关闭窗口…")
+        except (EOFError, KeyboardInterrupt):
+            pass
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="声明/查看「主动关机」标记")
     ap.add_argument("--hours", type=float, default=None, help="从现在起多少小时内算计划内停机（默认 8）")
@@ -93,11 +154,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--reason", default="", help="原因（会写进标记与历史）")
     ap.add_argument("--status", action="store_true", help="只看当前标记与上次停机判定")
     ap.add_argument("--clear", action="store_true", help="清除标记")
+    ap.add_argument("--prompt", action="store_true",
+                    help="交互式：问一句关多久再写标记（桌面快捷方式用）")
     args = ap.parse_args(argv)
 
     if args.clear:
         print("已清除标记" if clear_marker() else "没有标记可清除")
         return 0
+
+    if args.prompt:
+        return prompt_marker()
 
     if args.status or (not args.hours and not args.until):
         doc = read_marker()

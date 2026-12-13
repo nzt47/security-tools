@@ -48,6 +48,7 @@ from agent.alarms.store import (
     AlarmStore,
     get_store,
 )
+from agent.maintenance import intentional_downtime as downtime
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,11 @@ UNIT_ALARM_STATUSES = ("warn", "error")
 #:   「报警器」变成"每重启一次/每卡一下就给 Owner 刷三条假故障"（04:51 冷启动那三条就是）。
 #:   口径与 L5 一致：**测不到 ≠ 正常，也 ≠ 故障** ⇒ 本轮既不报警、也不把旧告警判恢复。
 UNIT_TIMEOUT_MARK = "探测超时"
+
+#: 「数据没更新」类读数的判据关键字（title/detail 里出现即算）。
+#: 依据（2026-12-13）：停机一夜后浮上来的读数就是这几种措辞 ——
+#:   采集已停摆 / 自检已停摆 / CI 状态已过期 / 未同步 / 没更新。
+STALE_MARKERS = ("停摆", "已过期", "未同步", "没更新", "未更新")
 
 #: 审计链尾部核验窗口（条）与最小间隔（秒）
 AUDIT_TAIL_WINDOW = 500
@@ -696,6 +702,39 @@ def _read_platform_sources() -> tuple:
     return platform_sources.read_rows()
 
 
+def is_stale_candidate(candidate: dict) -> bool:
+    """这条候选是不是「数据没更新」类（而不是真的坏了）。"""
+    text = str(candidate.get("title") or "") + " " + str(candidate.get("detail") or "")
+    return any(mark in text for mark in STALE_MARKERS)
+
+
+def annotate_planned_downtime(candidates: Dict[str, dict],
+                              marker: Optional[dict]) -> List[str]:
+    """窗口内给「数据没更新」类候选打「计划内停机」标签，并把 critical 降为 warning。
+
+    只改**标签与严重度**：不吞掉候选（吞了会让人以为"什么都没有"），也不动其它类型的
+    告警 —— 真故障在窗口内照样报 critical。计划内停机说明的是"这段空窗是已知的"，
+    不是"这段时间别报警"（口径 §39）。
+
+    Returns:
+        被标注的 key（升序），用于统计与日志。
+    """
+    if not marker:
+        return []
+    tag = downtime.label(marker)
+    tagged: List[str] = []
+    for key, row in candidates.items():
+        if not isinstance(row, dict) or not is_stale_candidate(row):
+            continue
+        row["title"] = "【计划内停机】" + str(row.get("title") or "")
+        detail = str(row.get("detail") or "")
+        row["detail"] = (detail + "；" if detail else "") + tag
+        if row.get("severity") == SEVERITY_CRITICAL:
+            row["severity"] = SEVERITY_WARNING
+        tagged.append(key)
+    return sorted(tagged)
+
+
 def collect_once(store: Optional[AlarmStore] = None, *,
                  sources: Optional[Dict[str, Callable[[], object]]] = None) -> Dict[str, object]:
     """跑一轮：读三处信号 → 对齐台账（新的上报、消失的恢复）。
@@ -775,6 +814,14 @@ def collect_once(store: Optional[AlarmStore] = None, *,
         for row in rows:
             candidates[row["key"]] = row
 
+    # 【计划内停机（2026-12-13，Owner 点头）】停机一夜回来以后，第一轮会把
+    # 「采集已停摆 / 自检已停摆 / CI 状态已过期」当成异常报出来，把真事故淹没。
+    # 窗口内改标「计划内停机」：只改标签与严重度，不吞候选、不影响非陈旧类告警。
+    planned = annotate_planned_downtime(candidates, downtime.active_window())
+    if planned:
+        logger.info("报警器：窗口内标注计划内停机 %d 条（%s）",
+                    len(planned), ", ".join(planned))
+
     # 【关键】只在"该源确实有数据"时才允许它 resolve 旧告警：
     #   数据源不可用时传空 candidates 会让旧告警被误判为恢复（伪造"已恢复"）。
     keep = set(keep_keys)
@@ -809,11 +856,13 @@ def collect_once(store: Optional[AlarmStore] = None, *,
     global _last_stats
     _last_stats = {"at": time.time(), "checked": checked, "raised": stats["raised"],
                    "resolved": stats["resolved"], "kept": sorted(keep), "warmup": warmup,
+                   "planned_downtime": planned,
                    "consistency": {"drift": consistency.get("drift"),
                                    "resynced": resynced,
                                    "dirty": consistency.get("dirty")}}
     return {"checked": checked, "raised": stats["raised"],
             "resolved": stats["resolved"], "kept": sorted(keep), "warmup": warmup,
+            "planned_downtime": planned,
             "consistency": {"drift": consistency.get("drift"), "resynced": resynced}}
 
 

@@ -40,6 +40,13 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT_PATH = ROOT / "data" / "maintenance" / "last_boot.json"
 MARKER_PATH = ROOT / "data" / "maintenance" / "intentional_shutdown.json"
 
+# 【单一实现】标记的解析在 agent/maintenance/intentional_downtime（报警采集也读它）。
+# 脚本直跑时 sys.path[0] 是 scripts/ ⇒ 必须显式补仓库根，否则 import 失败而
+# 「计划内停机」会静默失效（与 §35 离线快照同一个坑）。
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from agent.maintenance.intentional_downtime import read_marker as _shared_read_marker  # noqa: E402
+
 #: 1074 与 6006 的时间差上限（秒）：超过就不认为是"那条 1074 引发的这次停机"
 CLEAN_PAIR_SEC = 300.0
 
@@ -49,21 +56,13 @@ EVENT_IDS = (1074, 6005, 6006, 6008, 41)
 
 
 def read_marker(path: Path = MARKER_PATH, now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
-    """读「计划内停机」标记；不存在 / 已过期 / 坏文件 ⇒ None。"""
-    now = now or datetime.now()
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(doc, dict):
-        return None
-    until = str(doc.get("until") or "")
-    try:
-        if until and datetime.fromisoformat(until) < now:
-            return None
-    except ValueError:
-        pass
-    return doc
+    """读「计划内停机」标记；不存在 / 已过期 / 坏文件 ⇒ None。
+
+    【单一实现】解析在 agent/maintenance/intentional_downtime.read_marker：报警采集也要读这份
+    文件（窗口内给"数据没更新"类读数打「计划内停机」），两处各写一套必然分叉（口径 §36）。
+    语义在 2026-12-13 统一为 fail-closed：until 缺失/解析不出 ⇒ 不算标记（原先会一直算）。
+    """
+    return _shared_read_marker(path=path, now=now)
 
 
 def _iso(dt: Optional[datetime]) -> str:
