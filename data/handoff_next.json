@@ -2214,7 +2214,7 @@
    "priority": "P2",
    "title": "消化流水线「生成并落盘草稿」用例满负载偶发 0 草稿（shard4 windows）",
    "criteria": "2026-12-13 CI run 49077889092 的 Shard 4 / windows：tests/unit/test_digestion_pipeline.py::TestPipelineEndToEnd::test_draft_is_generated_and_persisted 断言 len(report.drafts)==1，实得 0（JUnit 产物 4234 条里唯一红）。本地单跑 4s 通过；同文件的 test_step_order_follows_ledger_order 在 2026-11 也是同一种「4 worker 满负载下顺序敏感」（当时单跑 1 passed / 51s）。与本轮改动（llm_monitor 统计 / 摘要 / 上下文状态条）无关。",
-   "next": "第 2 次再红才动：先查 facade/svc 的临时目录是否在 xdist worker 之间共享（drafts 为 0 更像 pattern 提取没拿到候选），再看 build_ledger 的 24 条任务是否有时间排序依赖。取证走 JUnit 产物（口径 §38），不要拉 29 分钟日志。"
+   "next": "首次复现即 rerun 转绿（49077889092 attempt 2 = success，同一 head），按 flake 处理。第 2 次再红才动：先查 facade/svc 的临时目录是否在 xdist worker 之间共享（drafts 为 0 更像 pattern 提取没拿到候选），再看 build_ledger 的 24 条任务是否有时间排序依赖。取证走 JUnit 产物（口径 §38），不要拉 29 分钟日志。"
   }
  ]
 }
