@@ -215,10 +215,19 @@ export function parseWorkshopView(v: unknown): { view: WorkshopView; pane: Assem
   return null
 }
 
-/** URL 里的 ?tab=（深链/摘要「去看」写进来的；旧链接可能是 lines / line-assembly） */
+/** URL 里的 ?tab=（深链/摘要「去看」写进来的；旧链接可能是 lines / line-assembly）
+ *
+ *  【必须读 hash 而不是 search】本应用是 **hash 路由**（`#/workbench?panel=...&tab=...`，
+ *  见 `useNavUrlSync` / `navStore`）：参数在 hash 里，`window.location.search` 永远是空。
+ *  2026-12-13 第一次写这段时就栽在这（真机深链落回了「新建分身」），所以两条都读、hash 优先。
+ */
 function readUrlView(): { view: WorkshopView; pane: AssemblyPane } | null {
   try {
-    return parseWorkshopView(new URLSearchParams(window.location.search).get('tab'))
+    const raw = String(window.location.hash || '')
+    const q = raw.indexOf('?')
+    const fromHash = q >= 0 ? new URLSearchParams(raw.slice(q + 1)).get('tab') : null
+    const fromSearch = new URLSearchParams(window.location.search || '').get('tab')
+    return parseWorkshopView(fromHash || fromSearch)
   } catch {
     return null
   }

@@ -211,7 +211,8 @@ describe('装配车间 · 三视图容器（2026-12-13 合并后）', () => {
   })
 
   it('深链 ?tab=lines 落到组装台 + 主线模板（旧链接不断）', () => {
-    window.history.replaceState({}, '', '/?panel=workshop/agents&tab=lines')
+    // 本应用是 hash 路由：参数在 #/workbench?... 里
+    window.history.replaceState({}, '', '/#/workbench?panel=workshop/agents&tab=lines')
     try {
       render(<WorkshopAgents />)
       expect(screen.getByRole('tab', { name: /^组装台$/ })).toHaveAttribute('aria-selected', 'true')
