@@ -2199,6 +2199,14 @@
    "title": "审计链「刚写的记录读不到」第 3 次在 CI 满载下红（test_skill_registry_audit）",
    "criteria": "2026-11-10 / 2026-11-11 / 2026-12-13（run 48999144345 attempt1）三次同类：toggle 已成功返回，但 3s 有界轮询内 entries() 读不到那条审计记录（assert 0 == 1）。单跑 30/30 绿、本地整片 194 文件 -n 2 复跑不复现，只在 2 核 runner 满载时出现。",
    "next": "第 4 次再红才动，且优先只改测试等待窗口（对齐 chain.FLUSH_TIMEOUT=5s；现在 _wait_records 默认 3s < 5s）；窗口拉长仍红 ⇒ 说明是真丢记录，转查 record() 的降级分支（队列/日志写失败只留 WARNING）。取证走 JUnit 产物（见 ci-shard5-red-1213 的 recipe）。"
+  },
+  {
+   "id": "ab-traffic-ratio-flake-1213",
+   "status": "frozen",
+   "priority": "P3",
+   "title": "AB 5% 流量用例的上下界只到 2.9σ，约 0.4% 概率偶发红",
+   "criteria": "2026-12-13 CI run 49067473602 shard5(windows)：tests/unit/test_ab_testing_framework.py::TestABTestingTrafficRatio::test_5_percent_traffic 实测 0.071 > 0.07 上界。用例是 n=1000、p=0.05 的哈希抽样，σ=√(0.05·0.95/1000)≈0.69%，而断言是 [0.03,0.07] = ±2.9σ ⇒ 单边外溢约 0.2%、双侧约 0.4%。本地连跑 10 次全绿。",
+   "next": "不是回归，别按 flake 处理完就算：真要根治只有两条路 —— ① 抽样改成「确定性分桶」（hash(user) % 10000 < 500），判据可以收紧到精确计数；② 保留随机但把界放到 ±3.5σ（[0.026, 0.074]）并在注释里写明这是概率界不是功能界。当前不动（0.4% 不值得改语义）。"
   }
  ]
 }

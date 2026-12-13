@@ -18,8 +18,16 @@ from agent.alarms import collector
 from agent.alarms.collector import annotate_planned_downtime, collect_once
 from agent.alarms.store import AlarmStore
 
-MARKER = {"until": (datetime.now() + timedelta(hours=6)).isoformat(timespec="seconds"),
-          "reason": "夜间主动关机"}
+def _marker(hours: float = 6.0) -> dict:
+    """窗口标记**在调用期**取时钟。
+
+    【为什么不能写成模块级常量（2026-12-13 CI shard6 实红）】
+    `MARKER = {... datetime.now() ...}` 是导入期取值，被
+    `test_date_shift_blindspots_guard::test_no_import_time_clock_constants` 判为
+    「import_time_clock」盲区：跨零点时这个常量会与产品侧运行期取的时钟分叉。
+    """
+    return {"until": (datetime.now() + timedelta(hours=hours)).isoformat(timespec="seconds"),
+            "reason": "夜间主动关机"}
 
 UNITS = {"units": [
     {"id": "coverage_gaps", "name": "覆盖缺口自检", "status": "error",
@@ -57,7 +65,7 @@ def _only(store: AlarmStore, prefix: str) -> dict:
 
 
 def test_窗口内陈旧读数标计划内停机(monkeypatch, store):
-    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: MARKER)
+    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: _marker())
     out = collect_once(store, sources={"units": lambda: UNITS})
     alarm = _only(store, "unit.coverage_gaps")
     assert alarm["title"].startswith("【计划内停机】")
@@ -77,7 +85,7 @@ def test_窗口外一个字都不改(monkeypatch, store):
 
 def test_真故障在窗口内照样critical(monkeypatch, store):
     """计划内停机只解释"数据没更新"，不解释"CPU 打满"。"""
-    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: MARKER)
+    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: _marker())
     collect_once(store, sources={"health": lambda: HEALTH})
     alarm = _only(store, "health.L1")
     assert alarm["severity"] == "critical"
@@ -86,7 +94,7 @@ def test_真故障在窗口内照样critical(monkeypatch, store):
 
 def test_标注不吞候选(monkeypatch, store):
     """标了也还是告警：静默吞掉等于把"计划内停机"变成"看起来一切正常"。"""
-    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: MARKER)
+    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: _marker())
     collect_once(store, sources={"units": lambda: UNITS})
     assert _only(store, "unit.coverage_gaps")["state"] == "firing"
 
@@ -99,7 +107,7 @@ def test_annotate_只认结构化stale标记():
                    "severity": "warning", "stale": True},
         "health.x": {"key": "health.x", "title": "内存降级（70 分）", "detail": "", "severity": "warning"},
     }
-    tagged = annotate_planned_downtime(cands, MARKER)
+    tagged = annotate_planned_downtime(cands, _marker())
     assert tagged == ["unit.a", "unit.b"]
     assert cands["health.x"]["title"] == "内存降级（70 分）"      # 没打 stale 就不动
     assert cands["unit.a"]["severity"] == "warning"
@@ -110,7 +118,7 @@ def test_正文里出现关键字也不算陈旧(monkeypatch, store):
     那条告警的 detail 里带着 commit 标题，而标题正文恰好有「数据没更新」四个字。
     判据必须是结构化标记，不是字面匹配。
     """
-    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: MARKER)
+    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: _marker())
     payload = {"runs": [
         {"workflow": "总构建校验", "conclusion": "failure", "created_at": "2026-12-13T04:00:00Z",
          "branch": "master", "title": "feat: 「数据没更新」标成计划内停机", "url": "https://x/y"},
