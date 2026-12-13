@@ -4,6 +4,7 @@
  * ③ 下载走 hubDownload（受保护路由，<a href> 会 401）；④ 勾「随包带运行时」透传 bundle_python。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPost: vi.fn(), hubDownload: vi.fn() }))
@@ -37,6 +38,37 @@ function renderDeps(props: Partial<Parameters<typeof TakeawayOfflineDeps>[0]> = 
 }
 
 describe('TakeawayOfflineDeps', () => {
+  it('父组件重渲染不会重新查状态（onChanged 身份变化不触发自激振荡）', async () => {
+    api.hubGet.mockResolvedValue({ build: { status: 'done' } })
+    function Wrapper() {
+      const [, force] = useState(0)
+      // 故意每次渲染都传**新的**函数：真实父组件早期就是这么写的（行内箭头）
+      return (
+        <div>
+          <button type="button" onClick={() => force((n) => n + 1)}>重渲染</button>
+          <TakeawayOfflineDeps bundles={['alice']} packs={[]} onChanged={() => {}} />
+        </div>
+      )
+    }
+    render(<Wrapper />)
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledTimes(1))
+    const btn = screen.getByRole('button', { name: '重渲染' })
+    fireEvent.click(btn)
+    fireEvent.click(btn)
+    fireEvent.click(btn)
+    await new Promise((r) => setTimeout(r, 30))
+    expect(api.hubGet).toHaveBeenCalledTimes(1)
+  })
+
+  it('状态是 done 时只通知父组件一次（不随每次刷新重复）', async () => {
+    api.hubGet.mockResolvedValue({ build: { status: 'done' } })
+    const { onChanged } = renderDeps()
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: /刷新/ }))
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledTimes(2))
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
   it('构建：POST 到该分身的离线包构建接口（默认不带运行时）', async () => {
     api.hubGet.mockResolvedValue({ build: { status: 'idle' } })
     api.hubPost.mockResolvedValue({ ok: true, started: true, pid: 1 })

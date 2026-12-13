@@ -15,7 +15,7 @@
  * 取消只能按 pid 树 kill（接口已做这条）。平台限制（随包 CPython 只对 Windows x64 有意义）
  * 由后端如实拒绝，前端只提示。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Loader2, PackagePlus, RefreshCw, Square } from 'lucide-react'
 import { Button, Checkbox, Notice, Select } from './ui'
 import { hubDownload, hubGet, hubPost } from '@/pages/hub/components/ui'
@@ -75,20 +75,38 @@ export default function TakeawayOfflineDeps({
 
   const running = build.status === 'running'
 
+  // 【2026-12-13 修「卡片一直在跳动」】父组件传进来的 onChanged 是**行内箭头**（每次渲染都是新函数），
+  // 而 refresh 的 useCallback 依赖它 ⇒ 父组件只要因为任何原因重渲染（例如 5s 状态轮询），
+  // refresh 就换一个身份 ⇒ 下面的 useEffect([name, refresh]) 重跑 ⇒ setBuild({})（闪回「尚未构建」）
+  // ⇒ 拿到 done 又调 onChanged() ⇒ loadCatalog() 改 state ⇒ 父组件再渲染……**自激振荡**。
+  // 真机实测：同一个 /offline_pack/build 状态 GET 每秒 4~5 次，卡片文本在「尚未构建 / 已生成」之间跳。
+  // 修法：回调存 ref（刷新函数不再依赖它）+ 「done」只在**状态跃迁**时通知一次。
+  const onChangedRef = useRef(onChanged)
+  useEffect(() => { onChangedRef.current = onChanged }, [onChanged])
+  const notifiedRef = useRef(false)
+
   const refresh = useCallback(async (who: string) => {
     if (!who) return
     try {
       const r = await hubGet<{ build?: BuildStatus }>(subagentOfflinePackBuild(who))
       const st = r?.build || {}
       setBuild(st)
-      if (st.status === 'done') onChanged()
+      if (st.status === 'done') {
+        if (!notifiedRef.current) {
+          notifiedRef.current = true
+          onChangedRef.current?.()
+        }
+      } else {
+        notifiedRef.current = false
+      }
     } catch (e) {
       setErr('查状态失败：' + (e instanceof Error ? e.message : String(e)))
     }
-  }, [onChanged])
+  }, [])
 
   useEffect(() => {
     if (!name) return
+    notifiedRef.current = false
     setBuild({})
     void refresh(name)
   }, [name, refresh])

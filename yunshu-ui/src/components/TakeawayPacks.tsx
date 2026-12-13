@@ -308,6 +308,10 @@ export default function TakeawayPacks() {
     }
   }, [])
 
+  // 【2026-12-13】给子组件的回调必须是**稳定身份**：行内箭头会让 TakeawayOfflineDeps 的
+  //   刷新 useEffect 每次父渲染都重跑（真机 = 每秒 4~5 次状态请求 + 卡片文字来回跳）。
+  const notifyOfflineChanged = useCallback(() => { void loadCatalog() }, [loadCatalog])
+
   const load = useCallback(async () => {
     try {
       const r = await hubGet<{ profiles?: ProfileMeta[] }>(TAKEAWAY_PROFILES)
@@ -846,7 +850,7 @@ export default function TakeawayPacks() {
         <TakeawayOfflineDeps
           bundles={bundles}
           packs={offlinePacks}
-          onChanged={() => void loadCatalog()}
+          onChanged={notifyOfflineChanged}
         />
       )}
 
