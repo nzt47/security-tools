@@ -913,3 +913,42 @@ describe('ContextManagerBar · 摘要历史完整版（对比 / 恢复 / 趋势�
     expect(await screen.findByText(/恢复失败：该版本没有留存正文/)).toBeTruthy()
   })
 })
+
+describe('ContextManagerBar · 本窗口费用（2026-12-13）', () => {
+  it('窗口有费用时上状态条，并在悬浮说明里写清窗口起点与本会话累计', async () => {
+    hubGetMock.mockResolvedValue({
+      total: 7, total_tokens: 34800, tok_per_s: 42.5, cache_hit_ratio: 0.75,
+      cost_cents: 123.456, cost_currency: 'CNY', cost_basis: 'usage',
+      window: {
+        since_ts: 1797000000, since_at: '2026-12-13T13:00:00', reason: 'compaction',
+        calls: 3, cost_cents: 12.3, cost_currency: 'CNY', cost_basis: 'usage',
+      },
+    })
+    render(<ContextManagerBar />)
+    const strip = await screen.findByTestId('strip-cost')
+    expect(strip.textContent).toContain('本窗口')
+    expect(strip.textContent).toContain('¥0.1230')          // 小钱也要看得见（4 位）
+    const tip = strip.getAttribute('title') || ''
+    expect(tip).toContain('那次压缩以来')
+    expect(tip).toContain('窗口内 LLM 调用 3 次')
+    expect(tip).toContain('本会话累计 ¥1.23')                // ≥1 元保留 2 位
+  })
+
+  it('没有窗口读数时显示 —（不折算成 0）', async () => {
+    hubGetMock.mockResolvedValue({ total: 0, cost_basis: 'none' })
+    render(<ContextManagerBar />)
+    const strip = await screen.findByTestId('strip-cost')
+    expect(strip.textContent).toContain('—')
+  })
+
+  it('没有压缩记录时说清"本会话开始"，不冒充窗口', async () => {
+    hubGetMock.mockResolvedValue({
+      total: 2, cost_cents: 5, cost_currency: 'CNY', cost_basis: 'usage',
+      window: { since_ts: 0, since_at: '', reason: 'session', calls: 2,
+                cost_cents: 5, cost_currency: 'CNY', cost_basis: 'usage' },
+    })
+    render(<ContextManagerBar />)
+    const strip = await screen.findByTestId('strip-cost')
+    expect(strip.getAttribute('title')).toContain('本会话开始')
+  })
+})

@@ -151,6 +151,25 @@ interface LlmStats {
   /** 前缀缓存命中率；API 未上报缓存字段时为 null */
   cache_hit_ratio?: number | null
   cache_reported_calls?: number
+  /** 本会话累计费用（主币种）—— 仅作悬浮说明里的对照，不直接上状态条 */
+  cost_cents?: number
+  cost_currency?: string
+  cost_basis?: string
+  /**
+   * 本窗口费用（2026-12-13）：窗口 = 自上次成功压缩以来；没有压缩记录时退回本会话。
+   * 后端在 /api/llm-monitor/stats 里一并算好（同一套价目与算法，前端不重算）。
+   */
+  window?: {
+    since_ts?: number
+    since_at?: string
+    /** 'compaction' = 自上次压缩；'session' = 进程内没有压缩记录，退回本会话 */
+    reason?: string
+    calls?: number
+    cost_cents?: number
+    cost_currency?: string
+    cost_basis?: string
+    cost_by_currency?: Record<string, { cost_cents?: number; calls?: number }>
+  }
 }
 
 /** POST /api/context/compress 的响应体（【2026-10-14】不再有 freed_tokens：压缩不删消息，
@@ -256,6 +275,18 @@ const COMPACT_REASON: Record<string, string> = {
   empty_summary: '摘要为空，已拒绝落盘',
   merge_empty: '与旧摘要合并为空，已保留旧摘要',
   error: '执行异常',
+}
+
+/** 金额（2026-12-13）：后端给"分"与币种，这里只做展示换算，不做第二套价格。
+ *  小钱要看得见（¥0.0004），所以 < 1 元保留 4 位，否则 2 位。 */
+const MONEY_SYMBOL: Record<string, string> = { CNY: '¥', USD: '$' }
+
+function fmtMoney(cents?: number | null, currency?: string): string {
+  if (cents == null || !Number.isFinite(Number(cents))) return '—'
+  const value = Number(cents) / 100
+  const cur = String(currency || '')
+  const symbol = MONEY_SYMBOL[cur] ?? (cur ? cur + ' ' : '')
+  return symbol + value.toFixed(value < 1 ? 4 : 2)
 }
 
 /** 千位缩写（DSH 的 number.thousand 风格）：131072 → 131.1k；<1000 原样 */
@@ -599,6 +630,26 @@ export function ContextManagerBar() {
   const cacheText = !llmHasData
     ? '—'
     : llm?.cache_hit_ratio != null ? `${(llm.cache_hit_ratio * 100).toFixed(0)}%` : '未上报'
+  // 本窗口费用（2026-12-13）：窗口 = 自上次成功压缩以来；没有压缩记录就是本会话。
+  // 取不到（没数据/口径 unknown）一律 —，不折算成 0 —— 与「上下文」那一组的纪律一致。
+  const costWindow = llm?.window
+  const costKnown = Boolean(llmHasData && costWindow && costWindow.cost_basis && costWindow.cost_basis !== 'none')
+  const costText = costKnown ? fmtMoney(costWindow?.cost_cents, costWindow?.cost_currency) : '—'
+  const costBasisText = costWindow?.cost_basis === 'estimate'
+    ? '估算（这些调用没有 usage 真值，按占位价折算）'
+    : costWindow?.cost_basis === 'usage+estimate'
+      ? '部分真值（有 usage 的按模型价目重算，其余估算）'
+      : 'usage 真值 × 模型价目逐条重算'
+  const costTooltip = [
+    costWindow?.reason === 'compaction' && costWindow?.since_at
+      ? `本窗口 = 自 ${String(costWindow.since_at).replace('T', ' ')} 那次压缩以来`
+      : '本窗口 = 本会话开始（进程内还没有压缩记录；重启后压缩记录会清空）',
+    costWindow?.calls != null ? `窗口内 LLM 调用 ${costWindow.calls} 次` : '',
+    costKnown ? `口径：${costBasisText}` : '口径：还没有可用的费用读数',
+    llmHasData && llm?.cost_cents != null
+      ? `本会话累计 ${fmtMoney(llm.cost_cents, llm.cost_currency)}（含压缩前的调用）`
+      : '',
+  ].filter(Boolean).join('\n')
   const turnsText = status?.turns != null ? fmt(status.turns) : '—'
   const stepsText = status?.steps_total != null ? fmt(status.steps_total) : '—'
   const pctText = displayPct != null ? `${displayPct.toFixed(0)}%` : '—%'
@@ -647,6 +698,16 @@ export function ContextManagerBar() {
             <span className="font-mono text-slate-300">{tokenText} tok</span>
             <span className="text-slate-700">·</span>
             <span className="text-slate-500">缓存命中 <span className="font-mono text-slate-300">{cacheText}</span></span>
+          </span>
+          <span className="text-slate-700" aria-hidden="true">|</span>
+          <span
+            className="flex items-center gap-1"
+            data-testid="strip-cost"
+            aria-label={`本窗口花费 ${costKnown ? costText : "未知"}`}
+            title={costTooltip}
+          >
+            <span className="shrink-0 text-slate-500">本窗口</span>
+            <span className="font-mono text-slate-300">{costText}</span>
           </span>
           <span className="text-slate-700" aria-hidden="true">|</span>
           <span

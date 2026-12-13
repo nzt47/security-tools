@@ -446,8 +446,11 @@ class LLMMonitor:
         except Exception as e:  # noqa: BLE001 删除快照失败不影响清空内存
             logger.debug("删除 LLM 监控快照失败: %s", e)
 
-    def get_stats(self, session_id: str = "") -> dict:
+    def get_stats(self, session_id: str = "", since_ts: float = 0.0) -> dict:
         """汇总统计（含 tok/s 与前缀缓存命中）；session_id 非空时**只算该会话**。
+
+        since_ts > 0 ⇒ 再按时间过滤（2026-12-13：上下文监视器要显示"本窗口花了多少钱"，
+        窗口 = 自上次压缩以来；调用方传入压缩时刻，这里只做过滤与同一套成本重算）。
 
         【2026-10-13 新增】会话上下文面板要对齐 DeepSeek Harness 的读数
         （tok/s、缓存命中、总 tokens），故在既有键之上**只增不改**。
@@ -459,6 +462,10 @@ class LLMMonitor:
             records = list(self._records)
             if session_id:
                 records = [r for r in records if getattr(r, "session_id", "") == session_id]
+            if since_ts and float(since_ts) > 0:
+                # 窗口口径：只算这个时刻之后的调用（含边界）。取不到时间戳的记录按 0 处理 ⇒ 不计入窗口。
+                records = [r for r in records
+                           if float(getattr(r, "timestamp", 0.0) or 0.0) >= float(since_ts)]
             total = len(records)
             if total == 0:
                 # 【2026-11-29】零样本分支补齐 total_tokens / estimated_cost_usd：
@@ -1392,3 +1399,24 @@ def persist_session_last() -> bool:
 
 # 服务（进程）关闭时自动保存会话最后一条通信内容
 atexit.register(persist_session_last)
+
+
+def last_compaction_ts(session_id: str) -> float:
+    """本会话最近一次**成功**压缩的时刻；没有记录 ⇒ 0.0（= 窗口从会话开始算）。
+
+    【为什么要单独一个函数】"本窗口花了多少钱"的窗口起点就是这个时刻；
+    它来自进程内事件环（agent/context/compaction_log，重启即空）——
+    重启后返回 0，调用方据此退回"整个会话"口径，**不冒充压缩后的窗口**。
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return 0.0
+    try:
+        from agent.context import compaction_log
+        latest = 0.0
+        for ev in compaction_log.recent(sid, limit=100):
+            if ev.get("ok"):
+                latest = max(latest, float(ev.get("ts") or 0.0))
+        return latest
+    except Exception:  # noqa: BLE001 取不到压缩记录 ⇒ 按"没有窗口基线"处理
+        return 0.0

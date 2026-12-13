@@ -64,6 +64,25 @@ def register_routes(app, state):
             #   （记录本身带 session_id；不传 = 全局，保持旧行为）。
             _sid = str(request.args.get("session_id") or "").strip()
             stats = monitor.get_stats(_sid)
+            # 【2026-12-13】「本窗口花了多少钱」：窗口 = 自上次**成功压缩**以来
+            # （没有压缩就是本会话开始）。压缩事件在进程内事件环里（重启即空）⇒
+            # 重启后这里退回"整个会话"，reason 会如实写 session，不冒充压缩后的窗口。
+            from ..llm_monitor import last_compaction_ts as _last_compaction_ts
+            _win_ts = _last_compaction_ts(_sid)
+            _win_reason = "compaction" if _win_ts > 0 else "session"
+            _win = monitor.get_stats(_sid, since_ts=_win_ts) if _win_ts > 0 else stats
+            from datetime import datetime as _dt
+            stats["window"] = {
+                "since_ts": _win_ts,
+                "since_at": (_dt.fromtimestamp(_win_ts).isoformat(timespec="seconds")
+                             if _win_ts > 0 else ""),
+                "reason": _win_reason,
+                "calls": int(_win.get("total") or 0),
+                "cost_cents": float(_win.get("cost_cents") or 0.0),
+                "cost_currency": str(_win.get("cost_currency") or ""),
+                "cost_basis": str(_win.get("cost_basis") or "none"),
+                "cost_by_currency": _win.get("cost_by_currency") or {},
+            }
             stats.update({
                 "enabled": monitor.enabled,
                 "max_records": monitor._max,
