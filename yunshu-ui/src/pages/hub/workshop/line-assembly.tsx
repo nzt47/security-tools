@@ -140,7 +140,7 @@ export default function LineAssemblyOverview() {
       <SectionTitle
         icon={<Layers size={14} className="text-cyan-400" />}
         title="主线 × 四面"
-        description="一条主线档案在「工具 / 技能 / 提示词 / 分身」四个面上的样子（横向对比）。四段判定全部来自后端，本页只上屏；逐条编辑与实时预览见本页「主线档案」视图。"
+        description="一条主线档案在「工具 / 技能 / 提示词 / 分身」四个面上的样子（横向对比）。四段判定全部来自后端，本页只上屏；逐条编辑与实时预览见本页「主线模板」视图。"
         actions={(
           <Button onClick={() => load()} variant="default" size="sm">
             <RefreshCw size={12} /> 重新读取

@@ -125,15 +125,15 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe('装配车间 · 五视图容器', () => {
-  it('五个视图 Tab 并列且顺序正确', () => {
+describe('装配车间 · 三视图容器（2026-12-13 合并后）', () => {
+  it('三个视图 Tab 并列且顺序正确（主线档案 / 主线 × 四面 已并入组装台）', () => {
     render(<WorkshopAgents />)
     expect(screen.getByRole('tablist', { name: '分身装配视图' })).toBeInTheDocument()
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(
-      ['分身', '组装台', '带走 / 自复制', '主线档案', '主线 × 四面'],
+      ['分身', '组装台', '带走 / 自复制'],
     )
     expect(WORKSHOP_VIEWS.map((v) => v.id)).toEqual(
-      ['agents', 'assembly', 'replicate', 'lines', 'line-assembly'],
+      ['agents', 'assembly', 'replicate'],
     )
     // 叶子标题（页头）与导航叶子一致；第一个视图 Tab 仍叫「分身」（子视图）
     expect(screen.getByRole('heading', { name: '分身与带走' })).toBeInTheDocument()
@@ -167,18 +167,22 @@ describe('装配车间 · 五视图容器', () => {
     await waitFor(() => expect(screen.getByTestId('assembly-preview')).toBeInTheDocument())
   })
 
-  it('点「主线档案」⇒ 渲染主线档案视图', async () => {
+  it('组装台内层「主线模板」⇒ 渲染原主线档案视图（顶层仍是组装台）', async () => {
     const { container } = render(<WorkshopAgents />)
-    fireEvent.click(screen.getByRole('tab', { name: /主线档案/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /^组装台$/ }))
+    await waitFor(() => expect(screen.getByRole('tablist', { name: '组装台视图' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('tab', { name: /主线模板/ }))
     await waitFor(() => expect(container.textContent).toContain('装配预览（实时）'))
-    expect(localStorage.getItem(WORKSHOP_VIEW_STORAGE_KEY)).toBe('lines')
+    expect(localStorage.getItem(WORKSHOP_VIEW_STORAGE_KEY)).toBe('assembly')
   })
 
-  it('点「主线 × 四面」⇒ 渲染总览视图', async () => {
+  it('组装台内层「主线 × 四面」⇒ 渲染总览视图（顶层仍是组装台）', async () => {
     const { container } = render(<WorkshopAgents />)
+    fireEvent.click(screen.getByRole('tab', { name: /^组装台$/ }))
+    await waitFor(() => expect(screen.getByRole('tablist', { name: '组装台视图' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('tab', { name: /主线 × 四面/ }))
     await waitFor(() => expect(container.querySelector('[data-testid="line-assembly-overview"]')).toBeTruthy())
-    expect(localStorage.getItem(WORKSHOP_VIEW_STORAGE_KEY)).toBe('line-assembly')
+    expect(localStorage.getItem(WORKSHOP_VIEW_STORAGE_KEY)).toBe('assembly')
   })
 
   it('点「带走 / 自复制」⇒ 渲染 bundle 导出视图（原独立叶子「系统自我复制」已并入）', async () => {
@@ -199,10 +203,18 @@ describe('装配车间 · 五视图容器', () => {
     expect(screen.getByRole('tab', { name: /^分身$/ })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('initialView 优先于记忆值', () => {
+  it('initialView 优先于记忆值；旧 id 落到组装台内层（深链不断）', () => {
     localStorage.setItem(WORKSHOP_VIEW_STORAGE_KEY, 'agents')
     render(<WorkshopAgents initialView="line-assembly" />)
+    expect(screen.getByRole('tab', { name: /^组装台$/ })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: /主线 × 四面/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('记忆里的旧值 lines 也落到组装台 + 主线模板', () => {
+    localStorage.setItem(WORKSHOP_VIEW_STORAGE_KEY, 'lines')
+    render(<WorkshopAgents />)
+    expect(screen.getByRole('tab', { name: /^组装台$/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: /主线模板/ })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('分身视图如实说明：创建去组装台；模型/角色已接线，记忆/工具源仍是声明字段', async () => {

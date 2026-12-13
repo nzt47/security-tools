@@ -1103,7 +1103,7 @@ export default function ToolsAgentLines() {
   if (loading) {
     return (
       <div className="p-6">
-        <SectionTitle title="主线管理" description="能力平面档案与装配预览" />
+        <SectionTitle title="主线模板" description="分身与母体共用的装配档：四平面权重 / 核心工具 / 效果上限 / 技能包 / 提示词 / 窗口；含实时装配预览" />
         <Loading />
       </div>
     )
@@ -1112,7 +1112,7 @@ export default function ToolsAgentLines() {
   return (
     <div className="p-6">
       <SectionTitle
-        title="主线管理"
+        title="主线模板"
         description="按四平面（常驻/感知/行动/治理）给不同 Agent 配一条能力主线；改权重可即时看到装配结果"
         actions={
           <div className="flex items-center gap-2">
@@ -1158,10 +1158,10 @@ export default function ToolsAgentLines() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         {/* ── 左：主线列表 ── */}
         <div className="space-y-4">
-          <Card title={`主线档案（${lines.length}）`}>
+          <Card title={`主线模板（${lines.length}）`}>
             {lines.length === 0 ? (
               <div className="py-6 text-center text-xs text-slate-500">
-                暂无主线档案。点右上角「新建」创建第一条。
+                暂无主线模板。点右上角「新建」创建第一条。
               </div>
             ) : (
               <div className="space-y-2">
@@ -1282,7 +1282,7 @@ export default function ToolsAgentLines() {
           ) : (
             <>
               <Card
-                title={isNew ? '新建主线档案' : `编辑：${draft.name || draft.id}`}
+                title={isNew ? '新建主线模板' : `编辑：${draft.name || draft.id}`}
                 actions={
                   <div className="flex items-center gap-2">
                     {dirty && <Badge color="amber">未保存</Badge>}

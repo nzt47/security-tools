@@ -174,7 +174,7 @@ export function SessionLineMenu({ sessionId, line, messageCount = 0, onChanged }
               </RowButton>
             ))}
             {!loading && !error && rows.length === 0 && (
-              <div className="px-2 py-1 text-micro text-slate-500">没有可用的主线档案</div>
+              <div className="px-2 py-1 text-micro text-slate-500">没有可用的主线模板</div>
             )}
           </div>
         </div>

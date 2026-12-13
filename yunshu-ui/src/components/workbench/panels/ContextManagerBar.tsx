@@ -1232,7 +1232,7 @@ export function ContextManagerBar() {
                       内置默认 131,072。切换主线时不会覆盖你手调过的值。
                     </div>
                     <div className="mt-1 text-micro text-slate-500">
-                      改分身默认：工作台 → 智能体主线（主线档案页，列表里有「窗口 …」徽章、编辑区有 context_window_tokens 字段）；改本机当前值：用上面的滑块。
+                      改分身默认：工作台 → 智能体主线（组装台 →「主线模板」，列表里有「窗口 …」徽章、编辑区有 context_window_tokens 字段）；改本机当前值：用上面的滑块。
                     </div>
                   </div>
                 </ModalBase>

@@ -1,15 +1,15 @@
 /**
  * 装配车间 —— 分身创建与组装（多 agent 设计系统）
  * ------------------------------------------------------------------
- * 【2026-10-08 组装台：本页成为「分身装配」的唯一入口】五个视图：
+ * 【2026-10-08 组装台：本页成为「分身装配」的唯一入口】**三个视图**（2026-12-13 合并后）：
  *   ① 分身        —— 存活分身列表 / 销毁 + 生效徽章（`/api/subagent/*`）；
  *   ② 组装台      —— 六步拼装 + **主权清单**（后端三态投影）+ 装配预览（真实请求体），
  *                     取代原「创建分身」四格弹表单（**唯一创建入口**）；
  *   ③ 带走/自复制 —— 把一个分身打包导出 bundle / 从包导入（原独立导航项「系统自我复制」，
  *                     2026-10-15 并入本页 —— 后端契约本就是 `/api/subagent/<name>/bundle`，
  *                     讲的是同一件事的两端："装一个"与"把它带走"）；
- *   ④ 主线档案    —— 能力平面档案（权重/保底/效果上限/技能包/提示词）+ 实时装配预览；
- *   ⑤ 主线 × 四面 —— 一条主线在「工具 / 技能 / 提示词 / 分身」四个面上的横向对比。
+ *   （原 ④ 主线档案 / ⑤ 主线 × 四面 于 2026-12-13 并成组装台的内层页签「主线模板」「主线 × 四面」：
+ *     它们本是"装一个分身"的素材与总览，并列成顶层页签会让人觉得是另外两件事。）
  *
  * 【为什么把"创建"搬进组装台】原创建表单把"主权二十面"压成四个输入框，其中
  * `memory_provider` / `tool_sources` **没有任何运行时消费者**（只进状态与热更新日志）。
@@ -25,7 +25,7 @@
  */
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { BookOpen, Hammer, Layers, Loader2, Package, Route, Trash2, Users } from 'lucide-react'
+import { BookOpen, Hammer, Loader2, Package, Trash2, Users } from 'lucide-react'
 import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, ModalBase, PageTabsHeader, SectionTitle, Tabs, hubGet, hubPost } from '../components/ui'
 
 import SubagentRowActions from './SubagentRowActions'
@@ -162,8 +162,16 @@ function RoleBadge({ role }: { role?: SubagentRole }) {
   return <Badge color="slate">受控模板</Badge>
 }
 
-/** 视图键（= 原导航/Tab 身份，便于对照历史记录） */
-export type WorkshopView = 'agents' | 'assembly' | 'replicate' | 'lines' | 'line-assembly'
+/** 顶层视图键（= 原导航/Tab 身份，便于对照历史记录） */
+export type WorkshopView = 'agents' | 'assembly' | 'replicate'
+
+/**
+ * 组装台里的三个内层页签。
+ * 【2026-12-13 Owner】原来的「主线档案」「主线 × 四面」两个顶层页签并进这里：
+ *   同页并列四个页签（分身 / 组装台 / 带走 / 主线档案 / 主线 × 四面）看着像五件事，
+ *   其实后两个只是「装一个分身」的素材与总览。
+ */
+export type AssemblyPane = 'create' | 'lines' | 'faces'
 
 export interface WorkshopViewDef {
   id: WorkshopView
@@ -172,14 +180,25 @@ export interface WorkshopViewDef {
   hint: string
 }
 
-/** 五个视图：顺序 = 「先有分身 → 再装一个 → 装好带走 → 再看它拿到什么 → 再看四个面」 */
+/** 三个视图：先有分身 → 再装一个（含模板）→ 装好带走 */
 export const WORKSHOP_VIEWS: WorkshopViewDef[] = [
   { id: 'agents', label: '分身', icon: Users, hint: '存活分身列表与销毁（生效模型 / 角色来源见表中徽章；离线包构建已移到「带走 / 自复制」）' },
-  { id: 'assembly', label: '组装台', icon: Hammer, hint: '六步拼装一个主权分身：主权清单（三态）+ 装配预览（真实请求体）' },
+  { id: 'assembly', label: '组装台', icon: Hammer, hint: '新建分身（六步 + 主权清单 + 装配预览）· 主线模板（原主线档案）· 主线 × 四面' },
   { id: 'replicate', label: '带走 / 自复制', icon: Package, hint: '两种带走包 + 内容目录；离线依赖/CPython 与分身身份也在这里选（服务端后台构建，可取消）' },
-  { id: 'lines', label: '主线档案', icon: Route, hint: '能力平面档案（权重 / 核心工具 / 效果上限 / 技能包 / 提示词）与实时装配预览' },
-  { id: 'line-assembly', label: '主线 × 四面', icon: Layers, hint: '一条主线在工具 / 技能 / 提示词 / 分身四个面上的横向对比' },
 ]
+
+/** 组装台内层页签（顺序 = 装 → 给它配哪套能力 → 横向看四个面） */
+export const ASSEMBLY_PANES: { id: AssemblyPane; label: string; hint: string }[] = [
+  { id: 'create', label: '新建分身', hint: '六步拼装一个主权分身：主权清单（三态）+ 装配预览（真实请求体）' },
+  { id: 'lines', label: '主线模板', hint: '分身与母体共用的装配档：权重 / 核心工具 / 效果上限 / 技能包 / 提示词 / 窗口，含实时装配预览' },
+  { id: 'faces', label: '主线 × 四面', hint: '一条主线在工具 / 技能 / 提示词 / 分身四个面上的横向对比' },
+]
+
+/** 旧顶层视图 id →（新顶层视图, 组装台内层）。旧深链与 localStorage 里的 `lines` / `line-assembly` 照旧能用。 */
+const LEGACY_VIEW: Record<string, { view: WorkshopView; pane?: AssemblyPane }> = {
+  lines: { view: 'assembly', pane: 'lines' },
+  'line-assembly': { view: 'assembly', pane: 'faces' },
+}
 
 /** 视图选择记忆（会话级偏好；刷新/重开不跳回第一个视图） */
 export const WORKSHOP_VIEW_STORAGE_KEY = 'yunshu.workshop.view'
@@ -187,14 +206,24 @@ export const WORKSHOP_VIEW_STORAGE_KEY = 'yunshu.workshop.view'
 export const isWorkshopView = (v: unknown): v is WorkshopView =>
   typeof v === 'string' && WORKSHOP_VIEWS.some((t) => t.id === v)
 
-function readSavedView(): WorkshopView {
+/** 把任意历史值解析成（视图, 内层页签）；认不出返回 null（调用方回落到「分身」） */
+export function parseWorkshopView(v: unknown): { view: WorkshopView; pane: AssemblyPane } | null {
+  if (typeof v !== 'string' || !v) return null
+  if (isWorkshopView(v)) return { view: v, pane: 'create' }
+  const legacy = LEGACY_VIEW[v]
+  if (legacy) return { view: legacy.view, pane: legacy.pane || 'create' }
+  return null
+}
+
+function readSavedView(): { view: WorkshopView; pane: AssemblyPane } {
   try {
     // 两个 key 分开：本页的视图记忆与「工具调用」的 Tab 记忆互不影响
     // （那边残留的 'lines' 在那边回落「工具集」，见 tools/index.test.tsx）
+    // 本页旧值 'lines' / 'line-assembly' 由 parseWorkshopView 映射到组装台内层页签。
     const v = localStorage.getItem(WORKSHOP_VIEW_STORAGE_KEY)
-    return isWorkshopView(v) ? v : 'agents'
+    return parseWorkshopView(v) || { view: 'agents', pane: 'create' }
   } catch {
-    return 'agents'
+    return { view: 'agents', pane: 'create' }
   }
 }
 
@@ -205,8 +234,8 @@ const AgentLinesView = lazy(() => import('./agent-lines'))
 const LineAssemblyView = lazy(() => import('./line-assembly'))
 
 export interface WorkshopAgentsProps {
-  /** 初始视图（缺省用 localStorage 记忆的值；非法值回落「分身」） */
-  initialView?: WorkshopView
+  /** 初始视图（缺省用 localStorage 记忆的值；非法值回落「分身」；旧 id 'lines' / 'line-assembly' 落到组装台内层） */
+  initialView?: WorkshopView | 'lines' | 'line-assembly'
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -976,8 +1005,12 @@ function SubagentView({ onShowAssembly }: { onShowAssembly?: () => void }) {
 // ═══════════════════════════════════════════════════════════
 
 export default function WorkshopAgents({ initialView }: WorkshopAgentsProps) {
-  const [view, setView] = useState<WorkshopView>(
-    () => (isWorkshopView(initialView) ? initialView : readSavedView()))
+  // 初始值：显式 initialView（可含旧 id）> 记忆值 > 分身
+  const [boot] = useState(() => parseWorkshopView(initialView) || readSavedView())
+  const [view, setView] = useState<WorkshopView>(boot.view)
+  // 组装台内层页签（新建分身 / 主线模板 / 主线 × 四面）。切走再切回时保留上次的内层，
+  // 但从「分身」点「前往组装台」要回「新建分身」——那才是"去装一个"的默认动作。
+  const [pane, setPane] = useState<AssemblyPane>(boot.pane)
 
   useEffect(() => {
     try {
@@ -1027,13 +1060,32 @@ export default function WorkshopAgents({ initialView }: WorkshopAgentsProps) {
                 title="分身列表"
                 description="存活分身与生效来源（创建请到「组装台」）"
               />
-              <SubagentView key="agents" onShowAssembly={() => setView('assembly')} />
+              <SubagentView
+                key="agents"
+                onShowAssembly={() => { setPane('create'); setView('assembly') }}
+              />
             </div>
           )}
-          {view === 'assembly' && <AssemblyConsole key="assembly" onShowAgents={() => setView('agents')} />}
+          {view === 'assembly' && (
+            <>
+              {/* 组装台内层页签：装一个（新建）· 给它配哪套能力（主线模板）· 横向看四个面 */}
+              <div className="sticky top-0 z-10 border-b border-slate-800/70 bg-slate-900/80 px-6 py-1.5 backdrop-blur-sm">
+                <Tabs
+                  variant="segmented"
+                  aria-label="组装台视图"
+                  value={pane}
+                  onChange={(v) => setPane(v as AssemblyPane)}
+                  items={ASSEMBLY_PANES.map((t) => ({ value: t.id, label: t.label, title: t.hint }))}
+                />
+              </div>
+              {pane === 'create' && (
+                <AssemblyConsole key="assembly" onShowAgents={() => setView('agents')} />
+              )}
+              {pane === 'lines' && <AgentLinesView key="assembly-lines" />}
+              {pane === 'faces' && <LineAssemblyView key="assembly-faces" />}
+            </>
+          )}
           {view === 'replicate' && <ReplicateView key="replicate" />}
-          {view === 'lines' && <AgentLinesView key="lines" />}
-          {view === 'line-assembly' && <LineAssemblyView key="line-assembly" />}
         </Suspense>
       </div>
     </div>
