@@ -22,6 +22,9 @@ import { InsightBanner } from '@/components/ui'
 
 export function ContentPanel() {
   const activeKey = useWorkbenchNav((s) => s.activeKey)
+  // 外部跳转（摘要「去看」）会给它 +1 ⇒ 目标页重挂载，才能重新读 URL 里的 ?tab=
+  const jumpNonce = useWorkbenchNav((s) => s.jumpNonce)
+  const jumpTo = useWorkbenchNav((s) => s.jumpTo)
   const item = findNavItem(activeKey)
   // hubNav 导航配置把组件声明为无 props 的 ComponentType；复用组件实际可接收
   // HubPanelParams（AssetsPage.initialCategory / MemoryPage.mode），此处收窄类型
@@ -32,7 +35,7 @@ export function ContentPanel() {
   return (
     <div className="h-full min-h-0 overflow-y-auto bg-slate-950">
       {/* 【2026-12-12】观测组每个叶子最上面：有变化的摘要（无变化 ⇒ 不渲染，不占位） */}
-      <InsightBanner leaf={activeKey} />
+      <InsightBanner leaf={activeKey} onJump={(panel, tab) => jumpTo(panel, { tab })} />
       {Component ? (
         <Suspense
           fallback={
@@ -44,8 +47,8 @@ export function ContentPanel() {
         >
           {/* 【2026-10-15】错误边界：任一面板渲染期抛错时给出可读错误卡，
               而不是让 React 卸载整棵子树 ⇒ 主内容区整块空白（仪表盘空白页的失败形态）。 */}
-          <PanelErrorBoundary resetKey={activeKey}>
-            <Component key={activeKey} {...params} />
+          <PanelErrorBoundary resetKey={activeKey + '#' + jumpNonce}>
+            <Component key={activeKey + '#' + jumpNonce} {...params} />
           </PanelErrorBoundary>
         </Suspense>
       ) : (

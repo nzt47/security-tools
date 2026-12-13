@@ -7,12 +7,16 @@ rules:
   cost_daily_change:
     enabled: true
     leaf: governance/board
+    # tab = 这条读数**显示在叶子的哪个页签**（前端据此显示「治理看板 › 成本 ROI」并跳过去）。
+    # 不写 tab 表示"叶级"（该读数没有专属页签）—— 不要为了凑格式乱填。
+    tab: roi
     level: info
     threshold_pct: 30
     suppress_hours: 12
   cost_legacy_calls:
     enabled: true
     leaf: governance/board
+    tab: roi
     level: info
     suppress_hours: 24
   shadow_counterexample:
@@ -28,10 +32,13 @@ rules:
   ci_latest_failed:
     enabled: true
     leaf: panorama/health
+    # CI 覆盖读数在健康页的「告警」页签（AlarmCoverageBlock），不是概览
+    tab: alerts
     level: warn
     suppress_hours: 2
   ci_consecutive_red:
     enabled: true
     leaf: panorama/health
+    tab: alerts
     level: critical
     suppress_hours: 1

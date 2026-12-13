@@ -49,6 +49,30 @@ describe('InsightBanner', () => {
     expect(await screen.findByTestId('insight-basis-cost_daily_change').then((el) => el.textContent)).toContain('source=events/cost_daily_view')
   })
 
+  it('说清是哪个叶子的哪个 TAB，并能跳过去', async () => {
+    h.items = [{
+      id: 'x', level: 'warn', kind: 'fact', text: '日成本上升 35%',
+      panel: 'governance/board', tab: 'roi',
+      link: '#/workbench?panel=governance%2Fboard&tab=roi',
+    }]
+    const onJump = vi.fn()
+    render(<InsightBanner leaf="governance/board" onJump={onJump} />)
+    const chip = await screen.findByTestId('insight-target-x')
+    expect(chip.textContent).toContain('治理看板')
+    expect(chip.textContent).toContain('成本 ROI')
+    fireEvent.click(screen.getByRole('button', { name: '去看' }))
+    expect(onJump).toHaveBeenCalledWith('governance/board', 'roi')
+  })
+
+  it('没有 onJump 时「去看」退化成普通链接（不在路由里也能看）', async () => {
+    h.items = [{
+      id: 'y', level: 'info', text: '一句话',
+      link: '#/workbench?panel=governance%2Fboard&tab=roi',
+    }]
+    render(<InsightBanner leaf="governance/board" />)
+    expect(await screen.findByText('去看')).toBeTruthy()
+  })
+
   it('没有摘要 ⇒ 什么都不渲染', async () => {
     render(<InsightBanner leaf="panorama/health" />)
     await waitFor(() => expect(h.calls.length).toBe(1))

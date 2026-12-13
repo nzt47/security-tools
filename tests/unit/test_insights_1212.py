@@ -209,3 +209,47 @@ def test_输出带snapshot与回放日志(tmp_path):
     assert len(out["snapshot_id"]) == 12
     rows = [json.loads(l) for l in (tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     assert rows and rows[0]["id"] == "cost_daily_change" and rows[0]["leaf"] == "governance/board"
+# ── 归属：叶子的哪个 TAB（2026-12-13）────────────────────────────
+
+def test_每条带面板与页签与app内深链(tmp_path):
+    """摘要必须说清"是哪个叶子的哪个 TAB"，并给出 app 内深链（不是只有一句话）。"""
+    rules = {"cost_daily_change": dict(COST_RULE, tab="roi")}
+    m = {"today_cents": 200.0, "today_currency": "CNY",
+         "yesterday_cents": 100.0, "yesterday_currency": "CNY"}
+    item = _run(tmp_path, rules, m)["items"][0]
+    assert item["panel"] == "governance/board"
+    assert item["tab"] == "roi"
+    assert item["link"] == "#/workbench?panel=governance%2Fboard&tab=roi"
+
+
+def test_CI深链指向告警页签且外部地址另存(tmp_path):
+    """CI 的读数在健康页「告警」页签；GitHub 那次 run 只能当 external（点进去是外部站）。"""
+    rules = {"ci_consecutive_red": {"enabled": True, "leaf": "panorama/health",
+                                    "tab": "alerts", "level": "critical", "suppress_hours": 1}}
+    m = {"consecutive_failures": 3, "latest_at": "2026-12-13T05:00:00Z",
+         "latest_url": "https://github.com/x/y/actions/runs/1"}
+    item = _run(tmp_path, rules, m, leaf="panorama/health")["items"][0]
+    assert item["tab"] == "alerts"
+    assert item["link"] == "#/workbench?panel=panorama%2Fhealth&tab=alerts"
+    assert item["external"] == "https://github.com/x/y/actions/runs/1"
+
+
+def test_没配页签时深链只到叶子(tmp_path):
+    rules = {"cost_daily_change": COST_RULE}          # 没有 tab
+    m = {"today_cents": 200.0, "today_currency": "CNY",
+         "yesterday_cents": 100.0, "yesterday_currency": "CNY"}
+    item = _run(tmp_path, rules, m)["items"][0]
+    assert item["tab"] == ""
+    assert item["link"] == "#/workbench?panel=governance%2Fboard"
+
+
+def test_回放日志也带页签(tmp_path):
+    """历史入口回看时同样要能说清是哪个 TAB（否则 24h 后又是一句无归属的话）。"""
+    rules = {"cost_daily_change": dict(COST_RULE, tab="roi")}
+    m = {"today_cents": 200.0, "today_currency": "CNY",
+         "yesterday_cents": 100.0, "yesterday_currency": "CNY"}
+    _run(tmp_path, rules, m)
+    rows = [json.loads(l) for l in (tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert rows[0]["panel"] == "governance/board"
+    assert rows[0]["tab"] == "roi"
+    assert rows[0]["link"].endswith("tab=roi")

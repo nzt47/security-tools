@@ -27,7 +27,14 @@ vi.mock('@/lib/apiClient', async (importOriginal) => {
 })
 
 vi.mock('../../workbench/hubNav', () => ({
+  DEFAULT_NAV_KEY: 'session',
   findNavItem: (k: string) => (k === 'governance/board' ? { label: '治理看板' } : undefined),
+  // navStore.jumpTo 写地址栏时要用；不然跳转会被 try/catch 吞成"只改内存态"
+  searchForNavKey: (current: string, key: string) => {
+    const p = new URLSearchParams(String(current || '').replace(/^\?/, ''))
+    p.set('panel', key)
+    return '?' + p.toString()
+  },
 }))
 
 beforeEach(() => {
@@ -49,6 +56,26 @@ describe('InsightHistoryButton', () => {
     expect(h.calls[0]).toContain('hours=24')
     // 关键：绝不能顺手打 /api/cp/insights?leaf=…（那个会写抑制状态、把下一次提示吃掉）
     expect(h.calls.every((u) => !u.includes('/api/cp/insights?'))).toBe(true)
+  })
+
+  it('每条说清「叶子 › 页签」并能跳过去', async () => {
+    h.resp = {
+      ok: true,
+      total: 1,
+      items: [{
+        ts: 1797088060.6, at: '2026-12-13T13:00:00', leaf: 'governance/board',
+        panel: 'governance/board', tab: 'roi', link: '#/workbench?panel=governance%2Fboard&tab=roi',
+        id: 'cost_daily_change', level: 'warn', text: '日成本上升 35%',
+      }],
+    }
+    render(<InsightHistoryButton />)
+    fireEvent.click(screen.getByRole('button', { name: TRIGGER }))
+    const list = await screen.findByTestId('insight-history-list')
+    expect(list.textContent).toContain('治理看板 › 成本 ROI')
+    fireEvent.click(screen.getByRole('button', { name: '去看' }))
+    const nav = (await import('../../workbench/navStore')).useWorkbenchNav
+    expect(nav.getState().activeKey).toBe('governance/board')
+    expect(nav.getState().jumpNonce).toBe(1)
   })
 
   it('有记录 ⇒ 列出时间 / 叶子中文名 / 文案', async () => {

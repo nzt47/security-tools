@@ -16,13 +16,19 @@ import { History, Loader2 } from 'lucide-react'
 import { Button, ModalBase } from '@/components/ui'
 import { CP_INSIGHTS_HISTORY } from '@/api/endpoints'
 import { request } from '@/lib/apiClient'
-import { findNavItem } from '../../workbench/hubNav'
+import { insightTargetText } from '@/lib/insightTarget'
+import { useWorkbenchNav } from '../../workbench/navStore'
 
 /** 回放日志一行（后端 agent/monitoring/insights.py::history 原样返回） */
 interface InsightHistoryRow {
   ts?: number
   at?: string
   leaf?: string
+  /** 面板 + 页签（2026-12-13 起落盘）：用来回答"叶子的哪个 TAB 变了" */
+  panel?: string
+  tab?: string
+  link?: string
+  external?: string
   id?: string
   level?: string
   text?: string
@@ -43,16 +49,6 @@ const LEVEL_TONE: Record<string, string> = {
   critical: 'text-red-300',
 }
 
-function leafLabel(key?: string): string {
-  const k = String(key || '')
-  if (!k) return '—'
-  try {
-    return findNavItem(k)?.label ?? k
-  } catch {
-    return k
-  }
-}
-
 function timeText(row: InsightHistoryRow): string {
   if (row.at) return String(row.at).replace('T', ' ').slice(5, 16)
   if (typeof row.ts === 'number') {
@@ -69,6 +65,8 @@ export default function InsightHistoryButton({ hours = 24 }: { hours?: number })
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  // 跳转 = 关弹窗 + 交给 navStore（写 ?tab= 并让目标页重挂载）
+  const jumpTo = useWorkbenchNav((s) => s.jumpTo)
 
   const load = async () => {
     setLoading(true)
@@ -154,7 +152,22 @@ export default function InsightHistoryButton({ hours = 24 }: { hours?: number })
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={tone}>{LEVEL_LABEL[level] ?? level}</span>
                       <span className="text-micro text-muted-foreground">{timeText(row)}</span>
-                      <span className="text-micro text-muted-foreground">· {leafLabel(row.leaf)}</span>
+                      <span className="text-micro text-muted-foreground">
+                        · {insightTargetText(row.panel || row.leaf || '', row.tab || '')}
+                      </span>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        className="ml-auto"
+                        onClick={() => {
+                          setOpen(false)
+                          jumpTo(row.panel || row.leaf || '', { tab: row.tab || '' })
+                        }}
+                        hint="跳到这条变化所在的面板与页签（会切到该页签）"
+                      >
+                        去看
+                      </Button>
                     </div>
                     <div className="mt-1 text-body text-foreground">{row.text || ''}</div>
                   </div>

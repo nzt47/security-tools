@@ -12,7 +12,10 @@
 3. 不做自由评价：只允许 事实 / 越阈值 / 反例 三类句式；每条都带 basis 与 link。
 
 ## 输出
-build(leaf) → {ok, leaf, as_of, snapshot_id, items:[{id, level, kind, text, basis, link}]}
+build(leaf) → {ok, leaf, as_of, snapshot_id,
+                  items:[{id, level, kind, text, panel, tab, basis, link, external?}]}
+  · panel + tab = 这条读数属于**哪个叶子的哪个页签**（前端显示「治理看板 › 成本 ROI」并跳过去）；
+  · link = 由 panel+tab 生成的 app 内深链；external = 外部地址（如 GitHub 那次 run）。
 """
 from __future__ import annotations
 
@@ -24,6 +27,7 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
+from urllib.parse import quote
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +62,19 @@ def _cost_metrics() -> Dict[str, Any]:
         "yesterday_currency": str(row.get("cost_currency") or ""),
         "legacy_calls": int(today.get("cost_legacy_calls") or 0),
     }
+
+
+def _deep_link(panel: str, tab: str) -> str:
+    """app 内深链：#/workbench?panel=<叶子>&tab=<页签>（与前端 hubTab / hubNav 同一形状）。
+
+    【为什么在这里生成而不是每条规则自己写】规则里手写链接会漂：
+    2026-12-13 之前 CI 两条规则把 link 写成 GitHub URL（点「去看」跳出应用），
+    成本两条写死 tab=roi，shadow 两条干脆没有 tab。现在统一由 leaf + rule.tab 生成，
+    外部地址另放 external（前端渲染成第二个链接「看 CI」）。
+    """
+    base = "#/workbench?panel=" + quote(str(panel or ""), safe="")
+    t = str(tab or "").strip()
+    return base + ("&tab=" + quote(t, safe="") if t else "")
 
 
 def _ci_metrics() -> Dict[str, Any]:
@@ -159,7 +176,8 @@ def _rule_ci_failed(rule: Mapping[str, Any], m: Mapping[str, Any]) -> Optional[D
         "text": "最近一次 CI 失败（%s）" % (m.get("latest_at") or "时间未知"),
         "basis": {"source": "data/ci/status.json", "latest_at": m.get("latest_at"),
                   "synced_at": m.get("synced_at")},
-        "link": m.get("latest_url") or "",
+        # 外部地址（GitHub 那次 run）；app 内深链由 build() 统一生成
+        "external": m.get("latest_url") or "",
     }
 
 
@@ -171,7 +189,7 @@ def _rule_ci_red(rule: Mapping[str, Any], m: Mapping[str, Any]) -> Optional[Dict
         "kind": "threshold",
         "text": "CI 连续 %d 次失败，先看最近一次日志再提交" % n,
         "basis": {"source": "data/ci/status.json", "consecutive_failures": n},
-        "link": m.get("latest_url") or "",
+        "external": m.get("latest_url") or "",
     }
 
 
@@ -221,8 +239,11 @@ def _emit_log(path: Path, leaf: str, item: Mapping[str, Any], now: float) -> Non
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         line = json.dumps({"ts": now, "at": datetime.fromtimestamp(now).isoformat(timespec="seconds"),
-                           "leaf": leaf, "id": item.get("id"), "level": item.get("level"),
-                           "text": item.get("text"), "basis": item.get("basis")},
+                           "leaf": leaf, "panel": item.get("panel") or leaf,
+                           "tab": item.get("tab") or "", "id": item.get("id"),
+                           "level": item.get("level"), "text": item.get("text"),
+                           "basis": item.get("basis"), "link": item.get("link"),
+                           "external": item.get("external") or ""},
                           ensure_ascii=False, separators=(",", ":"))
         with path.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
@@ -343,7 +364,16 @@ def build(leaf: str, *, now: Optional[float] = None,
         if ts - last < float(rule.get("suppress_hours") or 0) * 3600.0:
             continue
         state[rid] = ts
-        item.update({"id": rid, "level": str(rule.get("level") or "info")})
+        # 归属：叶子（面板）+ 页签，以及由二者生成的 app 内深链。
+        # 页签是"叶子的哪个 TAB 有变化"的唯一来源（前端据此显示「治理看板 › 成本 ROI」并跳转）。
+        tab = str(rule.get("tab") or "").strip()
+        item.update({
+            "id": rid,
+            "level": str(rule.get("level") or "info"),
+            "panel": leaf,
+            "tab": tab,
+            "link": _deep_link(leaf, tab),
+        })
         items.append(item)
         _emit_log(log_file, leaf, item, ts)
 
