@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T17:22:05+0800",
+ "updated_at": "2026-12-13T18:37:09+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2223,6 +2223,14 @@
    "title": "会话绑了分身时，分身钉的线要不要参与本会话的工具装配（现为不参与）",
    "criteria": "语义 A 下会话智能体只接管模型与角色提示词（resolve_subagent_llm/role），工具仍按会话线/全局线装配；分身装配时钉的 capability.line 只在委派（fan_out）时收窄它自己的工具集。风险：把一个按只读窄线装配的分身设为会话智能体，它在会话里拿到的却是母体线的工具（可能含写/执行）。2026-12-13 与 Owner 的「两条主线会不会冲突/合并」同一处语义，已写进口径 §44。",
    "next": "先观察：有多少会话绑了分身、其中分身是否钉了线（GET /api/sessions 的 agent 字段 + data/subagent_templates 的 capability.line）。若出现『窄线分身被当会话智能体用』的真实场景，再评估改成 会话线 ∩ 分身线（需同时定义 topics / 窗口默认 归属，且要在 UI 写清『两把尺子』）。改动前不要把 max_tools/effect 上限悄悄收紧——那会让既有会话突然少工具。"
+  },
+  {
+   "id": "audit-read-path-flush-flake-1213",
+   "status": "frozen",
+   "priority": "P2",
+   "title": "审计链 flush 在 CI 满载下超时：test_audit_read_path 的 setup 直接 assert False（第 1 次）",
+   "criteria": "2026-12-13 run 49094479318（head a3ab518dd）windows shard4 唯一红：tests/unit/test_audit_read_path.py::TestRecentSemantics::test_limit_negative_returns_empty，失败在 **setup**：assert chain.flush(timeout=5.0) is True（JUnit 4185 条里只此 1 条红）。与 audit-chain-visibility-flake-1213 同一族（审计链持久化屏障 5s 在满载下不够），但那是「刚写的记录 3s 内读不到」，这里是 flush 自己超时 —— 两条用例、同一根因面。本地单文件 27 passed / 4.72s，未复现。",
+   "next": "本轮按 flake 处理：rerun --failed 转绿即结案，不改代码（口径 §38 的取证与判定顺序）。第 2 次再红才动，且优先只改**等待/预算**而不是断言：把该 fixture 的 flush 预算 5→30s（与 §11.175 已对导出用例做过的同一处理一致，仍断言 True），或在 setup 里用有界重试包一层；**不许**把断言改宽成 flush 返回值不判。若预算拉到 30s 仍红 ⇒ 不是慢，是链的真丢/阻塞，转查 chain 的降级分支（队列/日志写失败只留 WARNING）与 xdist worker 的共享目录。取证：gh api .../runs/<id>/artifacts 取 test-results-unit-windows-latest-py3.12-shard4 → cmd /c 重定向下载 →读 testsuites.testsuite（口径 §38）。 【2026-12-13 18:5x 结案】gh run rerun 49094479318 --failed → attempt 2 success（只重跑 shard4 windows，同一 head a3ab518dd）⇒ 判 flake。"
   }
  ]
 }
