@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T12:07:12+08:00",
+ "updated_at": "2026-12-13T17:22:05+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -366,11 +366,11 @@
   },
   {
    "id": "toolset-budget-shadow-gate",
-   "status": "open",
+   "status": "done",
    "priority": "P1",
    "title": "工具 schema token 预算 shadow（7000/1）：12-07 置 SHADOW=0 前必须先过「反例闸」",
    "criteria": "放行判据原为「被裁的永远是这一轮用不到的工具」，但此前只有 would_drop、没有本轮用量对拍 ⇒ 不可验证。2026-12-05 真机：tool_count=39 / tools_tokens=9538 / would_drop=[submit_task, ui_guard_check, xlsx_read, compress, read_spill]；read_file 轮 verdict=safe，xlsx_read 轮 verdict=counterexample（used_dropped=['xlsx_read']）⇒ 判据不成立。",
-   "next": "2026-12-10 12:1x 复核：12000 下两轮 would_drop 全空、0 反例（保护生效）。修掉报告两个坑：① 判定混预算（历史 7000 行让「≥14 轮恒空」永不可达）⇒ 只判当前预算；② 当前预算读冻结的模块常量（CLI 里=0，退回窗口众数恰好选中 7000）⇒ 改走 settings.resolver。当前 2/14 轮全 safe ⇒ 不可放行（没攒够）。下一步：继续累积到 14 轮恒空再置 SHADOW=0。commit 783effa58；CI 48470745572=success。 【2026-12-12 03:4x 读数】台账 7/14 轮 safe、反例 0；判定预算 12000（live）；另有 2 轮历史 7000 被排除。差 7 轮，继续攒，不改代码。 【2026-12-12 15:3x】复核发现台账没有生产写入方（全仓只有定义/导出；9 行全是探针、used_tools 全 None），判据永远到不了。已在编排器两个工具执行分支接 pruning.record_round_from_steps（只记 shadow 轮且有工具调用的轮次，判定仍走 shadow_verdict；4 条用例）。上线后每有一次带工具调用的对话 +1 轮，从 7 轮继续攒到 14。 【2026-12-12 16:1x 真机验证】部署后一轮 read_file 对话使台账 9→10 行（used_tools_count=1、safe）；再跑 3 轮（glob/grep/read_file）其中 2 轮真调工具各 +1、1 轮未调工具不记。当前 12000 预算下 10/14 轮全 safe、0 反例，差 4 轮。",
+   "next": "2026-12-10 12:1x 复核：12000 下两轮 would_drop 全空、0 反例（保护生效）。修掉报告两个坑：① 判定混预算（历史 7000 行让「≥14 轮恒空」永不可达）⇒ 只判当前预算；② 当前预算读冻结的模块常量（CLI 里=0，退回窗口众数恰好选中 7000）⇒ 改走 settings.resolver。当前 2/14 轮全 safe ⇒ 不可放行（没攒够）。下一步：继续累积到 14 轮恒空再置 SHADOW=0。commit 783effa58；CI 48470745572=success。 【2026-12-12 03:4x 读数】台账 7/14 轮 safe、反例 0；判定预算 12000（live）；另有 2 轮历史 7000 被排除。差 7 轮，继续攒，不改代码。 【2026-12-12 15:3x】复核发现台账没有生产写入方（全仓只有定义/导出；9 行全是探针、used_tools 全 None），判据永远到不了。已在编排器两个工具执行分支接 pruning.record_round_from_steps（只记 shadow 轮且有工具调用的轮次，判定仍走 shadow_verdict；4 条用例）。上线后每有一次带工具调用的对话 +1 轮，从 7 轮继续攒到 14。 【2026-12-12 16:1x 真机验证】部署后一轮 read_file 对话使台账 9→10 行（used_tools_count=1、safe）；再跑 3 轮（glob/grep/read_file）其中 2 轮真调工具各 +1、1 轮未调工具不记。当前 12000 预算下 10/14 轮全 safe、0 反例，差 4 轮。 【2026-12-13 17:2x 执行】Owner 授权代决 ⇒ 已置 SHADOW=0（覆盖层 data/ui_settings.json，actor=lead(代 Owner 决策)，needs_restart 已重启生效）：台账当前预算 12000 下 20 轮 would_drop 恒空、反例 0（另 2 行为历史 7000，按『只判当前预算』排除）；37 工具真实分词 9033 / pruner 估算 7217，均 < 12000 ⇒ 置 0 是 no-op（口径 §29 定义的唯一零风险路径）。真机：pid 119248 环境 SHADOW=false、BUDGET=12000；plain 轮 24 工具 / 4835 tok 无裁剪、台账不再增长（shadow 关闭后按设计停写）。回滚：把 CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW 置回 true 并重启（§29）。",
    "owner_decision": "Owner 2026-12-05 16:5x：按建议走**选项 1** —— 12-07 不置 SHADOW=0，继续 shadow，用 used_dropped/verdict 再累计；等出现「多轮 safe 且无 counterexample」再评估是否保护后开启。 【2026-12-10 拍板 · Owner 授权 agent 代定】预算 7000→12000（覆盖层，审计 seq 94292）+ read_spill 进 ALWAYS_KEEP + SHADOW 保持 1。依据：37 工具真实分词器 9033 tok；pruner 同口径估算 全量 7217、裁掉 [compress, read_spill] 后 6898 ⇒ 这两个只值约 319 估算 token（≈4% schema / 0.5% 窗口），而 read_spill 是大输出落盘的唯一读回入口。退出条件：台账 ≥14 轮 would_drop 恒空后置 SHADOW=0（no-op，零行为变化）。不选『保护全部 5 个』：那会让预算彻底空转并多一套维护面；提预算等效且工具数再涨时会重新生效。"
   },
   {
@@ -2150,7 +2150,7 @@
    "priority": "P3",
    "title": "会话主线用了一周后再判：要不要做中途切换 / 主线级预算",
    "criteria": "当前只允许空会话绑定；若实际使用中「新建会话才能换线」成本太高，再评估中途切换（需要同时解决：记忆 topics 跳变提示、system prompt 片段变化导致的缓存前缀失效、审计字段）。",
-   "next": "观察 1-2 周：看有多少会话绑定了非全局主线、绑定后是否真的用到该线的工具/话题。"
+   "next": "观察 1-2 周：看有多少会话绑定了非全局主线、绑定后是否真的用到该线的工具/话题。 【2026-12-13 17:1x 发现并修复的一个真缺口（不是策略问题，是接线漏了）】会话线的 ContextVar 只由 Orchestrator.chat 挂，工作台入口 /api/chat/stream 的 plain/retrieval/full_stream/auto 四档都没挂 ⇒ 会话绑 recon 仍按全局 engineering 装配（日志 9033 tok / 37 工具），界面却显示「主线：recon」，且不报错。已修（873d32c28）：agent/lines/integration.bind_session_line 统一读 meta，工作台入口开流前挂、finally 复位；prompt_note 同步进工作台档。真机：plain 档 主线:recon(24) / 4835 tok。观察项本体（是否要做进行中换线）不变。"
   },
   {
    "id": "approval-ledger-single-source",
@@ -2215,6 +2215,14 @@
    "title": "消化流水线「生成并落盘草稿」用例满负载偶发 0 草稿（shard4 windows）",
    "criteria": "2026-12-13 CI run 49077889092 的 Shard 4 / windows：tests/unit/test_digestion_pipeline.py::TestPipelineEndToEnd::test_draft_is_generated_and_persisted 断言 len(report.drafts)==1，实得 0（JUnit 产物 4234 条里唯一红）。本地单跑 4s 通过；同文件的 test_step_order_follows_ledger_order 在 2026-11 也是同一种「4 worker 满负载下顺序敏感」（当时单跑 1 passed / 51s）。与本轮改动（llm_monitor 统计 / 摘要 / 上下文状态条）无关。",
    "next": "首次复现即 rerun 转绿（49077889092 attempt 2 = success，同一 head），按 flake 处理。第 2 次再红才动：先查 facade/svc 的临时目录是否在 xdist worker 之间共享（drafts 为 0 更像 pattern 提取没拿到候选），再看 build_ledger 的 24 条任务是否有时间排序依赖。取证走 JUnit 产物（口径 §38），不要拉 29 分钟日志。"
+  },
+  {
+   "id": "session-agent-line-scope",
+   "status": "open",
+   "priority": "P3",
+   "title": "会话绑了分身时，分身钉的线要不要参与本会话的工具装配（现为不参与）",
+   "criteria": "语义 A 下会话智能体只接管模型与角色提示词（resolve_subagent_llm/role），工具仍按会话线/全局线装配；分身装配时钉的 capability.line 只在委派（fan_out）时收窄它自己的工具集。风险：把一个按只读窄线装配的分身设为会话智能体，它在会话里拿到的却是母体线的工具（可能含写/执行）。2026-12-13 与 Owner 的「两条主线会不会冲突/合并」同一处语义，已写进口径 §44。",
+   "next": "先观察：有多少会话绑了分身、其中分身是否钉了线（GET /api/sessions 的 agent 字段 + data/subagent_templates 的 capability.line）。若出现『窄线分身被当会话智能体用』的真实场景，再评估改成 会话线 ∩ 分身线（需同时定义 topics / 窗口默认 归属，且要在 UI 写清『两把尺子』）。改动前不要把 max_tools/effect 上限悄悄收紧——那会让既有会话突然少工具。"
   }
  ]
 }
