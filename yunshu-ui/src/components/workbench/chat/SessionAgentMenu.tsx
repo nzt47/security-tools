@@ -174,6 +174,7 @@ export function SessionAgentMenu({ sessionId, agent, onChanged }: SessionAgentMe
 
           <p className="mb-2 text-caption leading-relaxed text-slate-500">
             选中的智能体用于<strong>本会话</strong>（与「子代理」按钮的一次性委托是两件事）；母体 = 不指定分身。
+            分身只决定<strong>谁说话</strong>与角色；工具 / 记忆主题 / 窗口按旁边的「主线」装配（两把尺子，不叠加）。
           </p>
 
           {error && (
