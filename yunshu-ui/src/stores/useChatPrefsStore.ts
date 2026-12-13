@@ -96,6 +96,38 @@ export const PERMISSION_MODES: Record<PermissionMode, { label: string; icon: str
   },
 }
 
+// ─── 繁忙时的发送行为（对齐 DSH「settings.enter」，2026-12-13） ──────
+// 语义：智能体正在跑的时候，**Enter 与发送按钮**按这里的模式走，**⌘/Ctrl+Enter 走另一个模式**。
+//   排队（默认）：不打断本轮，消息进停靠栏，本轮结束后按顺序自动发出；
+//   插话：立刻中止本轮并把这句送进去（已生成的内容保留在对话里）。
+// 为什么默认排队：繁忙时最常用的动作是"补充说明"，而"打断"是不可逆的（丢掉半截回答），
+// 所以把安全的那一个设为默认，把破坏性的那一个留给人主动按（⌘/Ctrl+Enter 或按钮）。
+export type BusySendMode = 'queue' | 'steer'
+
+/**
+ * 解析一次发送的实际动作（纯函数，单测直接打这个）：
+ *  · primary   = 用设置里的「繁忙时」模式（Enter / 发送按钮）；
+ *  · alternate = 用**另一个**模式（⌘/Ctrl+Enter）。
+ * 空闲时调用方根本不会用它（两种模式都只是"立刻发送"）。
+ */
+export function resolveBusyAction(kind: 'primary' | 'alternate', mode: BusySendMode): BusySendMode {
+  if (kind === 'primary') return mode
+  return mode === 'queue' ? 'steer' : 'queue'
+}
+
+export const BUSY_SEND_MODES: Record<BusySendMode, { label: string; icon: string; hint: string }> = {
+  queue: {
+    label: '排队发送',
+    icon: '⏳',
+    hint: '不打断本轮：消息进队列，本轮结束后按顺序自动发出（⌘/Ctrl+Enter 走另一模式）',
+  },
+  steer: {
+    label: '插话发送',
+    icon: '⚡',
+    hint: '立刻中止本轮并发送（已生成的内容保留在对话里）；想等它说完就用排队发送',
+  },
+}
+
 // ─── 颜色主题（5 套，取自 legacy CHAT_THEMES） ──────────────────
 
 export type ChatThemeKey = 'midnight' | 'ocean' | 'forest' | 'warm' | 'purple'
@@ -324,6 +356,8 @@ interface ChatPrefsState {
   mode: ChatMode
   /** 权限档位（决定工具要不要逐条审批；随请求体 permission_mode 发给后端） */
   permissionMode: PermissionMode
+  /** 繁忙时的发送行为（Enter / 发送按钮用；⌘/Ctrl+Enter 用另一个） */
+  busySend: BusySendMode
   /** 工作细节密度（四档；见 TRANSCRIPT_VIEW_MODES） */
   transcriptView: TranscriptViewMode
   /** 折叠时机（完成即折叠 / 下次输入时折叠） */
@@ -339,6 +373,7 @@ interface ChatPrefsState {
   setStyle: (patch: Partial<Pick<ChatPrefsState, 'format' | 'theme' | 'bubbleStyle' | 'fontSize'>>) => void
   setMode: (mode: ChatMode) => void
   setPermissionMode: (mode: PermissionMode) => void
+  setBusySend: (mode: BusySendMode) => void
   setTranscriptView: (mode: TranscriptViewMode) => void
   setCollapseTiming: (timing: CollapseTiming) => void
   setFoldedReplies: (replies: FoldedReplies) => void
@@ -351,6 +386,8 @@ export const DEFAULT_STYLE = {
   mode: 'plain' as ChatMode,
   // 默认自动审查：与"加这个档位之前"的行为一致（该确认的才确认）
   permissionMode: 'auto' as PermissionMode,
+  // 默认排队：繁忙时最常用的是补一句说明，"打断"留给人主动按（见 BUSY_SEND_MODES 的说明）
+  busySend: 'queue' as BusySendMode,
   // 默认「详细」：只有历史轮次折叠，新产生的轮次保持展开 —— 与改版前最接近
   transcriptView: 'detailed' as TranscriptViewMode,
   collapseTiming: 'completion' as CollapseTiming,
@@ -378,6 +415,7 @@ export const useChatPrefsStore = create<ChatPrefsState>()(
       setStyle: (patch) => set(patch),
       setMode: (mode) => set({ mode }),
       setPermissionMode: (mode) => set({ permissionMode: mode }),
+      setBusySend: (mode) => set({ busySend: mode }),
       setTranscriptView: (mode) => set({ transcriptView: mode }),
       setCollapseTiming: (timing) => set({ collapseTiming: timing }),
       setFoldedReplies: (replies) => set({ foldedReplies: replies }),
@@ -393,6 +431,7 @@ export const useChatPrefsStore = create<ChatPrefsState>()(
         format: s.format,
         mode: s.mode,
         permissionMode: s.permissionMode,
+        busySend: s.busySend,
         transcriptView: s.transcriptView,
         collapseTiming: s.collapseTiming,
         foldedReplies: s.foldedReplies,

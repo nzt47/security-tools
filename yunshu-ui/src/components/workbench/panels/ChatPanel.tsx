@@ -11,7 +11,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ListTree, Sparkles, Square } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import { isHistoryMessageId, subscribeStreamLog, useLayoutStore } from '../../../stores/useLayoutStore';
-import { chatStyleVars, useChatPrefsStore } from '../../../stores/useChatPrefsStore';
+import { chatStyleVars, resolveBusyAction, useChatPrefsStore } from '../../../stores/useChatPrefsStore';
 import { useResolvedTheme } from '../../../lib/theme';
 import { MessageItem, isToolStep } from '../chat/MessageItem';
 import { computeTurnMeta, shouldFoldProcess, shouldHideIntermediateReply } from '../chat/transcriptFold';
@@ -23,6 +23,8 @@ import { WorkDetailMenu } from '../chat/WorkDetailMenu';
 import { countTurns } from '../chat/turnCount';
 import { ChatModeMenu } from '../chat/ChatModeMenu';
 import { PermissionModeMenu } from '../chat/PermissionModeMenu';
+import { BusySendMenu } from '../chat/BusySendMenu';
+import { QueueDock } from '../chat/QueueDock';
 import { ApprovalPrompt } from '../chat/ApprovalPrompt';
 // E1-1 计划模式：卡片只嵌在会话页（不新增页面/叶子 ⇒ 深链不变）
 import { PlanCard } from '../chat/PlanCard';
@@ -56,6 +58,10 @@ export function ChatPanel() {
   const streaming = useLayoutStore((s) => s.streaming);
   const highlightMsgId = useLayoutStore((s) => s.highlightMsgId);
   const sendMessage = useLayoutStore((s) => s.sendMessage);
+  // 繁忙时两条路：排队（默认）与插话（中止本轮立刻发）—— 见 handleSend / MessageInput
+  const queueMessage = useLayoutStore((s) => s.queueMessage);
+  const steerMessage = useLayoutStore((s) => s.steerMessage);
+  const busySend = useChatPrefsStore((s) => s.busySend);
   const stopStreaming = useLayoutStore((s) => s.stopStreaming);
   // ── E1-1 计划模式 ───────────────────────────────────────────────
   const activeSessionId = useLayoutStore((s) => s.activeSessionId);
@@ -318,14 +324,29 @@ export function ChatPanel() {
     });
   }, []);
 
-  const handleSend = () => {
-    if (!input.trim() || streaming) return;
+  /**
+   * 发送（2026-12-13 起分三种情况）：
+   *  · 空闲：直接发（kind 无意义）；
+   *  · 繁忙 + 当前模式 queue：进队列，**不打断本轮**，本轮结束后按顺序自动发出；
+   *  · 繁忙 + 当前模式 steer：插话——中止本轮并立刻发送（已生成内容保留）。
+   * kind='alternate' 表示 ⌘/Ctrl+Enter：用它**相反**的模式（默认模式下就是插话）。
+   */
+  const handleSend = (kind: 'primary' | 'alternate' = 'primary') => {
+    if (!input.trim()) return;
     // 【E3-3 · 2026-11-27】引用：把被引消息原文拼成 Markdown 引用块放在最前面。
     // 只在用户真的点了「引用」时加，且发完即清（否则下一句会莫名带着上一句的引用）。
     const prefix = quoted ? '> ' + quoted.replace(/\s*\n\s*/g, ' ') + '\n\n' : '';
     // 【E3-3】附件清单走在引用块**前面**：先声明"这次带了什么文件"，再说引用了哪句
     const manifest = buildAttachmentManifest(attachments);
-    sendMessage(manifest + prefix + expandSlash(input));
+    const text = manifest + prefix + expandSlash(input);
+    if (streaming) {
+      const mode = resolveBusyAction(kind, busySend);
+      if (mode === 'steer') steerMessage(text);
+      else queueMessage(text);
+    } else {
+      sendMessage(text);
+    }
+    // 交出去之后输入区就清空：排队的那条已经在停靠栏里，留在输入框会让人以为还没发
     setInput('');
     setQuoted('');
     setAttachments([]);
@@ -382,6 +403,9 @@ export function ChatPanel() {
 
         {/* 权限档位（工具要不要逐条审批）—— 紧邻对话模式：一个管"怎么跑"，一个管"授权多大" */}
         <PermissionModeMenu />
+
+        {/* 繁忙时的发送行为（2026-12-13）：Enter/按钮按此模式，⌘/Ctrl+Enter 走另一个 */}
+        <BusySendMenu />
 
         {/* 计划模式（E1-1）：管"先规划还是直接做"；与权限档位正交，不改变审批边界 */}
         <Button
@@ -521,6 +545,8 @@ export function ChatPanel() {
 
       {/* 输入区 */}
       <div className="wb-input-pad border-t border-slate-800/60 px-4 py-3" onKeyDownCapture={onSlashKey}>
+        {/* 排队停靠栏：繁忙时 Enter 默认进这里，本轮结束后按顺序自动发出（可逐条插话/删除） */}
+        <QueueDock />
         {streaming && (
           <div className="mb-2 flex items-center justify-between">
             <span className="flex items-center gap-2 text-xs text-cyan-400/80">
@@ -574,7 +600,8 @@ export function ChatPanel() {
           value={input}
           onChange={setInput}
           onSend={handleSend}
-          disabled={streaming}
+          busy={streaming}
+          busyMode={busySend}
           quoted={quoted}
           onClearQuote={() => setQuoted('')}
         />

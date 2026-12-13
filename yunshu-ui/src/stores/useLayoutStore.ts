@@ -77,6 +77,17 @@ export interface PendingApproval {
   message: string;
 }
 
+/**
+ * 繁忙时排队的一条消息（2026-12-13，对齐 DSH 的 QueueDock）。
+ * 默认行为是排队：不打断正在跑的这一轮，本轮结束后按顺序自动发出；
+ * 「插话」是**有意为之**的动作（⌘/Ctrl+Enter 或队列行上的按钮），会中止本轮。
+ */
+export interface QueuedMessage {
+  id: string;
+  text: string;
+  createdAt: number;
+}
+
 interface LayoutStore {
   layout: MosaicNode<PanelId> | null;
   messages: ChatMessage[];
@@ -112,6 +123,18 @@ interface LayoutStore {
   hidePanel: (panelId: PanelId) => void;
   togglePanel: (panelId: PanelId) => void;
   sendMessage: (text: string) => Promise<void>;
+  /** 繁忙时进入队列的待发消息（本轮结束后按顺序自动发出） */
+  queued: QueuedMessage[];
+  /** 繁忙时排队（不打断本轮）；空闲时会直接发出 */
+  queueMessage: (text: string) => void;
+  /** 插话：中止本轮并立刻发送这条（排在队首，本轮结束后先发它） */
+  steerMessage: (text: string) => void;
+  /** 插话发送某条已排队的消息 */
+  steerQueued: (id: string) => void;
+  /** 插话发送全部排队消息（保持原顺序，只中止一次） */
+  steerAllQueued: () => void;
+  /** 删除某条排队消息 */
+  removeQueued: (id: string) => void;
   stopStreaming: () => void;
   clearConversation: () => void;
   /** 从后端会话加载历史消息（messages 为空时使用，刷新后恢复对话） */
@@ -154,9 +177,11 @@ type PersistedState = Pick<LayoutStore, 'layout'>;
 // 模拟流的中止控制器（非响应式，仅控制生成器）
 let abortController: AbortController | null = null;
 
-// 正在生成时收到的下一条消息（E1-3a：结构化提问的答案可能比本轮更快落地）。
-// 只保留最后一条；本轮 finally 里自动发出。
-let queuedSend: string | null = null;
+// 用户点了「停止生成」：本轮结束后**不要再自动补发**队列。
+// 【为什么必须记这个（2026-12-13）】停止是"我不想再看到它继续"的明确意图；
+// 若 finally 里照样补发下一条，Stop 看起来就像没生效。队列本身保留在 state 里，
+// 等用户自己插话/删除（UI 会说明「已停止，队列待发送」）。
+let stopRequested = false;
 
 // ─── 流式过程日志订阅（供 ChatPanel 打印排查断流/乱序，非响应式） ───
 export type StreamLogKind = 'send' | 'thinking' | 'chunk' | 'done' | 'error' | 'abort';
@@ -246,6 +271,7 @@ export const useLayoutStore = create<LayoutStore>()(
       thinking: [],
       streaming: false,
       activeStreamId: null,
+      queued: [],
       highlightMsgId: null,
   turnHistoryOpen: false,
       activeSessionId: null,
@@ -295,13 +321,15 @@ export const useLayoutStore = create<LayoutStore>()(
         const { streaming } = get();
         if (!text.trim()) return;
         if (streaming) {
-          // 【E1-3a 修补】正在生成时不能静默丢弃：结构化提问的答案就是一条"普通用户消息"，
-          // 而卡片出现的那一刻本轮可能还没结束（服务端已改为 ask 后立即收束，但网络/渲染
-          // 仍有窗口）—— 丢了就变成"服务端记了答案、对话里没有、模型也不再继续"。
-          // 这里排队，等本轮流结束后自动发出（只保留最后一条，避免堆积）。
-          queuedSend = text.trim();
+          // 【E1-3a 修补 → 2026-12-13 扩成"默认排队"】
+          // 繁忙时不能静默丢弃：结构化提问的答案就是一条"普通用户消息"，而卡片出现的那一刻
+          // 本轮可能还没结束 —— 丢了就变成"服务端记了答案、对话里没有、模型也不再继续"。
+          // 现在统一进**队列**（可多条、可逐条插话/删除），本轮结束后按顺序自动发出；
+          // "立刻打断"是另一个显式动作（steerMessage），由 UI 的 ⌘/Ctrl+Enter 或按钮触发。
+          get().queueMessage(text);
           return;
         }
+        stopRequested = false;
 
         const userMsg: ChatMessage = {
           id: `user-${Date.now()}`,
@@ -537,20 +565,83 @@ export const useLayoutStore = create<LayoutStore>()(
           }));
         } finally {
           abortController = null;
-          // 排队的那一条（见 sendMessage 的 streaming 分支）在本轮结束后补发
-          const queued = queuedSend;
-          queuedSend = null;
-          if (queued) void get().sendMessage(queued);
+          // 【队列补发】正常收尾 / 出错都继续发下一条；用户点了「停止」则保留队列不动
+          // （见模块级 stopRequested 的说明）。先把这条移出队列再发，避免重复投递。
+          const stopped = stopRequested;
+          stopRequested = false;
+          if (!stopped) {
+            const next = get().queued[0];
+            if (next) {
+              get().removeQueued(next.id);
+              void get().sendMessage(next.text);
+            }
+          }
         }
       },
 
+      queueMessage: (text) => {
+        const t = text.trim();
+        if (!t) return;
+        const at = Date.now();
+        set((s) => ({
+          queued: [...s.queued, { id: `q-${at}-${s.queued.length}`, text: t, createdAt: at }],
+        }));
+      },
+
+      steerMessage: (text) => {
+        const t = text.trim();
+        if (!t) return;
+        if (!get().streaming) {
+          void get().sendMessage(t);
+          return;
+        }
+        // 插到**队首**：本轮 finally 补发时先发它，其余排队消息跟在后面（顺序不乱）
+        const at = Date.now();
+        set((s) => ({ queued: [{ id: `q-${at}-steer`, text: t, createdAt: at }, ...s.queued] }));
+        stopRequested = false;
+        abortController?.abort();
+      },
+
+      steerQueued: (id) => {
+        const item = get().queued.find((q) => q.id === id);
+        if (!item) return;
+        if (!get().streaming) {
+          get().removeQueued(id);
+          void get().sendMessage(item.text);
+          return;
+        }
+        set((s) => ({ queued: [item, ...s.queued.filter((q) => q.id !== id)] }));
+        stopRequested = false;
+        abortController?.abort();
+      },
+
+      steerAllQueued: () => {
+        const { streaming } = get();
+        if (!streaming) {
+          const first = get().queued[0];
+          if (!first) return;
+          get().removeQueued(first.id);
+          void get().sendMessage(first.text);
+          return;
+        }
+        // 顺序保持不变：中止后 finally 从队首开始补发
+        stopRequested = false;
+        abortController?.abort();
+      },
+
+      removeQueued: (id) => {
+        set((s) => ({ queued: s.queued.filter((q) => q.id !== id) }));
+      },
+
       stopStreaming: () => {
+        stopRequested = true;
         abortController?.abort();
       },
 
       clearConversation: () => {
+        stopRequested = true;   // 清空 = 明确不要队列继续发
         abortController?.abort();
-        set({ messages: [], thinking: [], streaming: false, activeStreamId: null, highlightMsgId: null });
+        set({ messages: [], thinking: [], streaming: false, activeStreamId: null, highlightMsgId: null, queued: [] });
       },
 
       loadSessionHistory: async (sessionId, opts) => {
@@ -620,6 +711,9 @@ export const useLayoutStore = create<LayoutStore>()(
           pendingAsk: s.activeSessionId === id ? s.pendingAsk : null,
           presented: s.activeSessionId === id ? s.presented : null,
           changes: s.activeSessionId === id ? s.changes : null,
+          // 队列跟着会话走（2026-12-13）：排队消息是"在哪个会话里打的"就发给哪个会话，
+          // 换会话必须清空 —— 否则会把 A 会话的补充说明发进 B 会话（错目标比丢消息更糟）。
+          queued: s.activeSessionId === id ? s.queued : [],
         }));
       },
     }),

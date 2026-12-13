@@ -1445,3 +1445,29 @@ body.wb-dragging .wb-drag-ghost {
   padding: 0;
   background: transparent;
 }
+
+/* ─── 繁忙时：键位提示 + 排队停靠栏（2026-12-13，对齐 DSH QueueDock）───
+   这里只放布局/边框：字号与颜色走调用点的 token 类（CSS 里再写 font-size 会出现两套字号来源）。 */
+.wb-busy-send-hint {
+  padding: 0 2px;
+}
+.wb-queue-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--wbp-warning);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wbp-warning) 8%, transparent);
+}
+.wb-queue-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wb-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
