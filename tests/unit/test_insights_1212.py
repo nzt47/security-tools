@@ -253,3 +253,30 @@ def test_回放日志也带页签(tmp_path):
     assert rows[0]["panel"] == "governance/board"
     assert rows[0]["tab"] == "roi"
     assert rows[0]["link"].endswith("tab=roi")
+
+def test_已置0时不再提示可放行(tmp_path):
+    """闸门已置 0（正式裁剪）⇒ "可按 §29 置 SHADOW=0" 就成了催办一件已完成的事。
+
+    台账会一直满足 ready（历史行不会消失），所以判据必须读**当前开关**；
+    读不到开关（None）时保持旧行为（宁可多提醒一次）。
+    """
+    rules = {"shadow_ready": {"enabled": True, "leaf": "governance/board",
+                              "level": "info", "suppress_hours": 1}}
+    # 三种情形各用独立目录：抑制状态按 rule id 落在 tmp 里，共用目录会让第三个断言
+    # 被前一次的抑制窗口吃掉（本用例第一版就是这么红的）。
+    dirs = []
+    for name in ("armed", "enforced", "unknown"):
+        d = tmp_path / name
+        d.mkdir()
+        dirs.append(d)
+    armed, enforced, unknown = dirs
+    out = _run(armed, rules, {"observations": 20, "counterexample": 0,
+                              "ready": True, "shadow_enabled": True})
+    assert len(out["items"]) == 1
+    assert "置 SHADOW=0" in out["items"][0]["text"]
+    # 已置 0：不再输出（提示的是"可以开"，而它已经开了）
+    assert _run(enforced, rules, {"observations": 20, "counterexample": 0,
+                                  "ready": True, "shadow_enabled": False})["items"] == []
+    # 读不到开关：保持旧行为（仍然提醒一次）
+    assert len(_run(unknown, rules, {"observations": 20, "counterexample": 0,
+                                     "ready": True, "shadow_enabled": None})["items"]) == 1

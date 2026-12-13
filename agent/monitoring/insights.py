@@ -103,10 +103,21 @@ def _ci_metrics() -> Dict[str, Any]:
 def _shadow_metrics() -> Dict[str, Any]:
     from scripts.audit import toolset_budget_shadow_report as R
     rep = R.build_report(14)
+    # 【2026-12-13】报告只说"台账够不够"，不回答"闸门现在还是 shadow 吗"。
+    #   置 0 之后台账不再增长，但历史行永远满足 ready ⇒ 不读开关的话，
+    #   这条摘要会**每天**催一次"可按 §29 置 SHADOW=0"——提醒一件已经做完的事。
+    #   读不到开关（异常）给 None：不冒充"已置 0"，保持旧行为（宁可多提醒一次）。
+    enabled = None
+    try:
+        from agent.capregistry.pruning import shadow_enabled as _shadow_enabled
+        enabled = bool(_shadow_enabled())
+    except Exception:  # noqa: BLE001 读不到开关不影响其它读数
+        enabled = None
     return {
         "observations": int(rep.get("observations") or 0),
         "counterexample": int(rep.get("counterexample") or 0),
         "ready": bool(rep.get("ready")),
+        "shadow_enabled": enabled,
     }
 
 
@@ -159,6 +170,9 @@ def _rule_shadow_counterexample(rule: Mapping[str, Any], m: Mapping[str, Any]) -
 
 def _rule_shadow_ready(rule: Mapping[str, Any], m: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     if not m.get("ready"):
+        return None
+    # 已经置 0（正式裁剪）⇒ 这条"可放行"的提示过期了：不再催（口径 §29 退出条件已执行）。
+    if m.get("shadow_enabled") is False:
         return None
     return {
         "kind": "threshold",
