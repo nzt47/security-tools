@@ -26,7 +26,7 @@ export function QueueDock() {
     <div className="wb-queue-dock" data-testid="queue-dock">
       <div className="wb-queue-dock-head">
         <span className="min-w-0 flex-1 truncate text-micro text-slate-400">
-          {queued.length} 条排队消息 · {streaming ? '本轮结束后按顺序自动发出' : '已停止：点「插话发送」现在发'}
+          {queued.length} 条排队消息 · {streaming ? '本轮结束后按顺序自动发出' : '已停止：点「发送」现在发这一条'}
         </span>
         {queued.length > 1 ? (
           <Button
