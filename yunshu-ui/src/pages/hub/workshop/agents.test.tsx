@@ -210,6 +210,17 @@ describe('装配车间 · 三视图容器（2026-12-13 合并后）', () => {
     expect(screen.getByRole('tab', { name: /主线 × 四面/ })).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('深链 ?tab=lines 落到组装台 + 主线模板（旧链接不断）', () => {
+    window.history.replaceState({}, '', '/?panel=workshop/agents&tab=lines')
+    try {
+      render(<WorkshopAgents />)
+      expect(screen.getByRole('tab', { name: /^组装台$/ })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: /主线模板/ })).toHaveAttribute('aria-selected', 'true')
+    } finally {
+      window.history.replaceState({}, '', '/')
+    }
+  })
+
   it('记忆里的旧值 lines 也落到组装台 + 主线模板', () => {
     localStorage.setItem(WORKSHOP_VIEW_STORAGE_KEY, 'lines')
     render(<WorkshopAgents />)

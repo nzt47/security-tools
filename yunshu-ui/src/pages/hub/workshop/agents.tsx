@@ -215,6 +215,15 @@ export function parseWorkshopView(v: unknown): { view: WorkshopView; pane: Assem
   return null
 }
 
+/** URL 里的 ?tab=（深链/摘要「去看」写进来的；旧链接可能是 lines / line-assembly） */
+function readUrlView(): { view: WorkshopView; pane: AssemblyPane } | null {
+  try {
+    return parseWorkshopView(new URLSearchParams(window.location.search).get('tab'))
+  } catch {
+    return null
+  }
+}
+
 function readSavedView(): { view: WorkshopView; pane: AssemblyPane } {
   try {
     // 两个 key 分开：本页的视图记忆与「工具调用」的 Tab 记忆互不影响
@@ -234,7 +243,8 @@ const AgentLinesView = lazy(() => import('./agent-lines'))
 const LineAssemblyView = lazy(() => import('./line-assembly'))
 
 export interface WorkshopAgentsProps {
-  /** 初始视图（缺省用 localStorage 记忆的值；非法值回落「分身」；旧 id 'lines' / 'line-assembly' 落到组装台内层） */
+  /** `initialView` 优先于 URL 的 ?tab=，URL 优先于 localStorage 记忆；非法值回落「分身」；
+   *  旧 id 'lines' / 'line-assembly'（含 URL 与记忆里的旧值）落到组装台对应内层。 */
   initialView?: WorkshopView | 'lines' | 'line-assembly'
 }
 
@@ -1006,7 +1016,7 @@ function SubagentView({ onShowAssembly }: { onShowAssembly?: () => void }) {
 
 export default function WorkshopAgents({ initialView }: WorkshopAgentsProps) {
   // 初始值：显式 initialView（可含旧 id）> 记忆值 > 分身
-  const [boot] = useState(() => parseWorkshopView(initialView) || readSavedView())
+  const [boot] = useState(() => parseWorkshopView(initialView) || readUrlView() || readSavedView())
   const [view, setView] = useState<WorkshopView>(boot.view)
   // 组装台内层页签（新建分身 / 主线模板 / 主线 × 四面）。切走再切回时保留上次的内层，
   // 但从「分身」点「前往组装台」要回「新建分身」——那才是"去装一个"的默认动作。
