@@ -55,4 +55,37 @@ describe('QueueDock · 排队停靠栏', () => {
     expect(screen.getByTestId('queue-dock').textContent).toContain('已停止')
     expect(screen.getByRole('button', { name: '发送' })).toBeTruthy()
   })
+
+  it('每行三个动作：编辑 / 删除 / 插话发送（顺序也钉住）', () => {
+    useLayoutStore.setState({ queued: [ITEM('a', '排队1')] })
+    render(<QueueDock />)
+    const names = screen.getAllByRole('button').map((b) => (b.textContent || '').trim())
+    expect(names.slice(-3)).toEqual(['编辑', '删除', '插话发送'])
+  })
+
+  it('编辑后保存：只改文本，顺序不变，编辑态退出', () => {
+    useLayoutStore.setState({ queued: [ITEM('a', '排队1'), ITEM('b', '排队2')] })
+    render(<QueueDock />)
+    fireEvent.click(screen.getAllByTestId('queue-edit')[0])
+    const input = screen.getByTestId('queue-edit-input') as HTMLTextAreaElement
+    fireEvent.change(input, { target: { value: '排队1改' } })
+    fireEvent.click(screen.getByTestId('queue-edit-save'))
+    expect(useLayoutStore.getState().queued.map((q) => q.text)).toEqual(['排队1改', '排队2'])
+    expect(screen.queryByTestId('queue-edit-input')).toBeNull()
+  })
+
+  it('取消 / Esc：原文本一个字都不改', () => {
+    useLayoutStore.setState({ queued: [ITEM('a', '排队1')] })
+    render(<QueueDock />)
+    fireEvent.click(screen.getByTestId('queue-edit'))
+    fireEvent.change(screen.getByTestId('queue-edit-input'), { target: { value: '乱改的' } })
+    fireEvent.click(screen.getByTestId('queue-edit-cancel'))
+    expect(useLayoutStore.getState().queued[0].text).toBe('排队1')
+    fireEvent.click(screen.getByTestId('queue-edit'))
+    const box = screen.getByTestId('queue-edit-input')
+    fireEvent.change(box, { target: { value: '再乱改' } })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(useLayoutStore.getState().queued[0].text).toBe('排队1')
+    expect(screen.queryByTestId('queue-edit-input')).toBeNull()
+  })
 })

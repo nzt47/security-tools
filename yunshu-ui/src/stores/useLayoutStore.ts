@@ -135,6 +135,8 @@ interface LayoutStore {
   steerAllQueued: () => void;
   /** 删除某条排队消息 */
   removeQueued: (id: string) => void;
+  /** 编辑某条排队消息的文本（只改文本，不动顺序；空串忽略） */
+  editQueued: (id: string, text: string) => void;
   stopStreaming: () => void;
   clearConversation: () => void;
   /** 从后端会话加载历史消息（messages 为空时使用，刷新后恢复对话） */
@@ -631,6 +633,14 @@ export const useLayoutStore = create<LayoutStore>()(
 
       removeQueued: (id) => {
         set((s) => ({ queued: s.queued.filter((q) => q.id !== id) }));
+      },
+
+      // 编辑只改文本：id / createdAt / 队列顺序都不动 —— 「改一句话」不该让它在队列里换位置，
+      // 也不该重置「已经排了多久」（createdAt 用于将来展示排队时长）。空串按未改处理（与 queueMessage 同口径）。
+      editQueued: (id, text) => {
+        const t = text.trim();
+        if (!t) return;
+        set((s) => ({ queued: s.queued.map((q) => (q.id === id ? { ...q, text: t } : q)) }));
       },
 
       stopStreaming: () => {

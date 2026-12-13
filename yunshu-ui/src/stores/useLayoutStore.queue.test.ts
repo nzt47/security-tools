@@ -133,4 +133,22 @@ describe('useLayoutStore · 繁忙时发送', () => {
     expect(streamMock).toHaveBeenCalledTimes(1)
     expect(st().queued).toHaveLength(0)
   })
+
+  it('编辑排队消息：只改文本，不换位置、不立刻发出、空串忽略', async () => {
+    streamMock.mockImplementationOnce(hang)
+    const first = st().sendMessage('第一轮')
+    await tick()
+    st().queueMessage('排队1')
+    st().queueMessage('排队2')
+    const [q1, q2] = st().queued
+    st().editQueued(q2.id, '排队2改')
+    expect(st().queued.map((q) => [q.id, q.text])).toEqual([[q1.id, '排队1'], [q2.id, '排队2改']])
+    st().editQueued(q1.id, '   ')
+    expect(st().queued[0].text).toBe('排队1')
+    expect(st().queued[1].createdAt).toBe(q2.createdAt)
+    // 本轮还挂着（hang）⇒ 编辑不该触发任何新的流；队列顺序也没变
+    expect(streamMock).toHaveBeenCalledTimes(1)
+    st().stopStreaming()
+    await first
+  })
 })
