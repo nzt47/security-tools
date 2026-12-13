@@ -1451,23 +1451,28 @@ body.wb-dragging .wb-drag-ghost {
 .wb-busy-send-hint {
   padding: 0 2px;
 }
+/* 【2026-12-13 Owner】有排队才有卡：每条排队消息**各自一张卡片**，动作（编辑/删除/插话发送）
+   就在这张卡里 —— 与 DSH 的 QueueDock 同形（容器不画边框，画在每条消息上）。 */
 .wb-queue-dock {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   margin-bottom: 8px;
-  padding: 6px 8px;
-  border-left: 2px solid var(--wbp-warning);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--wbp-warning) 8%, transparent);
 }
 .wb-queue-dock-head {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 0 2px;
 }
 .wb-queue-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--wbp-warning) 45%, transparent);
+  border-left: 2px solid var(--wbp-warning);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--wbp-warning) 8%, transparent);
 }
