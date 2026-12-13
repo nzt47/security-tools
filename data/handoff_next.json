@@ -2207,6 +2207,14 @@
    "title": "AB 5% 流量用例的上下界只到 2.9σ，约 0.4% 概率偶发红",
    "criteria": "2026-12-13 CI run 49067473602 shard5(windows)：tests/unit/test_ab_testing_framework.py::TestABTestingTrafficRatio::test_5_percent_traffic 实测 0.071 > 0.07 上界。用例是 n=1000、p=0.05 的哈希抽样，σ=√(0.05·0.95/1000)≈0.69%，而断言是 [0.03,0.07] = ±2.9σ ⇒ 单边外溢约 0.2%、双侧约 0.4%。本地连跑 10 次全绿。",
    "next": "不是回归，别按 flake 处理完就算：真要根治只有两条路 —— ① 抽样改成「确定性分桶」（hash(user) % 10000 < 500），判据可以收紧到精确计数；② 保留随机但把界放到 ±3.5σ（[0.026, 0.074]）并在注释里写明这是概率界不是功能界。当前不动（0.4% 不值得改语义）。"
+  },
+  {
+   "id": "digestion-draft-flake-1213",
+   "status": "frozen",
+   "priority": "P2",
+   "title": "消化流水线「生成并落盘草稿」用例满负载偶发 0 草稿（shard4 windows）",
+   "criteria": "2026-12-13 CI run 49077889092 的 Shard 4 / windows：tests/unit/test_digestion_pipeline.py::TestPipelineEndToEnd::test_draft_is_generated_and_persisted 断言 len(report.drafts)==1，实得 0（JUnit 产物 4234 条里唯一红）。本地单跑 4s 通过；同文件的 test_step_order_follows_ledger_order 在 2026-11 也是同一种「4 worker 满负载下顺序敏感」（当时单跑 1 passed / 51s）。与本轮改动（llm_monitor 统计 / 摘要 / 上下文状态条）无关。",
+   "next": "第 2 次再红才动：先查 facade/svc 的临时目录是否在 xdist worker 之间共享（drafts 为 0 更像 pattern 提取没拿到候选），再看 build_ledger 的 24 条任务是否有时间排序依赖。取证走 JUnit 产物（口径 §38），不要拉 29 分钟日志。"
   }
  ]
 }
