@@ -76,10 +76,17 @@ UNIT_ALARM_STATUSES = ("warn", "error")
 #:   口径与 L5 一致：**测不到 ≠ 正常，也 ≠ 故障** ⇒ 本轮既不报警、也不把旧告警判恢复。
 UNIT_TIMEOUT_MARK = "探测超时"
 
-#: 「数据没更新」类读数的判据关键字（title/detail 里出现即算）。
+#: 「数据没更新」类读数的判据关键字 —— **只用于单位看板自己的 summary/issues**。
 #: 依据（2026-12-13）：停机一夜后浮上来的读数就是这几种措辞 ——
 #:   采集已停摆 / 自检已停摆 / CI 状态已过期 / 未同步 / 没更新。
-STALE_MARKERS = ("停摆", "已过期", "未同步", "没更新", "未更新")
+#:
+#: 【为什么不能拿去匹配"候选的 title/detail"（2026-12-13 真机踩到）】
+#: 第一版就是全文匹配，结果把 `ci.总构建校验` 标成了「计划内停机」——
+#: 因为那条告警的 detail 里带着 commit 标题，而那条 commit 的标题恰好是
+#: 「…「数据没更新」标成计划内停机…」。也就是说：**detail 里混着任意正文（提交信息、
+#: 报错原文、URL），拿它当判据，迟早会把真故障标成计划内**。
+#: 所以判据改成结构化的：由生成方（unit_candidates）打 `stale=True`，标注方只认这个字段。
+UNIT_STALE_MARKERS = ("停摆", "已过期", "未同步", "没更新", "未更新")
 
 #: 审计链尾部核验窗口（条）与最小间隔（秒）
 AUDIT_TAIL_WINDOW = 500
@@ -200,6 +207,18 @@ def unit_timeout_keys(units_payload: Optional[dict]) -> List[str]:
     return out
 
 
+def unit_is_stale(unit: dict) -> bool:
+    """这个单位报的是不是「数据没更新」（停摆/已过期），而不是"功能坏了"。
+
+    只看单位自己写的 summary/issues（那两句是本仓生成的固定文案）；
+    **不看** detail —— 详见 UNIT_STALE_MARKERS 上方 2026-12-13 的真实反例。
+    """
+    text = str(unit.get("summary") or "")
+    for issue in unit.get("issues") or []:
+        text += " " + str(issue)
+    return any(mark in text for mark in UNIT_STALE_MARKERS)
+
+
 def unit_candidates(units_payload: Optional[dict]) -> List[dict]:
     """功能单位看板：warn / error 的单位报警（never / off / **探针超时** 不报警）。"""
     if not units_payload:
@@ -214,7 +233,7 @@ def unit_candidates(units_payload: Optional[dict]) -> List[dict]:
         severity = SEVERITY_CRITICAL if status == "error" else SEVERITY_WARNING
         name = str(unit.get("name") or unit.get("id") or "单位")
         issues = unit.get("issues") or []
-        out.append({
+        row = {
             "key": "unit." + str(unit.get("id") or name),
             "kind": "unit",
             "severity": severity,
@@ -222,7 +241,11 @@ def unit_candidates(units_payload: Optional[dict]) -> List[dict]:
             "detail": str(unit.get("summary") or "") or "; ".join(str(i) for i in issues[:3]),
             "subject": str(unit.get("id") or ""),
             "source": "/api/system/units",
-        })
+        }
+        # 结构化标记：「数据没更新」类读数（计划内停机窗口内要改标，见 annotate_planned_downtime）
+        if unit_is_stale(unit):
+            row["stale"] = True
+        out.append(row)
     return out
 
 
@@ -703,14 +726,20 @@ def _read_platform_sources() -> tuple:
 
 
 def is_stale_candidate(candidate: dict) -> bool:
-    """这条候选是不是「数据没更新」类（而不是真的坏了）。"""
-    text = str(candidate.get("title") or "") + " " + str(candidate.get("detail") or "")
-    return any(mark in text for mark in STALE_MARKERS)
+    """这条候选是不是「数据没更新」类（而不是真的坏了）。
+
+    只认生成方打的结构化标记 stale=True —— 反例见 UNIT_STALE_MARKERS 上方：
+    按 title/detail 正文匹配，会把"commit 标题里正好有这四个字"的 CI 告警也标成计划内停机。
+    """
+    return bool(candidate.get("stale"))
 
 
 def annotate_planned_downtime(candidates: Dict[str, dict],
                               marker: Optional[dict]) -> List[str]:
     """窗口内给「数据没更新」类候选打「计划内停机」标签，并把 critical 降为 warning。
+
+    判据是**结构化标记** stale=True（由 unit_candidates 打），不是正文关键字匹配 ——
+    正文里混着 commit 标题/报错原文，按字面匹配迟早把真故障标成计划内（2026-12-13 真机踩到）。
 
     只改**标签与严重度**：不吞掉候选（吞了会让人以为"什么都没有"），也不动其它类型的
     告警 —— 真故障在窗口内照样报 critical。计划内停机说明的是"这段空窗是已知的"，

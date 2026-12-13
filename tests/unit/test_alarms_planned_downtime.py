@@ -91,19 +91,51 @@ def test_标注不吞候选(monkeypatch, store):
     assert _only(store, "unit.coverage_gaps")["state"] == "firing"
 
 
-def test_annotate_返回被标注的键且排序():
+def test_annotate_只认结构化stale标记():
     cands = {
-        "unit.b": {"key": "unit.b", "title": "自检已停摆：10 分钟前", "detail": "", "severity": "critical"},
-        "unit.a": {"key": "unit.a", "title": "CI 状态已过期", "detail": "", "severity": "warning"},
+        "unit.b": {"key": "unit.b", "title": "B 异常（error）", "detail": "自检已停摆：10 分钟前",
+                   "severity": "critical", "stale": True},
+        "unit.a": {"key": "unit.a", "title": "A 异常（warn）", "detail": "CI 状态已过期",
+                   "severity": "warning", "stale": True},
         "health.x": {"key": "health.x", "title": "内存降级（70 分）", "detail": "", "severity": "warning"},
     }
     tagged = annotate_planned_downtime(cands, MARKER)
     assert tagged == ["unit.a", "unit.b"]
-    assert cands["health.x"]["title"] == "内存降级（70 分）"      # 非陈旧类不动
+    assert cands["health.x"]["title"] == "内存降级（70 分）"      # 没打 stale 就不动
     assert cands["unit.a"]["severity"] == "warning"
 
 
+def test_正文里出现关键字也不算陈旧(monkeypatch, store):
+    """回归：2026-12-13 真机把 ci.总构建校验 标成了计划内停机 ——
+    那条告警的 detail 里带着 commit 标题，而标题正文恰好有「数据没更新」四个字。
+    判据必须是结构化标记，不是字面匹配。
+    """
+    monkeypatch.setattr(collector.downtime, "active_window", lambda now=None: MARKER)
+    payload = {"runs": [
+        {"workflow": "总构建校验", "conclusion": "failure", "created_at": "2026-12-13T04:00:00Z",
+         "branch": "master", "title": "feat: 「数据没更新」标成计划内停机", "url": "https://x/y"},
+    ]}
+    collect_once(store, sources={"ci": lambda: payload})
+    alarm = _only(store, "ci.")
+    assert not alarm["title"].startswith("【计划内停机】")
+    assert "没更新" in alarm["detail"]          # 正文确实带这四个字，但不算陈旧
+
+
+def test_unit_candidates_给停摆单位打stale():
+    from agent.alarms.collector import unit_candidates
+    rows = unit_candidates({"units": [
+        {"id": "stall", "name": "覆盖缺口自检", "status": "warn",
+         "summary": "自检已停摆：最近一次在 610 分钟前", "issues": []},
+        {"id": "broken", "name": "检索", "status": "error",
+         "summary": "向量库连接失败", "issues": ["连接被拒绝"]},
+    ]})
+    by_id = {r["key"]: r for r in rows}
+    assert by_id["unit.stall"].get("stale") is True
+    assert "stale" not in by_id["unit.broken"]      # 真坏了：不打陈旧标记
+
+
 def test_没有标记就不标注():
-    cands = {"unit.a": {"key": "unit.a", "title": "自检已停摆", "detail": "", "severity": "error"}}
+    cands = {"unit.a": {"key": "unit.a", "title": "A 异常（error）", "detail": "自检已停摆",
+                        "severity": "critical", "stale": True}}
     assert annotate_planned_downtime(cands, None) == []
-    assert cands["unit.a"]["title"] == "自检已停摆"
+    assert cands["unit.a"]["title"] == "A 异常（error）"

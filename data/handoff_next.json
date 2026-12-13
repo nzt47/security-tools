@@ -2182,7 +2182,7 @@
    "priority": "P2",
    "title": "主动关机 vs 非预期：Owner 问怎么通知",
    "criteria": "夜里关机后第二天「数据没更新」分不清是人关的还是崩了；Windows 有 1074/6006/6005/6008/41。",
-   "next": "已修：scripts/boot_report.py（判定+落 last_boot.json，6013 不当开机）、scripts/mark_shutdown.py（硬断/长停机显式标记）、交接卡「上次停机」行、口径 §37、用例 8 条。残余：① 未把标记接进报警抑制；② mark_shutdown 无桌面快捷方式。"
+   "next": "已修：scripts/boot_report.py（判定+落 last_boot.json，6013 不当开机）、scripts/mark_shutdown.py（硬断/长停机显式标记）、交接卡「上次停机」行、口径 §37、用例 8 条。残余：① 未把标记接进报警抑制；② mark_shutdown 无桌面快捷方式。 【2026-12-13 12:4x 闭环 · Owner 点头两块都做】① 新增 agent/maintenance/intentional_downtime.py 作为窗口**唯一解析**（boot_report 改为委托；语义统一 fail-closed：until 缺失/坏 ⇒ 不算标记），agent/alarms/collector.py 在窗口内给「停摆/已过期/未同步/没更新」类候选打【计划内停机】前缀并把 critical 降 warning —— **不吞候选、不标真故障**（健康分 0.3 照样 critical）；② mark_shutdown.py 增 --prompt（回车=8 小时、非法时长退出码 2 且不写标记、去 BOM）+ 桌面快捷方式「云枢停机标记.lnk」（python.exe，已真机创建并校验）。口径 §39；用例 23 条（解析 8 / 交互 9 / 采集标注 6）。"
   },
   {
    "id": "ci-shard5-red-1213",
