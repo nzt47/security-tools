@@ -575,8 +575,6 @@ export function ChatPanel() {
             disabled={streaming}
             onText={(text) => setInput((prev) => (prev ? prev + ' ' + text : text))}
           />
-          {/* 繁忙时的发送行为（2026-12-13）：Enter/按钮按此模式，⌘/Ctrl+Enter 走另一个 */}
-          <BusySendMenu />
           {/* 计划模式（E1-1）：管"先规划还是直接做"；与权限档位正交，不改变审批边界 */}
           <Button
             data-testid="plan-mode-toggle"
@@ -597,6 +595,12 @@ export function ChatPanel() {
               <Badge tone="warning" size="sm" data-testid="plan-pending-badge">待批</Badge>
             )}
           </Button>
+          {/* 繁忙时的发送行为（2026-12-13）：Enter/按钮按此模式，⌘/Ctrl+Enter 走另一个。
+              【2026-12-13 Owner】放这一行**最靠右**：它是低频的偏好开关，
+              不该挡在「附件/语音/计划」这些每次发消息都会看的动作前面。 */}
+          <div className="ml-auto">
+            <BusySendMenu />
+          </div>
         </div>
         <MessageInput
           value={input}
