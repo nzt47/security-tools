@@ -464,8 +464,12 @@ class TestDropSitesAreGuarded:
             "工作台兜底提示词未被守卫的宣传标记覆盖：%r"
             % _WORKBENCH_FALLBACK_SYSTEM_PROMPT[:60])
         src = _read("plugins/chat.py")
-        assert "SYSTEM_PROMPT = _render_workbench_system_prompt()" in src, (
-            "工作台必须走模板渲染（否则实验室改了看不到效果）")
+        # 【2026-12-13】模板渲染外多了一层 _append_line_note（会话主线的 prompt_note
+        #   追加在模板之后，口径 §43）：仍**必须**走 _render_workbench_system_prompt，
+        #   否则实验室改了看不到效果；这里按"包裹层可选、渲染函数必须有"来断言。
+        assert re.search(
+            r"SYSTEM_PROMPT = (?:_append_line_note\()?_render_workbench_system_prompt\(\)",
+            src), ("工作台必须走模板渲染（否则实验室改了看不到效果）")
 
 
 # ══════════════════════════════════════════════════════════════════════

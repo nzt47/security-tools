@@ -56,6 +56,41 @@ def current_session_line() -> Optional[str]:
     return _SESSION_LINE_CTX.get()
 
 
+def bind_session_line(session_id: Optional[str], session_mgr: Any = None):
+    """**请求入口**统一挂载会话主线：读会话元数据 → 挂上下文；返回 token 供 reset。
+
+    【为什么兜一层而不是让每个入口自己 set】（2026-12-13 实测的真缺口）
+        会话线此前只由 Orchestrator.chat() 挂上。工作台流式入口
+        （/api/chat/stream 的 plain / retrieval / full_stream / auto 四档）没挂 ⇒
+        会话绑了 recon 却仍按全局 engineering 装配，日志是
+        「工具集: 主线:engineering(37)」，界面却显示「主线：recon」——
+        **用户看到的与跑的不是一个东西**，而且没有报错。同一轮在「完整」档又正常
+        （「[主线装配] recon: 24 个工具」），所以只测完整档永远发现不了。
+        口径 §33 早就写了「入口挂，别指望每个调用方记得挂」，本函数就是那两个入口
+        共用的那一份实现（读 meta 的口径也只有一个）。
+
+    Args:
+        session_id: 会话 id；空 ⇒ 不绑定（= 跟随全局激活指针）。
+        session_mgr: SessionManager（缺省尝试从宿主取单例；取不到按未绑定处理）。
+
+    Returns:
+        token（传给 reset_session_line）；任何一步失败都**不抛**。
+        失败与「会话没有线」在语义上等价（跟随全局），调用方无须分支。
+    """
+    if not session_id:
+        return None
+    try:
+        mgr = session_mgr
+        if mgr is None:
+            from app_server import _session_mgr as mgr  # noqa: F401 延迟取宿主单例
+        meta = mgr.get_session_metadata(session_id) or {}
+        line = str(meta.get("line") or "")
+    except Exception as e:  # noqa: BLE001 读不到元数据 ⇒ 跟随全局，不阻断对话
+        logger.debug("[lines] 读取会话主线失败（跟随全局）: %s", e)
+        line = ""
+    return set_session_line(line)
+
+
 def resolve_line_id(explicit: Optional[str] = None) -> Optional[str]:
     """解析本次生效的主线 id：显式 > 会话绑定 > 全局激活指针 > None
 
@@ -260,4 +295,4 @@ def describe_line(line_id: Optional[str] = None) -> Dict[str, Any]:
 
 
 __all__ = ["resolve_line_id", "assemble_for_line", "line_whitelist", "line_skill_pack",
-           "filter_skill_entries", "describe_line"]
+           "filter_skill_entries", "describe_line", "bind_session_line"]

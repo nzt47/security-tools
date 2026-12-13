@@ -82,3 +82,93 @@ class TestDispatchInheritance:
         finally:
             L.reset_session_line(token)
         assert _resolve_line("", reg) == str(reg.get_active() or "")
+
+class TestEntryBinding:
+    """入口挂载：读会话元数据 → 挂上下文（2026-12-13 补工作台四档）。
+
+    【为什么单列一组】原实现只有编排器入口挂这层，工作台流式四档
+    （plain / retrieval / full_stream / auto）没挂 ⇒ 会话线选了不生效，而且**不报错**。
+    这一组钉住"入口函数本身"的口径，真机再由探针验一次（日志里的主线 id）。
+    """
+
+    def _mgr(self, tmp_path):
+        from agent.session_manager import SessionManager
+        return SessionManager(str(tmp_path / "sessions"))
+
+    def test_按会话元数据绑定并复位(self, tmp_path):
+        mgr = self._mgr(tmp_path)
+        s = mgr.create_session(title="t", line="recon")
+        baseline = L.resolve_line_id()
+        token = L.bind_session_line(s["id"], mgr)
+        try:
+            assert L.resolve_line_id() == "recon"
+            assert L.resolve_line_id("netops") == "netops"   # 显式仍最优先
+        finally:
+            L.reset_session_line(token)
+        assert L.resolve_line_id() == baseline
+
+    def test_会话没绑线时跟随全局(self, tmp_path):
+        mgr = self._mgr(tmp_path)
+        s = mgr.create_session(title="t")
+        baseline = L.resolve_line_id()
+        token = L.bind_session_line(s["id"], mgr)
+        try:
+            assert L.resolve_line_id() == baseline
+        finally:
+            L.reset_session_line(token)
+
+    def test_元数据读不到时跟随全局且不抛(self):
+        class _Broken:
+            def get_session_metadata(self, sid):
+                raise RuntimeError("db is down")
+        baseline = L.resolve_line_id()
+        token = L.bind_session_line("sess_x", _Broken())
+        try:
+            assert L.resolve_line_id() == baseline
+        finally:
+            L.reset_session_line(token)
+
+    def test_空会话id不绑定(self):
+        assert L.bind_session_line("", None) is None
+        assert L.bind_session_line(None, None) is None
+
+    def test_工作台流式入口挂了绑定与复位(self):
+        """源级守卫：入口漏挂 = 四档全落回全局线（真机只表现为"选了没生效"）。"""
+        import inspect
+        from plugins import chat as C
+        src = inspect.getsource(C.api_chat_stream)
+        assert "bind_session_line" in src, "工作台入口必须在开流前挂会话主线"
+        assert "reset_session_line" in src, "工作台入口必须在 finally 复位（否则串线）"
+
+
+class TestWorkbenchPromptNote:
+    """工作台档也要注入本线 prompt_note（口径 §33：主线决定 prompt 片段）。"""
+
+    def _use_temp_lines(self, tmp_path, monkeypatch):
+        import yaml
+        d = tmp_path / "lines"
+        d.mkdir()
+        (d / "probe_line.yaml").write_text(yaml.safe_dump({
+            "id": "probe_line",
+            "name": "测试线",
+            "enabled": True,
+            "max_tools": 3,
+            "prompt_note": "本线测试片段：先给结论再给依据。",
+        }, allow_unicode=True), encoding="utf-8")
+        (d / "_active.json").write_text('{"active": "probe_line"}', encoding="utf-8")
+        monkeypatch.setenv("YUNSHU_AGENT_LINES_DIR", str(d))
+
+    def test_有prompt_note时追加在模板之后(self, tmp_path, monkeypatch):
+        self._use_temp_lines(tmp_path, monkeypatch)
+        from plugins.chat import _append_line_note
+        out = _append_line_note("本体身份段")
+        assert out.startswith("本体身份段")
+        assert "本线测试片段：先给结论再给依据。" in out
+
+    def test_没装线时逐字不变(self, tmp_path, monkeypatch):
+        d = tmp_path / "empty"
+        d.mkdir()
+        monkeypatch.setenv("YUNSHU_AGENT_LINES_DIR", str(d))
+        from plugins.chat import _append_line_note
+        assert _append_line_note("本体身份段") == "本体身份段"
+

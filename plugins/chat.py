@@ -2100,6 +2100,36 @@ def _render_workbench_system_prompt() -> str:
     return (rendered or "").strip() or _WORKBENCH_FALLBACK_SYSTEM_PROMPT
 
 
+def _append_line_note(base: str) -> str:
+    """把**生效主线**的 prompt_note 追加到工作台系统提示词末尾（口径 §33/§43）。
+
+    【为什么追加在模板之后】data/system_prompt.txt 没有 line 槽位，改模板会动到
+    「提示词实验室」的契约；编排器那边走的正是 system_tail_text（无槽位片段统一追加），
+    这里与它**同形同源**（同一个 line_prompt_fragment），两条路径才说同一句话。
+
+    【缓存】prompt_note 由「会话主线」决定（会话级常量）⇒ 同一会话内前缀稳定；
+    只有换线那个会话付一次前缀全失效 —— 与「只允许空会话绑定」同一理由。
+
+    未装线 / 主线停用 / prompt_note 为空 / 任何异常 ⇒ 原样返回（逐字旧行为）。
+    """
+    import logging as _logging
+    _log = _logging.getLogger("plugins.chat.stream")
+    try:
+        from agent.orchestrator.prompt_builder import line_prompt_fragment, system_tail_text
+        frag = line_prompt_fragment()
+        if frag is None:
+            return base
+        tail = system_tail_text([frag]).strip()
+        if not tail:
+            return base
+        _log.debug("[workbench][SSE] 已追加主线段落 %s（%d 字符）",
+                   getattr(frag, "source", ""), len(tail))
+        return base.rstrip() + "\n\n" + tail
+    except Exception as e:  # noqa: BLE001 提示词追加失败绝不打断对话
+        _log.debug("[workbench][SSE] 追加主线段落失败（保持原样）: %s", e)
+        return base
+
+
 def _workbench_real_stream(question, session_id="", mode="plain"):
     """真实 LLM 流式 SSE 生成器：thinking 事件 + 真实模型 chunk + done
 
@@ -2374,7 +2404,7 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     # 【2026-11-08】系统提示词与「提示词实验室」同源：读 data/system_prompt.txt 渲染；
     #   模板不可用/占位符不匹配才回退硬编码兜底（= 旧行为）。实验室 apply 后下一次请求生效，
     #   代价是那一次前缀全失效（身份字变了，缓存必然断），之后恢复。
-    SYSTEM_PROMPT = _render_workbench_system_prompt()
+    SYSTEM_PROMPT = _append_line_note(_render_workbench_system_prompt())
 
     # 会话级智能体（语义 A）：把该分身的受控角色模板注入系统提示词。模板正文来自
     # role_templates.resolve_subagent_role（与委派端点同一口径），此处不拼自由文本。
@@ -3772,6 +3802,19 @@ def api_chat_stream():
         # 计划模式命令的即时状态（如 /plan approve）：先让卡片更新，再跑本轮。
         if _plan_prefix:
             yield _sse_event({"type": "plan", "plan": _plan_prefix})
+        # ── 会话级主线：与 Orchestrator.chat() 同一口径（口径 §33 / §43）──────────
+        # 【为什么必须挂在**入口**】主线在四处被读（prompt 片段 / 工具装配 / 记忆 topics /
+        #   窗口默认），它们都读同一个 ContextVar。入口不挂 ⇒ 工作台四档
+        #   （plain / retrieval / full_stream / auto）全部落回全局激活指针，
+        #   用户看到「主线：recon」而实际按 engineering 装配（2026-12-13 实测）。
+        #   与 _perm_token / _goal_session_token 同位置、同复位纪律。
+        _line_token = None
+        try:
+            from agent.lines import bind_session_line as _bind_line
+            from app_server import _session_mgr as _sm_line
+            _line_token = _bind_line(session_id, _sm_line)
+        except Exception as _le:  # noqa: BLE001 绑不上就跟随全局，不阻断对话
+            logger.debug("[workbench][SSE] 会话主线绑定失败（跟随全局）: %s", _le)
         try:
             for _evt in _workbench_real_stream(question, session_id, mode):
                 _payload = _evt[len("data:"):].strip() if _evt.startswith("data:") else ""
@@ -3862,6 +3905,12 @@ def api_chat_stream():
                     from agent.context.goal import reset_session as _reset_goal_session
                     _reset_goal_session(_goal_session_token)
                 except Exception:  # noqa: BLE001
+                    pass
+            if _line_token is not None:
+                try:
+                    from agent.lines import reset_session_line as _reset_line
+                    _reset_line(_line_token)
+                except Exception:  # noqa: BLE001 复位失败不影响响应
                     pass
 
     resp = Response(stream_with_context(gen()), mimetype="text/event-stream")
