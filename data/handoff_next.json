@@ -2190,7 +2190,15 @@
    "priority": "P1",
    "title": "CI 定时 run 48999144345 shard5(windows) 单元测试失败；push run 48997587728 被它 cancel",
    "criteria": "2026-12-13 00:42 的 schedule run 在 head 48e98f2c6 上失败，仅「单元测试 (Py3.12 / Shard 5 / windows-latest) → 运行单元测试」一步；含本会话新增 tests/unit/test_boot_report.py、test_migrate_approval_ledger.py、test_insights_1212.py 的改动。",
-   "next": "已 gh run rerun --failed；若复红：取 job 150712487941 日志定位（gh run view --log 较大，建议后台落盘再 grep 'FAILED'）。判绿以覆盖 48e98f2c6 的 run 为准；push+schedule 同 commit cancelled 是既有形态。 【2026-12-13 12:0x 闭环】gh run rerun --failed → **success**，判 flake，未改任何代码。注意 rerun 会替换旧日志（本轮旧日志因此取不到）；下次同一 job rerun 后转绿即按 flake 处理，复红再取日志（后台落盘再 grep 'FAILED |short test summary'）。"
+   "next": "已 gh run rerun --failed；若复红：取 job 150712487941 日志定位（gh run view --log 较大，建议后台落盘再 grep 'FAILED'）。判绿以覆盖 48e98f2c6 的 run 为准；push+schedule 同 commit cancelled 是既有形态。 【2026-12-13 12:0x 闭环】gh run rerun --failed → **success**，判 flake，未改任何代码。注意 rerun 会替换旧日志（本轮旧日志因此取不到）；下次同一 job rerun 后转绿即按 flake 处理，复红再取日志（后台落盘再 grep 'FAILED |short test summary'）。 【2026-12-13 12:2x 补证 · 已定位到具体用例】rerun 换掉的是日志、不是产物：该 run 的 artifacts 里同名 test-results-unit-windows-latest-py3.12-shard5 并存两条（attempt1=16627789169 红 / attempt2=16655251612 绿）。取 attempt1 的 zip 解 junit-shard5.xml：4596 条里 1 条红 = tests/unit/test_skill_registry_audit.py::TestMainTrackAudit::test_toggle_main_track_records_toggle_action（assert 0 == 1，11.3s）。本地单跑 30/30 绿、整片 194 文件 -n 2 复跑不复现 ⇒ 仍判 flake，判据不变；取证方法已写进口径 §38。"
+  },
+  {
+   "id": "audit-chain-visibility-flake-1213",
+   "status": "frozen",
+   "priority": "P2",
+   "title": "审计链「刚写的记录读不到」第 3 次在 CI 满载下红（test_skill_registry_audit）",
+   "criteria": "2026-11-10 / 2026-11-11 / 2026-12-13（run 48999144345 attempt1）三次同类：toggle 已成功返回，但 3s 有界轮询内 entries() 读不到那条审计记录（assert 0 == 1）。单跑 30/30 绿、本地整片 194 文件 -n 2 复跑不复现，只在 2 核 runner 满载时出现。",
+   "next": "第 4 次再红才动，且优先只改测试等待窗口（对齐 chain.FLUSH_TIMEOUT=5s；现在 _wait_records 默认 3s < 5s）；窗口拉长仍红 ⇒ 说明是真丢记录，转查 record() 的降级分支（队列/日志写失败只留 WARNING）。取证走 JUnit 产物（见 ci-shard5-red-1213 的 recipe）。"
   }
  ]
 }
