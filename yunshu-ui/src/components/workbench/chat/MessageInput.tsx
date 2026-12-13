@@ -12,9 +12,9 @@
  * （丢掉半截回答）—— 破坏性动作必须由人主动按，不能是顺手一回车。
  */
 import { useEffect, useRef, useState } from 'react';
-import { CornerDownLeft, ListOrdered, X, Zap } from 'lucide-react';
+import { CornerDownLeft, ListOrdered, X } from 'lucide-react';
 import { Button, Textarea } from '@/components/ui';
-import { BUSY_SEND_MODES, type BusySendMode } from '../../../stores/useChatPrefsStore';
+import { BUSY_SEND_MODES } from '../../../stores/useChatPrefsStore';
 import { FileMentionMenu, applyMention, extractMentionQuery } from './FileMentionMenu';
 import { SessionMentionMenu, applySessionMention, extractSessionQuery } from './SessionMentionMenu';
 
@@ -25,10 +25,8 @@ interface Props {
   value: string;
   onChange: (v: string) => void;
   onSend: (kind?: SendKind) => void;
-  /** 智能体正在跑：输入框仍可用，Enter 走「繁忙时」模式 */
+  /** 智能体正在跑：输入框仍可用，Enter = 排队、⌘/Ctrl+Enter = 插话 */
   busy?: boolean;
-  /** 繁忙时 Enter / 发送按钮的模式（来自偏好设置；缺省排队） */
-  busyMode?: BusySendMode;
   disabled?: boolean;
   /** 待引用的消息原文（空 = 无引用） */
   quoted?: string;
@@ -36,7 +34,7 @@ interface Props {
 }
 
 export function MessageInput({
-  value, onChange, onSend, busy, busyMode = 'queue', disabled, quoted, onClearQuote,
+  value, onChange, onSend, busy, disabled, quoted, onClearQuote,
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // 【E3-3】@ 文件引用：只认「末尾正在输入的 @片段」；关掉后同一片段不再弹（改字再弹）
@@ -50,8 +48,9 @@ export function MessageInput({
   const showSessionMention = sessionQuery !== null && sessionQuery.trim().length >= 1
     && sessionClosedFor !== sessionQuery;
 
-  const current = BUSY_SEND_MODES[busyMode];
-  const alternate = BUSY_SEND_MODES[busyMode === 'queue' ? 'steer' : 'queue'];
+  // 【2026-12-13】固定语义：Enter / 发送按钮 = 排队，⌘/Ctrl+Enter = 插话（不再有模式开关）
+  const current = BUSY_SEND_MODES.queue;
+  const alternate = BUSY_SEND_MODES.steer;
   const showBusySend = Boolean(busy) && Boolean(value.trim());
 
   // 输入后自动增高（封顶约 15 行 ≈ 320px；超高才出现细滚动条）
@@ -140,7 +139,7 @@ export function MessageInput({
         {showBusySend ? (
           <Button
             type="button"
-            variant={busyMode === 'steer' ? 'danger' : 'default'}
+            variant="default"
             size="sm"
             onClick={() => onSend('primary')}
             disabled={disabled}
@@ -148,7 +147,7 @@ export function MessageInput({
             className="mb-1.5 shrink-0 self-end"
             data-testid="busy-send-button"
           >
-            {busyMode === 'steer' ? <Zap size={13} /> : <ListOrdered size={13} />}
+            <ListOrdered size={13} />
             {current.label}
           </Button>
         ) : (

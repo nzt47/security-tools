@@ -1,8 +1,11 @@
 /**
- * MessageInput · 繁忙时的双模式发送（2026-12-13，对齐 DSH）
+ * MessageInput · 繁忙时的双键位发送（2026-12-13）
  * ----------------------------------------------------------
- * 钉住：繁忙时输入框仍可用；Enter 走「繁忙时」模式（primary），⌘/Ctrl+Enter 走另一个（alternate）；
- * 按钮文案随模式变化（排队发送 / 插话发送）；空闲时按钮仍是普通「发送」。
+ * 钉住（2026-12-13 去掉模式开关后的固定语义）：
+ *  · 繁忙时输入框仍可用；Enter = primary（**排队**），⌘/Ctrl+Enter = alternate（**插话**）；
+ *  · 按钮固定写「排队发送」（不再随偏好变），点它走 primary；
+ *  · 两种键位就地写出来（气泡在输入区会被挡住，见封装规范 §3·贰 硬规则 3）；
+ *  · 空闲时按钮仍是普通「发送」，没有繁忙提示。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -18,35 +21,32 @@ const renderInput = (props: Partial<React.ComponentProps<typeof MessageInput>> =
   return onSend
 }
 
-describe('MessageInput · 繁忙时双模式', () => {
-  it('繁忙时 Enter = primary（默认排队）', () => {
-    const onSend = renderInput({ busy: true, busyMode: 'queue' })
+describe('MessageInput · 繁忙时双键位', () => {
+  it('繁忙时 Enter = primary（排队）', () => {
+    const onSend = renderInput({ busy: true })
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
     expect(onSend).toHaveBeenCalledWith('primary')
   })
 
-  it('繁忙时 ⌘/Ctrl+Enter = alternate（默认即插话）', () => {
-    const onSend = renderInput({ busy: true, busyMode: 'queue' })
+  it('繁忙时 ⌘/Ctrl+Enter = alternate（插话）', () => {
+    const onSend = renderInput({ busy: true })
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', ctrlKey: true })
     expect(onSend).toHaveBeenCalledWith('alternate')
   })
 
-  it('繁忙时按钮写模式名：排队发送 / 插话发送', () => {
-    renderInput({ busy: true, busyMode: 'queue' })
+  it('繁忙时按钮固定写「排队发送」', () => {
+    renderInput({ busy: true })
     expect(screen.getByTestId('busy-send-button').textContent).toContain('排队发送')
-    cleanup()
-    renderInput({ busy: true, busyMode: 'steer' })
-    expect(screen.getByTestId('busy-send-button').textContent).toContain('插话发送')
   })
 
   it('繁忙时点按钮走 primary', () => {
-    const onSend = renderInput({ busy: true, busyMode: 'steer' })
+    const onSend = renderInput({ busy: true })
     fireEvent.click(screen.getByTestId('busy-send-button'))
     expect(onSend).toHaveBeenCalledWith('primary')
   })
 
   it('繁忙时把两种键位就地写出来（不靠气泡）', () => {
-    renderInput({ busy: true, busyMode: 'queue' })
+    renderInput({ busy: true })
     const hint = screen.getByTestId('busy-send-hint').textContent ?? ''
     expect(hint).toContain('排队发送')
     expect(hint).toContain('插话发送')

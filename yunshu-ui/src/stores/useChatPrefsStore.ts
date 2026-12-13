@@ -106,13 +106,18 @@ export type BusySendMode = 'queue' | 'steer'
 
 /**
  * 解析一次发送的实际动作（纯函数，单测直接打这个）：
- *  · primary   = 用设置里的「繁忙时」模式（Enter / 发送按钮）；
- *  · alternate = 用**另一个**模式（⌘/Ctrl+Enter）。
+ *  · primary   = Enter / 发送按钮 ⇒ **排队**（安全、可逆）；
+ *  · alternate = ⌘/Ctrl+Enter      ⇒ **插话**（中止本轮，破坏性）。
  * 空闲时调用方根本不会用它（两种模式都只是"立刻发送"）。
+ *
+ * 【2026-12-13 去掉模式开关】此前这里读用户偏好二选一（DSH 的 settings.enter 那一套）。
+ * Owner 看到"排队卡片自己带编辑/删除/插话发送"之后说「繁忙时那个按钮可以不要了」——
+ * 再留一个模式开关就是同一个决定的第二个入口，而且一旦把偏好切成"插话"，
+ * 不熟悉的人回车就会打断正在跑的一轮（不可逆）。所以键位改成**固定语义**：
+ * 排队永远在 Enter 上，插话必须显式按 ⌘/Ctrl+Enter（或点卡片里的「插话发送」）。
  */
-export function resolveBusyAction(kind: 'primary' | 'alternate', mode: BusySendMode): BusySendMode {
-  if (kind === 'primary') return mode
-  return mode === 'queue' ? 'steer' : 'queue'
+export function resolveBusyAction(kind: 'primary' | 'alternate'): BusySendMode {
+  return kind === 'alternate' ? 'steer' : 'queue'
 }
 
 export const BUSY_SEND_MODES: Record<BusySendMode, { label: string; icon: string; hint: string }> = {
@@ -356,8 +361,8 @@ interface ChatPrefsState {
   mode: ChatMode
   /** 权限档位（决定工具要不要逐条审批；随请求体 permission_mode 发给后端） */
   permissionMode: PermissionMode
-  /** 繁忙时的发送行为（Enter / 发送按钮用；⌘/Ctrl+Enter 用另一个） */
-  busySend: BusySendMode
+  // 【2026-12-13 移除】繁忙时不再有"模式偏好"：Enter 固定排队、⌘/Ctrl+Enter 固定插话
+  //   （见 resolveBusyAction 的说明）。旧 localStorage 里残留的 busySend 键会在读档时被忽略。
   /** 工作细节密度（四档；见 TRANSCRIPT_VIEW_MODES） */
   transcriptView: TranscriptViewMode
   /** 折叠时机（完成即折叠 / 下次输入时折叠） */
@@ -373,7 +378,6 @@ interface ChatPrefsState {
   setStyle: (patch: Partial<Pick<ChatPrefsState, 'format' | 'theme' | 'bubbleStyle' | 'fontSize'>>) => void
   setMode: (mode: ChatMode) => void
   setPermissionMode: (mode: PermissionMode) => void
-  setBusySend: (mode: BusySendMode) => void
   setTranscriptView: (mode: TranscriptViewMode) => void
   setCollapseTiming: (timing: CollapseTiming) => void
   setFoldedReplies: (replies: FoldedReplies) => void
@@ -386,8 +390,6 @@ export const DEFAULT_STYLE = {
   mode: 'plain' as ChatMode,
   // 默认自动审查：与"加这个档位之前"的行为一致（该确认的才确认）
   permissionMode: 'auto' as PermissionMode,
-  // 默认排队：繁忙时最常用的是补一句说明，"打断"留给人主动按（见 BUSY_SEND_MODES 的说明）
-  busySend: 'queue' as BusySendMode,
   // 默认「详细」：只有历史轮次折叠，新产生的轮次保持展开 —— 与改版前最接近
   transcriptView: 'detailed' as TranscriptViewMode,
   collapseTiming: 'completion' as CollapseTiming,
@@ -415,7 +417,6 @@ export const useChatPrefsStore = create<ChatPrefsState>()(
       setStyle: (patch) => set(patch),
       setMode: (mode) => set({ mode }),
       setPermissionMode: (mode) => set({ permissionMode: mode }),
-      setBusySend: (mode) => set({ busySend: mode }),
       setTranscriptView: (mode) => set({ transcriptView: mode }),
       setCollapseTiming: (timing) => set({ collapseTiming: timing }),
       setFoldedReplies: (replies) => set({ foldedReplies: replies }),
@@ -431,7 +432,6 @@ export const useChatPrefsStore = create<ChatPrefsState>()(
         format: s.format,
         mode: s.mode,
         permissionMode: s.permissionMode,
-        busySend: s.busySend,
         transcriptView: s.transcriptView,
         collapseTiming: s.collapseTiming,
         foldedReplies: s.foldedReplies,

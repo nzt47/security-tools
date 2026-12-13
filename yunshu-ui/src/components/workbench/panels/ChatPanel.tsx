@@ -23,7 +23,6 @@ import { WorkDetailMenu } from '../chat/WorkDetailMenu';
 import { countTurns } from '../chat/turnCount';
 import { ChatModeMenu } from '../chat/ChatModeMenu';
 import { PermissionModeMenu } from '../chat/PermissionModeMenu';
-import { BusySendMenu } from '../chat/BusySendMenu';
 import { QueueDock } from '../chat/QueueDock';
 import { ApprovalPrompt } from '../chat/ApprovalPrompt';
 // E1-1 计划模式：卡片只嵌在会话页（不新增页面/叶子 ⇒ 深链不变）
@@ -61,7 +60,6 @@ export function ChatPanel() {
   // 繁忙时两条路：排队（默认）与插话（中止本轮立刻发）—— 见 handleSend / MessageInput
   const queueMessage = useLayoutStore((s) => s.queueMessage);
   const steerMessage = useLayoutStore((s) => s.steerMessage);
-  const busySend = useChatPrefsStore((s) => s.busySend);
   const stopStreaming = useLayoutStore((s) => s.stopStreaming);
   // ── E1-1 计划模式 ───────────────────────────────────────────────
   const activeSessionId = useLayoutStore((s) => s.activeSessionId);
@@ -340,7 +338,7 @@ export function ChatPanel() {
     const manifest = buildAttachmentManifest(attachments);
     const text = manifest + prefix + expandSlash(input);
     if (streaming) {
-      const mode = resolveBusyAction(kind, busySend);
+      const mode = resolveBusyAction(kind);
       if (mode === 'steer') steerMessage(text);
       else queueMessage(text);
     } else {
@@ -595,19 +593,12 @@ export function ChatPanel() {
               <Badge tone="warning" size="sm" data-testid="plan-pending-badge">待批</Badge>
             )}
           </Button>
-          {/* 繁忙时的发送行为（2026-12-13）：Enter/按钮按此模式，⌘/Ctrl+Enter 走另一个。
-              【2026-12-13 Owner】放这一行**最靠右**：它是低频的偏好开关，
-              不该挡在「附件/语音/计划」这些每次发消息都会看的动作前面。 */}
-          <div className="ml-auto">
-            <BusySendMenu />
-          </div>
         </div>
         <MessageInput
           value={input}
           onChange={setInput}
           onSend={handleSend}
           busy={streaming}
-          busyMode={busySend}
           quoted={quoted}
           onClearQuote={() => setQuoted('')}
         />
