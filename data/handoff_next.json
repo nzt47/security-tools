@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-13T18:37:09+0800",
+ "updated_at": "2026-12-13T22:13:27+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2231,6 +2231,14 @@
    "title": "审计链 flush 在 CI 满载下超时：test_audit_read_path 的 setup 直接 assert False（第 1 次）",
    "criteria": "2026-12-13 run 49094479318（head a3ab518dd）windows shard4 唯一红：tests/unit/test_audit_read_path.py::TestRecentSemantics::test_limit_negative_returns_empty，失败在 **setup**：assert chain.flush(timeout=5.0) is True（JUnit 4185 条里只此 1 条红）。与 audit-chain-visibility-flake-1213 同一族（审计链持久化屏障 5s 在满载下不够），但那是「刚写的记录 3s 内读不到」，这里是 flush 自己超时 —— 两条用例、同一根因面。本地单文件 27 passed / 4.72s，未复现。",
    "next": "本轮按 flake 处理：rerun --failed 转绿即结案，不改代码（口径 §38 的取证与判定顺序）。第 2 次再红才动，且优先只改**等待/预算**而不是断言：把该 fixture 的 flush 预算 5→30s（与 §11.175 已对导出用例做过的同一处理一致，仍断言 True），或在 setup 里用有界重试包一层；**不许**把断言改宽成 flush 返回值不判。若预算拉到 30s 仍红 ⇒ 不是慢，是链的真丢/阻塞，转查 chain 的降级分支（队列/日志写失败只留 WARNING）与 xdist worker 的共享目录。取证：gh api .../runs/<id>/artifacts 取 test-results-unit-windows-latest-py3.12-shard4 → cmd /c 重定向下载 →读 testsuites.testsuite（口径 §38）。 【2026-12-13 18:5x 结案】gh run rerun 49094479318 --failed → attempt 2 success（只重跑 shard4 windows，同一 head a3ab518dd）⇒ 判 flake。"
+  },
+  {
+   "id": "service-identity-system-restart-1213",
+   "status": "open",
+   "priority": "P1",
+   "title": "部署 15 分钟后后端被看护任务换成 SYSTEM 身份（AdminWT 实例无 traceback 消失）",
+   "criteria": "2026-12-13 21:32 部署起 AdminWT 实例 pid=125576；21:47:38 前后该进程消失（deploy_spawn_20261213_213232.err.log 尾部没有 traceback，只有启动日志）；21:48:30 看护任务（计划任务 Yaml UserId=S-1-5-18=SYSTEM，每 5 分钟探端口）拉起 SYSTEM 实例 pid=125692；直到 22:10 交接卡显示「身份 SYSTEM」才被发现。SYSTEM 下 git push（SSH key）不可用、依赖凭据的能力静默退化（口径 §18）。期间 gh 因 .env 有 GH_TOKEN 仍可用（data/ci/status.json 正常前进）。",
+   "next": "① 下次再出现：先看 Windows 4688（进程创建）与应用程序日志确认退出原因；再对 deploy_spawn 日志尾部与 agent/self_healing 日志对时。② 运行时守卫（未做）：重启后自检 owner，若为 SYSTEM 就写一条告警（消息中心）+ 记审计，不要静默；部署期仍要 Disable/Enable 计划任务 + **部署后 20 分钟内再查一次身份**（本轮就是 15 分钟后被换的）。③ 若要根治：要么给计划任务配成交互用户（需要密码，未拍板），要么接受 SYSTEM 但把凭据全部走 .env（GH_TOKEN 已做）。"
   }
  ]
 }
