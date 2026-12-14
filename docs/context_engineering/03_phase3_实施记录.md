@@ -59,3 +59,14 @@
 - 策略触发：`CP_CONTEXT_POLICY=off`（默认）。
 - L0 预算：`CP_L0_TOOL_BUDGET=0`（默认）。
 - 其余（事件/原子写/保留块/预算兜底）如需回滚：`git revert 567341455` / `121cc344a`。
+
+## 7. CI（收口）
+
+- 首次 CI（head `b3cce5dd7`，run `49289216754`）**failure**，JUnit 定位到两处均因本次改动：
+  1) shard3：`test_summary_history.py` 断言摘要正文严格等于「压缩后的摘要」——现在保存前会确定性追加
+     `<!-- ctx-keep -->` 保留块 ⇒ 改为 `startswith`；
+  2) shard4：settings_registry 零缺口扫描把 `compaction_metrics` 里读 `PYTEST_CURRENT_TEST` 判成
+     未登记的 env 读点 ⇒ 改为 `sys.modules.get('pytest')`（不读 env）。
+- 修复提交 `e1d4d8a7c`；本地 summary 相关 18 文件 262 passed、prompt/status 相关 10 文件 121 passed。
+- **run `49294875822`（head `e1d4d8a7c`）= success**（30 job / 0 failed）。
+- 其后只有 docs（`[skip ci]`）；服务按 `origin/master` 最终部署对齐（见交接卡）。
