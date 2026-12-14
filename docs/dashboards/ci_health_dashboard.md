@@ -368,6 +368,7 @@
 | 2026-12-14 | `42d1f6d` | 100.0% (12/12) | 0 | 0 | 82.97 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-14 | `7253ef8` | 100.0% (12/12) | 0 | 0 | 63.06 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-14 | `78c6fe5` | 100.0% (12/12) | 0 | 0 | 84.11 | — | 0 | ↑ | fix(test): spawn_flags 支持注入 platform，新用例不再依赖宿主平台 |
+| 2026-12-14 | `5d148f8` | 100.0% (12/12) | 0 | 0 | 63.51 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
