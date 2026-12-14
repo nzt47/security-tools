@@ -3112,6 +3112,19 @@ if __name__ == "__main__":
         except Exception as e:  # noqa: BLE001 注册失败不阻断
             print(f"⚠️ 看护任务每日自检注册失败（不阻断）: {e}")
 
+        # 观察项每日复跑（2026-12-15）：一周/一月观察项的数据由服务持续写入，但到点要有人注意到。
+        # 每天 08:40 跑 observation_report 只读汇总 → 每日快照/历史 + 可行动条件进消息中心
+        # （P5 达放行 / shadow 7 天到期 / fanout 等观察到期 / 交接队列被旧包覆盖 / 看护与身份异常）。
+        try:
+            from agent.maintenance import observation_watch as _obs_watch
+            _ow = _obs_watch.register(scheduler)
+            if _ow.get("status") == "scheduled":
+                print(f"✅ 观察项每日复跑已排程: {_ow}")
+            else:
+                print(f"ℹ️ 观察项每日复跑未排程: {_ow}")
+        except Exception as e:  # noqa: BLE001 注册失败不阻断
+            print(f"⚠️ 观察项每日复跑注册失败（不阻断）: {e}")
+
         scheduler.start_daemon(check_interval=10)
         print("✅ 定时任务调度器已启动 (daemon)")
     except Exception as e:
