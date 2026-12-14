@@ -145,9 +145,12 @@ class TestSummarizerPrefix:
         assert call["tools"] == tools
         assert call["messages"][:len(prefix["messages"])] == prefix["messages"]
         assert call["messages"][-1]["role"] == "user"
-        assert call["messages"][-1]["content"] == Summarizer.STRATEGIES["default"]
+        # 2026-12-14：默认摘要规格换成交接级（六项 + 任务状态卡），指令后置的契约不变
+        content = call["messages"][-1]["content"]
+        assert "交接级摘要" in content and "## 任务状态卡" in content
 
-    def test_无前缀时逐字旧行为(self):
+    def test_无前缀时逐字旧行为(self, monkeypatch):
+        monkeypatch.setenv("CP_SUMMARY_SPEC", "0")
         llm = _FakeLLM()
         Summarizer(llm).compress([{"role": "user", "content": "hi"}])
         call = llm.calls[-1]

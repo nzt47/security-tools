@@ -386,6 +386,22 @@ def api_context_status():
         _logging_cl.getLogger(__name__).debug("压缩事件读取失败: %s", _cl_e)
         compactions_recent = []
 
+    # 【2026-12-14 会话上下文重构】只读附注：窗口策略阈值（减法推导）与压缩指标汇总。
+    # 失败均不致状态接口报错（读不到给空对象/None，不伪造）。
+    context_policy = {}
+    try:
+        from agent.context import window_policy as _wp
+        context_policy = _wp.describe(
+            limit, _cfg.get("memory", "per_message_recv_limit", default=PER_MESSAGE_RECV_LIMIT_DEFAULT))
+    except Exception:  # noqa: BLE001
+        context_policy = {}
+    compaction_metrics_summary = None
+    try:
+        from agent.context import compaction_metrics as _cmetrics
+        compaction_metrics_summary = _cmetrics.summarize(session_id=session_id or None)
+    except Exception:  # noqa: BLE001
+        compaction_metrics_summary = None
+
     return _ok({
         # 【2026-11-29】回显**这份读数属于哪个会话**：界面据此确认没有张冠李戴
         # （显式 ?session_id= 时就是它；未指定时是后端 current）。
@@ -440,6 +456,9 @@ def api_context_status():
                          "与压缩触发的实测判据同一入口；percentage 仍是记忆窗口口径，两者分别披露。"),
         # 最近一次压缩是**按哪个口径**触发的（memory_window / tool_results / token_meter）
         "compression_trigger": (trigger_snapshot or None),
+        # 窗口策略（减法阈值；mode=off 时不改行为）与压缩事件汇总（落盘 JSONL 的只读统计）
+        "context_policy": context_policy,
+        "compaction_metrics": compaction_metrics_summary,
     })
 
 

@@ -225,9 +225,9 @@ class Storage:
         try:
             with self._write_lock:
                 logger.info(f"[Storage.save_summary] 写入摘要文件: {summary_file}")
-                summary_file.write_text(summary, encoding="utf-8")
+                self._atomic_write_text(summary_file, summary)
                 logger.info(f"[Storage.save_summary] 写入版本文件: {version_file}")
-                version_file.write_text(str(version), encoding="utf-8")
+                self._atomic_write_text(version_file, str(version))
                 logger.info(f"[Storage.save_summary] 摘要保存成功")
             # 【2026-11-29】版本快照：best-effort，失败只记日志，绝不让摘要保存失败。
             #   放在锁外：历史模块自带锁，且它的失败与摘要落盘无关。
@@ -239,6 +239,31 @@ class Storage:
         except OSError as e:
             logger.error(f"[Storage.save_summary] 写入失败: {e}")
             raise StorageError(f"写入摘要失败: {e}") from e
+
+    def _atomic_write_text(self, path: Path, text: str) -> None:
+        """原子写文本：先写同目录 .tmp，再 os.replace（2026-12-14 会话上下文重构）。
+
+        【为什么】原来先 write_text 摘要正文、再 write_text 版本号；中途崩溃会留下
+        「新正文 + 旧版本」或空文件，读侧无法判断是哪一版。tmp+replace 保证单个文件
+        永远是完整旧值或完整新值；两个文件之间的窗口仍在（见设计文档 §11 的后续
+        「版本指针」改进），但任何时刻都不会出现半截正文。
+        """
+        tmp = path.with_name(path.name + ".tmp")
+        try:
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(text)
+                try:
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                except OSError:
+                    pass
+            os.replace(tmp, path)
+        finally:
+            try:
+                if tmp.exists():
+                    tmp.unlink()
+            except OSError:
+                pass
 
     def load_summary(self, session_id: str = "") -> tuple[str, int] | None:
         """加载摘要，返回 (摘要文本, 版本号) 或 None。

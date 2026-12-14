@@ -1,6 +1,7 @@
 """摘要生成与压缩 — 判断压缩时机、执行压缩、管理摘要链"""
 
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -8,6 +9,52 @@ logger = logging.getLogger(__name__)
 #: completion=500 / reasoning=500、content 为空），故失败时用 RETRY_TOKENS 重试一次。
 FIRST_TRY_TOKENS = 500
 RETRY_TOKENS = 2000
+
+#: 摘要规格开关（2026-12-14 会话上下文重构）：默认开 = 交接级摘要（F 硬清单 + 状态卡）；
+#: 置 0/false/no/off ⇒ 回退旧的一句式策略（可回滚）。
+SUMMARY_SPEC_ENV = "CP_SUMMARY_SPEC"
+_FALSY_VALUES = ("0", "false", "no", "off", "disable", "disabled")
+
+#: 交接级摘要规格：六项硬清单 + 末尾「## 任务状态卡」JSON（F 节要求，不允许模型自由发挥）。
+SUMMARY_SPEC_V2 = (
+    "请把以下对话压缩成交接级摘要。必须包含以下六项（没有的写「无」），不得省略：\n"
+    "1) 原始目标、验收标准与禁止事项；\n"
+    "2) 已确认事实与来源；\n"
+    "3) 当前进度、已修改范围与测试结果；\n"
+    "4) 未完成事项与真正阻塞原因；\n"
+    "5) 必须精确保留的 ID、接口、路径与参数；\n"
+    "6) 下一步可执行动作。\n"
+    "最后单独输出「## 任务状态卡」并紧跟一个 JSON 对象，键：goal, acceptance[], forbidden[], "
+    "facts[{claim,source}], progress{done[],modified[],tests[]}, open_items[{item,blocker}], "
+    "decisions[{decision,why,rejected[]}], hard_constraints[{type,value,source}], must_keep[], "
+    "entities{paths[],ids[],interfaces[],params[],error_codes[]}。\n"
+    "硬性要求：用户明确说「记住/记下/不要忘/remember」的内容必须原样保留；关键路径/错误码/ID 必须逐字保留，"
+    "不得改写或省略；不要编造未出现的事实，不确定的写「未知」。"
+)
+
+#: 合并摘要规格：旧摘要里仍有效的约束/决策/实体/必须保留内容不可丢。
+MERGE_SPEC_V2 = (
+    "以下是两份会话摘要（旧 / 新）。请合并为一份完整的交接级摘要：\n"
+    "- 保留旧摘要中仍然有效的原始目标、验收/禁止、硬约束、已定决策、关键实体与用户必须保留内容，不可丢弃；\n"
+    "- 用新摘要更新进度/事实；\n"
+    "- 末尾保留「## 任务状态卡」JSON，同名字段取并集或新值覆盖旧值。\n\n旧摘要：\n%s\n\n新摘要：\n%s"
+)
+
+
+def summary_spec_enabled() -> bool:
+    raw = os.environ.get(SUMMARY_SPEC_ENV)
+    if raw is None:
+        return True
+    return raw.strip().lower() not in _FALSY_VALUES
+
+
+def _must_keep_block(must_keep) -> str:
+    """把「用户明确说记住」的句子拼成 MUST_KEEP 块（空则不加）。"""
+    items = [str(x).strip() for x in (must_keep or ()) if str(x or "").strip()]
+    if not items:
+        return ""
+    return ("\n\n【必须原样保留的用户要求 MUST_KEEP（不得删改）】\n"
+            + "\n".join("- " + x for x in items))
 
 
 class Summarizer:
@@ -43,7 +90,7 @@ class Summarizer:
         return total_tokens >= int(token_limit * threshold)
 
     def compress(self, messages: list[dict], strategy: str = "default", *,
-                 prefix: dict = None) -> str:
+                 prefix: dict = None, must_keep=None) -> str:
         """压缩对话为摘要
 
         Args:
@@ -60,7 +107,11 @@ class Summarizer:
         if not messages or self._llm is None:
             return ""
 
-        instruction = self.STRATEGIES.get(strategy, self.STRATEGIES["default"])
+        if summary_spec_enabled():
+            instruction = self._instruction_v2(strategy)
+        else:
+            instruction = self.STRATEGIES.get(strategy, self.STRATEGIES["default"])
+        instruction += _must_keep_block(must_keep)
         # 【2026-11-08 · 复用对话前缀】实测（docs/handoff §11.71）：
         #   旧路径命中 0/57,385（system 与 tools 都不同，且消息切片起点不同）；
         #   同前缀 + 指令后置命中 87,552/87,701 = 99.8%。
@@ -96,7 +147,15 @@ class Summarizer:
         text = self._llm.summarize(augmented, max_tokens=RETRY_TOKENS)
         return text or ""
 
-    def merge_summaries(self, old_summary: str, new_summary: str) -> str:
+    def _instruction_v2(self, strategy: str = "default") -> str:
+        base = SUMMARY_SPEC_V2
+        if str(strategy or "default") != "default":
+            extra = self.STRATEGIES.get(strategy)
+            if extra:
+                base = base + "\n补充要求：" + extra
+        return base
+
+    def merge_summaries(self, old_summary: str, new_summary: str, must_keep=None) -> str:
         """合并新旧摘要
 
         Args:
@@ -113,7 +172,11 @@ class Summarizer:
         if self._llm is None:
             return new_summary
 
-        merge_messages = [
-            {"role": "user", "content": f"已有的摘要：\n{old_summary}\n\n新的信息摘要：\n{new_summary}\n\n请将两者合并为一份连贯的完整摘要，保留所有重要信息。"}
-        ]
+        if summary_spec_enabled():
+            content = MERGE_SPEC_V2 % (old_summary, new_summary)
+        else:
+            content = ("已有的摘要：\n" + old_summary + "\n\n新的信息摘要：\n" + new_summary
+                       + "\n\n请将两者合并为一份连贯的完整摘要，保留所有重要信息。")
+        content += _must_keep_block(must_keep)
+        merge_messages = [{"role": "user", "content": content}]
         return self._llm.summarize(merge_messages, max_tokens=600)

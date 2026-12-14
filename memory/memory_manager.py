@@ -486,6 +486,43 @@ class MemoryManager:
                 )
             except Exception:  # noqa: BLE001 读数失败绝不影响压缩
                 pass
+            # ── 可观测性（2026-12-14 会话上下文重构）──
+            # 事件落盘（JSONL）+ Prometheus 计数器（business_metrics 的钩子此前 0 调用方）。
+            # 成败都记：失败原因分布是调参的第一手信息。best-effort，绝不影响压缩结果。
+            try:
+                _trigger = ("manual" if str(getattr(self, "_compress_trigger", "auto")) == "manual"
+                            else "auto")
+                _before = int(_msg_stat.get("before_tokens") or 0)
+                _summary_tokens = int(_msg_stat.get("summary_tokens") or 0) if ok else 0
+                _saved_ratio = (
+                    round(1.0 - (_summary_tokens / _before), 4)
+                    if ok and _before > 0 and _summary_tokens >= 0 else None
+                )
+                try:
+                    from agent.context import compaction_metrics as _cmetrics
+                    _cmetrics.record_event({
+                        "session_id": _ssid or sid,
+                        "ok": bool(ok),
+                        "reason": reason,
+                        "trigger": _trigger,
+                        "messages": int(_msg_stat.get("messages") or 0),
+                        "version_before": old_version,
+                        "version_after": (new_version if ok else None),
+                        "before_tokens": (_before or None),
+                        "summary_tokens": (_summary_tokens if ok else None),
+                        "saved_ratio": _saved_ratio,
+                        "duration_ms": round((time.time() - total_start) * 1000, 2),
+                        "used_prefix": bool(getattr(self, "_last_compress_used_prefix", False)),
+                    })
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    from agent.monitoring.business_metrics import get_business_metrics_collector
+                    get_business_metrics_collector().record_memory_compression(_trigger, bool(ok))
+                except Exception:  # noqa: BLE001
+                    pass
+            except Exception:  # noqa: BLE001
+                pass
 
         try:
             logger.warning("┌─────────────────────────────────────────────")
@@ -517,6 +554,11 @@ class MemoryManager:
                            COMPRESS_INPUT_WINDOW, sid or "(未分会话)")
             recent_messages = self._recent_messages(sid, COMPRESS_INPUT_WINDOW)
             _msg_stat["messages"] = len(recent_messages)
+            try:
+                _msg_stat["before_tokens"] = sum(
+                    self._token_counter.count(str(m.get("content") or "")) for m in recent_messages)
+            except Exception:  # noqa: BLE001 计量失败不影响压缩
+                _msg_stat["before_tokens"] = 0
             step_elapsed = (time.time() - step_start) * 1000
             logger.warning("│   └─ 加载到消息数: %d, 耗时: %.2fms", len(recent_messages), step_elapsed)
 
@@ -537,10 +579,22 @@ class MemoryManager:
                 len(_prefix.get("messages") or []) if _prefix else 0)
             logger.warning("├─ [步骤3] 调用 LLM 压缩消息（%s）",
                            "复用对话前缀" if _prefix else "独立摘要前缀")
+            must_keep = []
+            try:
+                from agent.context.session_handoff import extract_must_keep as _extract_mk
+                must_keep = _extract_mk(recent_messages)
+            except Exception:  # noqa: BLE001
+                must_keep = []
             if _prefix:
-                summary = self._summarizer.compress(recent_messages, prefix=_prefix)
+                try:
+                    summary = self._summarizer.compress(recent_messages, prefix=_prefix, must_keep=must_keep)
+                except TypeError:  # 旧替身签名没有 must_keep
+                    summary = self._summarizer.compress(recent_messages, prefix=_prefix)
             else:
-                summary = self._summarizer.compress(recent_messages)
+                try:
+                    summary = self._summarizer.compress(recent_messages, must_keep=must_keep)
+                except TypeError:
+                    summary = self._summarizer.compress(recent_messages)
             step_elapsed = (time.time() - step_start) * 1000
             logger.warning("│   └─ ✓ LLM 返回摘要长度: %d 字符, 耗时: %.2fms", len(summary) if summary else 0, step_elapsed)
 
@@ -572,7 +626,10 @@ class MemoryManager:
             if old_summary:
                 old_text, old_version = old_summary
                 logger.warning("├─ [步骤4] 合并旧摘要 (版本 %d)", old_version)
-                merged = self._summarizer.merge_summaries(old_text, summary)
+                try:
+                    merged = self._summarizer.merge_summaries(old_text, summary, must_keep=must_keep)
+                except TypeError:
+                    merged = self._summarizer.merge_summaries(old_text, summary)
                 # 【2026-11-21】合并这步**也会返回 0 字符**（2026-11-21 12:18 生产实证：压缩本身
                 # 回了 451 字符，merge_summaries 回 0 字符，旧代码照样落盘 ⇒ summary.txt 0 字节、
                 # 版本 102→103、把上一份好摘要冲掉）。空摘要守卫只在 compress 之后查过一次，
@@ -608,6 +665,10 @@ class MemoryManager:
             step_start = time.time()
             logger.warning("├─ [步骤5] 保存摘要 (版本 %d，%s)", new_version,
                            ("会话 " + _ssid) if _ssid else "全局")
+            try:
+                _msg_stat["summary_tokens"] = self._token_counter.count(summary)
+            except Exception:  # noqa: BLE001
+                _msg_stat["summary_tokens"] = 0
             # 【2026-11-29】版本快照的元数据（存进摘要 data_dir 的 summary_versions 索引）：
             #   界面「摘要版本历史」要能说清"这一版是哪次压缩写的、并入了几条、走没走前缀"。
             #   正文快照由 Storage.save_summary 统一落（摘要唯一写入点），这里只补事实。
@@ -852,7 +913,44 @@ class MemoryManager:
                         float(metered.get("percentage") or 0.0),
                         metered.get("watermark_tokens", 0))
             return True
-        self._last_trigger_detail = {}
+        # 【2026-12-14 会话上下文重构】多信号策略（默认 off = 旧行为逐字不变）。
+        # shadow：只把「按策略会怎么判」记进 _last_trigger_detail（供状态接口读数）；
+        # on：按 window_policy.decide 的 l1_light/l2_heavy 触发（l3_rollover 由交接编排负责，不在此触发压缩）。
+        _policy_detail_set = False
+        try:
+            from agent.context import window_policy as _wp
+            _mode = _wp.policy_mode()
+            if _mode != "off":
+                _policy = _wp.derive_policy(getattr(self, "_token_limit", 0), 16384)
+                _usage = int(counted or 0)
+                try:
+                    _snap = token_meter.usage(session_id, limit_tokens=self._token_limit)
+                    if _snap:
+                        _usage = max(_usage, int(_snap.get("prompt_tokens") or 0))
+                except Exception:  # noqa: BLE001
+                    pass
+                _decision = _wp.decide(_usage, _policy)
+                self._last_trigger_detail = {
+                    "source": "window_policy",
+                    "mode": _mode,
+                    "action": _decision.get("action"),
+                    "reasons": _decision.get("reasons") or [],
+                    "usage_tokens": _usage,
+                    "window": _policy.get("window"),
+                    "l1": _policy.get("l1"),
+                    "l2": _policy.get("l2"),
+                    "l3": _policy.get("l3"),
+                    "hard": _policy.get("hard"),
+                }
+                if _mode == "on" and _decision.get("action") in ("l1_light", "l2_heavy"):
+                    logger.info("[MemoryManager] 策略触发（%s）：usage=%d %s",
+                                _decision.get("action"), _usage, _decision.get("reasons"))
+                    return True
+                _policy_detail_set = True
+        except Exception:  # noqa: BLE001 策略失败回落旧行为
+            pass
+        if not _policy_detail_set:
+            self._last_trigger_detail = {}
         return False
 
     def _meter_trigger(self, session_id: str = "") -> dict | None:

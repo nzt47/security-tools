@@ -2610,8 +2610,20 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
             from agent.tool_schema_pruner import prune_tool_defs
             # budget_order = 主线装配顺序（越靠后越先裁）：传入顺序是注册表顺序，
             # 不是重要性顺序 —— 不传就会裁掉"注册得晚"的工具，而不是"这一轮用不到"的。
+            # 【2026-12-14 会话上下文重构】L0 工具 schema 预算（CP_L0_TOOL_BUDGET=1 才生效）：
+            # 小窗口线（assistant 16K：工具 5.3K = 34%）先做预算化，再谈压缩阈值。
+            _budget_tokens = None
+            try:
+                from agent.context import l0_budget as _l0_budget
+                if _l0_budget.enabled():
+                    _w_l0 = _resolve_context_window()
+                    if _w_l0:
+                        _budget_tokens = _l0_budget.tool_budget_for_window(_w_l0)
+            except Exception:  # noqa: BLE001 预算不可用 ⇒ 不裁（保持旧行为）
+                _budget_tokens = None
             tool_defs = prune_tool_defs(
-                tool_defs, _prune_ctx, budget_order=_whitelist) or tool_defs
+                tool_defs, _prune_ctx, budget_tokens=_budget_tokens,
+                budget_order=_whitelist) or tool_defs
         except Exception:  # noqa: BLE001 裁剪失败用未裁剪版
             pass
         _chars = sum(len(str(d)) for d in (tool_defs or []))

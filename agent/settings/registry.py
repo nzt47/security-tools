@@ -3504,6 +3504,31 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        " [2026-11-09；memory/memory_manager.py::_session_summary_scoped]",
        owner="memory/memory_manager.py"),
 
+    # · 会话上下文策略（2026-12-14 会话任务管理重构；docs/context_engineering/02_phase2_设计.md §6–§8）
+    _a("CP_CONTEXT_POLICY", CAT_ORCHESTRATION, "off",
+       "会话窗口策略模式：off(默认，旧行为) / shadow(只记录策略判定) / on(按减法阈值 L1/L2 触发压缩)。"
+       "阈值由 W−O−C−S 倒推（见 window_policy.derive_policy）；l3_rollover 由会话交接编排负责"
+       " [2026-12-14；agent/context/window_policy.py]",
+       owner="agent/context/window_policy.py"),
+    _a("CP_CONTEXT_TURN_TRIGGER", CAT_ORCHESTRATION, 30,
+       "会话上下文策略的轮次信号阈值：自上次处置 ≥N 轮 ⇒ 至少 L1（默认 30）"
+       " [2026-12-14；agent/context/window_policy.py]",
+       owner="agent/context/window_policy.py"),
+    _a("CP_CONTEXT_TOOLCALL_TRIGGER", CAT_ORCHESTRATION, 60,
+       "会话上下文策略的工具调用信号阈值：自上次处置 ≥M 次 ⇒ 至少 L1（默认 60）"
+       " [2026-12-14；agent/context/window_policy.py]",
+       owner="agent/context/window_policy.py"),
+    _a("CP_SUMMARY_SPEC", CAT_ORCHESTRATION, True,
+       "摘要规格：True(默认)=交接级六项硬清单 + 任务状态卡 + 用户必须保留内容；"
+       "False=旧的一句式摘要策略（可回滚）"
+       " [2026-12-14；memory/summarizer.py::summary_spec_enabled]",
+       owner="memory/summarizer.py"),
+    _a("CP_L0_TOOL_BUDGET", CAT_ORCHESTRATION, False,
+       "L0 工具 schema 预算化：默认关；开启后工作台按窗口 18% 预算（夹在 1536–20000 tok）"
+       "传给 prune_tool_defs(budget_tokens=...)（受保护工具不裁，账目进 prune_plan）"
+       " [2026-12-14；agent/context/l0_budget.py]",
+       owner="agent/context/l0_budget.py"),
+
     # · 压缩复用对话前缀（默认关；实测命中 99.8%、单次压缩成本 −81%，见 docs/handoff §11.71）
     _a("CP_COMPRESS_REUSE_CHAT_PREFIX", CAT_ORCHESTRATION, False,
        "压缩（摘要）调用是否复用「本轮对话」的前缀缓存：默认关 = 逐字旧路径"
@@ -4011,4 +4036,3 @@ __all__ = [
     "dynamic_prefixes", "categories", "counts_by_risk",
     "observability_rule_paths", "BOOL_V",
 ]
-
