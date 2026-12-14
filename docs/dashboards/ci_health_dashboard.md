@@ -370,6 +370,7 @@
 | 2026-12-14 | `78c6fe5` | 100.0% (12/12) | 0 | 0 | 84.11 | — | 0 | ↑ | fix(test): spawn_flags 支持注入 platform，新用例不再依赖宿主平台 |
 | 2026-12-14 | `5d148f8` | 100.0% (12/12) | 0 | 0 | 63.51 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-14 | `e1d4d8a` | 100.0% (16/16) | 0 | 0 | 90.20 | — | 0 | ↑ | fix(context): 修 CI 两处 —— 摘要历史断言适配保留块 + 去掉测试 env 读点 |
+| 2026-12-14 | `0a30de7` | 100.0% (16/16) | 0 | 0 | 84.86 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
