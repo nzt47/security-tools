@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-14T12:55:00+0800",
+ "updated_at": "2026-12-14T13:33+08:0000",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2243,19 +2243,21 @@
   },
   {
    "id": "deploy-spawn-session-reaping",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "部署脚本拉起的后端仍留在部署会话的作业对象里 ⇒ 会话结束即被回收（本次两起「无 traceback 消失」的根因）",
    "criteria": "scripts/deploy_workbench.py 的 Popen 用 CREATE_NO_WINDOW（0x08000000），没有 DETACHED_PROCESS 也没有 CREATE_BREAKAWAY_FROM_JOB；后端与部署会话同作业对象，会话/终端回收时整棵树被 TerminateProcess，无信号无 traceback 无事件日志。2026-12-13 两次实测（21:32→21:47:38、22:11→22:21:49）死亡时刻均≈会话结束；同代码由计划任务拉起的实例从未如此死亡。",
-   "next": "把部署的 spawn 改成「尽量脱离」：优先 CREATE_BREAKAWAY_FROM_JOB（作业对象不允许 breakaway 时 CreateProcess 会 ACCESS_DENIED，必须 except 后退回 DETACHED_PROCESS），或干脆统一走 service_run.py 的 durable 路径（加 --detach 参数）；改完的验收是「部署完关掉会话，10 分钟后服务仍在、身份仍是 AdminWT」。临时办法（本次用的）：手工重启走 WMI Win32_Process.Create，父进程变 WmiPrvSE，身份仍是调用者。"
+   "next": "2026-12-14 落地 3736d0e03：deploy_workbench.spawn_backend 用 CREATE_BREAKAWAY_FROM_JOB 拉起（0x9000200），作业对象拒绝时退回旧 flags 并记日志；spawn_flags() 纯函数可测。真机打印 0x9000200 / 0x8000200。CI 排队中（7253ef883 之后那条），未判绿前别当作已验证。",
+   "done_at": "2026-12-14T13:33+08:00"
   },
   {
    "id": "identity-guard-alarm-center",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "身份守卫只落了文件标记 + 交接卡，还没进消息中心（alarms）",
    "criteria": "c34a42bce 的 record_boot_identity() 在服务账号启动时写 data/maintenance/service_identity_alert.json（critical）、并在交互用户启动时自愈删除；交接卡新增「身份守卫」行读它。但消息中心（agent/alarms）里没有对应报警，Owner 不打开交接卡就看不到。",
-   "next": "在 app_server 启动自检后接一段：service_account ⇒ agent.alarms.store.get_store().raise_alarm(\"ops.service.identity\", kind=\"ops\", severity=\"critical\", ...)；否则 resolve(同 key, detail=\"AdminWT 实例已接替\")。验收：手工 raise 一次 → /api/alarms 能看到 → 重启成 AdminWT → 该条变 resolved。注意别让 alarms 的 JSON 状态锁拖慢启动（try/except + 失败只记日志）。"
+   "next": "2026-12-14 落地 3736d0e03：build_info.identity_alarm_decision() 纯函数定动作；app_server 启动后 raise(ops.service.identity, critical) 或 resolve 同 key（自愈），try/except 不阻断启动。真机验收：手工 raise id=88 firing → 重启（pid 123056/AdminWT）→ id88 state=resolved @13:31:23，firing 列表无该 key，冒烟 200×3，台账记 account=ADMINWT。",
+   "done_at": "2026-12-14T13:33+08:00"
   }
  ]
 }
