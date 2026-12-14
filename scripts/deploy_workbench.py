@@ -364,14 +364,23 @@ def spawn_backend(repo_root: Path, python_exe: str) -> int:
     with open(out_path, "ab") as fo, open(err_path, "ab") as fe:
         kwargs = dict(cwd=str(repo_root), stdout=fo, stderr=fe,
                       stdin=subprocess.DEVNULL, close_fds=True)
-        try:
-            proc = subprocess.Popen([python_exe, *BACKEND_ARGV],
-                                    creationflags=spawn_flags(breakaway=True), **kwargs)
-        except OSError as exc:  # noqa: PERF203 作业对象不允许 breakaway ⇒ 退回旧行为
-            log("spawn: breakaway 被拒（%s），退回不 breakaway" % type(exc).__name__)
-            proc = subprocess.Popen([python_exe, *BACKEND_ARGV],
-                                    creationflags=spawn_flags(breakaway=False), **kwargs)
+        proc, broke_away = _spawn_prefer_breakaway([python_exe, *BACKEND_ARGV], kwargs)
+        # 成功路径也要留一行：否则"到底有没有脱离作业对象"只能从失败日志反推。
+        log("spawn: 后端 pid=%d breakaway=%s" % (proc.pid, "on" if broke_away else "off"))
     return int(proc.pid)
+
+
+def _spawn_prefer_breakaway(argv, kwargs):
+    """先带 BREAKAWAY 拉起（脱离部署会话的作业对象），被拒则退回旧 flags。
+
+    返回 (Popen, 是否真的 breakaway 成功)。抽成独立函数是为了能在用例里只打"回退与否"，
+    不必真起进程。
+    """
+    try:
+        return subprocess.Popen(argv, creationflags=spawn_flags(breakaway=True), **kwargs), True
+    except OSError as exc:  # noqa: PERF203 作业对象不允许 breakaway ⇒ 退回旧行为
+        log("spawn: breakaway 被拒（%s），退回不 breakaway" % type(exc).__name__)
+        return subprocess.Popen(argv, creationflags=spawn_flags(breakaway=False), **kwargs), False
 
 
 def probe_health(url: str = DEFAULT_HEALTH_URL, timeout: float = 3.0) -> bool:
