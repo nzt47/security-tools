@@ -52,3 +52,18 @@
 4. L3 自动换会话：是否要自动创建新会话并把 `render_handoff_text` 注入为第一条消息（需产品与 UI 决策）。
 5. 压缩事件是否进审计链（当前遵守 0 断点，未接）。
 6. 摘要 v2 在短历史下过长（saved_ratio 为负）：要加长度上限/按窗口收紧吗？（建议：短会话不走压缩、直接换会话）。
+
+## 6. Owner 拍板（2026-12-14 22:2x）
+
+1. 量化验收目标：暂不设三个数；先用现有代理观察 7 天（2026-12-14→2026-12-21），届时带基线再定。
+2. 任务完成率 / 重复提问率：先用现有代理（见 §2）。
+3. 灰度：先只开 `CP_CONTEXT_POLICY=shadow` 一周（只记录、行为不变）；`CP_L0_TOOL_BUDGET=0`、`on` 暂不动。
+4. 其余维持现状：L3 自动换会话暂不做（保留 schema/CLI）；压缩事件暂不接审计链；
+   摘要短历史暂不加长度上限（短会话走换会话）。
+5. 观察数据：`/api/context/status.context_policy_shadow` 或 `data/maintenance/context_policy_shadow.jsonl`
+   （`agent.context.policy_shadow.summarize()`）；真实压缩事件仍在 `context_compaction_events.jsonl`。
+   注：shadow 只在「旧阈值未触发」的消息检查点记录（反映新策略会更早/额外触发多少），不是全部判定；
+   同一会话新增消息各记一条（user+assistant 两条），维护线程重复检查不记。
+6. 开关状态改走开关中心（`POST /api/cp/settings/CP_CONTEXT_POLICY`，A 级 hot；覆盖层可回滚），
+   不手改 `.env`；重启后由 bootstrap 自动应用覆盖层（已真机验证）。
+

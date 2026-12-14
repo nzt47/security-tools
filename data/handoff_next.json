@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-14T20:45:00+0800",
+ "updated_at": "2026-12-14T22:30:00+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2264,8 +2264,9 @@
    "status": "open",
    "priority": "P1",
    "title": "会话上下文重构的量化验收目标必须由 Owner 确认（不得自行设定）",
-   "criteria": "Phase 4 需要基线/对照：超限报错下降 X%、任务完成率提升 Y%、单任务成本下降 Z%。任务完成率/重复提问率的业务定义也未拍板（目前只有完全重复率代理）。",
-   "next": "请 Owner 给三个数与观察周期；在此之前保持 CP_CONTEXT_POLICY=off（旧行为），只收集 compaction_metrics 基线。"
+   "criteria": "Phase 4 需要基线/对照：超限报错下降 X%、任务完成率提升 Y%、单任务成本下降 Z%。任务完成率/重复提问率的业务定义也未拍板（目前只有完全重复率代理）。【2026-12-14 22:2x Owner 拍板】先不设三个数，先用现有代理观察 7 天（至 2026-12-21）；完成率/重复提问率用现有代理：完成率=会话末条 assistant 非错误且用户未重复追问；重复提问率=同会话用户消息完全重复占比。",
+   "next": "观察期（2026-12-14→2026-12-21）内保持 CP_CONTEXT_POLICY=shadow（只记录、行为不变）与 CP_L0_TOOL_BUDGET=0；届时带 shadow 判定分布（context_policy_shadow）+ compaction_metrics 读数 + 代理指标，再向 Owner 要三个数与观察周期。",
+   "owner_decision": "2026-12-14 22:2x：先不确定量化目标，先观察 7 天；任务完成率/重复提问率先用现有代理。"
   },
   {
    "id": "context-rollover-wiring",
@@ -2273,7 +2274,8 @@
    "priority": "P2",
    "title": "L3 Rollover Handoff 只有 schema/CLI，尚未自动创建新会话并注入交接",
    "criteria": "session_handoff.build/save/render 已可用（data/session_handoffs/<token>/vN.json）；但没有「生成交接→创建新会话→首条消息注入→旧会话归档」的执行路径，也没有 UI 入口。",
-   "next": "Owner 拍板是否自动换会话；实现时复用 SessionManager.create_session + render_handoff_text，并补审计与 ui:check（若加 UI）。"
+   "next": "【2026-12-14 22:2x Owner 拍板：暂不做自动换会话（保留 schema/CLI），先积累基线再定】若以后要做：复用 SessionManager.create_session + render_handoff_text，并补审计与 ui:check（若加 UI）。",
+   "owner_decision": "2026-12-14 22:2x：暂不做 L3 自动换会话（保留 schema/CLI）。"
   },
   {
    "id": "context-summary-verbosity",
@@ -2281,7 +2283,8 @@
    "priority": "P3",
    "title": "短历史下交接级摘要比原文长（saved_ratio 为负）",
    "criteria": "真机探针：before 274 tok → 摘要 1263 tok（spec v2），saved_ratio≈−3.6。按指南 Q3：摘要长度接近/超过原文应换会话或收紧摘要。",
-   "next": "给摘要规格加长度上限（或按窗口比例）；短会话（<~2K tok）直接走 Rollover 而非压缩；用 compaction_metrics 的 saved_ratio 做判据。"
+   "next": "【2026-12-14 22:2x Owner 拍板：暂不加长度上限，短会话走换会话（自动换会话也暂不做）】以后要做：给摘要规格加长度上限（或按窗口比例）；短会话（<~2K tok）直接用 Rollover；用 compaction_metrics 的 saved_ratio 做判据。",
+   "owner_decision": "2026-12-14 22:2x：暂不加摘要长度上限；短会话走换会话。"
   },
   {
    "id": "context-audit-bridge",
@@ -2289,7 +2292,8 @@
    "priority": "P3",
    "title": "压缩事件尚未进审计链（当前只落 context_compaction_events.jsonl + Prometheus）",
    "criteria": "审计链保持 0 断点未被触碰；压缩事件在黑匣子/JSONL/指标里可见，但审计链/回放中心没有压缩事件。",
-   "next": "确认审计写入接口与事件 schema（action=context.compact），先 shadow 写再切换；不得破坏 0 断点。"
+   "next": "【2026-12-14 22:2x Owner 拍板：暂不接审计链（保留 JSONL+Prometheus，审计 0 断点不动）】以后要做：确认审计写入接口与事件 schema（action=context.compact），先 shadow 写再切换；不得破坏 0 断点。",
+   "owner_decision": "2026-12-14 22:2x：暂不接审计链。"
   },
   {
    "id": "context-flag-rollout",
@@ -2297,7 +2301,16 @@
    "priority": "P2",
    "title": "新开关灰度未做：CP_L0_TOOL_BUDGET 与 CP_CONTEXT_POLICY 仍是默认关/off",
    "criteria": "L0 预算（assistant 34%/dev 22.8%/harness 24.5%）与新阈值（shadow/on）已实现并有单测，但生产默认不生效——需按 Phase 4 灰度。",
-   "next": "先开 shadow/收集一周，再开 L0 预算（核对 prune_plan 受保护工具不裁），最后按线灰度 on；记录到 handoff_next。"
+   "next": "2026-12-14 22:22 Owner 拍板：先只开 shadow 一周（至 2026-12-21 复核），行为不变；CP_L0_TOOL_BUDGET 保持 0、on 不设。已落地：POST /api/cp/settings/CP_CONTEXT_POLICY value=shadow（A 级 hot，覆盖层 data/ui_settings.json，审计 seq 95410/95413）；重启后仍 shadow（/api/context/status.context_policy.mode=shadow）；commit 55b5f807e 补了 shadow 判定落盘观测 data/maintenance/context_policy_shadow.jsonl + 状态字段 context_policy_shadow；真机探针会话 2 条 none/usage 9387。回滚：POST /api/cp/settings/CP_CONTEXT_POLICY/reset（或 value=off，hot）。后续按 Phase 4：shadow 一周看判定分布 → L0 预算（16K/32K 线，核对 prune_plan 受保护工具不裁）→ 按线 on。",
+   "owner_decision": "2026-12-14 22:2x：先只开 shadow 一周；L0 与 on 暂不动。"
+  },
+  {
+   "id": "context-shadow-review-1221",
+   "status": "open",
+   "priority": "P2",
+   "title": "shadow 一周复核（2026-12-21）：读判定分布，再定 L0/on 与量化目标",
+   "criteria": "CP_CONTEXT_POLICY=shadow 自 2026-12-14 22:22 生效（一周至 2026-12-21 22:22）；判定落盘 data/maintenance/context_policy_shadow.jsonl（只在旧阈值未触发的消息检查点记录，含 usage/counted/阈值/动作/原因），/api/context/status.context_policy_shadow 给 by_action/by_reason/by_day/would_trigger/sessions；真实压缩事件仍在 context_compaction_events.jsonl（当前 0 基线）。",
+   "next": "2026-12-21 复核：① would_trigger 中 l1_light/l2_heavy/l3_rollover/hard_backstop 分布与逐日趋势；② 与旧阈值 0.8 的触发差（shadow 只在旧触发未命中时记）；③ compaction_metrics 真实压缩事件；④ 再向 Owner 要量化目标以及是否开 L0/按线 on。读法：GET /api/context/status 看 context_policy_shadow，或 python 读 JSONL（agent.context.policy_shadow.summarize()）。"
   },
   {
    "id": "context-in-turn-tool-budget",

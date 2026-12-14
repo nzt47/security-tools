@@ -70,3 +70,15 @@
 - 修复提交 `e1d4d8a7c`；本地 summary 相关 18 文件 262 passed、prompt/status 相关 10 文件 121 passed。
 - **run `49294875822`（head `e1d4d8a7c`）= success**（30 job / 0 failed）。
 - 其后只有 docs（`[skip ci]`）；服务按 `origin/master` 最终部署对齐（见交接卡）。
+
+## 8. 2026-12-14 22:2x 补记（Owner 拍板后）：shadow 判定落盘观测（`55b5f807e`）
+
+- Owner 拍板先开 `CP_CONTEXT_POLICY=shadow` 一周（行为不变；至 2026-12-21）；`CP_L0_TOOL_BUDGET=0`、`on` 暂不动；
+  L3 自动换会话 / 压缩事件进审计链 / 摘要短历史长度上限 三项维持现状。
+- 发现原 shadow 只写进程内 `_last_trigger_detail`（会被维护线程/下一次判定覆盖）⇒ 新增 `agent/context/policy_shadow.py`：
+  仅 shadow 且来自会话新增消息检查（`shadow_source="message"`）时追加 `data/maintenance/context_policy_shadow.jsonl`；
+  `/api/context/status` 增 `context_policy_shadow` 只读汇总；on/off 不写；维护线程重复检查不写。
+- 真机：部署 `55b5f807e`（pid 129980 / AdminWT / 冒烟 200×3 / bundle `index-BE1VD4qB.js`）；重启后 mode 仍 shadow；
+  探针会话 `sess_20261214_222803_a8526064` 记 2 条 `none`（usage 9387，counted 16）；`compaction_metrics` 仍 0。
+- 测试：`tests/unit/test_context_policy_shadow.py` 5 条；相关 18 + 51 passed。
+
