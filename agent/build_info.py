@@ -271,15 +271,6 @@ def record_boot_identity(repo_root: Path = REPO_ROOT, *, identity: Optional[Dict
         "alert_written": False,
         "alert_cleared": False,
     }
-    try:
-        ledger = root.joinpath(*BOOT_IDENTITY_REL)
-        ledger.parent.mkdir(parents=True, exist_ok=True)
-        with ledger.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-    except Exception as e:  # noqa: BLE001 守卫自身不得阻断启动
-        record["error"] = "%s（详见服务日志）" % type(e).__name__
-        logger.warning("[build_info] 写启动身份台账失败: %s", e)
-
     alert = root.joinpath(*IDENTITY_ALERT_REL)
     if record["service_account"]:
         try:
@@ -306,6 +297,18 @@ def record_boot_identity(repo_root: Path = REPO_ROOT, *, identity: Optional[Dict
         except OSError as e:
             record["error"] = record["error"] or "%s（详见服务日志）" % type(e).__name__
             logger.warning("[build_info] 清除身份告警标记失败: %s", e)
+
+    # 台账**最后**写：它要如实记下"这次启动有没有落告警 / 有没有清标记"。
+    # 【2026-12-14 实伤】原来先写台账再动标记 ⇒ 台账里 alert_written/alert_cleared 恒为 false
+    #   （SYSTEM 实测那行写 false，而 probe 返回 true），复盘时会被读成"没报警"。
+    try:
+        ledger = root.joinpath(*BOOT_IDENTITY_REL)
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        with ledger.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception as e:  # noqa: BLE001 守卫自身不得阻断启动
+        record["error"] = record["error"] or "%s（详见服务日志）" % type(e).__name__
+        logger.warning("[build_info] 写启动身份台账失败: %s", e)
     return record
 
 

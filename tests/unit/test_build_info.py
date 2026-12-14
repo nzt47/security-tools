@@ -251,6 +251,7 @@ class TestBootIdentityGuard:
         assert rows[0]["pid"] == 4321 and rows[0]["account"] == "ADMINWT"
         assert rows[0]["at"] == "2026-12-14T12:00:00+08:00"
         assert rows[0]["service_account"] is False and rows[0]["error"] == ""
+        assert rows[0]["alert_cleared"] is True, "台账要如实记「这次启动清了标记」"
 
     def test_服务账号落告警标记且带严重级(self, tmp_path):
         import json
@@ -264,7 +265,9 @@ class TestBootIdentityGuard:
         body = json.loads(alert.read_text(encoding="utf-8"))
         assert body["account"] == "SYSTEM" and body["severity"] == "critical"
         assert body["pid"] == 99 and "AdminWT" in body["detail"]
-        assert self._ledger_lines(tmp_path)[0]["service_account"] is True
+        row = self._ledger_lines(tmp_path)[0]
+        assert row["service_account"] is True
+        assert row["alert_written"] is True, "台账要如实记「这次启动落了告警」"
 
     def test_台账是追加不是覆盖(self, tmp_path):
         ident = bi.identity_from_username("DESKTOP-CN00D5I\\AdminWT")
