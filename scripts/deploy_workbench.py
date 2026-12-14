@@ -330,7 +330,7 @@ CREATE_NEW_PROCESS_GROUP = 0x00000200
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 
 
-def spawn_flags(*, breakaway: bool) -> int:
+def spawn_flags(*, breakaway: bool, platform=None) -> int:
     """后端子进程的 creationflags（纯函数，用例可直接打）。
 
     【为什么加 BREAKAWAY（2026-12-14，口径 §48）】只有 CREATE_NO_WINDOW 时，后端留在**部署会话**
@@ -338,8 +338,10 @@ def spawn_flags(*, breakaway: bool) -> int:
     无事件日志（12-13 两次：21:32→21:47、22:11→22:21:49）。带上 BREAKAWAY 才能脱离作业对象。
     【为什么可能失败】作业对象没设 JOB_OBJECT_LIMIT_BREAKAWAY_OK 时，CreateProcess 直接
     ERROR_ACCESS_DENIED（OSError）⇒ 调用方必须退回 breakaway=False（保留旧行为，不至于起不来）。
+    【platform 可注入】用例在 Linux runner 上也要打 Windows 语义：显式传 "nt"，不靠宿主 os.name
+    （2026-12-14 CI 实测：不注入时 ubuntu shard 上 flags=0，两条用例红）。
     """
-    if os.name != "nt":
+    if (platform or os.name) != "nt":
         return 0
     flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     return flags | (CREATE_BREAKAWAY_FROM_JOB if breakaway else 0)
