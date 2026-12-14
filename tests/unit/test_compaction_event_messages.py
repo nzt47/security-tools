@@ -46,7 +46,7 @@ def test_成功压缩记录并入条数(tmp_path):
 def test_失败分支也记录并入条数(tmp_path):
     mgr = _mgr(tmp_path)
     mgr.add_message("user", "一")
-    mgr._summarizer._llm.summarize = MagicMock(side_effect=["", ""])  # compress 重试一次仍空
+    mgr._summarizer._llm.summarize = MagicMock(side_effect=["", "", ""])  # 500/2000/4000 三次仍空
     assert mgr._execute_compression() is False
 
     rows = clog.recent("")
