@@ -327,6 +327,31 @@ def _isolate_transform_jobs(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_subagent_runtime_sinks(tmp_path, monkeypatch):
+    """子代理三个运行期落点改到 tmp_path：单测不许往真实 data/ 写。
+
+    【2026-12-15 实测】跑一次 tests/unit/test_fan_out.py：
+      - data/monitoring/fan_out_withheld.jsonl 39 行 → 78 行（每次 +39 行；
+        之前那 39 行「扣留观察基线」就是上一次单测跑出来的）；
+      - data/subagent_task_board.jsonl +43,937 字节；
+      - data/subagent_runs.json 写入测试 run（并把文件写坏：重复尾段）。
+    三者都是运行期观察/状态数据；与 session_index / transform jobs 同一纪律，默认落点改到 tmp_path。
+    显式传 path 的用例不受影响。
+    """
+    from agent.tools import fan_out_tools as _fo
+    from agent.subagent import runs as _runs
+    from agent.subagent import task_board as _tb
+
+    monkeypatch.setattr(_fo, '_WITHHELD_LEDGER_PATH',
+                        str(tmp_path / 'fan_out_withheld.jsonl'))
+    monkeypatch.setattr(_runs.run_registry, '_snapshot_path',
+                        str(tmp_path / 'subagent_runs.json'))
+    monkeypatch.setattr(_runs.run_registry, '_root', str(tmp_path / 'subagent_runs'))
+    monkeypatch.setattr(_tb.task_board, '_path',
+                        str(tmp_path / 'subagent_task_board.jsonl'))
+
+
+@pytest.fixture(autouse=True)
 def _no_stray_approval_store(request):
     """**逐用例**守卫：审批库若在某个用例执行期间出现在 agent/data/ 下，就地失败并点名
 

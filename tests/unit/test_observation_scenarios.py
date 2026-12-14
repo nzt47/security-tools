@@ -450,3 +450,21 @@ class TestContextObservation:
         nothing = CM.task_completion_proxy([])
         assert nothing['completed'] is False
         assert nothing['reasons'] == ['last_not_assistant']
+
+
+class TestTestIsolation:
+    def test_子代理运行期落点被重定向到tmp且不碰仓库(self, tmp_path):
+        from agent.tools import fan_out_tools as F
+        from agent.subagent import runs as R
+        from agent.subagent.task_board import task_board
+        assert F._WITHHELD_LEDGER_PATH.startswith(str(tmp_path))
+        assert R.run_registry._snapshot_path.startswith(str(tmp_path))
+        assert R.run_registry._root.startswith(str(tmp_path))
+        assert task_board._path.startswith(str(tmp_path))
+        repo_root = Path(__file__).resolve().parents[2]
+        repo_ledger = repo_root / 'data' / 'monitoring' / 'fan_out_withheld.jsonl'
+        before = repo_ledger.read_text(encoding='utf-8') if repo_ledger.exists() else None
+        assert F.record_withheld_observation([{'withheld_approval': ['x']}]) is True
+        assert (tmp_path / 'fan_out_withheld.jsonl').is_file()
+        after = repo_ledger.read_text(encoding='utf-8') if repo_ledger.exists() else None
+        assert after == before, '单测不得再往仓库的扣留台账写'
