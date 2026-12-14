@@ -168,3 +168,36 @@ class TestInstallLayout:
                                              encoding="utf-8", newline="\n")
             proc = _run(["sh", str(pack / "install.sh"), str(target)], cwd=pack)
         assert proc.returncode != 0, "缺 app/ 时安装脚本居然成功了"
+
+    def test_旧包安装覆盖较新的交接队列_但data备份可恢复(self, tmp_path):
+        """观察项 handoff-queue-reverted-1210 的「是否刚装包」机制（合成数据 + 真跑安装脚本）。
+
+        包内 data/handoff_next.json 是旧版（open: a,b）；目标机现有新版（open: a,b,c,d）。
+        真实安装后目标机被旧版覆盖（c,d 从当前读面消失），而安装前备份 data.bak-*
+        里保留了新版 ⇒ 可恢复，也解释了「队列被回退」的可能来源。
+        """
+        import json  # noqa: PLC0415
+
+        repo = _make_repo(tmp_path / 'repo')
+        (repo / 'data' / 'handoff_next.json').write_text(json.dumps({
+            'updated_at': '2026-12-01',
+            'items': [{'id': 'a', 'status': 'open'}, {'id': 'b', 'status': 'open'}],
+        }), encoding='utf-8')
+        pack = _build(repo, tmp_path / 'out', profile='full')
+        target = tmp_path / 'yunshu'
+        (target / 'data').mkdir(parents=True)
+        newer = {'updated_at': '2026-12-14', 'items': [
+            {'id': 'a', 'status': 'open'}, {'id': 'b', 'status': 'open'},
+            {'id': 'c', 'status': 'open'}, {'id': 'd', 'status': 'open'}]}
+        (target / 'data' / 'handoff_next.json').write_text(
+            json.dumps(newer), encoding='utf-8')
+        proc = _install(pack, target)
+        assert proc.returncode == 0, (proc.stdout or '')[-1500:] + (proc.stderr or '')[-1500:]
+        got = json.loads((target / 'data' / 'handoff_next.json').read_text(encoding='utf-8'))
+        assert [i['id'] for i in got['items']] == ['a', 'b'], \
+            '旧包应覆盖较新的交接队列（复现机制）'
+        backups = sorted(target.glob('data.bak-*'))
+        assert backups, '安装前必须留下 data.bak-* 备份'
+        bak = json.loads((backups[0] / 'handoff_next.json').read_text(encoding='utf-8'))
+        assert [i['id'] for i in bak['items']] == ['a', 'b', 'c', 'd'], \
+            '备份里应能找回新版'

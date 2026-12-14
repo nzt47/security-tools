@@ -148,6 +148,111 @@ def record_withheld_observation(items, *, path=None) -> bool:
         logger.debug("[fan_out] 扣留台账写入失败（不影响委派）: %s", e)
         return False
 
+
+def read_withheld_observations(*, path=None) -> List[Dict[str, Any]]:
+    """读扣留台账（只读；坏行跳过；文件不存在返回空表）。"""
+    target = str(path or _WITHHELD_LEDGER_PATH)
+    out: List[Dict[str, Any]] = []
+    try:
+        with open(target, encoding='utf-8', errors='replace') as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    out.append(row)
+    except OSError:
+        return []
+    return out
+
+
+def summarize_withheld_observations(rows=None, *, path=None) -> Dict[str, Any]:
+    """汇总扣留台账（只读）：调用数 / 任务数 / 带扣留任务占比 / 工具与主线分布 / 按日。
+
+    口径（Owner 等 1–2 周后据这些数判定是否恢复默认放宽）：
+      - 比率 = sum(tasks_with_withheld) / sum(tasks)（分母含没有扣留的调用，
+        否则只记扣留样本会把比率算成 100%）；
+      - withheld_tools = 各工具被扣留的**任务次数**（同一任务扣多个工具各记一次）；
+      - withheld_by_line = 带扣留任务所属主线分布；
+      - 坏行 / 缺字段按 0 计，不抛。
+    """
+    if rows is None:
+        rows = read_withheld_observations(path=path)
+    calls = 0
+    calls_with = 0
+    tasks = 0
+    tasks_with = 0
+    tool_tasks: Dict[str, int] = {}
+    line_tasks: Dict[str, int] = {}
+    by_day: Dict[str, Dict[str, int]] = {}
+    timestamps: List[str] = []
+
+    def _int(value: Any) -> int:
+        try:
+            return max(0, int(value or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    for row in rows or ():
+        if not isinstance(row, Mapping):
+            continue
+        calls += 1
+        n_tasks = _int(row.get('tasks'))
+        n_with = _int(row.get('tasks_with_withheld'))
+        if n_tasks:
+            n_with = min(n_tasks, n_with)
+        elif n_with:
+            n_tasks = n_with
+        tasks += n_tasks
+        tasks_with += n_with
+        if n_with:
+            calls_with += 1
+        ts = str(row.get('ts') or '')
+        if ts:
+            timestamps.append(ts)
+        day = ts[:10] if len(ts) >= 10 else ''
+        if day:
+            bucket = by_day.setdefault(
+                day, {'calls': 0, 'tasks': 0, 'tasks_with_withheld': 0})
+            bucket['calls'] += 1
+            bucket['tasks'] += n_tasks
+            bucket['tasks_with_withheld'] += n_with
+        detail = row.get('withheld_by_task')
+        if isinstance(detail, list) and detail:
+            for entry in detail:
+                if not isinstance(entry, Mapping):
+                    continue
+                tools = [str(t) for t in (entry.get('tools') or []) if str(t or '')]
+                for tool in tools:
+                    tool_tasks[tool] = tool_tasks.get(tool, 0) + 1
+                if tools:
+                    line = str(entry.get('line') or '(none)')
+                    line_tasks[line] = line_tasks.get(line, 0) + 1
+        else:
+            for tool in [str(t) for t in (row.get('withheld_tools') or []) if str(t or '')]:
+                tool_tasks[tool] = tool_tasks.get(tool, 0) + 1
+    return {
+        'calls': calls,
+        'calls_with_withheld': calls_with,
+        'tasks': tasks,
+        'tasks_with_withheld': tasks_with,
+        'withheld_ratio': round(tasks_with / tasks, 4) if tasks else None,
+        'withheld_tools': dict(sorted(
+            tool_tasks.items(), key=lambda kv: (-kv[1], kv[0]))),
+        'withheld_tools_spread': len(tool_tasks),
+        'withheld_by_line': dict(sorted(
+            line_tasks.items(), key=lambda kv: (-kv[1], kv[0]))),
+        'by_day': dict(sorted(by_day.items())),
+        'first_ts': timestamps[0] if timestamps else '',
+        'last_ts': timestamps[-1] if timestamps else '',
+        'source': str(path or WITHHELD_LEDGER_RELPATH),
+    }
+
+
 #: 并发上限的合法下界（上界取 ``executor.DEFAULT_MAX_CONCURRENCY``）
 MIN_CONCURRENCY = 1
 

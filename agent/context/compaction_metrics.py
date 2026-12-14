@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
 EVENTS_REL = ("data", "maintenance", "context_compaction_events.jsonl")
 MAX_EVENTS_READ = 5000
@@ -158,7 +158,46 @@ def repeat_question_rate(user_messages: Iterable[str]) -> Dict[str, Any]:
             "rate": round(dup / total, 4) if total else None}
 
 
+#: 「末条 assistant 像报错」的保守标记（只做代理读数，不改任何行为）
+_ERROR_MARKERS = ('traceback (most recent call last)', 'error:', 'exception:', '错误：', '失败：')
+
+
+def task_completion_proxy(messages: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
+    """单会话任务完成率代理（Owner 2026-12-14 拍板先沿用；确定性、只读）。
+
+    定义（docs/context_engineering/04 §2 的代理，业务定义仍待拍板）：
+      - 末条消息是 assistant 且正文非空；
+      - 末条 assistant 正文不含明显错误标记（traceback / error: / exception: / 错误： / 失败：）；
+      - 同会话用户消息没有完全重复（repeat_question_rate 口径：去空白/小写后相同）。
+    返回 {completed, reasons, turns, duplicates}；不调模型、不写任何文件。
+    """
+    rows = list(messages or ())
+    user_texts = [str(m.get('content') or '') for m in rows
+                  if isinstance(m, Mapping) and str(m.get('role') or '') == 'user']
+    rep = repeat_question_rate(user_texts)
+    reasons: List[str] = []
+    last = rows[-1] if rows else None
+    if not isinstance(last, Mapping) or str(last.get('role') or '') != 'assistant':
+        reasons.append('last_not_assistant')
+    else:
+        text = str(last.get('content') or '')
+        if not text.strip():
+            reasons.append('empty_assistant')
+        else:
+            low = text.lower()
+            if any(marker in low for marker in _ERROR_MARKERS):
+                reasons.append('error_marker')
+    if int(rep.get('duplicates') or 0) > 0:
+        reasons.append('user_repeated')
+    return {
+        'completed': not reasons,
+        'reasons': reasons,
+        'turns': rep.get('turns'),
+        'duplicates': rep.get('duplicates'),
+    }
+
+
 __all__ = [
     "EVENTS_REL", "MAX_EVENTS_READ", "events_path", "record_event",
-    "read_events", "summarize", "repeat_question_rate",
+    "read_events", "summarize", "repeat_question_rate", "task_completion_proxy",
 ]
