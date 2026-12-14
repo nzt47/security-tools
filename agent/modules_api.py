@@ -225,6 +225,7 @@ CLIENT_STATUS_SOURCES: Dict[str, str] = {
     "/api/safety/alerts": "/api/safety/alerts",
     "/api/personality": "/api/personality",
     "/api/search-performance/status": "/api/search-performance/status",
+    "/api/scheduler/overview": "/api/scheduler/overview",
     "/api/knowledge/*": "/api/knowledge/index",
     # 【已知非 200】日志看板未就绪时 /logs/api/stats 返回 503：仍登记，让它以
     # "非 200 ⇒ 无数据"如实离线并留痕，而不是靠"没注册"来碰巧离线。

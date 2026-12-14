@@ -70,6 +70,49 @@ export interface ContextStatus {
     counted_tokens?: number;
     tool_tokens?: number;
   } | null;
+  /** 【2026-12-15 会话任务管理重构】窗口策略：减法阈值 + 多信号判定（off/shadow/on） */
+  context_policy?: {
+    valid?: boolean;
+    window?: number;
+    mode?: string;
+    output_reserve?: number;
+    compress_budget?: number;
+    safety?: number;
+    l1?: number;
+    l2?: number;
+    l3?: number;
+    hard?: number;
+    turn_trigger?: number;
+    toolcall_trigger?: number;
+  } | null;
+  /** 【2026-12-15】shadow 判定落盘汇总（全局；仅 shadow 模式有数据） */
+  context_policy_shadow?: {
+    total?: number;
+    would_trigger?: number;
+    sessions?: number;
+    by_action?: Record<string, number>;
+    by_reason?: Record<string, number>;
+    by_day?: Record<string, number>;
+    first_at?: string | null;
+    last_at?: string | null;
+    source?: string;
+  } | null;
+  /** 【2026-12-15】压缩事件落盘汇总（JSONL 持久；按所选会话筛选） */
+  compaction_metrics?: {
+    total?: number;
+    ok?: number;
+    failed?: number;
+    failed_by_reason?: Record<string, number>;
+    by_trigger?: Record<string, number>;
+    token_savings?: {
+      samples?: number;
+      avg_saved_ratio?: number | null;
+      before_tokens_sum?: number;
+      summary_tokens_sum?: number;
+      saved_tokens_sum?: number;
+    };
+    last_at?: string | null;
+  } | null;
   /** 未分会话历史池（会话分家前没有 session_id 的消息）：按「冻结」披露，不参与压缩/摘要/最近消息 */
   legacy_pool?: {
     available?: boolean;

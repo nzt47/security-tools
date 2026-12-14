@@ -136,6 +136,49 @@ interface CtxStatus {
     tool_tokens?: number
     sampled_at?: string
   } | null
+  /** 【2026-12-15 会话任务管理重构】窗口策略（减法阈值 + 多信号；mode=off/shadow/on） */
+  context_policy?: {
+    valid?: boolean
+    window?: number
+    mode?: string
+    output_reserve?: number
+    compress_budget?: number
+    safety?: number
+    l1?: number
+    l2?: number
+    l3?: number
+    hard?: number
+    turn_trigger?: number
+    toolcall_trigger?: number
+  } | null
+  /** 【2026-12-15】shadow 判定落盘汇总（全局；仅 shadow 模式有数据） */
+  context_policy_shadow?: {
+    total?: number
+    would_trigger?: number
+    sessions?: number
+    by_action?: Record<string, number>
+    by_reason?: Record<string, number>
+    by_day?: Record<string, number>
+    first_at?: string | null
+    last_at?: string | null
+    source?: string
+  } | null
+  /** 【2026-12-15】压缩事件落盘汇总（JSONL 持久；按所选会话筛选） */
+  compaction_metrics?: {
+    total?: number
+    ok?: number
+    failed?: number
+    failed_by_reason?: Record<string, number>
+    by_trigger?: Record<string, number>
+    token_savings?: {
+      samples?: number
+      avg_saved_ratio?: number | null
+      before_tokens_sum?: number
+      summary_tokens_sum?: number
+      saved_tokens_sum?: number
+    }
+    last_at?: string | null
+  } | null
 }
 
 /** 会话级 LLM 读数（/api/llm-monitor/stats 的消费子集） */
@@ -275,6 +318,23 @@ const COMPACT_REASON: Record<string, string> = {
   empty_summary: '摘要为空，已拒绝落盘',
   merge_empty: '与旧摘要合并为空，已保留旧摘要',
   error: '执行异常',
+}
+
+/** 【2026-12-15 会话任务管理重构】窗口策略模式的中文说明（页面上不直接甩英文键） */
+const POLICY_MODE_LABEL: Record<string, string> = {
+  off: 'off（旧行为：80% 阈值）',
+  shadow: 'shadow（只记录判定，不改行为）',
+  on: 'on（按减法阈值触发压缩）',
+}
+
+/** shadow 判定动作 label（与后端 window_policy.decide 的 action 对齐） */
+const SHADOW_ACTION_LABEL: Record<string, string> = {
+  none: 'none',
+  l1_light: 'L1 轻压缩',
+  l2_heavy: 'L2 重压缩',
+  l3_rollover: 'L3 换会话',
+  hard_backstop: 'hard 兜底',
+  defer: 'defer 推迟',
 }
 
 /** 金额（2026-12-13）：后端给"分"与币种，这里只做展示换算，不做第二套价格。
@@ -603,6 +663,63 @@ export function ContextManagerBar() {
   const windowCompress = status?.compress_rounds_window ?? status?.compress_rounds ?? 0
   // 后端两个字段都没有 ⇒ 次数未知，显示 —（不折算成 0）
   const compressKnown = status?.compress_rounds_window != null || status?.compress_rounds != null
+  // 【2026-12-15 会话任务管理重构】窗口策略 / shadow 判定 / 压缩事件汇总（/api/context/status 的只读新字段）。
+  // 口径：取不到一律 —，不折算成 0；shadow 判定是全局累计（只记录，不改行为）。
+  const policy = status?.context_policy
+  const policyMode = String(policy?.mode ?? '')
+  const policyKnown = Boolean(policy && policy.valid !== false && policy.window != null)
+  const policyModeText = !policyKnown
+    ? '—'
+    : (POLICY_MODE_LABEL[policyMode] ?? (policyMode || '—'))
+  const policyReserveText = policyKnown
+    ? `${fmtK(policy?.output_reserve)} / ${fmtK(policy?.compress_budget)} / ${fmtK(policy?.safety)}`
+    : '—'
+  const policySignalText = policyKnown
+    ? `≥${policy?.turn_trigger ?? '—'} 轮 · ≥${policy?.toolcall_trigger ?? '—'} 次工具`
+    : '—'
+  const shadow = status?.context_policy_shadow
+  const shadowTotal = shadow?.total
+  const shadowText = shadowTotal == null
+    ? '—'
+    : shadowTotal === 0
+      ? (policyKnown && policyMode === 'shadow' ? '暂无判定' : '—（仅 shadow 模式记录）')
+      : `${fmt(shadowTotal)} 次 · 会触发 ${fmt(shadow?.would_trigger ?? 0)} 次`
+  const shadowActionsText = shadow && shadowTotal != null && shadowTotal > 0
+    ? Object.entries(shadow.by_action ?? {}).map(([k, v]) => `${SHADOW_ACTION_LABEL[k] ?? k}×${v}`).join(' · ')
+    : '—'
+  const cm = status?.compaction_metrics
+  const cmTotal = cm?.total
+  const cmText = cmTotal == null
+    ? '—'
+    : `${fmt(cmTotal)} 次 · 成功 ${fmt(cm?.ok ?? 0)} / 失败 ${fmt(cm?.failed ?? 0)}`
+  const cmFailedReasons = cm && (cm.failed ?? 0) > 0
+    ? Object.entries(cm.failed_by_reason ?? {}).map(([k, v]) => `${COMPACT_REASON[k] ?? k}×${v}`).join(' · ')
+    : '—'
+  const cmSavings = cm?.token_savings?.avg_saved_ratio
+  const cmSavingsText = cmSavings == null
+    ? '—'
+    : `${(cmSavings * 100).toFixed(0)}%（${fmt(cm?.token_savings?.samples ?? 0)} 次样本）`
+  const cmSavingsTone = cmSavings != null && cmSavings < 0 ? 'text-amber-300' : 'text-slate-300'
+  const policyRows: Array<[string, string, string?]> = [
+    ['减法阈值', policyKnown
+      ? `L1 ${fmtK(policy?.l1)} · L2 ${fmtK(policy?.l2)} · L3 ${fmtK(policy?.l3)} · hard ${fmtK(policy?.hard)}`
+      : '—'],
+    ['预留 O / C / S', policyReserveText],
+    ['轮次 / 工具信号', policySignalText],
+    ['shadow 判定（全局）', shadowText],
+    ['shadow 动作分布', shadowActionsText],
+    ['压缩事件（当前会话）', cmText],
+    ['失败原因', cmFailedReasons],
+    ['平均节省率', cmSavingsText, cmSavingsTone],
+  ]
+  const policyNote = !policyKnown
+    ? '窗口策略读数不可用（后端未返回 context_policy）—— 不伪造阈值。'
+    : policyMode === 'shadow'
+      ? 'shadow：按减法阈值记录判定、不改行为；只在旧 80% 阈值未触发的检查点记录（所以它是「会比旧阈值更早 / 额外触发多少」的分布）。'
+      : policyMode === 'on'
+        ? 'on：命中 L1 / L2 时按策略触发压缩；L3 换会话目前只出判定、未自动执行。'
+        : 'off：逐字旧行为 —— 压缩仍按旧 80% 阈值触发；打开 shadow 可先观察新阈值判定（不改行为）。'
+
   // 【2026-12-12 Owner】装配明细并入「上下文已用」卡：同一份 context_breakdown 不再并排显示两次。
   // 压缩次数从这一行挪到「压缩」卡头与状态条（它属于压缩决策链，不是装配明细）。
   // 【2026-11-26 · E0-2④】实测装配量 = 压缩触发的第二个判据（与后端同一入口）。
@@ -901,6 +1018,41 @@ export function ContextManagerBar() {
                 ))}
               </div>
 
+              {/* 【2026-12-15 会话任务管理重构】窗口策略与观察：减法阈值 / shadow 判定 / 落盘压缩汇总。
+                  数据来自 /api/context/status 的 context_policy / context_policy_shadow / compaction_metrics；
+                  取不到一律 —（不伪造 0 / 不伪造阈值）。 */}
+              <div
+                className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption"
+                data-testid="context-policy"
+              >
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <span className="text-micro font-medium text-cyan-300">窗口策略</span>
+                  <span
+                    className={`text-micro ${policyKnown && policyMode === 'on' ? 'text-emerald-300' : policyKnown && policyMode === 'shadow' ? 'text-amber-300' : 'text-slate-400'}`}
+                    data-testid="policy-mode"
+                  >
+                    {policyModeText}
+                  </span>
+                  <span
+                    className="ml-auto text-micro text-slate-600"
+                    title="阈值不用拍百分比：由窗口 W 减去输出预留 O、压缩预算 C、安全垫 S 推导 L1/L2/L3/hard；L3 换会话目前只出判定、未自动执行"
+                  >
+                    阈值 = W − O − C − S
+                  </span>
+                </div>
+                <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
+                  {policyRows.map(([label, value, tone]) => (
+                    <div key={label} className="flex items-baseline justify-between gap-2">
+                      <span className="shrink-0 text-micro text-slate-500">{label}</span>
+                      <span className={`text-right font-mono text-micro ${tone ?? 'text-slate-300'}`}>{value}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-1 text-micro leading-relaxed text-slate-500" data-testid="policy-note">
+                  {policyNote}
+                </div>
+              </div>
+
               {/* 【2026-11-29】原「窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩」四张卡片已上移到折叠条，
                   这里删除以免同一读数重复出现（Owner 要求）。 */}
 
@@ -1092,9 +1244,10 @@ export function ContextManagerBar() {
                 >
                 <div className="text-caption leading-relaxed text-slate-300">
                   <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
-                    <span className="text-cyan-400">① 异步后台压缩</span>：每次对话后检查 token 总量，
-                    使用率超过阈值（<b className="text-slate-100">{Math.round(status.compress_threshold * 100)}%</b>）时，
-                    在后台自动把<b className="text-slate-100">旧对话压缩为摘要</b>，保留关键决策与结论。
+                    <span className="text-cyan-400">① 异步后台压缩</span>：每次对话后检查 token 总量；
+                    触发阈值旧口径 <b className="text-slate-100">{Math.round(status.compress_threshold * 100)}%</b>
+                    （当前窗口策略 <b className="text-slate-100">{policyModeText}</b>；只有 on 会改用 L1/L2 减法阈值）。
+                    触发后在后台自动把<b className="text-slate-100">旧对话压缩为摘要</b>，保留关键决策与结论。
                     当前窗口已压缩 <b className="text-slate-100">{status.compress_rounds_window ?? status.compress_rounds} 次</b>
                     （累计摘要版本 <b className="text-slate-100">{status.compress_rounds}</b>）。
                     压缩<b className="text-slate-100">不会降低水位</b>（消息不删，只并进摘要），
@@ -1117,6 +1270,21 @@ export function ContextManagerBar() {
                   <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
                     <span className="text-cyan-400">⑤ 主动丢弃</span>：即使压缩后仍超限，系统会从
                     <b className="text-slate-100">最旧的非摘要消息</b>开始丢弃，直到满足 token_limit。
+                  </div>
+                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                    <span className="text-cyan-400">⑥ 窗口策略（2026-12 重构）</span>：阈值不拍百分比 —— 由窗口 W 减去输出预留 O、压缩预算 C、安全垫 S 推导
+                    <b className="text-slate-100"> L1/L2/L3/hard </b>
+                    （见「窗口策略」卡）。当前模式 <b className="text-slate-100">{policyModeText}</b>：
+                    <b className="text-slate-100">off</b> = 逐字旧行为（80% 阈值）；
+                    <b className="text-slate-100">shadow</b> = 只记录判定、不改行为（只在旧阈值未触发的检查点记录）；
+                    <b className="text-slate-100">on</b> = 命中 L1/L2 时按策略触发压缩；
+                    <b className="text-slate-100">L3 换会话</b>目前只出判定、尚未自动执行。
+                    压缩结果会落盘（成功/失败/节省率，重启不丢）；<b className="text-slate-100">L0 工具预算</b>默认关（开启后工具 schema 按窗口 18% 裁剪，受保护工具不裁）。
+                  </div>
+                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                    <span className="text-cyan-400">⑦ 摘要保留（v2）</span>：摘要要求六项硬清单（目标/验收/禁止、已确认事实与来源、进度/已改/测试、未完成与真正阻塞、
+                    必须精确的 ID/接口/路径/参数、下一步）+ <b className="text-slate-100">任务状态卡</b>；
+                    代码还会确定性追加 <b className="text-slate-100">ctx-keep 保留块</b>（用户明确要求记住的内容 + 实体），不依赖模型记性。
                   </div>
                   <div className="text-micro text-slate-500">
                     提示：水位长期 ≥80% 或摘要严重退化时，建议新建会话继续（系统不会自动替你新建会话）。
@@ -1154,6 +1322,14 @@ export function ContextManagerBar() {
                     <b className="text-slate-100"> {Math.round(status.compress_threshold * 100)}% </b>
                     自动压缩 · 单次发送上限 <b className="text-slate-100">{fmt(status.per_message_send_limit)}</b>（超限只告警不截断）·
                     单次回复 <b className="text-slate-100">{fmt(status.per_message_recv_limit)}</b> tok。
+                    {policyKnown && (
+                      <>
+                        {' '}窗口策略阈值（W−O−C−S）：L1 <b className="text-slate-100">{fmtK(policy?.l1)}</b> ·
+                        L2 <b className="text-slate-100">{fmtK(policy?.l2)}</b> ·
+                        L3 <b className="text-slate-100">{fmtK(policy?.l3)}</b> ·
+                        hard <b className="text-slate-100">{fmtK(policy?.hard)}</b> tok（当前模式 {policyModeText}）。
+                      </>
+                    )}
                   </div>
 
                   {/* ② 按任务的建议起点（通用经验值，**不是本机配置**） */}

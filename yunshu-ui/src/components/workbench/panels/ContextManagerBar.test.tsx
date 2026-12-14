@@ -98,6 +98,29 @@ beforeEach(() => {
       percentage: 17.0,
       watermark_tokens: 0,
     },
+    // 【2026-12-15 会话任务管理重构】窗口策略 / shadow 判定 / 压缩事件落盘汇总
+    context_policy: {
+      valid: true, window: 131072, mode: 'shadow',
+      output_reserve: 16384, compress_budget: 19661, safety: 8192,
+      l1: 86835, l2: 96496, l3: 114688, hard: 130048,
+      turn_trigger: 30, toolcall_trigger: 60,
+    },
+    context_policy_shadow: {
+      total: 5, would_trigger: 2, sessions: 3,
+      by_action: { none: 3, l1_light: 2 },
+      by_reason: { 'usage>=l1': 2 },
+      by_day: { '2026-12-15': 5 },
+      first_at: '2026-12-15T00:00:00+0800', last_at: '2026-12-15T01:00:00+0800',
+    },
+    compaction_metrics: {
+      total: 4, ok: 2, failed: 2,
+      failed_by_reason: { empty_summary: 1, merge_empty: 1 },
+      token_savings: {
+        samples: 2, avg_saved_ratio: -3.88,
+        before_tokens_sum: 548, summary_tokens_sum: 2676, saved_tokens_sum: 0,
+      },
+      last_at: '2026-12-15T00:00:00+0800',
+    },
     steps_total: 45,
     status_level: 'ok',
     send_tokens: 5000,
@@ -952,3 +975,58 @@ describe('ContextManagerBar · 本窗口费用（2026-12-13）', () => {
     expect(strip.getAttribute('title')).toContain('本会话开始')
   })
 })
+
+describe('ContextManagerBar · 窗口策略与观察（2026-12-15 重构）', () => {
+  it('窗口策略卡读新字段：模式 / 减法阈值 / shadow 判定 / 压缩事件汇总', async () => {
+    render(<ContextManagerBar />)
+    expand()
+    const box = await screen.findByTestId('context-policy')
+    expect(screen.getByTestId('policy-mode').textContent).toBe('shadow（只记录判定，不改行为）')
+    const text = box.textContent ?? ''
+    expect(text).toContain('阈值 = W − O − C − S')
+    // 减法阈值与预留（来自 context_policy；取不到时不伪造）
+    expect(text).toContain('L1 86.8k · L2 96.5k · L3 114.7k · hard 130k')
+    expect(text).toContain('16.4k / 19.7k / 8.2k')
+    expect(text).toContain('≥30 轮 · ≥60 次工具')
+    // shadow 判定分布（全局累计）
+    expect(text).toContain('5 次 · 会触发 2 次')
+    expect(text).toContain('none×3 · L1 轻压缩×2')
+    // 落盘压缩事件汇总（成功/失败/原因/平均节省率；负值要看得见）
+    expect(text).toContain('4 次 · 成功 2 / 失败 2')
+    expect(text).toContain('摘要为空，已拒绝落盘×1 · 与旧摘要合并为空，已保留旧摘要×1')
+    expect(text).toContain('-388%（2 次样本）')
+    expect(screen.getByTestId('policy-note').textContent).toContain('不改行为')
+  })
+
+  it('新字段缺失时如实显示 —，不伪造 0 或阈值', async () => {
+    const base = await envMock()
+    const stripped = { ...(base as Record<string, unknown>) }
+    delete stripped.context_policy
+    delete stripped.context_policy_shadow
+    delete stripped.compaction_metrics
+    envMock.mockResolvedValue(stripped)
+    render(<ContextManagerBar />)
+    expand()
+    const box = await screen.findByTestId('context-policy')
+    expect(screen.getByTestId('policy-mode').textContent).toBe('—')
+    const text = box.textContent ?? ''
+    expect(text).not.toContain('L1 0')
+    expect(text).not.toContain('0 次 · 成功')
+    expect(screen.getByTestId('policy-note').textContent).toContain('不可用')
+  })
+
+  it('上下文管理说明补上新重构口径（窗口策略 / 摘要 v2 / ctx-keep）', async () => {
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByTestId('context-policy')
+    fireEvent.click(screen.getByRole('button', { name: /上下文管理说明/ }))
+    const dialog = await screen.findByText(/⑥ 窗口策略/)
+    const body = dialog.parentElement?.parentElement?.textContent ?? document.body.textContent ?? ''
+    expect(body).toContain('W 减去输出预留 O')
+    expect(body).toContain('L3 换会话')
+    expect(body).toContain('shadow')
+    expect(body).toContain('⑦ 摘要保留（v2）')
+    expect(body).toContain('ctx-keep')
+  })
+})
+
