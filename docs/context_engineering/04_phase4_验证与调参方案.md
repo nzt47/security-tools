@@ -66,4 +66,8 @@
    同一会话新增消息各记一条（user+assistant 两条），维护线程重复检查不记。
 6. 开关状态改走开关中心（`POST /api/cp/settings/CP_CONTEXT_POLICY`，A 级 hot；覆盖层可回滚），
    不手改 `.env`；重启后由 bootstrap 自动应用覆盖层（已真机验证）。
+7. 代理已实现并测（2026-12-15）：`compaction_metrics.task_completion_proxy` + `repeat_question_rate`；
+   基线：完成率 0.619（52/84 会话）、重复提问率 0.3484（193/554 条用户消息）、压缩事件 4 次（探针，
+   平均 saved_ratio −3.8832）。只读一屏：`python scripts/audit/observation_report.py`；
+   合成场景测试见 `tests/unit/test_observation_scenarios.py`。
 

@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-14T22:30:00+0800",
+ "updated_at": "2026-12-14T23:18:00+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1574,7 +1574,7 @@
    "priority": "P1",
    "title": "DSH 能力对齐总程序：DSH 有而云枢缺/弱的全部补齐，云枢更强的保留",
    "criteria": "Owner 2026-11-24 决定：所有欠缺与不如 DSH 的能力都要做；强项（审计链/知识库/摄入/单位看板/UI 守卫/插件签名+AppContainer/中文多引擎/角色审批/技能双轨/调度）保留。总规划见 docs/plan/2026-11-24-dsh-parity-roadmap.md（19 项差距、6 个 Phase、E0-1 到 E5-2 共 20 个 Epic）。",
-   "next": "Phase 0/1/2 全部交付（2026-11-26，E2-1 运行中控制 / E2-2 Team 任务板 / E2-3 fork / E2-4 Ralph；设计页 docs/plan/2026-11-26-e2-multiagent-design.md），**本轮复核确认无需重做**。此后已继续交付 Phase 3（PTY/Office）、Phase 4（编排）、Phase 5 影子链路。当前真正未完成：① P5 时间锁（7/30 天，满 30 天跑重建演练→D1 名单→单会话灰度 7 天）；② 预算 shadow 稳定到 12-07 后置 0；③ 表格虚拟滚动已完成（table-virtual-scroll：ui/Table opt-in，阈值 1000，占位行 + sticky 表头，真 <table>）；④ 动态 title 已收口（纯图标 15 处迁移、其余 48 处按口径保留，见 b5-button-hint-unify）。"
+   "next": "Phase 0/1/2 全部交付（2026-11-26，E2-1 运行中控制 / E2-2 Team 任务板 / E2-3 fork / E2-4 Ralph；设计页 docs/plan/2026-11-26-e2-multiagent-design.md），**本轮复核确认无需重做**。此后已继续交付 Phase 3（PTY/Office）、Phase 4（编排）、Phase 5 影子链路。当前真正未完成：① P5 时间锁（7/30 天，满 30 天跑重建演练→D1 名单→单会话灰度 7 天）；② 预算 shadow 稳定到 12-07 后置 0；③ 表格虚拟滚动已完成（table-virtual-scroll：ui/Table opt-in，阈值 1000，占位行 + sticky 表头，真 <table>）；④ 动态 title 已收口（纯图标 15 处迁移、其余 48 处按口径保留，见 b5-button-hint-unify）。 【2026-12-15 观察项测试】P5 30 天窗口合成边界 7 条通过（30 天干净放行 / 29 天不足 / 窗口内 1 天差异 / 首尾零对拍 / 31 天滑窗 / 坏 JSON / 无文件）；当前读数 17/30 天、差异 0、连续 17 天（未达）。只读报告：python scripts/audit/observation_report.py。"
   },
   {
    "id": "dsh-parity-p0-foundation",
@@ -1702,7 +1702,7 @@
    "priority": "P3",
    "title": "Phase 5 长期质量：事件溯源会话与格式迁移、工作目录/依赖工具",
    "criteria": "E5-1 会话事件溯源 + 版本化格式迁移（与 JSONL/审计并存，先只读投影）；E5-2 working_directory（会话级 cwd）与 load_workspace_dependencies（内置 Python/Node 路径）。 【2026-11-27 Phase A 已执行】scripts/session_events_project.py（只读投影、原子写、幂等）：76 个会话 / 989 行 → 989 个事件，skipped_legacy=0、quarantine=0；二次运行 written=0 且投影字节不变；messages.jsonl 未被改（只 open 读）。报告落 data/session_events/_migration_report.json（运行期，不进 git）；回滚 = 删该目录。测试 tests/unit/test_session_events_project.py 9 条（幂等/隔离/冻结池/只读/dry-run）。设计/记录：docs/plan/2026-11-27-p5-会话事件溯源迁移方案.md §9。",
-   "next": "Phase A（只读影子投影）+ **Phase B 双写（CP_SESSION_EVENTS_WRITE，默认 0）** + **Phase C-shadow（CP_SESSION_EVENTS_READ=off|shadow，默认 off）** 已交付（2026-11-27）；实现记录见 docs/plan/2026-11-27-p5-会话事件溯源迁移方案.md §10。**Phase C 第二批已交付（2026-11-28）**：CP_SESSION_EVENTS_READ 新增 events 档（只对 CP_SESSION_EVENTS_READ_SESSIONS 白名单生效，名单外回落 off 并计数；事件为空而 messages 非空时回落 messages 并计数）+ 每日零差异报告 data/session_events/_shadow_daily.json（只存会话摘要，保留 60 天）+ scripts/audit/session_events_shadow_report.py --days 30（退出码 0 = 达放行条件）；运维已在本机 .env 打开 WRITE=1 + READ=shadow 开始计时（A 级，回滚=删两行）。剩余：① READ=events 的**灰度放行**——机制已就绪，等报告满 30 天零差异后按会话写白名单逐个切（并接 §7.5 的回滚演练）；② Phase D（messages.jsonl 降级为兼容副本、一个发布周期后才删）—— 需先满足 30 天零差异；③ E5-2（会话级 working_directory / 内置 Python·Node 路径）另出方案。回滚：WRITE=0 / READ=off（默认值）即回今天行为；事件目录可删，messages.jsonl 从未被改写。 【2026-11-30 放行演练 + 每日作业】scripts/audit/session_events_rebuild_drill.py（只读、沙盒写）实现设计稿 §6.3 重建演练 + §6.4 回滚演练：68/80 个会话逐行相等，6 个会话 20 行是 order_same_ts（历史投影按 (ts,id=sha256) 排序 ⇒ 同一秒的 user/assistant 对顺序被摘要打乱；事件 append-only 不许重写，只能排除或写明可解释）；回滚检查 12 条全过，COMPAT 待 D2。每日零 token 作业「维护·P5 零差异报告」08:05 跑（日桶 UTC，北京时间 08:00 后才翻页），交接卡新增「P5 窗口」行。D1 灰度名单只能取演练的 eligible_sessions。 【2026-12-01 Owner 拍板（选项 B：写明可解释）】6 个会话 20 行 order_same_ts 已逐 timestamp 复核：同一秒组内 (role,content) 多重集 6/6 会话全等（164 行、0 组不等），差异只在同秒组的行序（事件 append-only，未改任何事件）。D1 名单改由 scripts/audit/session_events_d1_list.py（只读、无写入）生成：演练 eligible_sessions（reason=clean）+ 复核通过的 order_same_ts（reason=order_same_ts_explained），两类分标注；有未解释 / 无可比 / 名单为空 / 超 MAX_READ_WHITELIST 一律拒绝出名单（不给半份、不给空名单）。时间锁满 30 天后重跑一次（名单随会话增长变），再写 CP_SESSION_EVENTS_READ_SESSIONS 并切 READ=events（单会话灰度 → 7 天稳定 → Phase D）。取证：docs/handoff/evidence/p5_order_same_ts_20261201.md。"
+   "next": "Phase A（只读影子投影）+ **Phase B 双写（CP_SESSION_EVENTS_WRITE，默认 0）** + **Phase C-shadow（CP_SESSION_EVENTS_READ=off|shadow，默认 off）** 已交付（2026-11-27）；实现记录见 docs/plan/2026-11-27-p5-会话事件溯源迁移方案.md §10。**Phase C 第二批已交付（2026-11-28）**：CP_SESSION_EVENTS_READ 新增 events 档（只对 CP_SESSION_EVENTS_READ_SESSIONS 白名单生效，名单外回落 off 并计数；事件为空而 messages 非空时回落 messages 并计数）+ 每日零差异报告 data/session_events/_shadow_daily.json（只存会话摘要，保留 60 天）+ scripts/audit/session_events_shadow_report.py --days 30（退出码 0 = 达放行条件）；运维已在本机 .env 打开 WRITE=1 + READ=shadow 开始计时（A 级，回滚=删两行）。剩余：① READ=events 的**灰度放行**——机制已就绪，等报告满 30 天零差异后按会话写白名单逐个切（并接 §7.5 的回滚演练）；② Phase D（messages.jsonl 降级为兼容副本、一个发布周期后才删）—— 需先满足 30 天零差异；③ E5-2（会话级 working_directory / 内置 Python·Node 路径）另出方案。回滚：WRITE=0 / READ=off（默认值）即回今天行为；事件目录可删，messages.jsonl 从未被改写。 【2026-11-30 放行演练 + 每日作业】scripts/audit/session_events_rebuild_drill.py（只读、沙盒写）实现设计稿 §6.3 重建演练 + §6.4 回滚演练：68/80 个会话逐行相等，6 个会话 20 行是 order_same_ts（历史投影按 (ts,id=sha256) 排序 ⇒ 同一秒的 user/assistant 对顺序被摘要打乱；事件 append-only 不许重写，只能排除或写明可解释）；回滚检查 12 条全过，COMPAT 待 D2。每日零 token 作业「维护·P5 零差异报告」08:05 跑（日桶 UTC，北京时间 08:00 后才翻页），交接卡新增「P5 窗口」行。D1 灰度名单只能取演练的 eligible_sessions。 【2026-12-01 Owner 拍板（选项 B：写明可解释）】6 个会话 20 行 order_same_ts 已逐 timestamp 复核：同一秒组内 (role,content) 多重集 6/6 会话全等（164 行、0 组不等），差异只在同秒组的行序（事件 append-only，未改任何事件）。D1 名单改由 scripts/audit/session_events_d1_list.py（只读、无写入）生成：演练 eligible_sessions（reason=clean）+ 复核通过的 order_same_ts（reason=order_same_ts_explained），两类分标注；有未解释 / 无可比 / 名单为空 / 超 MAX_READ_WHITELIST 一律拒绝出名单（不给半份、不给空名单）。时间锁满 30 天后重跑一次（名单随会话增长变），再写 CP_SESSION_EVENTS_READ_SESSIONS 并切 READ=events（单会话灰度 → 7 天稳定 → Phase D）。取证：docs/handoff/evidence/p5_order_same_ts_20261201.md。 【2026-12-15】P5 读模式 / D1 名单 / 重建演练既有用例复跑通过（共 49 条）；窗口边界合成测试 7 条通过；当前基线 17/30 天、差异 0、连续 17 天。"
   },
   {
    "id": "dsh-parity-e0-1-followups",
@@ -1902,7 +1902,7 @@
    "priority": "P1",
    "title": "看护任务运行期再次被删（141 操作者 AdminWT / 7 秒前刚跑完）：已补每日自检 + 开 4688",
    "criteria": "2026-12-07 21:05 服务看护脚本报 task=MISSING；Operational 141：操作者 DESKTOP-CN00D5I\\AdminWT，删除发生在任务自身跑完 7 秒后（20:59:00 触发→20:59:08 完成→20:59:15 删除）。当时服务仍在跑（端口在听、owner AdminWT），部署收尾自愈只在部署时跑 ⇒ 运行期没人重建。Defender 无命中；当时未开进程创建审计，无法定位具体进程。",
-   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。 2026-12-08 07:41 验收：探针确认「维护·看护任务自检」last_run=07:40:04、enabled、zero_token，调度 31；任务同时刻 Ready、下次 07:41:36；06:00 日备 success（9,921 文件/166.8s）。运行期自检这层已实跑证明可用；仍待 Owner 的 360 白名单动作。证据 data/_selfcheck_0740_result.json（交接 §11.114）。【2026-12-10 12:1x 新形态】后端在运行期被看护换成 SYSTEM（pid 74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身没有用户凭据）。CI 48470745572 = success（head 7478f1024）。 【2026-12-10 12:1x 新形态】后端运行期被看护换成 SYSTEM（74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身无用户凭据）。commit 7478f1024；CI 48470745572=success。另：GH_TOKEN 已在 .env 且有效（40 位 / nzt47），SYSTEM 的凭据退化风险降到「取决于 .env 是否被加载」。 【2026-12-12 03:4x 复核】第三次复发：2026-12-09 13:17:16 141（AdminWT），其后无 106/140（下一条 106 是 13:43:23）⇒ 真删除；13:43 被重新登记，此后 3 天未复发，任务 Ready。4688 自 12-07 起 243,010 条进程创建中无任何命令行同时含 YunshuWorkbench 与 Delete/Unregister ⇒ 删除不经命令行（COM API），与 360 系统加固的推断一致。根因仍在，继续观察。 【Owner 2026-12-12 19:5x 拍板：按建议做】360 白名单（Owner 人工）；加白后观察 7 天无 141；代码侧自愈（部署 ensure_task + 07:40 自检含身份）不下调。 【2026-12-12 20:xx】Owner 拍板：人工在 360 安全卫士加白（YunshuWorkbench 计划任务 + python.exe 路径）。代码侧维持现状（部署 ensure_task + 每天 07:40 自检，不下调）。判据：加白后观察 7 天无 141；仍复发则抓 4688 父进程链（COM 调用无命令行）。"
+   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。 2026-12-08 07:41 验收：探针确认「维护·看护任务自检」last_run=07:40:04、enabled、zero_token，调度 31；任务同时刻 Ready、下次 07:41:36；06:00 日备 success（9,921 文件/166.8s）。运行期自检这层已实跑证明可用；仍待 Owner 的 360 白名单动作。证据 data/_selfcheck_0740_result.json（交接 §11.114）。【2026-12-10 12:1x 新形态】后端在运行期被看护换成 SYSTEM（pid 74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身没有用户凭据）。CI 48470745572 = success（head 7478f1024）。 【2026-12-10 12:1x 新形态】后端运行期被看护换成 SYSTEM（74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身无用户凭据）。commit 7478f1024；CI 48470745572=success。另：GH_TOKEN 已在 .env 且有效（40 位 / nzt47），SYSTEM 的凭据退化风险降到「取决于 .env 是否被加载」。 【2026-12-12 03:4x 复核】第三次复发：2026-12-09 13:17:16 141（AdminWT），其后无 106/140（下一条 106 是 13:43:23）⇒ 真删除；13:43 被重新登记，此后 3 天未复发，任务 Ready。4688 自 12-07 起 243,010 条进程创建中无任何命令行同时含 YunshuWorkbench 与 Delete/Unregister ⇒ 删除不经命令行（COM API），与 360 系统加固的推断一致。根因仍在，继续观察。 【Owner 2026-12-12 19:5x 拍板：按建议做】360 白名单（Owner 人工）；加白后观察 7 天无 141；代码侧自愈（部署 ensure_task + 07:40 自检含身份）不下调。 【2026-12-12 20:xx】Owner 拍板：人工在 360 安全卫士加白（YunshuWorkbench 计划任务 + python.exe 路径）。代码侧维持现状（部署 ensure_task + 每天 07:40 自检，不下调）。判据：加白后观察 7 天无 141；仍复发则抓 4688 父进程链（COM 调用无命令行）。 【2026-12-15 观察项测试】看护任务状态 / 身份矩阵 / 每日自检合成用例通过（任务缺失重建、禁用启用失败、XML 读不到不猜禁用、身份服务账号/交互/异常）；当前任务存在、运行身份 AdminWT / 交互（task_enabled 读导出 XML 无 Enabled 节点 ⇒ 未知，属正常）。新发现：ensure_task 缺失重建仍 /RU SYSTEM（与 12-14 看护主体 AdminWT/S4U 不一致）→ 新条目 watchdog-recreate-subject-system。"
   },
   {
    "id": "assets-memory-source-truth",
@@ -2086,7 +2086,7 @@
    "priority": "P3",
    "title": "data/handoff_next.json 被回退成旧版（写方未定位）：人工补写的条目会丢",
    "criteria": "2026-12-10 13:1x 发现队列回到旧内容：turn-1/3 写入的 5 条（A2 结论、shadow 结论、P3 新项、watchdog 记录）全部消失；文件 mtime 落在后端重启窗口内。全仓 git grep 只找到读者（handoff_snapshot / handoff_export / takeaway_catalog），没有写方；deploy_workbench 也不碰 data/。",
-   "next": "已用 data/_upd_hn_1210_*.py 把 5 条重新写回并核对。下次再出现时：先看 mtime 与后端重启/备份演练的时间关系，再查 takeaway backup 的 restore 分支与任何『整体还原 data』路径。在此之前，把结论同时写进 docs/handoff（已提交、不会丢）。 2026-12-10 19:5x 又见一次同形态：agent/subagent/takeaway_catalog.py 被**运行期功能**写入（盘点一键处理把 data/subagent_templates 落进 DATA_NEVER），并留下重复注释 —— 这个写方是**产品功能本身**（apply_new_top_level 改源码），不是外部还原；已修幂等。 【2026-12-12 04:2x 排查】全仓（agent/scripts/tools/.github）只有**读**方：scripts/handoff_snapshot.py、scripts/handoff_export.py、agent/subagent/takeaway_catalog.py（把 data/handoff_next.json 列进带走包）。**没有任何代码写它** ⇒ 改写来自外部：① 另一个 agent 会话/人工用 Python 脚本改（历史上 data/_upd_hn_*.py 就是这么来的）；② 带走包/备份**安装**时按清单恢复该文件（catalog 把它归在 handoff 条目）；③ 有人 git checkout/merge 覆盖。下次复发先看 mtime 与 git reflog，再看是否刚装过包。"
+   "next": "已用 data/_upd_hn_1210_*.py 把 5 条重新写回并核对。下次再出现时：先看 mtime 与后端重启/备份演练的时间关系，再查 takeaway backup 的 restore 分支与任何『整体还原 data』路径。在此之前，把结论同时写进 docs/handoff（已提交、不会丢）。 2026-12-10 19:5x 又见一次同形态：agent/subagent/takeaway_catalog.py 被**运行期功能**写入（盘点一键处理把 data/subagent_templates 落进 DATA_NEVER），并留下重复注释 —— 这个写方是**产品功能本身**（apply_new_top_level 改源码），不是外部还原；已修幂等。 【2026-12-12 04:2x 排查】全仓（agent/scripts/tools/.github）只有**读**方：scripts/handoff_snapshot.py、scripts/handoff_export.py、agent/subagent/takeaway_catalog.py（把 data/handoff_next.json 列进带走包）。**没有任何代码写它** ⇒ 改写来自外部：① 另一个 agent 会话/人工用 Python 脚本改（历史上 data/_upd_hn_*.py 就是这么来的）；② 带走包/备份**安装**时按清单恢复该文件（catalog 把它归在 handoff 条目）；③ 有人 git checkout/merge 覆盖。下次复发先看 mtime 与 git reflog，再看是否刚装过包。 【2026-12-15 机制复现（合成数据 + 真跑安装脚本）】带走包 full 默认含 data/handoff_next.json；旧包安装会覆盖目标机较新的队列（test_旧包安装覆盖较新的交接队列_但data备份可恢复）。安装前 data.bak-* 备份保留新版（可恢复）；当前仓库根无 data.bak-*。只读报告的「交接队列」段会扫描 data.bak-* 并提示多出的 open 项（python scripts/audit/observation_report.py）。"
   },
   {
    "id": "jsx-literal-markdown-bold",
@@ -2134,7 +2134,7 @@
    "priority": "P3",
    "title": "审批闸门「默认收窄」是否长期：先攒扣留频率再判",
    "criteria": "withheld_approval 此前只活在 fan_out 返回体里，没有历史也没有分母 ⇒「默认收窄是否长期保留」只能靠记忆判断。2026-12-12 起每次 fan_out 调用写一行 data/monitoring/fan_out_withheld.jsonl（含没有扣留的那次，否则算不出频率）。",
-   "next": "攒 1-2 周后看 tasks_with_withheld / tasks 的比率与 withheld_tools 分布：若长期为 0，可评估恢复默认放宽；若集中在少数工具，按工具白名单处理；比率高且分散则维持默认收窄。台账在 DATA_NEVER（不进带走包），删文件即回滚。"
+   "next": "攒 1-2 周后看 tasks_with_withheld / tasks 的比率与 withheld_tools 分布：若长期为 0，可评估恢复默认放宽；若集中在少数工具，按工具白名单处理；比率高且分散则维持默认收窄。台账在 DATA_NEVER（不进带走包），删文件即回滚。 【2026-12-15 观察项测试】只读汇总已加（read/summarize_withheld_observations）并测 14 天无扣留 / 集中 / 分散 / 坏行 / 兜底。当前基线：39 次调用 / 62 任务 / 4 任务带扣留（6.45%）、12 个工具、engineering 3 + dev 1；全部集中在 2026-12-12 18:21:33–44（11 秒 39 次，疑似探针批次，复核时应按时间窗排除）。只读报告：python scripts/audit/observation_report.py。"
   },
   {
    "id": "session-line-binding",
@@ -2150,7 +2150,7 @@
    "priority": "P3",
    "title": "会话主线用了一周后再判：要不要做中途切换 / 主线级预算",
    "criteria": "当前只允许空会话绑定；若实际使用中「新建会话才能换线」成本太高，再评估中途切换（需要同时解决：记忆 topics 跳变提示、system prompt 片段变化导致的缓存前缀失效、审计字段）。",
-   "next": "观察 1-2 周：看有多少会话绑定了非全局主线、绑定后是否真的用到该线的工具/话题。 【2026-12-13 17:1x 发现并修复的一个真缺口（不是策略问题，是接线漏了）】会话线的 ContextVar 只由 Orchestrator.chat 挂，工作台入口 /api/chat/stream 的 plain/retrieval/full_stream/auto 四档都没挂 ⇒ 会话绑 recon 仍按全局 engineering 装配（日志 9033 tok / 37 工具），界面却显示「主线：recon」，且不报错。已修（873d32c28）：agent/lines/integration.bind_session_line 统一读 meta，工作台入口开流前挂、finally 复位；prompt_note 同步进工作台档。真机：plain 档 主线:recon(24) / 4835 tok。观察项本体（是否要做进行中换线）不变。"
+   "next": "观察 1-2 周：看有多少会话绑定了非全局主线、绑定后是否真的用到该线的工具/话题。 【2026-12-13 17:1x 发现并修复的一个真缺口（不是策略问题，是接线漏了）】会话线的 ContextVar 只由 Orchestrator.chat 挂，工作台入口 /api/chat/stream 的 plain/retrieval/full_stream/auto 四档都没挂 ⇒ 会话绑 recon 仍按全局 engineering 装配（日志 9033 tok / 37 工具），界面却显示「主线：recon」，且不报错。已修（873d32c28）：agent/lines/integration.bind_session_line 统一读 meta，工作台入口开流前挂、finally 复位；prompt_note 同步进工作台档。真机：plain 档 主线:recon(24) / 4835 tok。观察项本体（是否要做进行中换线）不变。 【2026-12-15 观察项测试】新增只读汇总 agent/lines/usage_observation.py（line/agent 绑定、工具白名单命中、分身钉线不一致）并测合成夹具。当前基线：91 个会话，主线绑定 0；工具调用 539 次 / 42 会话（read_file 109、grep 69、shell_execute 55 等）。只读报告：python scripts/audit/observation_report.py。"
   },
   {
    "id": "approval-ledger-single-source",
@@ -2222,7 +2222,7 @@
    "priority": "P3",
    "title": "会话绑了分身时，分身钉的线要不要参与本会话的工具装配（现为不参与）",
    "criteria": "语义 A 下会话智能体只接管模型与角色提示词（resolve_subagent_llm/role），工具仍按会话线/全局线装配；分身装配时钉的 capability.line 只在委派（fan_out）时收窄它自己的工具集。风险：把一个按只读窄线装配的分身设为会话智能体，它在会话里拿到的却是母体线的工具（可能含写/执行）。2026-12-13 与 Owner 的「两条主线会不会冲突/合并」同一处语义，已写进口径 §44。",
-   "next": "先观察：有多少会话绑了分身、其中分身是否钉了线（GET /api/sessions 的 agent 字段 + data/subagent_templates 的 capability.line）。若出现『窄线分身被当会话智能体用』的真实场景，再评估改成 会话线 ∩ 分身线（需同时定义 topics / 窗口默认 归属，且要在 UI 写清『两把尺子』）。改动前不要把 max_tools/effect 上限悄悄收紧——那会让既有会话突然少工具。"
+   "next": "先观察：有多少会话绑了分身、其中分身是否钉了线（GET /api/sessions 的 agent 字段 + data/subagent_templates 的 capability.line）。若出现『窄线分身被当会话智能体用』的真实场景，再评估改成 会话线 ∩ 分身线（需同时定义 topics / 窗口默认 归属，且要在 UI 写清『两把尺子』）。改动前不要把 max_tools/effect 上限悄悄收紧——那会让既有会话突然少工具。 【2026-12-15 观察项测试】当前基线：91 个会话，绑分身 2 个（均为「全栈开发专家」，钉 engineering，与全局 engineering 一致，不一致 0）；主线绑定 0。合成夹具覆盖「分身钉线≠会话/全局线」不一致 3 例告警。只读报告：python scripts/audit/observation_report.py。"
   },
   {
    "id": "audit-read-path-flush-flake-1213",
@@ -2265,7 +2265,7 @@
    "priority": "P1",
    "title": "会话上下文重构的量化验收目标必须由 Owner 确认（不得自行设定）",
    "criteria": "Phase 4 需要基线/对照：超限报错下降 X%、任务完成率提升 Y%、单任务成本下降 Z%。任务完成率/重复提问率的业务定义也未拍板（目前只有完全重复率代理）。【2026-12-14 22:2x Owner 拍板】先不设三个数，先用现有代理观察 7 天（至 2026-12-21）；完成率/重复提问率用现有代理：完成率=会话末条 assistant 非错误且用户未重复追问；重复提问率=同会话用户消息完全重复占比。",
-   "next": "观察期（2026-12-14→2026-12-21）内保持 CP_CONTEXT_POLICY=shadow（只记录、行为不变）与 CP_L0_TOOL_BUDGET=0；届时带 shadow 判定分布（context_policy_shadow）+ compaction_metrics 读数 + 代理指标，再向 Owner 要三个数与观察周期。",
+   "next": "观察期（2026-12-14→2026-12-21）内保持 CP_CONTEXT_POLICY=shadow（只记录、行为不变）与 CP_L0_TOOL_BUDGET=0；届时带 shadow 判定分布（context_policy_shadow）+ compaction_metrics 读数 + 代理指标，再向 Owner 要三个数与观察周期。 【2026-12-15 基线】compaction_metrics（全量）：4 次（成功 2 / 失败 2：empty_summary 1、merge_empty 1），均 manual（探针会话），平均 saved_ratio −3.8832；代理：完成率 0.619（52/84 会话，新增 task_completion_proxy 实现）、重复提问率 0.3484（193/554 条用户消息）。合成用例覆盖压缩事件 / 节省率 / 失败原因 / 重复率 / 完成代理。",
    "owner_decision": "2026-12-14 22:2x：先不确定量化目标，先观察 7 天；任务完成率/重复提问率先用现有代理。"
   },
   {
@@ -2310,7 +2310,7 @@
    "priority": "P2",
    "title": "shadow 一周复核（2026-12-21）：读判定分布，再定 L0/on 与量化目标",
    "criteria": "CP_CONTEXT_POLICY=shadow 自 2026-12-14 22:22 生效（一周至 2026-12-21 22:22）；判定落盘 data/maintenance/context_policy_shadow.jsonl（只在旧阈值未触发的消息检查点记录，含 usage/counted/阈值/动作/原因），/api/context/status.context_policy_shadow 给 by_action/by_reason/by_day/would_trigger/sessions；真实压缩事件仍在 context_compaction_events.jsonl（当前 0 基线）。",
-   "next": "2026-12-21 复核：① would_trigger 中 l1_light/l2_heavy/l3_rollover/hard_backstop 分布与逐日趋势；② 与旧阈值 0.8 的触发差（shadow 只在旧触发未命中时记）；③ compaction_metrics 真实压缩事件；④ 再向 Owner 要量化目标以及是否开 L0/按线 on。读法：GET /api/context/status 看 context_policy_shadow，或 python 读 JSONL（agent.context.policy_shadow.summarize()）。"
+   "next": "2026-12-21 复核：① would_trigger 中 l1_light/l2_heavy/l3_rollover/hard_backstop 分布与逐日趋势；② 与旧阈值 0.8 的触发差（shadow 只在旧触发未命中时记）；③ compaction_metrics 真实压缩事件；④ 再向 Owner 要量化目标以及是否开 L0/按线 on。读法：GET /api/context/status 看 context_policy_shadow，或 python 读 JSONL（agent.context.policy_shadow.summarize()）。 【2026-12-15】新增只读报告 python scripts/audit/observation_report.py（P5 / shadow / 压缩 / 完成代理 / fanout / 会话绑定 / 看护 / 交接队列一屏）；shadow 一周五档动作合成用例通过（none / l1 / l2 / l3 / hard + by_day / by_reason）。"
   },
   {
    "id": "context-in-turn-tool-budget",
@@ -2319,6 +2319,14 @@
    "title": "工作台单轮 40 次工具循环没有轮内上下文累计预算",
    "criteria": "spill(100KB)/pruner(32K 字符) 仍生效，但一轮内最多 40 次工具结果累加，无轮内 token 检查/折叠；小窗口线可能一轮撑爆。",
    "next": "在 plugins/chat.py 工具循环每轮估算 loop_messages tokens，超 L1 时把旧工具结果折叠为占位（保留最近 3–4 个）；复用 window_policy 阈值。"
+  },
+  {
+   "id": "watchdog-recreate-subject-system",
+   "status": "open",
+   "priority": "P2",
+   "title": "看护任务缺失时 ensure_task 仍按 /RU SYSTEM 重建（与 12-14 拍板的 AdminWT/S4U 不一致）",
+   "criteria": "2026-12-15 测试发现：scripts/service_install.py::ensure_task 默认 system=True，deploy_workbench.ensure_watchdog_task 与 register_daily_check 都按默认调用 ⇒ 任务被 360 再次删除后自愈会重建出 SYSTEM 看护，下一轮把后端拉起为 SYSTEM；与 12-14 将看护主体改为 AdminWT(S4U)/Highest 的处置相冲突。07:40 身份自检次日会点名，但服务可能已以 SYSTEM 身份运行（gh/git 静默退化）。现有 test_service_install_ensure 断言 /RU SYSTEM（现状记录）。",
+   "next": "Owner 决定后改：部署 ensure_task 与每日自检重建/启用主体为 AdminWT（S4U, Highest）——可用 PowerShell Set-ScheduledTask -Principal 或在 install 后用 Register-ScheduledTask 设置 LogonType=S4U；补测试与真机「任务缺失→自检重建→owner 仍是 AdminWT」验收。在此之前观察期继续靠 07:40 身份自检与交接卡身份守卫兜底。"
   }
  ]
 }
