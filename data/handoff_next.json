@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-14T23:18:00+0800",
+ "updated_at": "2026-12-14T23:33:00+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2134,7 +2134,7 @@
    "priority": "P3",
    "title": "审批闸门「默认收窄」是否长期：先攒扣留频率再判",
    "criteria": "withheld_approval 此前只活在 fan_out 返回体里，没有历史也没有分母 ⇒「默认收窄是否长期保留」只能靠记忆判断。2026-12-12 起每次 fan_out 调用写一行 data/monitoring/fan_out_withheld.jsonl（含没有扣留的那次，否则算不出频率）。",
-   "next": "攒 1-2 周后看 tasks_with_withheld / tasks 的比率与 withheld_tools 分布：若长期为 0，可评估恢复默认放宽；若集中在少数工具，按工具白名单处理；比率高且分散则维持默认收窄。台账在 DATA_NEVER（不进带走包），删文件即回滚。 【2026-12-15 观察项测试】只读汇总已加（read/summarize_withheld_observations）并测 14 天无扣留 / 集中 / 分散 / 坏行 / 兜底。当前基线：39 次调用 / 62 任务 / 4 任务带扣留（6.45%）、12 个工具、engineering 3 + dev 1；全部集中在 2026-12-12 18:21:33–44（11 秒 39 次，疑似探针批次，复核时应按时间窗排除）。只读报告：python scripts/audit/observation_report.py。"
+   "next": "攒 1-2 周后看 tasks_with_withheld / tasks 的比率与 withheld_tools 分布：若长期为 0，可评估恢复默认放宽；若集中在少数工具，按工具白名单处理；比率高且分散则维持默认收窄。台账在 DATA_NEVER（不进带走包），删文件即回滚。 【2026-12-15 观察项测试】只读汇总已加（read/summarize_withheld_observations）并测 14 天无扣留 / 集中 / 分散 / 坏行 / 兜底。基线清理：原 39 行（2026-12-12 18:21:33–44）已证实为 test_fan_out.py 单测噪声（重跑同文件恰好 +39 行），已归档 data/monitoring/fan_out_withheld.jsonl.testnoise-20261212.bak；清理后当前 0 次调用（观察自 2026-12-15 起）。tests/conftest.py 已加 autouse 隔离（扣留台账/任务板/runs 快照 → tmp_path），跑测试不再写生产台账。只读报告：python scripts/audit/observation_report.py。"
   },
   {
    "id": "session-line-binding",
