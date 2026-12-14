@@ -3133,6 +3133,19 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"[启动] 搜索引擎性能监控启动失败: {e}")
     
+    # 启动身份自检（口径 §18）：把"本进程以谁的身份在跑"落台账；服务账号 ⇒ 落告警标记。
+    # 【为什么必须有】2026-12-13 22:11 部署的 AdminWT 实例在 22:21:49 无 traceback 消失，
+    #   看护（当时任务主体 = SYSTEM）随即以 SYSTEM 拉起，到 22:10 才有人发现 —— 身份错了
+    #   三处（commit/bundle/pid）仍然一致，只有 process.user 能看见，而没人每分钟去读。
+    #   落盘告警标记后，交接卡与每日自检不必"正好有人打开页面"。
+    try:
+        from agent.build_info import record_boot_identity
+        _boot_ident = record_boot_identity()
+        print("[启动] 身份自检: %s（服务账号=%s）" %
+              (_boot_ident.get("user") or "?", _boot_ident.get("service_account")))
+    except Exception as e:  # noqa: BLE001 守卫自身失败不得阻断启动
+        print(f"⚠️ 启动身份自检失败（不阻断主流程）: {e}")
+
     # 优雅关闭：注册信号处理器 ⇒ 收到 SIGTERM/SIGINT/SIGBREAK 立即显式落盘
     # 「会话最后一条 LLM 通信」（atexit 对信号退出不触发，见上方 R2 注释）
     try:

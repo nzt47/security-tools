@@ -214,3 +214,69 @@ class TestProcessIdentity:
         assert out["user"] == "" and out["service_account"] is False
         assert "ImportError" in out["error"]
         monkeypatch.setattr(bi, "_IDENTITY_CACHE", None)
+
+
+class TestBootIdentityGuard:
+    """启动身份守卫（口径 §18 的运行期一半）：台账必写、服务账号必告警、交互用户必自愈。
+
+    事故原型：2026-12-13 22:11 的 AdminWT 实例 22:21:49 无 traceback 消失，看护以 SYSTEM
+    拉起，22:10 才发现 —— 读面（process.user）一直有，缺的是"错了会叫"。
+    """
+
+    def _alert_path(self, root):
+        return root.joinpath(*bi.IDENTITY_ALERT_REL)
+
+    def _ledger_lines(self, root):
+        import json
+
+        path = root.joinpath(*bi.BOOT_IDENTITY_REL)
+        assert path.exists(), "台账必须写出来"
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def test_交互用户写台账且自愈清除历史告警(self, tmp_path):
+        alert = self._alert_path(tmp_path)
+        alert.parent.mkdir(parents=True)
+        alert.write_text('{"stale": true}', encoding="utf-8")
+
+        out = bi.record_boot_identity(
+            tmp_path, identity=bi.identity_from_username("DESKTOP-CN00D5I\\AdminWT"),
+            pid=4321, now="2026-12-14T12:00:00+08:00")
+
+        assert out["service_account"] is False
+        assert out["alert_written"] is False
+        assert out["alert_cleared"] is True
+        assert not alert.exists(), "AdminWT 实例启动必须清掉历史告警（否则狼来了）"
+        rows = self._ledger_lines(tmp_path)
+        assert len(rows) == 1
+        assert rows[0]["pid"] == 4321 and rows[0]["account"] == "ADMINWT"
+        assert rows[0]["at"] == "2026-12-14T12:00:00+08:00"
+        assert rows[0]["service_account"] is False and rows[0]["error"] == ""
+
+    def test_服务账号落告警标记且带严重级(self, tmp_path):
+        import json
+
+        out = bi.record_boot_identity(
+            tmp_path, identity=bi.identity_from_username("NT AUTHORITY\\SYSTEM"), pid=99)
+
+        assert out["service_account"] is True and out["alert_written"] is True
+        alert = self._alert_path(tmp_path)
+        assert alert.exists(), "服务账号启动必须留下告警标记"
+        body = json.loads(alert.read_text(encoding="utf-8"))
+        assert body["account"] == "SYSTEM" and body["severity"] == "critical"
+        assert body["pid"] == 99 and "AdminWT" in body["detail"]
+        assert self._ledger_lines(tmp_path)[0]["service_account"] is True
+
+    def test_台账是追加不是覆盖(self, tmp_path):
+        ident = bi.identity_from_username("DESKTOP-CN00D5I\\AdminWT")
+        bi.record_boot_identity(tmp_path, identity=ident, pid=1, now="t1")
+        bi.record_boot_identity(tmp_path, identity=ident, pid=2, now="t2")
+        rows = self._ledger_lines(tmp_path)
+        assert [r["pid"] for r in rows] == [1, 2], "每次启动一行，不能覆盖上一行"
+
+    def test_写盘失败不抛只记_error(self, tmp_path):
+        broken = tmp_path.joinpath(*bi.BOOT_IDENTITY_REL)
+        broken.mkdir(parents=True)  # 目录占位 ⇒ open(...,"a") 必失败
+        out = bi.record_boot_identity(
+            tmp_path, identity=bi.identity_from_username("DESKTOP-CN00D5I\\AdminWT"), pid=7)
+        assert out["error"], "失败必须如实带 error"
+        assert out["service_account"] is False

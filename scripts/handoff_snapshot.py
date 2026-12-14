@@ -33,6 +33,9 @@ STATE_PATH = ROOT / "data" / "handoff_state.json"
 TOKEN_ENV = "FLASK_API_TOKEN"
 BASE_URL = os.environ.get("YUNSHU_BASE_URL", "http://127.0.0.1:5678")
 
+#: 身份告警标记（agent/build_info.py::record_boot_identity 写；AdminWT 启动时自愈删除）
+IDENTITY_ALERT_PATH = ROOT / "data" / "maintenance" / "service_identity_alert.json"
+
 
 def _token() -> str:
     token = os.environ.get(TOKEN_ENV, "").strip()
@@ -311,6 +314,34 @@ def _render_last_shutdown(info: Dict[str, Any]) -> str:
     return text
 
 
+def _identity_alert() -> Dict[str, Any]:
+    """读「上次启动是服务账号」的落盘标记。
+
+    【为什么进卡片】服务挂掉时 /api/version 读不到，服务那一行只能写「（未起）」——但
+    "上次是谁把它拉起来的"仍可判：标记文件就是为这一刻留的（2026-12-13 22:21 事故）。
+    """
+    try:
+        doc = json.loads(IDENTITY_ALERT_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"present": False}
+    except (OSError, ValueError) as e:
+        return {"present": True, "error": "%s: %s" % (type(e).__name__, e)}
+    if not isinstance(doc, dict):
+        return {"present": True, "error": "标记不是 JSON 对象"}
+    return {"present": True, "at": doc.get("at") or "", "pid": doc.get("pid"),
+            "user": doc.get("user") or "", "account": doc.get("account") or "",
+            "severity": doc.get("severity") or ""}
+
+
+def _render_identity_alert(info: Dict[str, Any]) -> str:
+    if not info.get("present"):
+        return "无告警（最近一次自检身份正常）"
+    if info.get("error"):
+        return "⚠ 标记读不动：%s（请人工看 data/maintenance/）" % info["error"]
+    return "**⚠ 上次启动是服务账号 %s**（pid %s，%s）—— 按口径 §18 应重启为 AdminWT" % (
+        info.get("user") or "?", info.get("pid") or "-", info.get("at") or "-")
+
+
 def _next_actions() -> Dict[str, Any]:
     """读下一步清单。
 
@@ -340,6 +371,7 @@ def collect() -> Dict[str, Any]:
         "repo": {"branch": branch, "head": head, "origin_master": upstream,
                  "tracked_dirty_lines": len([x for x in dirty.splitlines() if x.strip()])},
         "service": _version(),
+        "identity_alert": _identity_alert(),
         "last_shutdown": _last_shutdown(),
         "skills": _skills(),
         "scheduler": _scheduler(),
@@ -446,6 +478,7 @@ def render_card(state: Dict[str, Any]) -> str:
             "三处一致" if same else "**不一致**", svc.get("bundle") or "-", svc.get("pid") or "-",
             svc.get("user") or "-",
             "（**服务账号：缺用户凭据，口径 §18**）" if svc.get("service_account") else ""),
+        "- 身份守卫：%s" % _render_identity_alert(state.get("identity_alert") or {}),
         "- 上次停机：%s" % _render_last_shutdown(state.get("last_shutdown") or {}),
         "- 技能：文件轨 %s · 能力卡 %s" % (skills.get("file_track", "-"), skills.get("cards", "-")),
         "- 调度：%s 个 / 启用 %s" % (sched.get("total", "-"), sched.get("enabled", "-")),

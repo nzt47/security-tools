@@ -162,6 +162,12 @@ _SERVICE_ACCOUNT_NAMES = frozenset({
     "SYSTEM", "LOCAL SYSTEM", "LOCALSYSTEM", "NETWORK SERVICE", "LOCAL SERVICE",
 })
 
+#: 启动身份台账（每次启动追加一行 JSON；交接卡 / 07:40 自检直接读）
+BOOT_IDENTITY_REL = ("data", "maintenance", "service_boot_identity.jsonl")
+
+#: 服务账号告警标记：**只在当前实例是服务账号时存在**；AdminWT 实例启动时自愈删除。
+IDENTITY_ALERT_REL = ("data", "maintenance", "service_identity_alert.json")
+
 _IDENTITY_CACHE: Optional[Dict[str, Any]] = None
 
 
@@ -230,3 +236,71 @@ def collect(repo_root: Path = REPO_ROOT, *, refresh: bool = False) -> Dict[str, 
         "frontend": frontend_info(repo_root),
         "process": process_info(),
     }
+
+
+def record_boot_identity(repo_root: Path = REPO_ROOT, *, identity: Optional[Dict[str, Any]] = None,
+                         pid: Optional[int] = None, now: Optional[str] = None) -> Dict[str, Any]:
+    """启动自检：本进程身份写台账；**服务账号就落一个告警标记**（交互用户启动则自愈清除）。
+
+    【为什么要有这个函数】2026-12-13 实伤：22:11 部署的 AdminWT 实例在 22:21:49 无
+    traceback 消失，看护（当时任务主体 = SYSTEM）随即以 SYSTEM 拉起 —— 22:10 才发现。
+    ``/api/version`` 的 ``process.user`` 能"看见"身份，但**没人会每分钟去读**；
+    启动自检把它变成**落盘告警**：交接卡与每日自检读 ``service_identity_alert.json``
+    即可，不依赖谁正好打开页面。
+
+    【为什么"自愈清除"】标记语义是"**当前**实例是服务账号"。若只写不清，一次 SYSTEM
+    事故会永久报警（狼来了），下一次 AdminWT 启动必须把标记删掉。
+
+    全程 best-effort：任何 IO / 权限错误都**不抛**（启动不得被守卫拖垮），只记日志并放进
+    返回值的 ``error``。``identity`` / ``pid`` / ``now`` 可注入，用例无需真起进程。
+    """
+    root = Path(repo_root)
+    ident = dict(identity) if identity is not None else process_identity()
+    stamp = now or datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+    record: Dict[str, Any] = {
+        "at": stamp,
+        "pid": os.getpid() if pid is None else int(pid),
+        "user": ident.get("user") or "",
+        "account": ident.get("account") or "",
+        "service_account": bool(ident.get("service_account")),
+        "started_at": PROCESS_STARTED_AT,
+        "error": "",
+        "alert_written": False,
+        "alert_cleared": False,
+    }
+    try:
+        ledger = root.joinpath(*BOOT_IDENTITY_REL)
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        with ledger.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception as e:  # noqa: BLE001 守卫自身不得阻断启动
+        record["error"] = "%s（详见服务日志）" % type(e).__name__
+        logger.warning("[build_info] 写启动身份台账失败: %s", e)
+
+    alert = root.joinpath(*IDENTITY_ALERT_REL)
+    if record["service_account"]:
+        try:
+            alert.parent.mkdir(parents=True, exist_ok=True)
+            alert.write_text(json.dumps({
+                "at": record["at"], "pid": record["pid"], "user": record["user"],
+                "account": record["account"], "severity": "critical",
+                "detail": "后端以服务账号启动：没有用户凭据（gh keyring / SSH key / 用户级配置），"
+                          "且部署/推送类能力会静默退化（口径 §18）。应由 AdminWT 实例服务。",
+            }, ensure_ascii=False), encoding="utf-8")
+            record["alert_written"] = True
+        except Exception as e:  # noqa: BLE001
+            record["error"] = record["error"] or "%s（详见服务日志）" % type(e).__name__
+            logger.warning("[build_info] 写身份告警标记失败: %s", e)
+        logger.warning("[build_info] 启动身份自检：服务账号 %s ⇒ 已落告警标记 %s",
+                       record["user"], alert)
+    else:
+        try:
+            if alert.exists():
+                alert.unlink()
+                record["alert_cleared"] = True
+                logger.info("[build_info] 启动身份自检：交互用户 %s ⇒ 清除历史告警标记",
+                            record["user"])
+        except OSError as e:
+            record["error"] = record["error"] or "%s（详见服务日志）" % type(e).__name__
+            logger.warning("[build_info] 清除身份告警标记失败: %s", e)
+    return record
