@@ -155,7 +155,8 @@ class TestStorageIntegration:
             assert rows[0]["trigger"] == "manual"
             assert rows[0]["source"] == "compression"
             detail = mgr.summary_version_text(None, 1)
-            assert detail is not None and detail["text"] == "压缩后的摘要"
+            # 2026-12-14：保存前确定性追加 <!-- ctx-keep ... --> 保留块，正文以摘要开头
+            assert detail is not None and detail["text"].startswith("压缩后的摘要")
         finally:
             del mgr
 

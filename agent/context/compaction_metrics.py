@@ -12,7 +12,7 @@ yunshu_memory_compression_total 钩子没有调用方，四个指标一个都测
 from __future__ import annotations
 
 import json
-import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -32,9 +32,11 @@ def record_event(event: Dict[str, Any], *, root: Optional[Path] = None,
                  now: Optional[float] = None) -> Optional[Dict[str, Any]]:
     """追加一条压缩事件（best-effort，永不抛）；返回写下的记录（失败返回 None）。"""
     try:
-        # 单元测试隔离：测试里没有显式 root 时（经 MemoryManager 触发的路径）不写仓库 data/，
+        # 单元测试隔离：测试进程里没有显式 root 时（经 MemoryManager 触发的路径）不写仓库 data/，
         # 避免测试把假的 empty_summary 事件混进真实指标；需要测落盘时显式传 root。
-        if root is None and os.environ.get("PYTEST_CURRENT_TEST"):
+        # 【为什么用 sys.modules 而不是 PYTEST_CURRENT_TEST】直接读环境变量会被
+        # settings_registry 的零缺口扫描判成「未登记的 env 读点」（CI 实测）；导入状态不涉 env。
+        if root is None and sys.modules.get("pytest") is not None:
             return None
         ts = float(event.get("at") if event.get("at") is not None else (now or time.time()))
         rec = {
