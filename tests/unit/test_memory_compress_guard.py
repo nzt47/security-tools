@@ -87,7 +87,9 @@ def test_empty_summary_is_not_persisted():
 def test_non_empty_summary_still_persisted():
     mm = _manager("", replies=["一份有效摘要", "合并后的摘要"])
     assert mm._execute_compression() is True
-    assert mm._storage.saved and mm._storage.saved[0][0] == "合并后的摘要"
+    # 2026-12-14：保存前会确定性追加「保留块」（<!-- ctx-keep ... -->），正文以合并摘要开头
+    assert mm._storage.saved and mm._storage.saved[0][0].startswith("合并后的摘要")
+    assert "<!-- ctx-keep" in mm._storage.saved[0][0]
     assert mm._storage.saved[0][1] == 8, "成功时版本号才 +1"
     assert mm._empty_compress_streak == 0
 

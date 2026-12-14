@@ -65,3 +65,20 @@ def test_无目标时如实标未知():
     assert doc['goal'] == H.UNKNOWN_TEXT
     assert 'goal' in doc['unknowns']
     assert H.validate_handoff(doc) == []
+
+
+def test_确定性保留块累积且可解析():
+    s1 = H.apply_keep_block('摘要正文', must_keep=['记住我用 Vue2'],
+                            entities={'paths': ['C:\\work\\a.ts'], 'ids': []})
+    keep1 = H.parse_keep_block(s1)
+    assert keep1['must_keep'] == ['记住我用 Vue2']
+    assert keep1['entities']['paths'] == ['C:\\work\\a.ts']
+    # 再次写入（输入文本已含旧块）时累积去重并替换旧块
+    s2 = H.apply_keep_block(s1, must_keep=['记住我用 Vue2', '别改 schema'],
+                            entities={'paths': ['C:\\work\\b.ts'], 'ids': ['ERR-401']})
+    keep2 = H.parse_keep_block(s2)
+    assert keep2['must_keep'] == ['记住我用 Vue2', '别改 schema']
+    assert keep2['entities']['paths'] == ['C:\\work\\a.ts', 'C:\\work\\b.ts']
+    assert keep2['entities']['ids'] == ['ERR-401']
+    assert s2.count('<!-- ctx-keep') == 1, '只应有一个保留块（替换而非追加）'
+    assert H.parse_keep_block('没有块')['must_keep'] == []

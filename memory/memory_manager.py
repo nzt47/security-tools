@@ -665,6 +665,25 @@ class MemoryManager:
             step_start = time.time()
             logger.warning("├─ [步骤5] 保存摘要 (版本 %d，%s)", new_version,
                            ("会话 " + _ssid) if _ssid else "全局")
+            # 【2026-12-14】确定性保留块：用户「记住」+ 路径/ID 结构化实体，跨次压缩累积、
+            # 替换/追加在保存前（不依赖模型遵守摘要规格；真机实测合并时会丢）。
+            try:
+                from agent.context import session_handoff as _sh
+                _old_keep = _sh.parse_keep_block(((old_summary[0] if old_summary else "")
+                                                   + "\n" + str(summary)))
+                _new_ents = _sh.extract_entities(
+                    [str(m.get("content") or "") for m in recent_messages])
+                _merged_ents = {
+                    k: _sh._dedupe(list((_old_keep.get("entities") or {}).get(k) or [])
+                                  + list(_new_ents.get(k) or []))
+                    for k in _new_ents
+                }
+                _merged_mk = _sh._dedupe(list(_old_keep.get("must_keep") or [])
+                                         + list(must_keep))
+                summary = _sh.apply_keep_block(
+                    summary, must_keep=_merged_mk, entities=_merged_ents)
+            except Exception:  # noqa: BLE001 保留块失败不影响压缩结果
+                pass
             try:
                 _msg_stat["summary_tokens"] = self._token_counter.count(summary)
             except Exception:  # noqa: BLE001

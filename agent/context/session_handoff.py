@@ -28,6 +28,9 @@ HANDOFF_DIR_REL = ("data", "session_handoffs")
 SCHEMA_VERSION = 1
 KEEP_VERSIONS = 20
 UNKNOWN_TEXT = "【未知，需确认】"
+#: 摘要里用于累积「用户必须保留内容 + 结构化实体」的确定性块（不依赖模型遵守提示）
+KEEP_BLOCK_RE = re.compile(r"\n*<!-- ctx-keep\n(.*?)\n-->\n*", re.S)
+_KEEP_ENTITY_KEYS = ("paths", "ids", "interfaces", "params", "error_codes")
 
 _MUST_KEEP_KEYWORDS = ("记住", "记一下", "记下", "不要忘", "别忘", "请记得", "一定要记", "remember")
 _PATH_PATTERNS = (
@@ -92,6 +95,59 @@ def extract_entities(texts: Iterable[str]) -> Dict[str, List[str]]:
         "params": [],
         "error_codes": [],
     }
+
+
+def _dedupe(items: Iterable[Any]) -> List[str]:
+    out: List[str] = []
+    seen = set()
+    for x in items or ():
+        s = str(x)
+        if not s or s in seen:
+            continue
+        seen.add(s)
+        out.append(s)
+    return out
+
+
+def parse_keep_block(summary: Any) -> Dict[str, Any]:
+    """解析摘要里的确定性保留块（<!-- ctx-keep ... -->）；没有/坏 JSON ⇒ 空结构。"""
+    m = KEEP_BLOCK_RE.search(str(summary or ""))
+    empty = {"must_keep": [], "entities": {k: [] for k in _KEEP_ENTITY_KEYS}}
+    if not m:
+        return empty
+    try:
+        doc = json.loads(m.group(1))
+    except ValueError:
+        return empty
+    if not isinstance(doc, dict):
+        return empty
+    mk = _dedupe(doc.get("must_keep") or ())
+    src = doc.get("entities") if isinstance(doc.get("entities"), dict) else {}
+    ents = {k: _dedupe(src.get(k) or ()) for k in _KEEP_ENTITY_KEYS}
+    return {"must_keep": mk, "entities": ents}
+
+
+def apply_keep_block(summary: Any, *, must_keep: Iterable[Any] = (),
+                     entities: Optional[Dict[str, Any]] = None) -> str:
+    """把确定性保留块并入摘要（与已有块**累积去重**，替换旧块后追加；不依赖模型输出）。
+
+    【为什么】真机实测（2026-12-14）：合并摘要时模型会把「任务状态卡/实体」丢掉 ——
+    指南要求关键细节（路径/错误码/ID/用户说记住的内容）必须可靠保留，不能只靠自然语言摘要；
+    因此由代码在保存前强制写入并跨次累积。
+    """
+    text = str(summary or "")
+    old = parse_keep_block(text)
+    base = KEEP_BLOCK_RE.sub("", text).rstrip()
+    merged_mk = _dedupe(list(old["must_keep"]) + list(must_keep or ()))
+    new_ents = entities if isinstance(entities, dict) else {}
+    merged_ents = {
+        k: _dedupe(list((old.get("entities") or {}).get(k) or []) + list(new_ents.get(k) or ()))
+        for k in _KEEP_ENTITY_KEYS
+    }
+    block = "<!-- ctx-keep\n" + json.dumps(
+        {"must_keep": merged_mk, "entities": merged_ents},
+        ensure_ascii=False) + "\n-->"
+    return ((base + "\n\n" + block) if base else block).strip()
 
 
 def _goal_text(goal_state: Any) -> str:
@@ -389,6 +445,7 @@ def render_handoff_text(doc: Dict[str, Any]) -> str:
 
 __all__ = [
     "ROOT", "HANDOFF_DIR_REL", "SCHEMA_VERSION", "KEEP_VERSIONS", "UNKNOWN_TEXT",
-    "session_token", "extract_must_keep", "extract_entities", "build_handoff",
+    "KEEP_BLOCK_RE", "session_token", "extract_must_keep", "extract_entities",
+    "parse_keep_block", "apply_keep_block", "build_handoff",
     "validate_handoff", "list_versions", "load_handoff", "save_handoff", "render_handoff_text",
 ]

@@ -9,6 +9,11 @@ logger = logging.getLogger(__name__)
 #: completion=500 / reasoning=500、content 为空），故失败时用 RETRY_TOKENS 重试一次。
 FIRST_TRY_TOKENS = 500
 RETRY_TOKENS = 2000
+#: 第二次重试仍空时的兜底预算（推理型模型可能把 2000 也全花在 reasoning 上；
+#: 2026-12-14 真机实测：首试 2000 给出 829 字符、另一次两次都空）。只在失败路径多花一次调用。
+FINAL_RETRY_TOKENS = 4000
+#: 合并旧摘要的输出预算（原 600 对推理型模型太紧；空则再试 FINAL_RETRY_TOKENS）
+MERGE_TOKENS = 2000
 
 #: 摘要规格开关（2026-12-14 会话上下文重构）：默认开 = 交接级摘要（F 硬清单 + 状态卡）；
 #: 置 0/false/no/off ⇒ 回退旧的一句式策略（可回滚）。
@@ -132,7 +137,14 @@ class Summarizer:
                 augmented, max_tokens=RETRY_TOKENS,
                 system_prompt=str(prefix.get("system_prompt") or ""),
                 tools=prefix.get("tools"))
-            return text or ""
+            if (text or "").strip():
+                return text
+            logger.warning("[Summarizer] 第二次仍空摘要，再放大 max_tokens 到 %d",
+                           FINAL_RETRY_TOKENS)
+            return self._llm.summarize(
+                augmented, max_tokens=FINAL_RETRY_TOKENS,
+                system_prompt=str(prefix.get("system_prompt") or ""),
+                tools=prefix.get("tools")) or ""
 
         # 将策略指令作为首条消息注入
         augmented = [{"role": "system", "content": instruction}, *messages]
@@ -145,7 +157,11 @@ class Summarizer:
         logger.warning("[Summarizer] 首次压缩返回空摘要，放大 max_tokens 到 %d 重试一次",
                        RETRY_TOKENS)
         text = self._llm.summarize(augmented, max_tokens=RETRY_TOKENS)
-        return text or ""
+        if (text or "").strip():
+            return text
+        logger.warning("[Summarizer] 第二次仍空摘要，再放大 max_tokens 到 %d",
+                       FINAL_RETRY_TOKENS)
+        return self._llm.summarize(augmented, max_tokens=FINAL_RETRY_TOKENS) or ""
 
     def _instruction_v2(self, strategy: str = "default") -> str:
         base = SUMMARY_SPEC_V2
@@ -179,4 +195,9 @@ class Summarizer:
                        + "\n\n请将两者合并为一份连贯的完整摘要，保留所有重要信息。")
         content += _must_keep_block(must_keep)
         merge_messages = [{"role": "user", "content": content}]
-        return self._llm.summarize(merge_messages, max_tokens=600)
+        text = self._llm.summarize(merge_messages, max_tokens=MERGE_TOKENS)
+        if (text or "").strip():
+            return text
+        logger.warning("[Summarizer] 合并摘要返回空，放大 max_tokens 到 %d 重试一次",
+                       FINAL_RETRY_TOKENS)
+        return self._llm.summarize(merge_messages, max_tokens=FINAL_RETRY_TOKENS) or ""
