@@ -890,7 +890,8 @@ class MemoryManager:
             self._compress_floor_by_session = floors
         floors[sid] = counted
 
-    def _should_compress_now(self, messages: list, session_id: str = "") -> bool:
+    def _should_compress_now(self, messages: list, session_id: str = "",
+                             *, shadow_source: str = "") -> bool:
         """是否该压缩：正文按阈值触发；工具结果**单独**只有当它自己撑爆窗口时才触发
 
         最后那半句是**兜底**：工具结果单独计量 ≠ 永不压缩 —— 否则一个只产工具输出的
@@ -961,6 +962,18 @@ class MemoryManager:
                     "l3": _policy.get("l3"),
                     "hard": _policy.get("hard"),
                 }
+                if _mode == "shadow" and shadow_source:
+                    # 【2026-12-14】shadow 一周收集判定分布：只追加观测日志，不改任何行为。
+                    # 仅在「会话新增消息后的检查」记录（维护线程的重复检查不放大权重）。
+                    try:
+                        from agent.context import policy_shadow as _pshadow
+                        _pshadow.record_decision(
+                            _decision, session_id=str(session_id or ""), mode=_mode,
+                            usage_tokens=_usage, policy=_policy,
+                            counted_tokens=int(counted or 0), tool_tokens=int(tool_tokens or 0),
+                            source=shadow_source)
+                    except Exception:  # noqa: BLE001 观测失败绝不影响判定
+                        pass
                 if _mode == "on" and _decision.get("action") in ("l1_light", "l2_heavy"):
                     logger.info("[MemoryManager] 策略触发（%s）：usage=%d %s",
                                 _decision.get("action"), _usage, _decision.get("reasons"))
@@ -1039,7 +1052,7 @@ class MemoryManager:
         """
         recent = self._recent_messages(session_id, COMPRESS_TRIGGER_WINDOW)
         # 【2026-10-02】触发口径走 _should_compress_now：工具结果单独计量（见其 docstring）
-        if not self._should_compress_now(recent, session_id):
+        if not self._should_compress_now(recent, session_id, shadow_source="message"):
             return False
         self._need_compress = True
         # 后台压缩器执行时按这个会话取输入切片（同一时刻只跟最近一次触发，够用且不引入锁）

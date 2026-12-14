@@ -401,6 +401,14 @@ def api_context_status():
         compaction_metrics_summary = _cmetrics.summarize(session_id=session_id or None)
     except Exception:  # noqa: BLE001
         compaction_metrics_summary = None
+    # shadow 判定分布（2026-12-14）：CP_CONTEXT_POLICY=shadow 时记的「若按新策略会怎样判」
+    # 只读汇总（落盘 data/maintenance/context_policy_shadow.jsonl）；取证与一周复核看它。
+    policy_shadow_summary = None
+    try:
+        from agent.context import policy_shadow as _pshadow
+        policy_shadow_summary = _pshadow.summarize()
+    except Exception:  # noqa: BLE001
+        policy_shadow_summary = None
 
     return _ok({
         # 【2026-11-29】回显**这份读数属于哪个会话**：界面据此确认没有张冠李戴
@@ -459,6 +467,8 @@ def api_context_status():
         # 窗口策略（减法阈值；mode=off 时不改行为）与压缩事件汇总（落盘 JSONL 的只读统计）
         "context_policy": context_policy,
         "compaction_metrics": compaction_metrics_summary,
+        # shadow 判定分布汇总（mode=shadow 时才有数据；未开启/无记录为空统计，不伪造）
+        "context_policy_shadow": policy_shadow_summary,
     })
 
 
