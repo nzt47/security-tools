@@ -327,6 +327,22 @@ def watchdog_pid(lock: Path = WATCHDOG_LOCK) -> Optional[int]:
 #: Windows 进程创建标志（0x08000000 / 0x00000200）—— 语义见 spawn_backend 的说明
 CREATE_NO_WINDOW = 0x08000000
 CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+
+
+def spawn_flags(*, breakaway: bool) -> int:
+    """后端子进程的 creationflags（纯函数，用例可直接打）。
+
+    【为什么加 BREAKAWAY（2026-12-14，口径 §48）】只有 CREATE_NO_WINDOW 时，后端留在**部署会话**
+    的作业对象里：会话/终端一结束，Windows 把整棵树 TerminateProcess 掉 —— 无信号、无 traceback、
+    无事件日志（12-13 两次：21:32→21:47、22:11→22:21:49）。带上 BREAKAWAY 才能脱离作业对象。
+    【为什么可能失败】作业对象没设 JOB_OBJECT_LIMIT_BREAKAWAY_OK 时，CreateProcess 直接
+    ERROR_ACCESS_DENIED（OSError）⇒ 调用方必须退回 breakaway=False（保留旧行为，不至于起不来）。
+    """
+    if os.name != "nt":
+        return 0
+    flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    return flags | (CREATE_BREAKAWAY_FROM_JOB if breakaway else 0)
 
 
 def spawn_backend(repo_root: Path, python_exe: str) -> int:
@@ -345,11 +361,16 @@ def spawn_backend(repo_root: Path, python_exe: str) -> int:
     stamp = time.strftime("%Y%m%d_%H%M%S")
     out_path = logs / ("deploy_spawn_%s.out.log" % stamp)
     err_path = logs / ("deploy_spawn_%s.err.log" % stamp)
-    creat = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     with open(out_path, "ab") as fo, open(err_path, "ab") as fe:
-        proc = subprocess.Popen([python_exe, *BACKEND_ARGV], cwd=str(repo_root),
-                                stdout=fo, stderr=fe, stdin=subprocess.DEVNULL,
-                                creationflags=creat, close_fds=True)
+        kwargs = dict(cwd=str(repo_root), stdout=fo, stderr=fe,
+                      stdin=subprocess.DEVNULL, close_fds=True)
+        try:
+            proc = subprocess.Popen([python_exe, *BACKEND_ARGV],
+                                    creationflags=spawn_flags(breakaway=True), **kwargs)
+        except OSError as exc:  # noqa: PERF203 作业对象不允许 breakaway ⇒ 退回旧行为
+            log("spawn: breakaway 被拒（%s），退回不 breakaway" % type(exc).__name__)
+            proc = subprocess.Popen([python_exe, *BACKEND_ARGV],
+                                    creationflags=spawn_flags(breakaway=False), **kwargs)
     return int(proc.pid)
 
 

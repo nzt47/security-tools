@@ -168,6 +168,9 @@ BOOT_IDENTITY_REL = ("data", "maintenance", "service_boot_identity.jsonl")
 #: 服务账号告警标记：**只在当前实例是服务账号时存在**；AdminWT 实例启动时自愈删除。
 IDENTITY_ALERT_REL = ("data", "maintenance", "service_identity_alert.json")
 
+#: 身份守卫在消息中心用的报警 key（raise / resolve 用同一个 key，自愈不新建条目）
+IDENTITY_ALARM_KEY = "ops.service.identity"
+
 _IDENTITY_CACHE: Optional[Dict[str, Any]] = None
 
 
@@ -304,3 +307,28 @@ def record_boot_identity(repo_root: Path = REPO_ROOT, *, identity: Optional[Dict
             record["error"] = record["error"] or "%s（详见服务日志）" % type(e).__name__
             logger.warning("[build_info] 清除身份告警标记失败: %s", e)
     return record
+
+
+def identity_alarm_decision(record: Dict[str, Any]) -> Dict[str, Any]:
+    """把启动身份结论翻成**消息中心动作**（纯函数，用例直接打）。
+
+    【为什么单独抽出来】raise/resolve 要碰 alarms 的 JSON 状态文件（有锁、可能失败），
+    而"该报还是该销"是纯逻辑。抽出来后：启动路径只负责 try/except 执行，判据可被用例锁住。
+    语义与落盘标记一致 —— 服务账号 ⇒ raise；交互用户 ⇒ resolve（**自愈**，否则一次 SYSTEM
+    事故会让消息中心永久挂一条红）。
+    """
+    who = "pid=%s user=%s" % (record.get("pid") or "-", record.get("user") or "?")
+    if record.get("service_account"):
+        return {
+            "action": "raise",
+            "key": IDENTITY_ALARM_KEY,
+            "severity": "critical",
+            "title": "后端以服务账号启动（应为 AdminWT）",
+            "detail": who + "：没有用户凭据（gh keyring / SSH key / 用户级配置），"
+                      "部署/推送类能力会静默退化（口径 §18）。",
+        }
+    return {
+        "action": "resolve",
+        "key": IDENTITY_ALARM_KEY,
+        "detail": "AdminWT 实例已接替：" + who,
+    }

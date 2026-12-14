@@ -3146,6 +3146,26 @@ if __name__ == "__main__":
     except Exception as e:  # noqa: BLE001 守卫自身失败不得阻断启动
         print(f"⚠️ 启动身份自检失败（不阻断主流程）: {e}")
 
+    # 身份守卫的第二半：把结论写进**消息中心**（不只是落个文件）。
+    # 服务账号 ⇒ raise(critical)；交互用户 ⇒ resolve 同 key（自愈，免得一次 SYSTEM 事故
+    # 让告警永久挂着）。任何异常都只打印，绝不阻断启动 —— 告警系统坏了不能拖垮服务。
+    try:
+        from agent.build_info import identity_alarm_decision
+        from agent.alarms.store import get_store
+        _decision = identity_alarm_decision(_boot_ident)
+        if _decision.get("action") == "raise":
+            get_store().raise_alarm(_decision["key"], kind="ops",
+                                    severity=_decision.get("severity") or "critical",
+                                    title=_decision.get("title") or "后端以服务账号启动",
+                                    detail=_decision.get("detail") or "",
+                                    source="boot_identity")
+        else:
+            get_store().resolve(_decision["key"], detail=_decision.get("detail") or "")
+        print("[启动] 身份守卫：消息中心 %s（key=%s）"
+              % (_decision.get("action"), _decision.get("key")))
+    except Exception as e:  # noqa: BLE001 告警通道故障不得阻断启动
+        print(f"⚠️ 身份守卫写消息中心失败（不阻断主流程）: {e}")
+
     # 优雅关闭：注册信号处理器 ⇒ 收到 SIGTERM/SIGINT/SIGBREAK 立即显式落盘
     # 「会话最后一条 LLM 通信」（atexit 对信号退出不触发，见上方 R2 注释）
     try:

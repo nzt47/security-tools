@@ -280,3 +280,14 @@ class TestBootIdentityGuard:
             tmp_path, identity=bi.identity_from_username("DESKTOP-CN00D5I\\AdminWT"), pid=7)
         assert out["error"], "失败必须如实带 error"
         assert out["service_account"] is False
+
+    def test_消息中心动作_服务账号raise交互用户resolve(self):
+        """落盘标记之外还要进消息中心：服务账号 raise(critical)，交互用户 resolve(自愈)。"""
+        sa = bi.identity_alarm_decision({"pid": 5, "user": "NT AUTHORITY\\SYSTEM",
+                                         "service_account": True})
+        assert sa["action"] == "raise" and sa["key"] == bi.IDENTITY_ALARM_KEY
+        assert sa["severity"] == "critical" and "pid=5" in sa["detail"]
+        ok = bi.identity_alarm_decision({"pid": 6, "user": "DESKTOP-CN00D5I\\AdminWT",
+                                         "service_account": False})
+        assert ok["action"] == "resolve" and ok["key"] == bi.IDENTITY_ALARM_KEY
+        assert "AdminWT" in ok["detail"] and "pid=6" in ok["detail"]
