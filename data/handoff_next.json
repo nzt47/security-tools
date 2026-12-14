@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-14T13:33+08:0000",
+ "updated_at": "2026-12-14T20:45:00+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2258,6 +2258,54 @@
    "criteria": "c34a42bce 的 record_boot_identity() 在服务账号启动时写 data/maintenance/service_identity_alert.json（critical）、并在交互用户启动时自愈删除；交接卡新增「身份守卫」行读它。但消息中心（agent/alarms）里没有对应报警，Owner 不打开交接卡就看不到。",
    "next": "2026-12-14 落地 3736d0e03：build_info.identity_alarm_decision() 纯函数定动作；app_server 启动后 raise(ops.service.identity, critical) 或 resolve 同 key（自愈），try/except 不阻断启动。真机验收：手工 raise id=88 firing → 重启（pid 123056/AdminWT）→ id88 state=resolved @13:31:23，firing 列表无该 key，冒烟 200×3，台账记 account=ADMINWT。",
    "done_at": "2026-12-14T13:33+08:00"
+  },
+  {
+   "id": "context-refactor-quant-targets",
+   "status": "open",
+   "priority": "P1",
+   "title": "会话上下文重构的量化验收目标必须由 Owner 确认（不得自行设定）",
+   "criteria": "Phase 4 需要基线/对照：超限报错下降 X%、任务完成率提升 Y%、单任务成本下降 Z%。任务完成率/重复提问率的业务定义也未拍板（目前只有完全重复率代理）。",
+   "next": "请 Owner 给三个数与观察周期；在此之前保持 CP_CONTEXT_POLICY=off（旧行为），只收集 compaction_metrics 基线。"
+  },
+  {
+   "id": "context-rollover-wiring",
+   "status": "open",
+   "priority": "P2",
+   "title": "L3 Rollover Handoff 只有 schema/CLI，尚未自动创建新会话并注入交接",
+   "criteria": "session_handoff.build/save/render 已可用（data/session_handoffs/<token>/vN.json）；但没有「生成交接→创建新会话→首条消息注入→旧会话归档」的执行路径，也没有 UI 入口。",
+   "next": "Owner 拍板是否自动换会话；实现时复用 SessionManager.create_session + render_handoff_text，并补审计与 ui:check（若加 UI）。"
+  },
+  {
+   "id": "context-summary-verbosity",
+   "status": "open",
+   "priority": "P3",
+   "title": "短历史下交接级摘要比原文长（saved_ratio 为负）",
+   "criteria": "真机探针：before 274 tok → 摘要 1263 tok（spec v2），saved_ratio≈−3.6。按指南 Q3：摘要长度接近/超过原文应换会话或收紧摘要。",
+   "next": "给摘要规格加长度上限（或按窗口比例）；短会话（<~2K tok）直接走 Rollover 而非压缩；用 compaction_metrics 的 saved_ratio 做判据。"
+  },
+  {
+   "id": "context-audit-bridge",
+   "status": "open",
+   "priority": "P3",
+   "title": "压缩事件尚未进审计链（当前只落 context_compaction_events.jsonl + Prometheus）",
+   "criteria": "审计链保持 0 断点未被触碰；压缩事件在黑匣子/JSONL/指标里可见，但审计链/回放中心没有压缩事件。",
+   "next": "确认审计写入接口与事件 schema（action=context.compact），先 shadow 写再切换；不得破坏 0 断点。"
+  },
+  {
+   "id": "context-flag-rollout",
+   "status": "open",
+   "priority": "P2",
+   "title": "新开关灰度未做：CP_L0_TOOL_BUDGET 与 CP_CONTEXT_POLICY 仍是默认关/off",
+   "criteria": "L0 预算（assistant 34%/dev 22.8%/harness 24.5%）与新阈值（shadow/on）已实现并有单测，但生产默认不生效——需按 Phase 4 灰度。",
+   "next": "先开 shadow/收集一周，再开 L0 预算（核对 prune_plan 受保护工具不裁），最后按线灰度 on；记录到 handoff_next。"
+  },
+  {
+   "id": "context-in-turn-tool-budget",
+   "status": "open",
+   "priority": "P3",
+   "title": "工作台单轮 40 次工具循环没有轮内上下文累计预算",
+   "criteria": "spill(100KB)/pruner(32K 字符) 仍生效，但一轮内最多 40 次工具结果累加，无轮内 token 检查/折叠；小窗口线可能一轮撑爆。",
+   "next": "在 plugins/chat.py 工具循环每轮估算 loop_messages tokens，超 L1 时把旧工具结果折叠为占位（保留最近 3–4 个）；复用 window_policy 阈值。"
   }
  ]
 }
