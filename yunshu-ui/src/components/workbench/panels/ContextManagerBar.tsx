@@ -801,7 +801,7 @@ export function ContextManagerBar() {
           : `${Math.round(ms)} ms`
 
   return (
-    <div className="shrink-0 border-t border-slate-800 bg-slate-900">
+    <div className="relative z-30 shrink-0 border-t border-slate-800 bg-slate-900">
       {/* 折叠条（2026-11-29 Owner 定稿的三组读数，无滑块）：
           会话 X 轮 X 步 · X tok/s ｜ Token X M tok · 缓存命中 X% ｜ 上下文 X k/X k · X%
           明细（系统提示词 / 工具定义 / 对话消息）仍在「上下文」的悬浮说明里。 */}
@@ -880,8 +880,10 @@ export function ContextManagerBar() {
       {/* 展开面板 */}
       {/* 2026-12-15：新增 8 篇设计文档后展开区内容超过视口 ⇒ 独立滚动，
           避免外层 overflow-hidden 把底部控制行裁出屏幕。 */}
+      {/* 2026-12-15 Owner：展开面板作为浮层直接叠盖在输入窗口之上（收起条仍在输入窗口下方）；
+          绝对定位、不占布局，向上覆盖输入区与消息区。 */}
       {expanded && (
-        <div className="max-h-[65vh] space-y-3 overflow-y-auto border-t border-slate-800/70 px-4 py-3">
+        <div data-testid="context-expanded-panel" className="absolute inset-x-0 bottom-full z-40 max-h-[65vh] space-y-3 overflow-y-auto border-t border-b border-slate-800 bg-slate-900 px-4 py-3 shadow-2xl">
               {/* 操作（2026-12-10：「手动压缩」与「复用前缀」已上移进上面那张「压缩」卡片 ——
                   它们属于压缩决策链；这里只留「看」类入口：机制说明 / 窗口取值 / 刷新） */}
               <div className="flex flex-wrap items-center justify-between gap-2">

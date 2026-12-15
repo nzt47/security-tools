@@ -609,8 +609,11 @@ export default function WorkbenchChatPage() {
 
         {/* 流式聊天主体 */}
         <div className="min-h-0 flex-1">
-          <ChatPanel contextBar={<ContextManagerBar />} />
+          <ChatPanel />
         </div>
+
+        {/* 上下文管理器（从 legacy 对话移植） */}
+        <ContextManagerBar />
 
         {/* 交接文档：就地展开 **在右栏内部**。
             2026-11-01 修：原先把这块写成右栏的**兄弟节点**，而外层是「横向 flex + h-full +

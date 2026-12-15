@@ -6,7 +6,7 @@
  * 停止：store.stopStreaming 通过 AbortController 中断 fetch 流。
  * 日志：订阅 store 流式事件，打印分片序号/间隔/乱序/断流告警（本文件下方 useEffect）。
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ListTree, Sparkles, Square } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
@@ -53,7 +53,7 @@ const SUGGESTIONS = [
 /** 历史问话跳转高亮持续时间（ms），到时由本组件清空 store 的 highlightMsgId */
 const HIGHLIGHT_CLEAR_MS = 2000;
 
-export function ChatPanel({ contextBar }: { contextBar?: ReactNode } = {}) {
+export function ChatPanel() {
   const messages = useLayoutStore((s) => s.messages);
   const streaming = useLayoutStore((s) => s.streaming);
   const highlightMsgId = useLayoutStore((s) => s.highlightMsgId);
@@ -519,9 +519,7 @@ export function ChatPanel({ contextBar }: { contextBar?: ReactNode } = {}) {
         </div>
       )}
 
-      {/* 输入区 + 上下文监视器浮层（2026-12-15 Owner：叠盖在输入区上沿，展开向上盖消息区；
-          由 WorkbenchChatPage 注入；ChatPanel 单测不传则不渲染，避免影响只测对话流的既有用例）。 */}
-      <div className="relative shrink-0">
+      {/* 输入区 */}
       <div className="wb-input-pad border-t border-slate-800/60 px-4 py-3" onKeyDownCapture={onSlashKey}>
         {/* 排队停靠栏：繁忙时 Enter 默认进这里，本轮结束后按顺序自动发出（可逐条插话/删除） */}
         <QueueDock />
@@ -609,12 +607,6 @@ export function ChatPanel({ contextBar }: { contextBar?: ReactNode } = {}) {
           quoted={quoted}
           onClearQuote={() => setQuoted('')}
         />
-      </div>
-        {contextBar && (
-          <div className="absolute inset-x-0 bottom-full z-30 translate-y-3">
-            {contextBar}
-          </div>
-        )}
       </div>
     </div>
   );

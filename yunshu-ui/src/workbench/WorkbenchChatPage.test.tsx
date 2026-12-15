@@ -380,22 +380,26 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
     expect(msgs[0].content).toBe('正在生成中…');
   });
 
-  it('上下文监视器以浮层叠在输入区上沿（绝对定位、不占布局）', async () => {
+  it('上下文监视器收起条在输入窗口下方；展开面板浮在输入窗口之上（绝对定位）', async () => {
     const { container } = render(<WorkbenchChatPage />);
     await screen.findByRole('button', { name: '新建会话' });
-    const bar = container.querySelector('button[aria-label="点击展开/折叠上下文监视器"]');
+    const toggle = container.querySelector('button[aria-label="点击展开/折叠上下文监视器"]');
     const inputPad = container.querySelector('.wb-input-pad');
-    expect(bar).not.toBeNull();
+    expect(toggle).not.toBeNull();
     expect(inputPad).not.toBeNull();
-    // 浮层容器：absolute + bottom-full（锚在输入区上沿）+ z-30 + translate-y-3（压住输入区顶部 12px 内边距）
-    const overlay = bar!.parentElement?.parentElement;
-    expect(overlay?.className).toContain('absolute');
-    expect(overlay?.className).toContain('bottom-full');
-    expect(overlay?.className).toContain('z-30');
-    expect(overlay?.className).toContain('translate-y-3');
-    // 与输入区同处一个 relative 包装层（在输入区之后，不占流式布局）
-    expect(inputPad!.parentElement?.contains(overlay!)).toBe(true);
-    expect(overlay?.parentElement).toBe(inputPad!.parentElement);
+    // 收起条在 ChatPanel 之后（输入窗口下方），不在输入区内部
+    expect(inputPad!.contains(toggle!)).toBe(false);
+    expect(inputPad!.compareDocumentPosition(toggle!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 展开：面板是绝对定位浮层（bottom-full 贴住收起条上沿，向上盖住输入区与消息区）
+    const root = toggle!.parentElement!;
+    fireEvent.click(toggle!);
+    const panel = await screen.findByTestId('context-expanded-panel');
+    expect(panel.className).toContain('absolute');
+    expect(panel.className).toContain('bottom-full');
+    expect(panel.className).toContain('z-40');
+    expect(panel.className).toContain('bg-slate-900');
+    expect(root.contains(panel)).toBe(true);
+    expect(inputPad!.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('点击新建会话 → POST /api/sessions 并立即激活新会话', async () => {
