@@ -235,7 +235,7 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
           data-testid="session-reasoning-menu"
         >
           <Brain size={11} />
-          <span>推理：{effortLabel}</span>
+          <span>推理等级：{effortLabel}</span>
           <ChevronDown size={11} className={`transition-transform ${effortMenu.open ? 'rotate-180' : ''}`} />
         </Button>
         {effortMenu.open && (

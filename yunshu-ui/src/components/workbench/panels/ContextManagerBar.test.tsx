@@ -12,6 +12,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { CONTEXT_DESIGN_DOCS } from './contextDesignDocs'
 
 const envMock = vi.hoisted(() => vi.fn())
 const postMock = vi.hoisted(() => vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true })))
@@ -1057,5 +1060,12 @@ describe('ContextManagerBar · 窗口策略与观察（2026-12-15 重构）', ()
     expect(useDockStore.getState().docPath).toBe('docs/context_engineering/00_phase0_现状事实清单.md')
     expect(useDockStore.getState().docRequestId).toBe(1)
     expect(JSON.stringify(useLayoutStore.getState().layout)).toContain('"code"')
+  })
+
+  it('设计文档索引里的路径都真实存在（链接不指向不存在的文档）', () => {
+    expect(CONTEXT_DESIGN_DOCS.length).toBeGreaterThanOrEqual(8)
+    for (const doc of CONTEXT_DESIGN_DOCS) {
+      expect(existsSync(resolve(process.cwd(), '..', doc.path)), doc.path).toBe(true)
+    }
   })
 })
