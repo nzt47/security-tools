@@ -908,7 +908,7 @@ export function ContextManagerBar() {
           绝对定位、不占布局，向上覆盖输入区与消息区。 */}
       {expanded && (
         <div data-testid="context-expanded-panel" className="absolute inset-x-0 bottom-full z-40 max-h-[65vh] space-y-3 overflow-y-auto border-t border-b border-slate-800 bg-slate-900 px-4 py-3 shadow-2xl"
-          style={overlayMaxH != null ? { maxHeight: overlayMaxH } : undefined}>
+          style={overlayMaxH != null ? { height: overlayMaxH, maxHeight: overlayMaxH } : undefined}>
               {/* 操作（2026-12-10：「手动压缩」与「复用前缀」已上移进上面那张「压缩」卡片 ——
                   它们属于压缩决策链；这里只留「看」类入口：机制说明 / 窗口取值 / 刷新） */}
               <div className="flex flex-wrap items-center justify-between gap-2">

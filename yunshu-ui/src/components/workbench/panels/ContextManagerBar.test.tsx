@@ -562,6 +562,7 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     fireEvent.click(toggle)
     const panel = await screen.findByTestId('context-expanded-panel')
     expect(panel.style.maxHeight).toBe('432px') // 600 - 160 - 8
+    expect(panel.style.height).toBe('432px') // 撑满到工具条下方（内容不足也放到最高）
     document.body.removeChild(fakeBar)
   })
 
