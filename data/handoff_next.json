@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-15T00:16:00+0800",
+ "updated_at": "2026-12-15T12:27:16+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2082,11 +2082,11 @@
   },
   {
    "id": "handoff-queue-reverted-1210",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "data/handoff_next.json 被回退成旧版（写方未定位）：人工补写的条目会丢",
    "criteria": "2026-12-10 13:1x 发现队列回到旧内容：turn-1/3 写入的 5 条（A2 结论、shadow 结论、P3 新项、watchdog 记录）全部消失；文件 mtime 落在后端重启窗口内。全仓 git grep 只找到读者（handoff_snapshot / handoff_export / takeaway_catalog），没有写方；deploy_workbench 也不碰 data/。",
-   "next": "已用 data/_upd_hn_1210_*.py 把 5 条重新写回并核对。下次再出现时：先看 mtime 与后端重启/备份演练的时间关系，再查 takeaway backup 的 restore 分支与任何『整体还原 data』路径。在此之前，把结论同时写进 docs/handoff（已提交、不会丢）。 2026-12-10 19:5x 又见一次同形态：agent/subagent/takeaway_catalog.py 被**运行期功能**写入（盘点一键处理把 data/subagent_templates 落进 DATA_NEVER），并留下重复注释 —— 这个写方是**产品功能本身**（apply_new_top_level 改源码），不是外部还原；已修幂等。 【2026-12-12 04:2x 排查】全仓（agent/scripts/tools/.github）只有**读**方：scripts/handoff_snapshot.py、scripts/handoff_export.py、agent/subagent/takeaway_catalog.py（把 data/handoff_next.json 列进带走包）。**没有任何代码写它** ⇒ 改写来自外部：① 另一个 agent 会话/人工用 Python 脚本改（历史上 data/_upd_hn_*.py 就是这么来的）；② 带走包/备份**安装**时按清单恢复该文件（catalog 把它归在 handoff 条目）；③ 有人 git checkout/merge 覆盖。下次复发先看 mtime 与 git reflog，再看是否刚装过包。 【2026-12-15 机制复现（合成数据 + 真跑安装脚本）】带走包 full 默认含 data/handoff_next.json；旧包安装会覆盖目标机较新的队列（test_旧包安装覆盖较新的交接队列_但data备份可恢复）。安装前 data.bak-* 备份保留新版（可恢复）；当前仓库根无 data.bak-*。只读报告的「交接队列」段会扫描 data.bak-* 并提示多出的 open 项（python scripts/audit/observation_report.py）。 【2026-12-15】每日 08:40 观察项日检会比对 data.bak-* 与当前 handoff_next 的 open 项（多出则 critical 进消息中心），并把 open 数写入 history。"
+   "next": "已用 data/_upd_hn_1210_*.py 把 5 条重新写回并核对。下次再出现时：先看 mtime 与后端重启/备份演练的时间关系，再查 takeaway backup 的 restore 分支与任何『整体还原 data』路径。在此之前，把结论同时写进 docs/handoff（已提交、不会丢）。 2026-12-10 19:5x 又见一次同形态：agent/subagent/takeaway_catalog.py 被**运行期功能**写入（盘点一键处理把 data/subagent_templates 落进 DATA_NEVER），并留下重复注释 —— 这个写方是**产品功能本身**（apply_new_top_level 改源码），不是外部还原；已修幂等。 【2026-12-12 04:2x 排查】全仓（agent/scripts/tools/.github）只有**读**方：scripts/handoff_snapshot.py、scripts/handoff_export.py、agent/subagent/takeaway_catalog.py（把 data/handoff_next.json 列进带走包）。**没有任何代码写它** ⇒ 改写来自外部：① 另一个 agent 会话/人工用 Python 脚本改（历史上 data/_upd_hn_*.py 就是这么来的）；② 带走包/备份**安装**时按清单恢复该文件（catalog 把它归在 handoff 条目）；③ 有人 git checkout/merge 覆盖。下次复发先看 mtime 与 git reflog，再看是否刚装过包。 【2026-12-15 机制复现（合成数据 + 真跑安装脚本）】带走包 full 默认含 data/handoff_next.json；旧包安装会覆盖目标机较新的队列（test_旧包安装覆盖较新的交接队列_但data备份可恢复）。安装前 data.bak-* 备份保留新版（可恢复）；当前仓库根无 data.bak-*。只读报告的「交接队列」段会扫描 data.bak-* 并提示多出的 open 项（python scripts/audit/observation_report.py）。 【2026-12-15】每日 08:40 观察项日检会比对 data.bak-* 与当前 handoff_next 的 open 项（多出则 critical 进消息中心），并把 open 数写入 history。\n【2026-12-15 12:2x 已修（Owner 拍板：保留目标已有 handoff_next）】提交 3a39285f8：agent/subagent/takeaway.py 的 install.ps1/install.sh 在拷完 data 后用安装前 data.bak-<stamp>/handoff_next.json 还原覆盖，保持目标机已有较新队列；目标机原本没有该文件时仍照常安装包内版本（新机可用）。tests/unit/test_takeaway_install_layout.py 真跑安装脚本验证（旧包 a,b 装到有 a,b,c,d 的目标 → 仍 a,b,c,d；新目标 → a,b）；安装脚本注册看护改 --install（S4U，不再 --system）。每日 08:40 观察项日检继续比对 data.bak-* 与当前 open 项。"
   },
   {
    "id": "jsx-literal-markdown-bold",
@@ -2322,11 +2322,11 @@
   },
   {
    "id": "watchdog-recreate-subject-system",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "看护任务缺失时 ensure_task 仍按 /RU SYSTEM 重建（与 12-14 拍板的 AdminWT/S4U 不一致）",
    "criteria": "2026-12-15 测试发现：scripts/service_install.py::ensure_task 默认 system=True，deploy_workbench.ensure_watchdog_task 与 register_daily_check 都按默认调用 ⇒ 任务被 360 再次删除后自愈会重建出 SYSTEM 看护，下一轮把后端拉起为 SYSTEM；与 12-14 将看护主体改为 AdminWT(S4U)/Highest 的处置相冲突。07:40 身份自检次日会点名，但服务可能已以 SYSTEM 身份运行（gh/git 静默退化）。现有 test_service_install_ensure 断言 /RU SYSTEM（现状记录）。",
-   "next": "Owner 决定后改：部署 ensure_task 与每日自检重建/启用主体为 AdminWT（S4U, Highest）——可用 PowerShell Set-ScheduledTask -Principal 或在 install 后用 Register-ScheduledTask 设置 LogonType=S4U；补测试与真机「任务缺失→自检重建→owner 仍是 AdminWT」验收。在此之前观察期继续靠 07:40 身份自检与交接卡身份守卫兜底。"
+   "next": "Owner 决定后改：部署 ensure_task 与每日自检重建/启用主体为 AdminWT（S4U, Highest）——可用 PowerShell Set-ScheduledTask -Principal 或在 install 后用 Register-ScheduledTask 设置 LogonType=S4U；补测试与真机「任务缺失→自检重建→owner 仍是 AdminWT」验收。在此之前观察期继续靠 07:40 身份自检与交接卡身份守卫兜底。\n【2026-12-15 12:2x 已修（Owner 拍板：修成 AdminWT/S4U）】提交 3a39285f8：scripts/service_install.py 新增 current_subject()/s4u_task_xml()，install(system=False) 走 schtasks /Create /XML（LogonType=S4U、RunLevel=HighestAvailable、当前交互用户、PT5M 重复）；ensure_task 去掉 system 参数，register_daily_check 与 deploy_workbench.ensure_watchdog_task 不再传 system=True；--install 默认 S4U（--system 留作显式旧路径）；带走包安装脚本注册看护改 --install。测试 75 passed；真机：删除 YunshuWorkbench → ensure_task 自愈 → exists=true subject=DESKTOP-CN00D5I\\AdminWT，Get-ScheduledTask Principal=AdminWT/S4U/Highest、每 5 分钟、手动运行 rc=0；部署 3a39285f8 后 pid 6728 AdminWT，看护仍 AdminWT/S4U/Highest。"
   }
  ]
 }
