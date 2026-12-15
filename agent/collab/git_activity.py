@@ -219,18 +219,13 @@ def render_text(snap: Optional[Dict[str, Any]], *, max_commits: int = 2) -> str:
         lines.append("CI：本地缓存不可用（data/ci/status.json 缺失）")
     else:
         main = ci.get("main")
-        latest = ci.get("latest")
         if main:
             lines.append("CI 主流程：run %s %s（%s）" % (
                 main.get("id") or "?", _run_state(main),
                 str(main.get("title") or "")[:40]))
         else:
-            lines.append("CI 主流程：本地缓存近 %d 条里未见（缓存 %s）" % (
+            lines.append("CI：本地缓存近 %d 条未见主流程（缓存于 %s；主 CI 结论以 DSH 交接卡/gh 为准）" % (
                 int(ci.get("run_count") or 0), str(ci.get("synced_at") or "?")))
-        if latest and (not main or latest.get("id") != main.get("id")):
-            lines.append("CI 最近一条：%s %s（%s 缓存于 %s）" % (
-                latest.get("workflow") or "?", _run_state(latest),
-                str(latest.get("title") or "")[:36], str(ci.get("synced_at") or "?")))
     return "\n".join(lines)
 
 
