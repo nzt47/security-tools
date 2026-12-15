@@ -28,7 +28,6 @@ import { SubagentMenu } from '../components/workbench/chat/SubagentMenu'
 import { SessionAgentMenu } from '../components/workbench/chat/SessionAgentMenu'
 import { SessionLineMenu } from '../components/workbench/chat/SessionLineMenu'
 import { BackgroundTasksMenu } from '../components/workbench/chat/BackgroundTasksMenu'
-import { LlmHealthMenu } from '../components/workbench/chat/LlmHealthMenu'
 import { SessionMoreMenu } from '../components/workbench/chat/SessionMoreMenu'
 import { SessionRail } from '../components/workbench/sessions/SessionRail'
 import { ShareSessionDialog } from '../components/workbench/panels/ShareSessionDialog'
@@ -584,8 +583,6 @@ export default function WorkbenchChatPage() {
             <SubagentMenu defaultTask={lastUserMsg} />
             {/* 后台任务：查看/管理系统后台运行的任务 */}
             <BackgroundTasksMenu />
-            {/* LLM 自检：key/模型名/地址一次性判明（无需命令行执行 curl） */}
-            <LlmHealthMenu />
             {/* 低频入口收进「更多」（2026-11-30）：工作空间 / 技能要求 / 交接文档 */}
             <SessionMoreMenu
               sessionId={sessionId}

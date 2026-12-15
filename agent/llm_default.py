@@ -196,3 +196,37 @@ def resolve_default_llm(config: Optional[Mapping[str, Any]] = None,
     return DefaultLLM(provider=env["provider"], model=env["model"],
                       base_url=env["base_url"], api_key=env["api_key"],
                       source=source, note=note)
+
+
+def resolve_instance_llm(instance_id: str,
+                         config: Optional[Mapping[str, Any]] = None,
+                         environ: Optional[Mapping[str, str]] = None) -> Optional[DefaultLLM]:
+    """解析**会话级选定**的 LLM 实例（2026-12-15 DSH 同款模型选择）。
+
+    与默认解析同一份口径（实例字段优先、缺字段用 env 补、实例 Key 走
+    `get_raw_config()` 合并后的 `api_key`，脱敏值不认），只是不再走
+    `default_llm_instance` 指针——调用方明确点了哪个实例。不存在 / 已停用返回 None，
+    调用方回落 `resolve_default_llm` 并如实提示。纯函数，不读文件、不写 env。
+    """
+    iid = _s(instance_id)
+    if not iid:
+        return None
+    env = env_values(environ)
+    cfg = dict(config or {})
+    chosen = None
+    for inst in cfg.get("llm_instances") or []:
+        if isinstance(inst, Mapping) and _s(inst.get("id")) == iid:
+            chosen = inst
+            break
+    if chosen is None or not _enabled(chosen):
+        return None
+    provider = _s(chosen.get("provider")).lower() or env["provider"]
+    model = _s(chosen.get("model")) or env["model"]
+    base_url = _s(chosen.get("api_endpoint")) or env["base_url"]
+    raw_key = _s(chosen.get("api_key"))
+    if raw_key.startswith("***"):
+        raw_key = ""
+    api_key = raw_key or env["api_key"]
+    return DefaultLLM(provider=provider, model=model, base_url=base_url,
+                      api_key=api_key, source=SOURCE_INSTANCE, instance_id=iid,
+                      instance_name=_s(chosen.get("name")), note="session_selected")

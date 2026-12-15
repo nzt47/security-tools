@@ -11,7 +11,7 @@
  * 注：config/compress 写操作需 FLASK_API_TOKEN（401 时提示）。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, Gauge, History, Info, RefreshCw, Minimize2, X } from 'lucide-react'
+import { BookOpen, ChevronDown, Gauge, History, Info, RefreshCw, Minimize2, X } from 'lucide-react'
 import { hubGet, Loading } from '../../../pages/hub/components/ui'
 // 【P1-front 第七批】GET /api/context/status 已带 X-Envelope: v2，改用显式信封解析。
 // 【P1-front 第九批】同页两个 POST（config/compress）也已迁移，一并改用 postEnvelope。
@@ -29,8 +29,18 @@ import {
 
 import { hubHref } from '../../../workbench/hubNav';
 import { useLayoutStore } from '../../../stores/useLayoutStore';
+import { useDockStore } from '../../../stores/useDockStore';
+import { PANEL } from '../../../lib/mosaic';
 import { CompressPrefixSwitch } from './CompressPrefixSwitch';
+import { CONTEXT_DESIGN_DOCS } from './contextDesignDocs';
 import { Button, ModalBase, Notice, Select, Slider } from '@/components/ui';
+
+/** 在右坞「文档」查看器打开一篇仓库文档（DSH 方式） */
+function openDocInDock(path: string) {
+  // 右坞默认打开；若用户收起了它，先插回布局树（幂等）
+  useLayoutStore.getState().showPanel(PANEL.CODE)
+  useDockStore.getState().openDoc(path)
+}
 
 interface CtxStatus {
   /** 【2026-11-29】后端回显"这份读数属于哪个会话"（未传 ?session_id= 时是后端 current） */
@@ -789,7 +799,7 @@ export function ContextManagerBar() {
           : `${Math.round(ms)} ms`
 
   return (
-    <div className="border-t border-slate-800 bg-slate-900/40">
+    <div className="border-t border-slate-800 bg-slate-900">
       {/* 折叠条（2026-11-29 Owner 定稿的三组读数，无滑块）：
           会话 X 轮 X 步 · X tok/s ｜ Token X M tok · 缓存命中 X% ｜ 上下文 X k/X k · X%
           明细（系统提示词 / 工具定义 / 对话消息）仍在「上下文」的悬浮说明里。 */}
@@ -869,7 +879,7 @@ export function ContextManagerBar() {
       {expanded && (
         <div className="space-y-3 border-t border-slate-800/70 px-4 py-3">
           {error && <div className="text-caption text-red-400">状态加载失败：{error}</div>}
-          {msg && <div className="rounded-md border border-slate-700 bg-slate-800/60 px-2.5 py-1.5 text-caption text-cyan-400">{msg}</div>}
+          {msg && <div className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-caption text-cyan-400">{msg}</div>}
           {!status ? <Loading text="加载上下文状态…" /> : (
             <>
               {/* ── DeepSeek Harness 同构读数（2026-10-14）──────────────────────
@@ -885,7 +895,7 @@ export function ContextManagerBar() {
                   进程内事件环，MemoryManager._execute_compression（唯一真实执行点）写，
                   手动/自动同一口径。 */}
               <div
-                className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption"
+                className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-caption"
                 data-testid="compaction-recent"
               >
                 {/* 【2026-12-10】压缩类三件事收进同一张卡片：按下去压什么（手动压缩）、
@@ -1000,7 +1010,7 @@ export function ContextManagerBar() {
                     rows: contextRows,
                   },
                 ] as { title: string; summary?: string; rows: [string, string][]; footnote?: string }[]).map((g) => (
-                  <div key={g.title} data-testid={`card-${g.title}`} className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2">
+                  <div key={g.title} data-testid={`card-${g.title}`} className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2">
                     <div className="mb-1 flex items-baseline justify-between gap-2">
                       <span className="text-micro font-medium text-cyan-300">{g.title}</span>
                       {g.summary && <span className="shrink-0 text-micro text-slate-500" data-testid={`card-summary-${g.title}`}>{g.summary}</span>}
@@ -1022,7 +1032,7 @@ export function ContextManagerBar() {
                   数据来自 /api/context/status 的 context_policy / context_policy_shadow / compaction_metrics；
                   取不到一律 —（不伪造 0 / 不伪造阈值）。 */}
               <div
-                className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption"
+                className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-caption"
                 data-testid="context-policy"
               >
                 <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -1050,6 +1060,57 @@ export function ContextManagerBar() {
                 </div>
                 <div className="mt-1 text-micro leading-relaxed text-slate-500" data-testid="policy-note">
                   {policyNote}
+                </div>
+              </div>
+
+              {/* 【2026-12-15 Owner】上下文组装 / 管理 / 控制设计文档（多放几篇 + 详细说明）。
+                  链接不在浏览器新标签跳走，而是「在右坞打开」——右坞切到文档 Tab 并用 Markdown 渲染
+                  （与 DSH 的文档打开方式一致）。文档原文在仓库 docs/ 下，可随版本追溯。 */}
+              <div
+                className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-caption"
+                data-testid="context-design-docs"
+              >
+                <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                  <span className="text-micro font-medium text-cyan-300">设计文档 · 上下文的组装 / 管理 / 控制</span>
+                  <span className="ml-auto text-micro text-slate-600">点「在右坞打开」直接阅读原文</span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {CONTEXT_DESIGN_DOCS.map((doc) => (
+                    <div
+                      key={doc.path}
+                      className="flex flex-col rounded-md border border-slate-800 bg-slate-950 px-2.5 py-2"
+                      data-testid={`context-doc-${doc.path}`}
+                    >
+                      <div className="mb-0.5 flex items-start gap-1.5">
+                        <span className="text-caption font-medium text-slate-200">{doc.title}</span>
+                        <span className="ml-auto shrink-0 rounded-sm border border-slate-700 px-1 text-micro text-slate-500">
+                          {doc.tag}
+                        </span>
+                      </div>
+                      <p className="mb-1 text-micro leading-relaxed text-slate-400">{doc.summary}</p>
+                      <ul className="mb-1.5 list-disc space-y-0.5 pl-4 text-micro leading-relaxed text-slate-500">
+                        {doc.points.map((point) => (
+                          <li key={point}>{point}</li>
+                        ))}
+                      </ul>
+                      <div className="mt-auto">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="default"
+                          onClick={() => openDocInDock(doc.path)}
+                          aria-label={`在右坞打开文档：${doc.title}`}
+                          hint={`在右坞打开《${doc.title}》（${doc.path}）`}
+                        >
+                          <BookOpen size={11} /> 在右坞打开
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-1.5 text-micro leading-relaxed text-slate-500">
+                  这些文档是上下文重构的「事实 → 差距 → 设计 → 实施 → 验证」全链路记录；
+                  右坞文档查看器按文件路径只读打开，不修改原文（同 DSH 的右侧文档预览）。
                 </div>
               </div>
 
@@ -1143,7 +1204,7 @@ export function ContextManagerBar() {
                   { l: '单次发送', hint: '单条消息最大 token —— 超限只告警，不截断原文', val: localSend ?? status.per_message_send_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalSend(v); scheduleSave({ per_message_send_limit: v }) } },
                   { l: '单次回复', hint: '单次回复的 max_tokens（真实生效，受模型能力约束）', val: localRecv ?? status.per_message_recv_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalRecv(v); scheduleSave({ per_message_recv_limit: v }) } },
                 ].map((s) => (
-                  <div key={s.l} className="rounded-lg border border-slate-800 bg-slate-900/50 px-2.5 py-2">
+                  <div key={s.l} className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2">
                     <div className="mb-1 flex items-center justify-between">
                       <span className="text-micro text-slate-500">{s.l}</span>
                       <span className="font-mono text-caption text-cyan-400">{fmt(s.val)}</span>
@@ -1243,7 +1304,7 @@ export function ContextManagerBar() {
                   bodyClassName="space-y-2"
                 >
                 <div className="text-caption leading-relaxed text-slate-300">
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">① 异步后台压缩</span>：每次对话后检查 token 总量；
                     触发阈值旧口径 <b className="text-slate-100">{Math.round(status.compress_threshold * 100)}%</b>
                     （当前窗口策略 <b className="text-slate-100">{policyModeText}</b>；只有 on 会改用 L1/L2 减法阈值）。
@@ -1253,25 +1314,25 @@ export function ContextManagerBar() {
                     压缩<b className="text-slate-100">不会降低水位</b>（消息不删，只并进摘要），
                     所以两次压缩之间正文需再长 10% 才会触发第二次 —— 否则过了阈值会每条消息压一次。
                   </div>
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">② 三级水位预警</span>：
                     🟢 &lt;60% 正常 · 🟡 60%~80% 接近阈值 · 🔴 ≥80% 即将溢出。
                   </div>
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">③ 摘要退化检测</span>：每次压缩都会损失细节，
                     <b className="text-slate-100">累计压缩 ≥3 次</b>质量开始下降、<b className="text-slate-100">≥5 次</b>退化明显；
                     判据用的是<b className="text-slate-100">累计值</b>（退化是累积效应，与当前占用无关），
                     故可能「占用很低但成因显示摘要退化」。
                   </div>
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">④ System Prompt 预算保护</span>：System prompt 有
                     <b className="text-slate-100"> 10000 tokens</b> 的预算上限，超限时自动截断工具状态列表，保证核心指令完整。
                   </div>
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">⑤ 主动丢弃</span>：即使压缩后仍超限，系统会从
                     <b className="text-slate-100">最旧的非摘要消息</b>开始丢弃，直到满足 token_limit。
                   </div>
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">⑥ 窗口策略（2026-12 重构）</span>：阈值不拍百分比 —— 由窗口 W 减去输出预留 O、压缩预算 C、安全垫 S 推导
                     <b className="text-slate-100"> L1/L2/L3/hard </b>
                     （见「窗口策略」卡）。当前模式 <b className="text-slate-100">{policyModeText}</b>：
@@ -1281,7 +1342,7 @@ export function ContextManagerBar() {
                     <b className="text-slate-100">L3 换会话</b>目前只出判定、尚未自动执行。
                     压缩结果会落盘（成功/失败/节省率，重启不丢）；<b className="text-slate-100">L0 工具预算</b>默认关（开启后工具 schema 按窗口 18% 裁剪，受保护工具不裁）。
                   </div>
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">⑦ 摘要保留（v2）</span>：摘要要求六项硬清单（目标/验收/禁止、已确认事实与来源、进度/已改/测试、未完成与真正阻塞、
                     必须精确的 ID/接口/路径/参数、下一步）+ <b className="text-slate-100">任务状态卡</b>；
                     代码还会确定性追加 <b className="text-slate-100">ctx-keep 保留块</b>（用户明确要求记住的内容 + 实体），不依赖模型记性。
@@ -1309,7 +1370,7 @@ export function ContextManagerBar() {
                 >
 
                   {/* ① 本机的真实数值（全部来自后端读数，不写死） */}
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
                     <span className="text-cyan-400">① 现在生效的窗口</span>：
                     <b className="text-slate-100"> {fmt(status.token_limit)}</b> tok
                     （来源 <span className="font-mono text-slate-400">{status.token_limit_source ?? '-'}</span>
@@ -1333,7 +1394,7 @@ export function ContextManagerBar() {
                   </div>
 
                   {/* ② 按任务的建议起点（通用经验值，**不是本机配置**） */}
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
                     <div className="text-cyan-400">② 按任务类型的建议起点（通用经验，不是本机配置）</div>
                     <div className="mt-1 space-y-0.5">
                       {[
@@ -1356,7 +1417,7 @@ export function ContextManagerBar() {
                   </div>
 
                   {/* ③ 工程要点（都对着本机的实测数字写） */}
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
                     <div className="text-cyan-400">③ 工程要点（对我们意味着什么）</div>
                     <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-400">
                       <li>
@@ -1380,7 +1441,7 @@ export function ContextManagerBar() {
                   </div>
 
                   {/* ④ 分身：已经做了（2026-11-15）—— 给出**各分身窗口一览**（读 /api/agent-lines，不手抄） */}
-                  <div className="rounded-md border border-slate-800/80 bg-slate-900/40 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
                     <span className="text-cyan-400">④ 按智能体分身分窗（已支持）</span>：每个分身档案带
                     <b className="text-slate-100"> context_window_tokens</b>，切激活主线即换默认。各分身当前声明值：
                     {lines.length === 0 ? (
@@ -1500,7 +1561,7 @@ export function ContextManagerBar() {
                                   key={v.version}
                                   variant="ghost"
                                   size="xs"
-                                  className={`w-full justify-start ${selected ? 'bg-slate-800/70' : ''}`}
+                                  className={`w-full justify-start ${selected ? 'bg-slate-800' : ''}`}
                                   onClick={() => loadVersion(v.version)}
                                   aria-pressed={selected}
                                   title={v.preview || `v${v.version}`}
@@ -1520,7 +1581,7 @@ export function ContextManagerBar() {
                               )
                             })}
                           </div>
-                          <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption" data-testid="summary-version-detail">
+                          <div className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-caption" data-testid="summary-version-detail">
                             {versionDetail ? (
                               <>
                                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-micro text-slate-500">
@@ -1579,7 +1640,7 @@ export function ContextManagerBar() {
                         </div>
                       )}
                       {diffAsked && (
-                        <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2 text-caption" data-testid="summary-diff">
+                        <div className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-caption" data-testid="summary-diff">
                           <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-micro text-slate-500">
                             <span>
                               对比 v{diffAsked.from} → v{diffAsked.to}

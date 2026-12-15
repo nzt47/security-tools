@@ -427,7 +427,8 @@ class LLMService:
     def chat_stream(self, messages: list[dict], system_prompt: str = "",
                     max_tokens: int = 1024, temperature: float = 0.7,
                     on_tool_call=None, tools: list | None = None,
-                    on_reasoning=None):
+                    on_reasoning=None, reasoning_effort: Optional[str] = None,
+                    extra_body: Optional[dict] = None):
         """流式对话生成（生成器，逐 chunk 产出文本增量）
 
         用于 SSE 流式输出场景：前端逐块渲染。
@@ -446,6 +447,10 @@ class LLMService:
             on_reasoning: 可选回调 fn(reasoning_delta)——DeepSeek thinking 模式下逐段
                 产出推理内容（思考过程）。**additive**：不传时行为与既有完全一致
                 （推理内容仍只用于工具调用回传）。
+            reasoning_effort: 可选推理强度（DeepSeek Chat Completions 的 `low/high/max`；
+                2026-12-15 会话级「推理等级」选择器）。不传 = 旧行为（走上游默认）。
+            extra_body: 可选 OpenAI SDK ``extra_body``（如 `{"thinking": {"type":
+                "disabled"}}`）；不传 = 旧行为。
 
         Yields:
             str: 每次产出的文本增量（可为空串）
@@ -487,6 +492,10 @@ class LLMService:
             )
             if tools:
                 create_kwargs["tools"] = tools
+            if reasoning_effort:
+                create_kwargs["reasoning_effort"] = str(reasoning_effort)
+            if extra_body:
+                create_kwargs["extra_body"] = extra_body
             # ── F3-2：流式请求也要 usage（成本/缓存可观测性） ──────────────────
             # 【实测·本端点 https://api.deepseek.com/v1（原始 chunk 见 F3-2.md §1）】
             #   ① 不带本参数时，**最后一个 chunk 也已经带 usage**（choices 非空、

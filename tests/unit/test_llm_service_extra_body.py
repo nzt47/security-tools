@@ -64,3 +64,55 @@ def test_content_为_None_返回空串():
     recorder: dict = {}
     svc = _service(recorder, None)
     assert svc.chat([{"role": "user", "content": "hi"}], max_tokens=50) == ""
+
+
+class _FakeStreamClient:
+    """最小流式替身：记录 create 入参，回放一块 content。"""
+
+    def __init__(self, recorder: dict):
+        self.chat = types.SimpleNamespace(
+            completions=types.SimpleNamespace(create=self._create))
+        self._recorder = recorder
+
+    def _create(self, **kwargs):
+        self._recorder.update(kwargs)
+        delta = types.SimpleNamespace(content="hi", tool_calls=None, reasoning_content=None)
+        choice = types.SimpleNamespace(delta=delta, finish_reason="stop")
+        return iter([types.SimpleNamespace(choices=[choice])])
+
+
+def _stream_service(recorder: dict):
+    import memory.llm_service as M
+
+    svc = M.LLMService(provider="deepseek", api_key=_VALID_KEY, model="deepseek-flash")
+    svc._client = _FakeStreamClient(recorder)
+    return svc
+
+
+def test_chat_stream_透传_推理等级与_extra_body():
+    """2026-12-15 会话级推理等级：reasoning_effort + thinking 开关必须到上游请求体。"""
+    recorder: dict = {}
+    svc = _stream_service(recorder)
+    out = list(svc.chat_stream(
+        [{"role": "user", "content": "hi"}], max_tokens=50,
+        reasoning_effort="max", extra_body={"thinking": {"type": "enabled"}}))
+    assert out == ["hi"]
+    assert recorder["reasoning_effort"] == "max"
+    assert recorder["extra_body"] == {"thinking": {"type": "enabled"}}
+
+
+def test_chat_stream_未传推理等级时不下发该键():
+    recorder: dict = {}
+    svc = _stream_service(recorder)
+    assert list(svc.chat_stream([{"role": "user", "content": "hi"}], max_tokens=50)) == ["hi"]
+    assert "reasoning_effort" not in recorder and "extra_body" not in recorder
+
+
+def test_chat_stream_关闭思考用_extra_body():
+    recorder: dict = {}
+    svc = _stream_service(recorder)
+    assert list(svc.chat_stream(
+        [{"role": "user", "content": "hi"}], max_tokens=50,
+        extra_body={"thinking": {"type": "disabled"}})) == ["hi"]
+    assert recorder["extra_body"] == {"thinking": {"type": "disabled"}}
+    assert "reasoning_effort" not in recorder

@@ -54,6 +54,10 @@ describe('SessionLineMenu · 会话主线', () => {
     render(<SessionLineMenu sessionId="sess-1" line={null} messageCount={0} />)
     const btn = screen.getByRole('button', { name: '主线：跟随全局' })
     expect(btn).toBeTruthy()
+    // 2026-12-15：原来误用 size="sm"（h-8）比同排「智能体/子代理/更多」等 xs（h-6）大一号；
+    // 封装本身没问题，是调用点传错档。这里锁住同档，防止回退。
+    expect(btn.className).toContain('h-6')
+    expect(btn.className).not.toContain('h-8')
     fireEvent.click(btn)
     expect(await screen.findByText(/全局激活主线/)).toBeTruthy()
     // 端点必须按裸 JSON 取（/api/agent-lines），且**只**打一次

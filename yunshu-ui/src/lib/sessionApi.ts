@@ -32,6 +32,7 @@ import {
   sessionProject,
   sessionAgent,
   sessionLine,
+  sessionLlm,
   projectById,
 } from '@/api/endpoints';
 
@@ -88,6 +89,38 @@ export interface ProjectRemoveResult {
 export interface SessionListResponse {
   sessions: SessionMeta[];
   current_id: string | null;
+}
+
+/** 模型选择器里的一条 LLM 实例（不含任何密钥） */
+export interface LlmInstanceOption {
+  id: string;
+  name: string;
+  provider?: string;
+  model?: string;
+  enabled?: boolean;
+  is_default?: boolean;
+}
+
+/** 会话级模型 / 推理等级状态（GET/PUT /api/sessions/<id>/llm） */
+export interface SessionLlmState {
+  ok: boolean;
+  session_id: string;
+  /** 会话显式选择的实例；null = 跟随全局默认 */
+  instance_id: string | null;
+  /** 会话显式选择的推理等级；null = 跟随模型默认 */
+  reasoning_effort: string | null;
+  effective?: {
+    source?: string;
+    provider?: string;
+    model?: string;
+    instance_id?: string;
+    instance_name?: string;
+    note?: string;
+  };
+  instances?: LlmInstanceOption[];
+  effort_options?: { id: string | null; name: string; hint?: string }[];
+  default_instance_id?: string | null;
+  warning?: string;
 }
 
 export interface WorkspaceEntry {
@@ -175,6 +208,13 @@ export const sessionApi = {
       sessionLine(id),
       { method: 'PUT', body: { line } },
     ),
+
+  /** 本会话模型实例 / 推理等级（只读；含可用实例列表与生效值） */
+  getLlm: (id: string) => request<SessionLlmState>(sessionLlm(id)),
+
+  /** 设置本会话模型实例 / 推理等级（部分更新；null = 跟随默认） */
+  setLlm: (id: string, patch: { instance_id?: string | null; reasoning_effort?: string | null }) =>
+    request<SessionLlmState>(sessionLlm(id), { method: 'PUT', body: patch }),
 
   /** 删除会话（后端同时删除会话目录与工作空间） */
   remove: (id: string) =>

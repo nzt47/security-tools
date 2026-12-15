@@ -29,6 +29,7 @@ vi.mock('../../../pages/hub/components/ui', async (importOriginal) => {
 import { ContextManagerBar } from './ContextManagerBar'
 import { CONTEXT_SUMMARY_VERSIONS_RESTORE } from '@/api/endpoints'
 import { useLayoutStore } from '../../../stores/useLayoutStore'
+import { useDockStore } from '../../../stores/useDockStore'
 
 beforeEach(() => {
   // 展开状态持久化在 LocalStorage（见组件 STORAGE_KEY）⇒ 用例间必须隔离，
@@ -36,6 +37,7 @@ beforeEach(() => {
   localStorage.clear()
   // 当前选中会话也是全局 store：不重置会把上一个用例的会话漏给下一个
   useLayoutStore.setState({ activeSessionId: null } as never)
+  useDockStore.setState({ docPath: null, docRequestId: 0 })
   envMock.mockResolvedValue({
     // 【2026-11-09】current_tokens 的语义改成「最近 200 条正文」（与压缩触发同源），
     // 会话累计单列 session_total_tokens。
@@ -1028,5 +1030,30 @@ describe('ContextManagerBar · 窗口策略与观察（2026-12-15 重构）', ()
     expect(body).toContain('⑦ 摘要保留（v2）')
     expect(body).toContain('ctx-keep')
   })
-})
 
+  it('设计文档卡：展开后列出多篇上下文设计文档（带详细摘要），板面不透明', async () => {
+    render(<ContextManagerBar />)
+    expand()
+    const box = await screen.findByTestId('context-design-docs')
+    expect(box.textContent).toContain('Phase 0 · 现状事实清单')
+    expect(box.textContent).toContain('Phase 2 · 会话任务管理机制设计')
+    expect(box.textContent).toContain('E0-2 · 大输出 Spill / read_spill 设计')
+    expect(screen.getAllByRole('button', { name: /在右坞打开文档/ }).length).toBeGreaterThanOrEqual(8)
+    // 板面不透明：根容器与卡片不带 /xx 透明底
+    const toggle = document.querySelector('button[aria-label="点击展开/折叠上下文监视器"]') as HTMLElement
+    const root = toggle.parentElement as HTMLElement
+    expect(root.className).toContain('bg-slate-900')
+    expect(root.className).not.toMatch(/bg-slate-[0-9]+\//)
+    expect(box.className).toContain('bg-slate-900')
+  })
+
+  it('点「在右坞打开」：写入右坞文档请求并确保右坞面板在布局里', async () => {
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByTestId('context-design-docs')
+    fireEvent.click(screen.getByRole('button', { name: '在右坞打开文档：Phase 0 · 现状事实清单' }))
+    expect(useDockStore.getState().docPath).toBe('docs/context_engineering/00_phase0_现状事实清单.md')
+    expect(useDockStore.getState().docRequestId).toBe(1)
+    expect(JSON.stringify(useLayoutStore.getState().layout)).toContain('"code"')
+  })
+})

@@ -19,6 +19,8 @@ import { getEnvelope } from '@/api/envelope'
 import { hubGet, hubPost } from '../../../pages/hub/components/ui'
 import { Button, Input, Select, Tabs } from '@/components/ui'
 import { getApiToken } from '@/lib/apiToken'
+import { useDockStore } from '../../../stores/useDockStore'
+import { Markdown } from '../chat/Markdown'
 import {
   FILESYSTEM_LIST,
   FILESYSTEM_READ,
@@ -90,6 +92,12 @@ function Hint({ children }: { children: ReactNode }) {
 export function DockPanel() {
   // 【2026-11-19】默认落在「终端」（Owner：右坞默认打开、显示终端的实时活动）
   const [tab, setTab] = useState<DockTab>('terminal')
+  // 【2026-12-15】其它面板（上下文监视器的设计文档）要求右坞打开某篇文档 ⇒
+  // 切到「文档」Tab；DocsPane 自己监听 docPath 加载文件（首次挂载 requestId=0 不变）。
+  const docRequestId = useDockStore((s) => s.docRequestId)
+  useEffect(() => {
+    if (docRequestId > 0) setTab('docs')
+  }, [docRequestId])
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-950/40">
@@ -123,6 +131,10 @@ function DocsPane() {
   const [file, setFile] = useState<{ path: string; content: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const requestedDoc = useDockStore((s) => s.docPath)
+  const docRequestId = useDockStore((s) => s.docRequestId)
+  const handledRequest = useRef(0)
+  const initialLoaded = useRef(false)
 
   const loadDir = useCallback(async (dir: string) => {
     setLoading(true)
@@ -147,12 +159,8 @@ function DocsPane() {
     }
   }, [])
 
-  useEffect(() => {
-    void loadDir(DOC_ROOT)
-  }, [loadDir])
-
-  const open = async (name: string) => {
-    const full = `${path}/${name}`
+  /** 按完整路径读取文件（支持 docs/ 下任意目录：设计文档可直接从上下文监视器打开） */
+  const openFull = useCallback(async (full: string) => {
     setLoading(true)
     setError('')
     try {
@@ -167,12 +175,34 @@ function DocsPane() {
     } finally {
       setLoading(false)
     }
+  }, [])
+
+  useEffect(() => {
+    // 外部请求打开文档（上下文监视器的设计文档链接 → 右坞）：
+    // 以 requestId 去重；同一篇再次点击也会重新拉取。
+    if (requestedDoc && docRequestId !== handledRequest.current) {
+      handledRequest.current = docRequestId
+      initialLoaded.current = true
+      const dir = requestedDoc.replace(/\/[^/]+$/, '') || DOC_ROOT
+      setPath(dir)
+      setItems([])
+      void openFull(requestedDoc)
+      return
+    }
+    if (!initialLoaded.current) {
+      initialLoaded.current = true
+      void loadDir(DOC_ROOT)
+    }
+  }, [requestedDoc, docRequestId, openFull, loadDir])
+
+  const open = async (name: string) => {
+    await openFull(`${path}/${name}`)
   }
 
   return (
     <Pane>
       <Hint>
-        只读浏览 <code className="text-slate-400">docs/zh</code>；点目录进入、点 .md 查看正文。
+        只读浏览 <code className="text-slate-400">docs/zh</code>；从上下文监视器等处打开的文档也在这里显示（Markdown 渲染）。点目录进入、点 .md 查看正文。
       </Hint>
       <div className="flex shrink-0 items-center gap-1 border-b border-slate-800/60 px-2 py-1">
         <Button variant="default" size="xs" onClick={() => void loadDir(DOC_ROOT)} hint="回到 docs/zh">
@@ -197,9 +227,9 @@ function DocsPane() {
             <div className="mb-1 truncate font-mono text-micro text-cyan-300" title={file.path}>
               {file.path}
             </div>
-            <pre className="m-0 whitespace-pre-wrap break-words text-caption leading-relaxed text-slate-300">
-              {file.content}
-            </pre>
+            <div className="text-caption leading-relaxed text-slate-300" data-testid="dock-doc-body">
+              <Markdown content={file.content} />
+            </div>
           </div>
         ) : items.length === 0 && !loading ? (
           <p className="px-2 py-3 text-center text-caption text-slate-500">目录为空</p>

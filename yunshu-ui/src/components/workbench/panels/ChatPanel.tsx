@@ -23,6 +23,7 @@ import { WorkDetailMenu } from '../chat/WorkDetailMenu';
 import { countTurns } from '../chat/turnCount';
 import { ChatModeMenu } from '../chat/ChatModeMenu';
 import { PermissionModeMenu } from '../chat/PermissionModeMenu';
+import { SessionLlmMenus } from '../chat/SessionLlmMenus';
 import { QueueDock } from '../chat/QueueDock';
 import { ApprovalPrompt } from '../chat/ApprovalPrompt';
 // E1-1 计划模式：卡片只嵌在会话页（不新增页面/叶子 ⇒ 深链不变）
@@ -593,6 +594,10 @@ export function ChatPanel() {
               <Badge tone="warning" size="sm" data-testid="plan-pending-badge">待批</Badge>
             )}
           </Button>
+          {/* 模型选择 + 推理等级（2026-12-15 Owner：取代页头「LLM 自检」；与「计划」同一行靠右，DSH 同款） */}
+          <div className="ml-auto flex items-center gap-2">
+            <SessionLlmMenus sessionId={activeSessionId ?? null} />
+          </div>
         </div>
         <MessageInput
           value={input}

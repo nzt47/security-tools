@@ -167,3 +167,38 @@ class TestApplyToApp:
         mgr.apply_to_app(app)
         if app.calls:
             assert "prefer_env" not in app.calls[0]
+
+
+class TestResolveInstance:
+    """2026-12-15 会话级模型选择：指定实例解析与默认口径同源，不静默换模型。"""
+
+    def test_指定实例返回该实例的字段与密钥(self):
+        pro = _inst(id="i2", name="pro", model="deepseek-v4-pro",
+                    api_key="sk-pro-222222")
+        cfg = _cfg(instances=[_inst(), pro])
+        r = D.resolve_instance_llm("i2", cfg, ENV)
+        assert r is not None and r.source == D.SOURCE_INSTANCE
+        assert r.instance_id == "i2" and r.instance_name == "pro"
+        assert r.model == "deepseek-v4-pro" and r.api_key == "sk-pro-222222"
+        assert r.note == "session_selected"
+
+    def test_实例不存在或停用返回None(self):
+        cfg = _cfg(instances=[_inst(), _inst(id="off", name="off", enabled=False)])
+        assert D.resolve_instance_llm("nope", cfg, ENV) is None
+        assert D.resolve_instance_llm("off", cfg, ENV) is None
+        assert D.resolve_instance_llm("", cfg, ENV) is None
+
+    def test_脱敏密钥回落env且公开投影不含密钥(self):
+        cfg = _cfg(instances=[_inst(id="i1", api_key="***1111")])
+        r = D.resolve_instance_llm("i1", cfg, ENV)
+        assert r is not None and r.api_key == "sk-env-generic-000000"
+        assert "sk-" not in json.dumps(r.to_public_dict(), ensure_ascii=False)
+
+    def test_半配实例由env补缺(self):
+        cfg = {"llm_instances": [{"id": "i1", "name": "半配", "enabled": True,
+                                  "api_key": "sk-i1-444444"}]}
+        env = {"LLM_MODEL": "deepseek-chat", "LLM_BASE_URL": "https://gw/v1"}
+        r = D.resolve_instance_llm("i1", cfg, env)
+        assert r is not None
+        assert r.model == "deepseek-chat" and r.base_url == "https://gw/v1"
+        assert r.api_key == "sk-i1-444444"

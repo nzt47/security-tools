@@ -238,6 +238,8 @@ export const sessionProject = (id: string) => `/api/sessions/${encodeURIComponen
 export const sessionAgent = (id: string) => `/api/sessions/${encodeURIComponent(id)}/agent`;
 // 【2026-12-12】会话级主线（只影响装配：prompt 片段 / 工具排序与上限 / 记忆 topics / 窗口默认）
 export const sessionLine = (id: string) => `/api/sessions/${encodeURIComponent(id)}/line`;
+/** 会话级模型实例 / 推理等级（GET 读 / PUT 写；2026-12-15 DSH 同款选择器） */
+export const sessionLlm = (id: string) => `/api/sessions/${encodeURIComponent(id)}/llm`;
 
 // ═══════════════════════════════════════════════════════════════
 //  计划模式（/api/plan-mode/*，E1-1）

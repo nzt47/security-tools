@@ -9,6 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useDockStore } from '../../../stores/useDockStore'
 
 const { DockPanel, formatActivityClock } = await import('./DockPanel')
 
@@ -113,6 +114,7 @@ describe('DockPanel · 右侧可切换边栏', () => {
     cleanup()
     vi.unstubAllGlobals()
     localStorage.clear()
+    useDockStore.setState({ docPath: null, docRequestId: 0 })
   })
 
   it('默认落在「终端 · 实时活动」（2026-11-19 起右坞默认打开并看审计链尾部）', () => {
@@ -146,7 +148,19 @@ describe('DockPanel · 右侧可切换边栏', () => {
     fireEvent.click(screen.getByRole('tab', { name: /文档/ }))
     await waitFor(() => expect(screen.getByText('a.md')).toBeInTheDocument())
     fireEvent.click(screen.getByText('a.md'))
-    await waitFor(() => expect(screen.getByText(/# 文档正文/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('文档正文')).toBeInTheDocument())
+  })
+
+  it('外部请求打开文档：切到文档 Tab、按路径加载并按 Markdown 渲染（右坞方式）', async () => {
+    const fn = installFetch()
+    useDockStore.getState().openDoc('docs/context_engineering/02_phase2_设计.md')
+    render(<DockPanel />)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /文档/ })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(screen.getByText('文档正文')).toBeInTheDocument())
+    const readCall = fn.mock.calls.find(([u]) => String(u).includes('/api/filesystem/read'))
+    expect(readCall).toBeTruthy()
+    const body = JSON.parse(String((readCall![1] as RequestInit).body))
+    expect(body.path).toBe('docs/context_engineering/02_phase2_设计.md')
   })
 
   it('浏览器 Tab：拒绝 javascript: 等非 http(s) 地址（不渲染 iframe）', () => {

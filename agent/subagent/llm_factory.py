@@ -138,7 +138,10 @@ class TemperaturePinnedLLM:
                                 max_tokens=max_tokens, temperature=self._temperature)
 
     def chat_stream(self, messages: Any, system_prompt: str = "",
-                    max_tokens: int = 1024, temperature: float = 0.7) -> Any:
+                    max_tokens: int = 1024, temperature: float = 0.7,
+                    on_tool_call: Any = None, tools: Any = None,
+                    on_reasoning: Any = None, reasoning_effort: Optional[str] = None,
+                    extra_body: Optional[dict] = None) -> Any:
         """流式对话：同样只把温度钉住
 
         【为什么**不**收 `**kw` 转发】本仓的关键字参数冲突扫描（`scripts/scan_kwarg_conflicts.py`，
@@ -147,9 +150,14 @@ class TemperaturePinnedLLM:
         本包装只需要钉温度一个参数，故**只声明已知形参、不转发未知 kwargs** —— 少一个转发点，
         就少一处"上游加参数时这里悄悄炸"的地方（实测该模式被扫描器拦下）。
         """
-        return self._inner.chat_stream(messages, system_prompt=system_prompt,
-                                       max_tokens=max_tokens,
-                                       temperature=self._temperature)
+        # 【2026-12-15】补齐工具/推理透传：工作台流式调用始终带 tools/on_tool_call，
+        # 会话级「推理等级」还要带 reasoning_effort/extra_body。原来只声明 temperature，
+        # 一旦分身配了 llm_temperature 包装器，chat_stream(tools=...) 会直接 TypeError。
+        return self._inner.chat_stream(
+            messages, system_prompt=system_prompt, max_tokens=max_tokens,
+            temperature=self._temperature, on_tool_call=on_tool_call, tools=tools,
+            on_reasoning=on_reasoning, reasoning_effort=reasoning_effort,
+            extra_body=extra_body)
 
     def __getattr__(self, name: str) -> Any:
         # 只在实例属性找不到时走到这里（_inner / _temperature 是实例属性，不会递归）

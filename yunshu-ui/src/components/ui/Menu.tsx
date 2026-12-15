@@ -61,7 +61,7 @@ export function MenuPanel({
   className,
   children,
 }: MenuPanelProps) {
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
   // 定位：按锚点算 fixed 坐标，并夹在视口内（右边/下边不溢出）
@@ -72,8 +72,16 @@ export function MenuPanel({
       const margin = 8
       let left = align === 'right' ? a.right - width : a.left
       left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - width - margin))
-      const top = Math.min(a.bottom + offset, Math.max(margin, window.innerHeight - 120))
-      setPos({ top, left })
+      // 【2026-12-15】输入区工具栏靠近视口底部：下方空间不够且上方更大时**向上翻**
+      // （模型选择 / 推理等级菜单就在输入区；否则会被裁到视口外）。
+      const below = window.innerHeight - a.bottom - offset - margin
+      const above = a.top - offset - margin
+      if (below < 280 && above > below) {
+        setPos({ left, bottom: window.innerHeight - a.top + offset })
+      } else {
+        const top = Math.min(a.bottom + offset, Math.max(margin, window.innerHeight - 120))
+        setPos({ top, left })
+      }
     }
     place()
     window.addEventListener('resize', onClose)
@@ -108,7 +116,7 @@ export function MenuPanel({
       ref={panelRef}
       role="menu"
       aria-label={label}
-      style={{ position: 'fixed', top: pos.top, left: pos.left, width }}
+      style={{ position: 'fixed', left: pos.left, width, ...(pos.top != null ? { top: pos.top } : { bottom: pos.bottom }) }}
       className={cn(
         'z-[80] rounded-xl border border-border bg-card p-2 text-body text-card-foreground shadow-card',
         className,

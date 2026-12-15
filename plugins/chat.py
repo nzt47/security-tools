@@ -885,6 +885,115 @@ def api_sessions_set_line(session_id):
     return jsonify({"ok": True, "line": line})
 
 
+# ── 会话级模型 / 推理等级（2026-12-15，DSH 同款选择器）────────────────────
+_SESSION_REASONING_EFFORTS = ("off", "low", "high", "max")
+
+
+def _public_llm_instances(raw_config: dict) -> list:
+    """给模型选择器用的实例投影（不含任何密钥 / base_url / api_key）。"""
+    raw = raw_config or {}
+    default_id = str(raw.get("default_llm_instance") or "").strip()
+    out = []
+    for inst in raw.get("llm_instances") or []:
+        if not isinstance(inst, dict):
+            continue
+        iid = str(inst.get("id") or "").strip()
+        if not iid:
+            continue
+        out.append({
+            "id": iid,
+            "name": str(inst.get("name") or iid),
+            "provider": str(inst.get("provider") or ""),
+            "model": str(inst.get("model") or ""),
+            "enabled": bool(inst.get("enabled", True)),
+            "is_default": iid == default_id,
+        })
+    return out
+
+
+def _session_llm_payload(session_id: str) -> dict:
+    """会话当前模型/推理选择 + 可选项 + 生效值（唯一读口径，GET/PUT 复用）。"""
+    from app_server import _session_mgr, _network_config_mgr
+    from agent.llm_default import resolve_default_llm, resolve_instance_llm
+
+    meta = _session_mgr.get_session_metadata(session_id) or {}
+    raw = _network_config_mgr.get_raw_config() or {}
+    iid = str(meta.get("llm_instance_id") or "").strip() or None
+    effort = str(meta.get("reasoning_effort") or "").strip().lower() or None
+    default_cfg = resolve_default_llm(raw)
+    picked = resolve_instance_llm(iid, raw) if iid else None
+    effective = picked or default_cfg
+    warning = ""
+    if iid and picked is None:
+        warning = "会话所选模型实例不可用，已回退默认"
+    return {
+        "ok": True,
+        "session_id": session_id,
+        "instance_id": iid,
+        "reasoning_effort": effort,
+        "effective": effective.to_public_dict(),
+        "default_effective": default_cfg.to_public_dict(),
+        "default_instance_id": default_cfg.instance_id or None,
+        "instances": _public_llm_instances(raw),
+        "effort_options": [
+            {"id": None, "name": "默认", "hint": "跟随模型默认（当前 DeepSeek 默认 high）"},
+            {"id": "low", "name": "低", "hint": "常规/延迟敏感任务"},
+            {"id": "high", "name": "高", "hint": "大多数任务的默认平衡档"},
+            {"id": "max", "name": "最大", "hint": "最难、质量优先的任务"},
+            {"id": "off", "name": "关闭", "hint": "关闭思考模式（更省 token，适合简单任务）"},
+        ],
+        "warning": warning,
+    }
+
+
+@bp.route("/api/sessions/<session_id>/llm", methods=["GET"])
+def api_sessions_get_llm(session_id):
+    """读取本会话的模型实例 / 推理等级选择与可选模型列表。"""
+    from app_server import _session_mgr
+    if not _session_mgr.get_session(session_id):
+        return jsonify({"ok": False, "error": "会话不存在"}), 404
+    return jsonify(_session_llm_payload(session_id))
+
+
+@bp.route("/api/sessions/<session_id>/llm", methods=["PUT"])
+@_require_token
+def api_sessions_set_llm(session_id):
+    """设置会话级模型实例 / 推理等级（部分更新；null/空 = 跟随默认）。
+
+    body: {instance_id?: string|null, reasoning_effort?: 'off'|'low'|'high'|'max'|null}
+    落 session meta.json（llm_instance_id / reasoning_effort），下一次 /api/chat/stream
+    请求现读生效；实例不存在/停用或推理等级非法 → 400/404 如实报错。
+    """
+    from app_server import _session_mgr, _network_config_mgr, logger
+    if not _session_mgr.get_session(session_id):
+        return jsonify({"ok": False, "error": "会话不存在"}), 404
+    data = request.get_json(silent=True) or {}
+    fields = {}
+    if "instance_id" in data:
+        iid = str(data.get("instance_id") or "").strip() or None
+        if iid is not None:
+            raw = _network_config_mgr.get_raw_config() or {}
+            inst = next((i for i in raw.get("llm_instances") or []
+                         if isinstance(i, dict) and str(i.get("id") or "") == iid), None)
+            if inst is None:
+                return jsonify({"ok": False, "error": "模型实例不存在"}), 404
+            if not bool(inst.get("enabled", True)):
+                return jsonify({"ok": False, "error": "模型实例已停用"}), 400
+        fields["llm_instance_id"] = iid
+    if "reasoning_effort" in data:
+        effort = str(data.get("reasoning_effort") or "").strip().lower()
+        if effort in ("", "default", "none"):
+            effort = ""
+        if effort and effort not in _SESSION_REASONING_EFFORTS:
+            return jsonify({"ok": False,
+                            "error": "推理等级只支持 off / low / high / max（或空=默认）"}), 400
+        fields["reasoning_effort"] = effort or None
+    if fields:
+        _session_mgr.update_session_metadata(session_id, **fields)
+    logger.info("会话 %s LLM 选择: %s", session_id, fields or "未改动")
+    return jsonify(_session_llm_payload(session_id))
+
+
 @bp.route("/api/sessions/current", methods=["POST"])
 @_require_token
 def api_sessions_set_current():
@@ -2168,18 +2277,47 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     #   network_config 字段，**没有任何消费者** —— 界面承诺的默认模型与实际跑的不是一个。
     # 【口径只有一份】判据在 agent.llm_default.resolve_default_llm：
     #   默认 LLM 实例（enabled）→ 第一个启用实例 → .env(LLM_*) → 无（如实报错，不猜模型）。
-    from agent.llm_default import resolve_default_llm
+    from agent.llm_default import resolve_default_llm, resolve_instance_llm
+    _raw_llm_cfg = {}
     try:
         from app_server import _network_config_mgr as _ncm
-        _llm_cfg = resolve_default_llm(_ncm.get_raw_config())
+        _raw_llm_cfg = _ncm.get_raw_config()
     except Exception:  # noqa: BLE001 配置不可得 ⇒ 当"没有实例"，resolver 会回落 .env
-        _llm_cfg = resolve_default_llm({})
+        _raw_llm_cfg = {}
+    _llm_cfg = resolve_default_llm(_raw_llm_cfg)
+    # ── 会话级模型 / 推理等级（2026-12-15，DSH 同款选择器）──────────────────
+    # 存在会话 meta 里（PUT /api/sessions/<id>/llm），每次请求现读：
+    #   llm_instance_id → 指定实例（验证存在且启用；否则回退默认并记日志）
+    #   reasoning_effort → off/low/high/max（透传给 DeepSeek Chat Completions）
+    _session_llm_meta = {}
+    if session_id:
+        try:
+            from app_server import _session_mgr as _sm_llm
+            _session_llm_meta = _sm_llm.get_session_metadata(session_id) or {}
+        except Exception as _sme:  # noqa: BLE001 读不到 meta 按默认模型
+            logger.debug("[workbench][SSE] 会话模型选择读取失败（按默认）: %s", _sme)
+            _session_llm_meta = {}
+    _sel_instance_id = str(_session_llm_meta.get("llm_instance_id") or "").strip()
+    _sel_reasoning = str(_session_llm_meta.get("reasoning_effort") or "").strip().lower()
+    if _sel_reasoning not in ("off", "low", "high", "max"):
+        _sel_reasoning = ""
+    _sel_instance_applied = False
+    if _sel_instance_id:
+        _picked_llm = resolve_instance_llm(_sel_instance_id, _raw_llm_cfg)
+        if _picked_llm is not None:
+            _llm_cfg = _picked_llm
+            _sel_instance_applied = True
+        else:
+            logger.warning("[workbench][SSE] 会话所选模型实例不可用（%s），回退默认 %s",
+                           _sel_instance_id, _llm_cfg.describe())
     provider = (_llm_cfg.provider or "deepseek").strip().lower()
     api_key = _llm_cfg.api_key
     model = _llm_cfg.model or "deepseek-v4-flash"
     base_url = _llm_cfg.base_url
-    logger.info("[workbench][SSE] 默认 LLM: %s（provider=%s model=%s）",
-                _llm_cfg.describe(), provider, model)
+    logger.info("[workbench][SSE] 生效 LLM: %s（provider=%s model=%s%s%s）",
+                _llm_cfg.describe(), provider, model,
+                "; 会话实例选择" if _sel_instance_applied else "",
+                "; 推理 %s" % _sel_reasoning if _sel_reasoning else "")
 
     from memory.llm_service import LLMService
 
@@ -2340,12 +2478,18 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
             yield _sse({"type": "done"})
             return
 
-    # 会话绑定了智能体且模型解析成功 ⇒ 用该分身的实例（与具名委派端点同源）；
-    # 否则按 .env 部署配置构建母体实例（与会话未绑定智能体时逐字一致）。
-    llm = agent_llm or LLMService(
-        provider=provider, api_key=api_key, model=model,
-        timeout=60, base_url=base_url,
-    )
+    # 会话显式选了模型实例 ⇒ 会话选择优先（分身角色仍由 agent_role_prompt 注入）；
+    # 否则沿用原逻辑：绑定分身且解析成功用分身实例，未绑定按默认实例/.env 构建。
+    if _sel_instance_applied:
+        llm = LLMService(
+            provider=provider, api_key=api_key, model=model,
+            timeout=60, base_url=base_url,
+        )
+    else:
+        llm = agent_llm or LLMService(
+            provider=provider, api_key=api_key, model=model,
+            timeout=60, base_url=base_url,
+        )
     # 【2026-11-29】把会话挂到 LLM 实例上：LLM 监控的记录据此带 session_id，
     #   面板「Token 用量 / 输出速度」才能按选中会话算（此前记录恒为全局）。
     #   只用属性、不改 LLMService 签名（口径 §6：加参数要同步三处，这里不需要）。
@@ -2801,8 +2945,9 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
             _sp_digest = _hl.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()[:8]
             # 键含：模式 / 模型 / 系统提示指纹 / 工具集大小 / 问题原文。
             # 工具集大小进键：同一问题在不同工具集下答案可能不同（模型会据此决定是否调工具）。
-            _cache_key = "workbench|%s|%s|%s|%d|%s" % (
-                mode, model, _sp_digest, len(tool_defs or []), question.strip())
+            _cache_key = "workbench|%s|%s|%s|%d|%s|%s" % (
+                mode, model, _sp_digest, len(tool_defs or []),
+                _sel_reasoning or "default", question.strip())
         except Exception:  # noqa: BLE001 键构造失败 ⇒ 不缓存（不影响对话）
             _cache_key = None
 
@@ -2841,17 +2986,19 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     # on_reasoning 是 chat_stream 的**新增可选回调**（思考过程外发）。老实现 / 测试替身
     # 可能没有该形参，直接传会 TypeError 打断对话主链路 → 先探测签名，不支持就退化为
     # 「只发工具/阶段事件」（与本次改动前行为一致）。
-    def _supports_on_reasoning(fn) -> bool:
+    def _supports_stream_param(fn, name: str) -> bool:
         try:
             import inspect
             params = inspect.signature(fn).parameters
-            if "on_reasoning" in params:
+            if name in params:
                 return True
             return any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
         except (TypeError, ValueError):
             return False
 
-    _reasoning_supported = _supports_on_reasoning(getattr(llm, "chat_stream", None))
+    _reasoning_supported = _supports_stream_param(getattr(llm, "chat_stream", None), "on_reasoning")
+    _effort_supported = _supports_stream_param(getattr(llm, "chat_stream", None), "reasoning_effort")
+    _extra_body_supported = _supports_stream_param(getattr(llm, "chat_stream", None), "extra_body")
 
     _ask_raised = False   # 跨轮：ask 一提就终止（见工具循环里的同名判断）
     try:
@@ -2903,6 +3050,16 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
             )
             if _reasoning_supported:
                 stream_kwargs["on_reasoning"] = _on_reasoning
+            # 会话级推理等级（DSH 同款按钮）：off = thinking disabled；low/high/max 走
+            # DeepSeek Chat Completions 的 reasoning_effort + 显式 thinking.enabled。
+            if _sel_reasoning and _effort_supported:
+                if _sel_reasoning == "off":
+                    if _extra_body_supported:
+                        stream_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+                else:
+                    stream_kwargs["reasoning_effort"] = _sel_reasoning
+                    if _extra_body_supported:
+                        stream_kwargs["extra_body"] = {"thinking": {"type": "enabled"}}
             _llm_t0 = time.time()
             _llm_first_piece_at = None
             # 命中缓存 ⇒ 整轮不调模型，把缓存文本按片外发（下游事件/落库流程不变）
