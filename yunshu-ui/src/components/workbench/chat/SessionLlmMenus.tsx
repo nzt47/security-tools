@@ -117,13 +117,17 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
   const defaultLabel = defaultInst?.name || data?.effective?.instance_name || data?.effective?.model || '部署默认'
   const noSession = !sessionId
 
-  const groups: { provider: string; rows: LlmInstanceOption[] }[] = []
+  // 提供方按**小写去重**分组（实例里 "DeepSeek" 与 "deepseek" 是同一家，
+  // 原先大小写敏感会出现两个同名分组），分组标题用首次出现的写法。
+  const groupMap = new Map<string, { provider: string; rows: LlmInstanceOption[] }>()
   for (const inst of activeInstances) {
-    const provider = inst.provider || '默认提供方'
-    const g = groups.find((x) => x.provider === provider)
+    const provider = (inst.provider || '').trim() || '默认提供方'
+    const key = provider.toLowerCase()
+    const g = groupMap.get(key)
     if (g) g.rows.push(inst)
-    else groups.push({ provider, rows: [inst] })
+    else groupMap.set(key, { provider, rows: [inst] })
   }
+  const groups = Array.from(groupMap.values())
 
   return (
     <>
