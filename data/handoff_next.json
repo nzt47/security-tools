@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-15T12:27:16+0800",
+ "updated_at": "2026-12-15T21:38:00+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2314,11 +2314,11 @@
   },
   {
    "id": "context-in-turn-tool-budget",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "工作台单轮 40 次工具循环没有轮内上下文累计预算",
    "criteria": "spill(100KB)/pruner(32K 字符) 仍生效，但一轮内最多 40 次工具结果累加，无轮内 token 检查/折叠；小窗口线可能一轮撑爆。",
-   "next": "在 plugins/chat.py 工具循环每轮估算 loop_messages tokens，超 L1 时把旧工具结果折叠为占位（保留最近 3–4 个）；复用 window_policy 阈值。"
+   "next": "在 plugins/chat.py 工具循环每轮估算 loop_messages tokens，超 L1 时把旧工具结果折叠为占位（保留最近 3–4 个）；复用 window_policy 阈值。 【2026-12-15 已完成】agent/context/in_turn_budget.py（off/shadow/on；阈值复用 window_policy L1；保留最近 CP_IN_TURN_TOOL_KEEP_RECENT=4 条；超阈值折叠较早 tool 结果并保持配对）；plugins/chat.py 每轮工具回传后检查；默认 off 行为不变。测试 tests/unit/test_in_turn_tool_budget.py 12 条。"
   },
   {
    "id": "watchdog-recreate-subject-system",
@@ -2327,6 +2327,22 @@
    "title": "看护任务缺失时 ensure_task 仍按 /RU SYSTEM 重建（与 12-14 拍板的 AdminWT/S4U 不一致）",
    "criteria": "2026-12-15 测试发现：scripts/service_install.py::ensure_task 默认 system=True，deploy_workbench.ensure_watchdog_task 与 register_daily_check 都按默认调用 ⇒ 任务被 360 再次删除后自愈会重建出 SYSTEM 看护，下一轮把后端拉起为 SYSTEM；与 12-14 将看护主体改为 AdminWT(S4U)/Highest 的处置相冲突。07:40 身份自检次日会点名，但服务可能已以 SYSTEM 身份运行（gh/git 静默退化）。现有 test_service_install_ensure 断言 /RU SYSTEM（现状记录）。",
    "next": "Owner 决定后改：部署 ensure_task 与每日自检重建/启用主体为 AdminWT（S4U, Highest）——可用 PowerShell Set-ScheduledTask -Principal 或在 install 后用 Register-ScheduledTask 设置 LogonType=S4U；补测试与真机「任务缺失→自检重建→owner 仍是 AdminWT」验收。在此之前观察期继续靠 07:40 身份自检与交接卡身份守卫兜底。\n【2026-12-15 12:2x 已修（Owner 拍板：修成 AdminWT/S4U）】提交 3a39285f8：scripts/service_install.py 新增 current_subject()/s4u_task_xml()，install(system=False) 走 schtasks /Create /XML（LogonType=S4U、RunLevel=HighestAvailable、当前交互用户、PT5M 重复）；ensure_task 去掉 system 参数，register_daily_check 与 deploy_workbench.ensure_watchdog_task 不再传 system=True；--install 默认 S4U（--system 留作显式旧路径）；带走包安装脚本注册看护改 --install。测试 75 passed；真机：删除 YunshuWorkbench → ensure_task 自愈 → exists=true subject=DESKTOP-CN00D5I\\AdminWT，Get-ScheduledTask Principal=AdminWT/S4U/Highest、每 5 分钟、手动运行 rc=0；部署 3a39285f8 后 pid 6728 AdminWT，看护仍 AdminWT/S4U/Highest。"
+  },
+  {
+   "id": "in-turn-tool-budget-rollout",
+   "status": "open",
+   "priority": "P2",
+   "title": "轮内工具结果累计预算已实现但默认 off（shadow/on 尚未打开）",
+   "criteria": "工作台单轮工具循环的轮内累计预算默认关闭；小窗口线一轮撑爆的风险仍在；需要观察折叠是否误伤关键工具结果（保留最近 N 条/占位提示）。",
+   "next": "先在小窗口线/灰度会话把 CP_IN_TURN_TOOL_BUDGET=shadow 打开观察判定与保留条数；再决定是否 on；开关走开关中心并登记到口径。"
+  },
+  {
+   "id": "collab-write-all-lines",
+   "status": "open",
+   "priority": "P3",
+   "title": "协作台账写入工具 collab_write 只在 engineering 线工具集可见",
+   "criteria": "agent/tools/collab_tools.py::collab_write 已注册（YAML 派生路由归 system）；lines 的 boost/max_tools 只在 engineering.yaml 加入（37→38 实测零丢失），其他线仍看不到该工具。",
+   "next": "若 Owner 要求任意线都能直接回复 DSH：逐线评估 boost + max_tools 并做离线装配零丢失验证，或改为 META_ALWAYS_TOOLS（需同批重派生路由基线）；未改前由提示块说明「无该工具则让操作者在协作交接页留言」。"
   }
  ]
 }
