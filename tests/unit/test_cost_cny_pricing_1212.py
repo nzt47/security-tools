@@ -185,7 +185,10 @@ class TestCorrectionEvent:
         }
         store_path.write_text(json.dumps(cost_env, ensure_ascii=False) + "\n",
                               encoding="utf-8")
-        store = EventStore(str(store_path))
+        # 2026-12-15：EventStore 构造时默认会跨日归档（PEAK 是 12-14，今天是 12-15 ⇒
+        # events.jsonl 立刻被移进 events-2026-12-14.jsonl，本用例读活动文件就会 404）。
+        # 本用例只测修正事件的幂等/append-only，用 archive=False 隔离归档时机。
+        store = EventStore(str(store_path), archive=False)
         monkeypatch.setattr(ev, "get_event_store", lambda: store)
         mod = self._load_script()
         monkeypatch.setattr(mod, "_events_dir", lambda: store_path.parent)
