@@ -799,7 +799,7 @@ export function ContextManagerBar() {
           : `${Math.round(ms)} ms`
 
   return (
-    <div className="border-t border-slate-800 bg-slate-900">
+    <div className="shrink-0 border-t border-slate-800 bg-slate-900">
       {/* 折叠条（2026-11-29 Owner 定稿的三组读数，无滑块）：
           会话 X 轮 X 步 · X tok/s ｜ Token X M tok · 缓存命中 X% ｜ 上下文 X k/X k · X%
           明细（系统提示词 / 工具定义 / 对话消息）仍在「上下文」的悬浮说明里。 */}
@@ -876,8 +876,10 @@ export function ContextManagerBar() {
       </Button>
 
       {/* 展开面板 */}
+      {/* 2026-12-15：新增 8 篇设计文档后展开区内容超过视口 ⇒ 独立滚动，
+          避免外层 overflow-hidden 把底部控制行裁出屏幕。 */}
       {expanded && (
-        <div className="space-y-3 border-t border-slate-800/70 px-4 py-3">
+        <div className="max-h-[65vh] space-y-3 overflow-y-auto border-t border-slate-800/70 px-4 py-3">
           {error && <div className="text-caption text-red-400">状态加载失败：{error}</div>}
           {msg && <div className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-caption text-cyan-400">{msg}</div>}
           {!status ? <Loading text="加载上下文状态…" /> : (

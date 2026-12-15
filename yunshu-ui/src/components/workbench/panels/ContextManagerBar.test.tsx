@@ -1045,6 +1045,8 @@ describe('ContextManagerBar · 窗口策略与观察（2026-12-15 重构）', ()
     expect(root.className).toContain('bg-slate-900')
     expect(root.className).not.toMatch(/bg-slate-[0-9]+\//)
     expect(box.className).toContain('bg-slate-900')
+    // 展开区可独立滚动（新增文档后内容超过视口，不能把底部控制行裁掉）
+    expect((box.parentElement as HTMLElement).className).toContain('overflow-y-auto')
   })
 
   it('点「在右坞打开」：写入右坞文档请求并确保右坞面板在布局里', async () => {
