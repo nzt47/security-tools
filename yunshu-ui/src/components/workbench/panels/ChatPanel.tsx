@@ -519,11 +519,9 @@ export function ChatPanel({ contextBar }: { contextBar?: ReactNode } = {}) {
         </div>
       )}
 
-      {/* 2026-12-15 Owner：上下文监视器面板放到输入窗口上层（由 WorkbenchChatPage 注入；
-          ChatPanel 单测不传则不渲染，避免影响只测对话流的既有用例）。 */}
-      {contextBar}
-
-      {/* 输入区 */}
+      {/* 输入区 + 上下文监视器浮层（2026-12-15 Owner：叠盖在输入区上沿，展开向上盖消息区；
+          由 WorkbenchChatPage 注入；ChatPanel 单测不传则不渲染，避免影响只测对话流的既有用例）。 */}
+      <div className="relative shrink-0">
       <div className="wb-input-pad border-t border-slate-800/60 px-4 py-3" onKeyDownCapture={onSlashKey}>
         {/* 排队停靠栏：繁忙时 Enter 默认进这里，本轮结束后按顺序自动发出（可逐条插话/删除） */}
         <QueueDock />
@@ -611,6 +609,12 @@ export function ChatPanel({ contextBar }: { contextBar?: ReactNode } = {}) {
           quoted={quoted}
           onClearQuote={() => setQuoted('')}
         />
+      </div>
+        {contextBar && (
+          <div className="absolute inset-x-0 bottom-full z-30 translate-y-3">
+            {contextBar}
+          </div>
+        )}
       </div>
     </div>
   );
