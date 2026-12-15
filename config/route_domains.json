@@ -12,6 +12,7 @@
         "/api/chat",
         "/api/clear",
         "/api/clipboard",
+        "/api/collab",
         "/api/context",
         "/api/goal",
         "/api/handoff",

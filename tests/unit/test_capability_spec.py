@@ -161,7 +161,8 @@ class TestCapabilitySpecFields:
         # 【2026-11-27】106 → 107：pptx_read（E3-2 收口，纯库路线补齐 PPT 读取）
         # 【2026-11-27】107 → 108：run_orchestration_script（E4-1 第一期脚本编排）
         # 【2026-11-27】108 → 109：mcp_resource（E4-3 MCP resources/prompts，默认停用）
-        assert len(committed) == 109, f"入库工具 YAML 数量变了：{len(committed)}"
+        # 【2026-12-15】109 → 110：collab_write（DSH ↔ 云枢 协作台账写入；engineering 线 boost）
+        assert len(committed) == 110, f"入库工具 YAML 数量变了：{len(committed)}"
         for name, meta in committed.items():
             d = meta.to_dict()          # 不抛异常即通过
             assert d["capability_id"], f"{name}: capability_id 为空"
@@ -187,7 +188,8 @@ class TestLocationCoverage:
         # 【2026-11-27】156 → 157：pptx_read（E3-2 收口）
         # 【2026-11-27】157 → 158：run_orchestration_script（E4-1）
         # 【2026-11-27】158 → 159：mcp_resource（E4-3）
-        assert len(manifest["entries"]) == 159
+        # 【2026-12-15】159 → 160：collab_write（DSH ↔ 云枢 协作台账写入）
+        assert len(manifest["entries"]) == 160
         for e in manifest["entries"]:
             assert e.get("location") in ("local", "remote"), \
                 f"{e['tool_name']}: location 缺失或非法"
@@ -452,7 +454,8 @@ class TestMainLine:
         # 【2026-11-27 E4-3】35 → 36：mcp_resource 进 boost（max_tools 36；离线装配实测：
         #   35 会挤掉 run_tests，36 零丢失）
         # 【2026-11-28 E3-1 开关开通】36 → 37：terminal 进 boost（preview 实测 36 挤掉 run_tests、37 零丢失）
-        assert len(line["visible"]) == 37, f"engineering 主线可见集应为 37 条，实得 {len(line['visible'])}"
+        # 【2026-12-15】37 → 38：collab_write 进 engineering 线 boost（max_tools 37→38，离线装配零丢失）
+        assert len(line["visible"]) == 38, f"engineering 主线可见集应为 38 条，实得 {len(line['visible'])}"
         assert set(line["muted"]) == {"web_extract", "web_search", "web_batch"}
         assert "connect_mcp" in line["denied_by_effect"]
 
@@ -569,4 +572,3 @@ class TestHasCaller:
         """判定必须排除 tests/（否则"只有测试在调"的孤儿会被误判成有调用方）"""
         res = C.has_caller("register_knowledge_audit_job")
         assert all(not c.startswith("tests/") for c in res["callers"])
-

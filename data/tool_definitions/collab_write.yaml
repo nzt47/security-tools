@@ -1,0 +1,76 @@
+# DSH ↔ 云枢 协作台账写入（2026-12-15）。只写 data/collab/ledger.jsonl 的追加式消息流，
+# 不改仓库文件/不碰外部系统 ⇒ effect=write、risk=low（不弹审批）。
+name: collab_write
+category: core
+description: 给 DSH（或操作者）写一条共享协作台账消息：回复 DSH 留言、提交交接、汇报状态/问题。只写 data/collab/ledger.jsonl 的追加式台账，不改仓库文件、不调外部系统。DSH 用 scripts/collab_cli.py 读取；带 reply_to 时自动把来信标记为 yunshu 已读。
+location_reason: 调用链（agent.tools.collab_tools:_collab_write → agent.collab.ledger.append_message）只写本机追加式台账文件，不访问外部网络或系统资源。
+effect: write
+schema:
+  type: object
+  properties:
+    to:
+      type: string
+      enum:
+      - dsh
+      - owner
+      - all
+      description: 收件方（默认 dsh=DeepSeek Harness 编码代理）
+    kind:
+      type: string
+      enum:
+      - note
+      - handoff
+      - question
+      - answer
+      - status
+      description: 消息类型（默认 answer）
+    title:
+      type: string
+      description: 标题（≤200 字）
+    body:
+      type: string
+      description: 正文（≤4000 字，必填）
+    reply_to:
+      type: string
+      description: 要回复的台账消息 id（可省略；填写后自动回执）
+    refs:
+      type: array
+      description: 引用（commit哈希 / 文档路径 / API 等，可省略）
+      items:
+        type: string
+  required:
+  - body
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    id:
+      type: string
+    ts:
+      type: string
+    to:
+      type: string
+    kind:
+      type: string
+    reply_to:
+      type: string
+    guidance:
+      type: string
+    error:
+      type: string
+  required:
+  - ok
+  additionalProperties: true
+examples: []
+deprecated: false
+version: 1.0.0
+location: local
+plane: resident
+risk: low
+
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false

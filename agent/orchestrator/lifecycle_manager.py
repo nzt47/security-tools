@@ -1186,6 +1186,8 @@ class LifecycleManager:
         # 此前 SkillExecutor 只挂在 REST 手动端点与评估器上，聊天链路一条都没有）。
         # 默认停用（YAML enabled: false），观察期由 Owner 显式打开。
         from agent.tools.skill_tools import register_all as reg_skill_script
+        # DSH ↔ 云枢 协作台账写入（2026-12-15，作者固定 yunshu；engineering 线 boost 可见）
+        from agent.tools.collab_tools import register_all as reg_collab
         # 过程蒸馏工具（知识库 → 可复现步骤 → workflow/skill 固化）
         # 失败仅记日志，不影响其余内置工具注册（守主链路稳定）
         try:
@@ -1227,6 +1229,7 @@ class LifecycleManager:
         reg_db(self)
         reg_lint(self)
         reg_skill_script(self)
+        reg_collab(self)
         reg_ui_guard(self)
         reg_terminal(self)
         reg_docx(self)

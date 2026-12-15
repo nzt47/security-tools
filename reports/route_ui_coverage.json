@@ -1,24 +1,24 @@
 {
-  "generated_at": "2026-12-15T18:19:07",
+  "generated_at": "2026-12-15T20:24:12",
   "totals": {
-    "routes": 580,
-    "live": 580,
+    "routes": 583,
+    "live": 583,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 520,
+    "ui": 522,
     "cli_script": 14,
     "runtime_only": 12,
-    "unreferenced": 34,
+    "unreferenced": 35,
     "live_by_category": {
-      "ui": 520,
+      "ui": 522,
       "cli_script": 14,
       "runtime_only": 12,
-      "unreferenced": 34
+      "unreferenced": 35
     },
     "by_intent": {
       "should_be_in_ui": 463,
       "should_not_be_in_ui": 80,
-      "unclassified": 37
+      "unclassified": 40
     },
     "by_domain": {
       "页面入口": 7,
@@ -26,7 +26,7 @@
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 52,
-      "对话与会话": 59,
+      "对话与会话": 62,
       "资产与文件": 21,
       "管理与后台": 19,
       "调度与任务": 26,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 524,
+  "frontend_endpoints": 526,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -1680,7 +1680,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:3760"
+        "plugins/chat.py:3820"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -1837,6 +1837,83 @@
       "intent_note": "按传感器名翻译读数，调试面；无稳定用户入口",
       "ui_pending": false,
       "domain": "认知与学习"
+    },
+    {
+      "path": "/api/collab/messages",
+      "norm": "/api/collab/messages",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts",
+        "yunshu-ui/src/pages/hub/collab/index.tsx"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "plugins/collab.py:45",
+        "plugins/collab.py:61"
+      ],
+      "description": "DSH ↔ 云枢 协作插件（2026-12-15）：共享台账 + git/CI 共同认知的只读/写接口。",
+      "description_source": "module",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/collab/messages/<mid>/ack",
+      "norm": "/api/collab/messages/*/ack",
+      "methods": [
+        "POST"
+      ],
+      "category": "unreferenced",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [],
+      "where": [
+        "plugins/collab.py:85"
+      ],
+      "description": "DSH ↔ 云枢 协作插件（2026-12-15）：共享台账 + git/CI 共同认知的只读/写接口。",
+      "description_source": "module",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/collab/status",
+      "norm": "/api/collab/status",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts",
+        "yunshu-ui/src/pages/hub/collab/index.tsx"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "plugins/collab.py:100"
+      ],
+      "description": "DSH ↔ 云枢 协作插件（2026-12-15）：共享台账 + git/CI 共同认知的只读/写接口。",
+      "description_source": "module",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
+      "ui_pending": false,
+      "domain": "对话与会话"
     },
     {
       "path": "/api/config",
@@ -7524,7 +7601,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:3435"
+        "plugins/chat.py:3495"
       ],
       "description": "提示词实验室「真实接口」的后端代理（2026-10-14 修 404）。",
       "description_source": "handler",
@@ -14882,5 +14959,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "87b0e6c405cbd41c"
+  "content_hash": "b22d9f1c84f07364"
 }

@@ -24,6 +24,7 @@ import {
   Settings, Shield, Bell, FlaskConical,
   Layers, ListChecks, BarChart3, Cpu, ShieldAlert, HardDrive, Film, ShieldCheck,
   PackagePlus, Workflow,
+  Handshake,
 } from 'lucide-react'
 
 // ═══ Code Splitting：按导航项懒加载（Vite 自动分包）═══
@@ -88,6 +89,8 @@ const LocalResources = lazy(() => import('@/pages/hub/local'))
 // 【2026-10-27 IA · §11.12】回放中心挂到「全景看板」桶（原在「会话与能力」）；组件不动。
 const ReplayCenter = lazy(() => import('@/pages/hub/replay'))
 const PromptLab = lazy(() => import('@/pages/prompt-lab'))
+// 2026-12-15：DSH（编码代理）↔ 云枢 共享协作台账 + git/CI 共同认知（页内可给 DSH 留言）
+const CollabPage = lazy(() => import('@/pages/hub/collab'))
 // 【2026-10-28 IA · 方案 A】「插件与扩展」不再是导航叶子：并入「工具与接入」页第 2 个 Tab
 // （pages/hub/tools/index.tsx 的 ToolsPlugins）。页面组件不动（pages/hub/plugins），
 // 旧深链 ?panel=components/plugins 经 LEGACY_NAV_KEY_MAP 落到 tools，并由工具页按
@@ -121,6 +124,9 @@ export const HUB_NAV: HubNavItem[] = [
     key: 'workspace', label: '会话与能力', icon: MessageSquare,
     children: [
       { key: 'session', label: '会话任务', icon: MessageSquare, component: WorkbenchChatPage },
+      // 协作交接：DSH 与云枢共享台账（data/collab/ledger.jsonl）+ git/CI 共同认知。
+      // 放在会话任务之后：先对话、再看双方怎么交接；写操作（留言）只写运行期台账，不碰仓库。
+      { key: 'collab', label: '协作交接', icon: Handshake, component: CollabPage },
       // 【2026-10-17 IA】用户口径：分身创建与组装紧跟「会话任务」（先对话、再配分身）。
       // 【第三轮 IA】装配车间并入「会话与能力」：分身创建与组装 = 对话侧配置。
       // 【2026-10-15 IA】「系统自我复制」并入本页第 3 视图「带走 / 自复制」——后端契约本就是

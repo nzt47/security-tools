@@ -104,8 +104,9 @@ describe('hubNav 导航结构（工具调用子项收敛为页面内 Tab）', ()
     // 【2026-10-17 IA】分身创建与组装紧跟「会话任务」（先对话、再配分身）
     // 【2026-10-27 IA · §11.12】local / replay 已迁出本桶（见下方「两个叶子的 IA 搬迁」用例）
     // 【2026-10-28 IA · 方案 A】components/plugins 已并入 tools（页内第 2 个 Tab）
+    // 【2026-12-15】collab（协作交接：DSH ↔ 云枢 共享台账 + git/CI）紧跟 session
     expect((workspace?.children ?? []).map((c) => c.key)).toEqual([
-      'session', 'workshop/agents', 'prompt-lab', 'ingestion', 'skills-center', 'workflow',
+      'session', 'collab', 'workshop/agents', 'prompt-lab', 'ingestion', 'skills-center', 'workflow',
       'tools', 'memory', 'assets',
     ])
     expect(topKeys.indexOf('workspace')).toBeLessThan(topKeys.indexOf('panorama'))

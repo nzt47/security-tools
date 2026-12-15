@@ -382,6 +382,7 @@ def collect() -> Dict[str, Any]:
         "p5": _p5_window(),
         "selfcheck": _self_checks(),
         "next": _next_actions(),
+        "collab": _collab(),
     }
 
 
@@ -458,6 +459,38 @@ def _render_p5(p5: Dict[str, Any]) -> str:
     return text if p5.get("ready") else text + " · 未达放行"
 
 
+def _collab() -> Dict[str, Any]:
+    """DSH ↔ 云枢 共享协作台账的未读读数（读不到不伪造 0 条）。"""
+    try:
+        from agent.collab import ledger
+        rows = ledger.all_messages()
+        recent = rows[-1] if rows else None
+        return {
+            "ok": True,
+            "total": len(rows),
+            "unread_dsh": len(ledger.unread_for("dsh")),
+            "unread_yunshu": len(ledger.unread_for("yunshu")),
+            "last": ({"id": recent.get("id"), "author": recent.get("author"),
+                      "title": recent.get("title"), "ts": recent.get("ts")}
+                     if recent else None),
+        }
+    except Exception as exc:  # noqa: BLE001 协作台账读不到不影响交接卡
+        return {"ok": False, "error": type(exc).__name__}
+
+
+def _render_collab(info: Dict[str, Any]) -> str:
+    if not info or not info.get("ok"):
+        return "台账不可用（%s）" % ((info or {}).get("error") or "读数失败")
+    text = "台账 %s 条 · 未读 dsh %s / yunshu %s" % (
+        info.get("total"), info.get("unread_dsh"), info.get("unread_yunshu"))
+    last = info.get("last") or {}
+    if last:
+        text += " · 最近 [%s] %s（%s）" % (
+            last.get("author") or "?", str(last.get("title") or "（无标题）")[:30],
+            last.get("ts") or "")
+    return text
+
+
 def render_card(state: Dict[str, Any]) -> str:
     svc = state.get("service") or {}
     skills = state.get("skills") or {}
@@ -491,6 +524,7 @@ def render_card(state: Dict[str, Any]) -> str:
         "- 覆盖：%s" % _render_gaps(state.get("coverage_gaps") or {}),
         "- P5 窗口：%s" % _render_p5(state.get("p5") or {}),
         "- 自检：%s" % _render_selfcheck(state.get("selfcheck") or {}),
+        "- 协作：%s" % _render_collab(state.get("collab") or {}),
         "- 下一步：%s" % _render_next(state.get("next") or {}),
         "",
         "> 口径与未完成项见 docs/handoff/口径.md 与 data/handoff_next.json；数字以本卡为准（脚本可重跑）。",

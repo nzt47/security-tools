@@ -339,7 +339,8 @@ class TestConsistencyWithPermissionLevel:
         # 【2026-11-27】105 → 106：xlsx_read（E3-2，read/low ⇒ L0）
         # 【2026-11-27】107 → 108：run_orchestration_script（E4-1，execute/high ⇒ L2）
         # 【2026-11-27 E4-3】108 → 109：mcp_resource（read/low ⇒ L0）
-        assert len(tools) == 109, len(tools)
+        # 【2026-12-15】109 → 110：collab_write（write/low ⇒ L0）
+        assert len(tools) == 110, len(tools)
 
         mismatch = []
         for e in tools:
@@ -1116,7 +1117,8 @@ class TestNoYamlWritesNeeded:
         metas = _committed_metas()
         # 2026-11-27：+terminal/docx_read/xlsx_read/pptx_read；+run_orchestration_script（E4-1）
         # 2026-11-27 E4-3：+mcp_resource
-        assert len(metas) == 109, len(metas)
+        # 2026-12-15：+collab_write
+        assert len(metas) == 110, len(metas)
         declared = {k: v.confirm_level for k, v in metas.items() if v.confirm_level}
         assert declared == {}, f"若要写进 YAML 就属于口径变更，必须同时更新本裁决：{declared}"
 
@@ -1227,4 +1229,3 @@ class TestPreviewPassthrough:
         blocked = G.check_tool_call("ui_guard_fix", {"dry_run": False, "files": []})
         assert blocked is not None and blocked["blocked"] is True, blocked
         assert "confirm_level=L2" in blocked["reason"], blocked["reason"]
-

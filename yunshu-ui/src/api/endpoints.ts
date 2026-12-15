@@ -832,3 +832,11 @@ export const assetsByCategory = (category: string) => `/api/assets/${encodeURICo
 // 与后端 `@app.route("/api/assets/<category>/<item_id>", methods=["DELETE"])` 不符。
 export const assetById = (category: string, itemId: string) =>
   `/api/assets/${encodeURIComponent(category)}/${encodeURIComponent(itemId)}`;
+
+// ===============================================================
+//  DSH ↔ 云枢 协作（/api/collab/*；台账 data/collab/ledger.jsonl 运行期数据不提交）
+// ===============================================================
+export const COLLAB_MESSAGES = '/api/collab/messages';
+export const COLLAB_STATUS = '/api/collab/status';
+export const collabAck = (id: string) =>
+  `/api/collab/messages/${encodeURIComponent(id)}/ack`;
