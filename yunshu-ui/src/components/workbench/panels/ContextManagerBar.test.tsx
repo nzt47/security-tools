@@ -544,6 +544,27 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     await waitFor(() => expect(screen.queryByText(/上下文管理机制/)).toBeNull())
   })
 
+  it('展开面板按顶部工具条底边限高：放到最高但不遮住「思考」按钮', async () => {
+    render(<ContextManagerBar />)
+    const toggle = document.querySelector('button[aria-label="点击展开/折叠上下文监视器"]') as HTMLElement
+    const root = toggle.parentElement as HTMLElement
+    const fakeBar = document.createElement('div')
+    const fakeThink = document.createElement('button')
+    fakeThink.setAttribute('data-testid', 'display-toggle')
+    fakeBar.appendChild(fakeThink)
+    document.body.appendChild(fakeBar)
+    const rect = (top: number, bottom: number) => ({
+      top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top,
+      toJSON: () => ({}),
+    }) as DOMRect
+    root.getBoundingClientRect = () => rect(600, 624)
+    fakeBar.getBoundingClientRect = () => rect(100, 160)
+    fireEvent.click(toggle)
+    const panel = await screen.findByTestId('context-expanded-panel')
+    expect(panel.style.maxHeight).toBe('432px') // 600 - 160 - 8
+    document.body.removeChild(fakeBar)
+  })
+
   it('压缩类三件事在同一张卡片：手动压缩 + 复用前缀开关 + 最近压缩', async () => {
     render(<ContextManagerBar />)
     expand()

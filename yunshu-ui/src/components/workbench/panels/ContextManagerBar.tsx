@@ -427,6 +427,9 @@ export function ContextManagerBar() {
   const [restoreBusy, setRestoreBusy] = useState(false)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const msgTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 2026-12-15 Owner：展开面板浮层放到最高，但不遮住上方 ChatPanel 顶部工具条（含「思考」按钮）。
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const [overlayMaxH, setOverlayMaxH] = useState<number | null>(null)
 
   const activeSessionId = useLayoutStore((s) => s.activeSessionId)
   // 会话切换后"上一个会话的回包"可能后到 ⇒ 用 ref 只接受当前会话的响应，
@@ -469,6 +472,27 @@ export function ContextManagerBar() {
     const t = setInterval(load, 5000)
     return () => clearInterval(t)
   }, [load])
+
+  // 面板 bottom 锚在收起条顶部；按 ChatPanel 顶部工具条底边计算可用高度，留 8px 间隙。
+  // 找不到工具条（如单测/独立挂载）或没有布局（jsdom rect=0）时回退 65vh 兜底。
+  useEffect(() => {
+    if (!expanded) { setOverlayMaxH(null); return }
+    const compute = () => {
+      const root = rootRef.current
+      const think = document.querySelector('[data-testid="display-toggle"]')
+      const toolbar = think ? think.parentElement : null
+      if (!root || !toolbar) { setOverlayMaxH(null); return }
+      const rootTop = root.getBoundingClientRect().top
+      const toolbarBottom = toolbar.getBoundingClientRect().bottom
+      if (!Number.isFinite(rootTop) || !Number.isFinite(toolbarBottom) || rootTop <= 0 || toolbarBottom <= 0) {
+        setOverlayMaxH(null); return
+      }
+      setOverlayMaxH(Math.max(200, Math.floor(rootTop - toolbarBottom - 8)))
+    }
+    compute()
+    window.addEventListener('resize', compute)
+    return () => window.removeEventListener('resize', compute)
+  }, [expanded])
 
   /* 【2026-11-17 Owner】说明浮层必须**关得掉**（Esc / 点暗底 / 右上角关闭）。
      2026-11-18：这三条路现在由 ui/ModalBase 统一提供（Esc 挂捕获阶段、遮罩点击、closeButton），
@@ -801,7 +825,7 @@ export function ContextManagerBar() {
           : `${Math.round(ms)} ms`
 
   return (
-    <div className="relative z-30 shrink-0 border-t border-slate-800 bg-slate-900">
+    <div ref={rootRef} className="relative z-30 shrink-0 border-t border-slate-800 bg-slate-900">
       {/* 折叠条（2026-11-29 Owner 定稿的三组读数，无滑块）：
           会话 X 轮 X 步 · X tok/s ｜ Token X M tok · 缓存命中 X% ｜ 上下文 X k/X k · X%
           明细（系统提示词 / 工具定义 / 对话消息）仍在「上下文」的悬浮说明里。 */}
@@ -883,7 +907,8 @@ export function ContextManagerBar() {
       {/* 2026-12-15 Owner：展开面板作为浮层直接叠盖在输入窗口之上（收起条仍在输入窗口下方）；
           绝对定位、不占布局，向上覆盖输入区与消息区。 */}
       {expanded && (
-        <div data-testid="context-expanded-panel" className="absolute inset-x-0 bottom-full z-40 max-h-[65vh] space-y-3 overflow-y-auto border-t border-b border-slate-800 bg-slate-900 px-4 py-3 shadow-2xl">
+        <div data-testid="context-expanded-panel" className="absolute inset-x-0 bottom-full z-40 max-h-[65vh] space-y-3 overflow-y-auto border-t border-b border-slate-800 bg-slate-900 px-4 py-3 shadow-2xl"
+          style={overlayMaxH != null ? { maxHeight: overlayMaxH } : undefined}>
               {/* 操作（2026-12-10：「手动压缩」与「复用前缀」已上移进上面那张「压缩」卡片 ——
                   它们属于压缩决策链；这里只留「看」类入口：机制说明 / 窗口取值 / 刷新） */}
               <div className="flex flex-wrap items-center justify-between gap-2">
