@@ -1034,10 +1034,18 @@ describe('ContextManagerBar · 窗口策略与观察（2026-12-15 重构）', ()
     expect(body).toContain('ctx-keep')
   })
 
-  it('设计文档卡：展开后列出多篇上下文设计文档（带详细摘要），板面不透明', async () => {
+  it('设计文档卡：可折叠、默认收起、放在最下面；展开后列出多篇设计文档（板面不透明）', async () => {
     render(<ContextManagerBar />)
     expand()
     const box = await screen.findByTestId('context-design-docs')
+    // 默认收起：文档卡片不渲染；标题带篇数与「展开」
+    expect(box.textContent).toContain('8 篇 · 展开')
+    expect(screen.queryByRole('button', { name: /在右坞打开文档/ })).toBeNull()
+    // 放在展开区最下面（最后一个子节点）
+    expect((box.parentElement as HTMLElement).lastElementChild).toBe(box)
+    fireEvent.click(screen.getByTestId('context-design-docs-toggle'))
+    await waitFor(() => expect(screen.getByTestId('context-design-docs-toggle').getAttribute('aria-expanded')).toBe('true'))
+    expect(box.textContent).toContain('8 篇 · 收起')
     expect(box.textContent).toContain('Phase 0 · 现状事实清单')
     expect(box.textContent).toContain('Phase 2 · 会话任务管理机制设计')
     expect(box.textContent).toContain('E0-2 · 大输出 Spill / read_spill 设计')
@@ -1056,6 +1064,7 @@ describe('ContextManagerBar · 窗口策略与观察（2026-12-15 重构）', ()
     render(<ContextManagerBar />)
     expand()
     await screen.findByTestId('context-design-docs')
+    fireEvent.click(screen.getByTestId('context-design-docs-toggle'))
     fireEvent.click(screen.getByRole('button', { name: '在右坞打开文档：Phase 0 · 现状事实清单' }))
     expect(useDockStore.getState().docPath).toBe('docs/context_engineering/00_phase0_现状事实清单.md')
     expect(useDockStore.getState().docRequestId).toBe(1)

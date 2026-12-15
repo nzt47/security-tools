@@ -33,7 +33,7 @@ import { useDockStore } from '../../../stores/useDockStore';
 import { PANEL } from '../../../lib/mosaic';
 import { CompressPrefixSwitch } from './CompressPrefixSwitch';
 import { CONTEXT_DESIGN_DOCS } from './contextDesignDocs';
-import { Button, ModalBase, Notice, Select, Slider } from '@/components/ui';
+import { Button, ModalBase, Notice, RowButton, Select, Slider } from '@/components/ui';
 
 /** 在右坞「文档」查看器打开一篇仓库文档（DSH 方式） */
 function openDocInDock(path: string) {
@@ -401,6 +401,8 @@ export function ContextManagerBar() {
   const [busy, setBusy] = useState(false)
   // 说明面板（Owner 2026-11-15：原来常驻的机制说明太占版面 ⇒ 收进「手动压缩」同一行的两个按钮）
   const [infoTab, setInfoTab] = useState<'mechanism' | 'window' | null>(null)
+  // 设计文档卡（2026-12-15 Owner：可折叠、放最下面；默认收起）
+  const [docsOpen, setDocsOpen] = useState(false)
   // 滑块本地值（拖动时不覆盖服务端值）
   const [localLimit, setLocalLimit] = useState<number | null>(null)
   const [localSend, setLocalSend] = useState<number | null>(null)
@@ -1065,57 +1067,6 @@ export function ContextManagerBar() {
                 </div>
               </div>
 
-              {/* 【2026-12-15 Owner】上下文组装 / 管理 / 控制设计文档（多放几篇 + 详细说明）。
-                  链接不在浏览器新标签跳走，而是「在右坞打开」——右坞切到文档 Tab 并用 Markdown 渲染
-                  （与 DSH 的文档打开方式一致）。文档原文在仓库 docs/ 下，可随版本追溯。 */}
-              <div
-                className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-caption"
-                data-testid="context-design-docs"
-              >
-                <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                  <span className="text-micro font-medium text-cyan-300">设计文档 · 上下文的组装 / 管理 / 控制</span>
-                  <span className="ml-auto text-micro text-slate-600">点「在右坞打开」直接阅读原文</span>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {CONTEXT_DESIGN_DOCS.map((doc) => (
-                    <div
-                      key={doc.path}
-                      className="flex flex-col rounded-md border border-slate-800 bg-slate-950 px-2.5 py-2"
-                      data-testid={`context-doc-${doc.path}`}
-                    >
-                      <div className="mb-0.5 flex items-start gap-1.5">
-                        <span className="text-caption font-medium text-slate-200">{doc.title}</span>
-                        <span className="ml-auto shrink-0 rounded-sm border border-slate-700 px-1 text-micro text-slate-500">
-                          {doc.tag}
-                        </span>
-                      </div>
-                      <p className="mb-1 text-micro leading-relaxed text-slate-400">{doc.summary}</p>
-                      <ul className="mb-1.5 list-disc space-y-0.5 pl-4 text-micro leading-relaxed text-slate-500">
-                        {doc.points.map((point) => (
-                          <li key={point}>{point}</li>
-                        ))}
-                      </ul>
-                      <div className="mt-auto">
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="default"
-                          onClick={() => openDocInDock(doc.path)}
-                          aria-label={`在右坞打开文档：${doc.title}`}
-                          hint={`在右坞打开《${doc.title}》（${doc.path}）`}
-                        >
-                          <BookOpen size={11} /> 在右坞打开
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-1.5 text-micro leading-relaxed text-slate-500">
-                  这些文档是上下文重构的「事实 → 差距 → 设计 → 实施 → 验证」全链路记录；
-                  右坞文档查看器按文件路径只读打开，不修改原文（同 DSH 的右侧文档预览）。
-                </div>
-              </div>
-
               {/* 【2026-11-29】原「窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩」四张卡片已上移到折叠条，
                   这里删除以免同一读数重复出现（Owner 要求）。 */}
 
@@ -1700,6 +1651,75 @@ export function ContextManagerBar() {
                   )}
                 </ModalBase>
               )}
+
+              {/* 【2026-12-15 Owner】上下文组装 / 管理 / 控制设计文档（多放几篇 + 详细说明）。
+                  可折叠、放最下面（默认收起）；链接不在浏览器新标签跳走，而是「在右坞打开」——
+                  右坞切到文档 Tab 并用 Markdown 渲染（与 DSH 的文档打开方式一致）。 */}
+              <div
+                className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2 text-caption"
+                data-testid="context-design-docs"
+              >
+                <RowButton
+                  bare
+                  data-testid="context-design-docs-toggle"
+                  aria-expanded={docsOpen}
+                  aria-label={docsOpen ? '收起设计文档' : '展开设计文档'}
+                  onClick={() => setDocsOpen((v) => !v)}
+                  className="w-full justify-between rounded-control border border-slate-800 bg-slate-900 px-2 py-1 text-micro"
+                  trailing={(
+                    <span className="flex items-center gap-1.5 text-micro text-slate-500">
+                      {CONTEXT_DESIGN_DOCS.length} 篇 · {docsOpen ? '收起' : '展开'}
+                      <ChevronDown size={11} className={`transition-transform ${docsOpen ? 'rotate-180' : ''}`} />
+                    </span>
+                  )}
+                >
+                  <span className="flex items-center gap-1.5 text-micro font-medium text-cyan-300">
+                    <BookOpen size={11} /> 设计文档 · 上下文的组装 / 管理 / 控制
+                  </span>
+                </RowButton>
+                {docsOpen && (
+                  <>
+                    <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                      {CONTEXT_DESIGN_DOCS.map((doc) => (
+                        <div
+                          key={doc.path}
+                          className="flex flex-col rounded-md border border-slate-800 bg-slate-950 px-2.5 py-2"
+                          data-testid={`context-doc-${doc.path}`}
+                        >
+                          <div className="mb-0.5 flex items-start gap-1.5">
+                            <span className="text-caption font-medium text-slate-200">{doc.title}</span>
+                            <span className="ml-auto shrink-0 rounded-sm border border-slate-700 px-1 text-micro text-slate-500">
+                              {doc.tag}
+                            </span>
+                          </div>
+                          <p className="mb-1 text-micro leading-relaxed text-slate-400">{doc.summary}</p>
+                          <ul className="mb-1.5 list-disc space-y-0.5 pl-4 text-micro leading-relaxed text-slate-500">
+                            {doc.points.map((point) => (
+                              <li key={point}>{point}</li>
+                            ))}
+                          </ul>
+                          <div className="mt-auto">
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="default"
+                              onClick={() => openDocInDock(doc.path)}
+                              aria-label={`在右坞打开文档：${doc.title}`}
+                              hint={`在右坞打开《${doc.title}》（${doc.path}）`}
+                            >
+                              <BookOpen size={11} /> 在右坞打开
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-1.5 text-micro leading-relaxed text-slate-500">
+                      这些文档是上下文重构的「事实 → 差距 → 设计 → 实施 → 验证」全链路记录；
+                      右坞文档查看器按文件路径只读打开，不修改原文（同 DSH 的右侧文档预览）。
+                    </div>
+                  </>
+                )}
+              </div>
 
             </>
           )}
