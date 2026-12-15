@@ -6,7 +6,7 @@
  * 停止：store.stopStreaming 通过 AbortController 中断 fetch 流。
  * 日志：订阅 store 流式事件，打印分片序号/间隔/乱序/断流告警（本文件下方 useEffect）。
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ListTree, Sparkles, Square } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
@@ -53,7 +53,7 @@ const SUGGESTIONS = [
 /** 历史问话跳转高亮持续时间（ms），到时由本组件清空 store 的 highlightMsgId */
 const HIGHLIGHT_CLEAR_MS = 2000;
 
-export function ChatPanel() {
+export function ChatPanel({ contextBar }: { contextBar?: ReactNode } = {}) {
   const messages = useLayoutStore((s) => s.messages);
   const streaming = useLayoutStore((s) => s.streaming);
   const highlightMsgId = useLayoutStore((s) => s.highlightMsgId);
@@ -518,6 +518,10 @@ export function ChatPanel() {
           <QuestionCard ask={pendingAsk} />
         </div>
       )}
+
+      {/* 2026-12-15 Owner：上下文监视器面板放到输入窗口上层（由 WorkbenchChatPage 注入；
+          ChatPanel 单测不传则不渲染，避免影响只测对话流的既有用例）。 */}
+      {contextBar}
 
       {/* 输入区 */}
       <div className="wb-input-pad border-t border-slate-800/60 px-4 py-3" onKeyDownCapture={onSlashKey}>

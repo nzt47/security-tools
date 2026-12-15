@@ -380,6 +380,18 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
     expect(msgs[0].content).toBe('正在生成中…');
   });
 
+  it('上下文监视器面板在输入窗口上层（DOM 顺序在 .wb-input-pad 之前）', async () => {
+    const { container } = render(<WorkbenchChatPage />);
+    await screen.findByRole('button', { name: '新建会话' });
+    const bar = container.querySelector('button[aria-label="点击展开/折叠上下文监视器"]');
+    const inputPad = container.querySelector('.wb-input-pad');
+    expect(bar).not.toBeNull();
+    expect(inputPad).not.toBeNull();
+    expect(bar!.compareDocumentPosition(inputPad!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 与输入区同处 ChatPanel 根节点内（不是页面底部独立块）
+    expect(inputPad!.parentElement?.querySelector('button[aria-label="点击展开/折叠上下文监视器"]')).toBe(bar);
+  });
+
   it('点击新建会话 → POST /api/sessions 并立即激活新会话', async () => {
     const { container } = render(<WorkbenchChatPage />);
 

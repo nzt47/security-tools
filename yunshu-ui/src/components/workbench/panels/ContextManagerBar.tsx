@@ -882,10 +882,129 @@ export function ContextManagerBar() {
           避免外层 overflow-hidden 把底部控制行裁出屏幕。 */}
       {expanded && (
         <div className="max-h-[65vh] space-y-3 overflow-y-auto border-t border-slate-800/70 px-4 py-3">
+              {/* 操作（2026-12-10：「手动压缩」与「复用前缀」已上移进上面那张「压缩」卡片 ——
+                  它们属于压缩决策链；这里只留「看」类入口：机制说明 / 窗口取值 / 刷新） */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {/* 【2026-11-15 Owner】原来常驻在面板底部的「上下文管理机制」太占版面 ⇒ 收成按钮，
+                      与「手动压缩」同一行（和 §11.123 的开关同一处：按下去压什么、规则在哪，一屏可见）。
+                      第二个按钮是「窗口取值参考」：按任务类型的建议值 + 我们这里的真实约束
+                      （支持按主线分窗；运行时覆盖优先）。 */}
+                  <Button
+                    size="xs"
+                    variant="default"
+                    active={infoTab === 'mechanism'}
+                    onClick={() => setInfoTab((v) => (v === 'mechanism' ? null : 'mechanism'))}
+                    aria-expanded={infoTab === 'mechanism'}
+                    hint="自动压缩 / 水位档位 / 摘要退化 / System Prompt 预算 / 主动丢弃 —— 这套机制怎么运作"
+                  >
+                    <Info size={11} /> 上下文管理说明
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="default"
+                    active={infoTab === 'window'}
+                    onClick={() => setInfoTab((v) => (v === 'window' ? null : 'window'))}
+                    aria-expanded={infoTab === 'window'}
+                    aria-label="窗口取值参考"
+                    hint="窗口该开多大：按任务类型的建议值 + 本机的真实约束（支持按主线分窗；运行时覆盖优先）"
+                  >
+                    <Info size={11} /> 窗口取值参考
+                  </Button>
+                  <Button onClick={load} variant="default" size="xs">
+                    <RefreshCw size={11} /> 刷新
+                  </Button>
+                </div>
+                {/* 【2026-12-12 Owner】「查看完整请求 →」从装配摘要条移到这里：与「刷新」同一行（最下面一排）。
+                    它只是一次跳转（完整请求在提示词实验室逐条可查），不是读数，不该占读数区。
+                    【2026-12-02】带上当前会话 id：台账是全部会话的调用，带 session 过去才能定位最近一条。 */}
+                <span className="flex items-center gap-2">
+                  {/* 【2026-12-12 Owner】「本轮还没有实测样本」从卡片底部挪到跳转链接前面：
+                      它解释的是「为什么这屏没有实测读数」，跟「去看完整请求」是同一个动作的两半。 */}
+                  {!hasAssemblySample && (
+                    <span className="text-micro text-slate-500" data-testid="assembly-sample-empty">
+                      本轮还没有实测样本（演示模式 / 编排链路不写这份读数）
+                    </span>
+                  )}
+                <a
+                  href={hubHref('prompt-lab', {
+                    tab: 'llm-monitor',
+                    ...(activeSessionId ? { session: activeSessionId } : {}),
+                  })}
+                  data-testid="full-request-link"
+                  className="shrink-0 text-micro text-cyan-400 hover:text-cyan-300 hover:underline"
+                  title="打开「提示词实验室 · LLM 通信监控」并定位到本会话最近一次调用：逐条查看完整请求（system prompt + messages + tools）与响应"
+                >
+                  查看完整请求 →
+                </a>
+                </span>
+              </div>
+
           {error && <div className="text-caption text-red-400">状态加载失败：{error}</div>}
           {msg && <div className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-caption text-cyan-400">{msg}</div>}
           {!status ? <Loading text="加载上下文状态…" /> : (
             <>
+              {/* 窗口来源与成因（读数必须可复核：分母从哪来、红色是因为什么） */}
+              <div data-testid="window-source-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-slate-500">
+                <span>
+                  窗口来源：<span className="font-mono text-slate-400">{status.token_limit_source ?? '-'}</span>
+                </span>
+                <span title={status.metered_note}>
+                  最近触发：
+                  <span className="font-mono text-slate-400">
+                    {status.compression_trigger?.source === 'token_meter'
+                      ? '实测（token-meter）'
+                      : status.compression_trigger?.source === 'tool_results'
+                        ? '工具结果'
+                        : status.compression_trigger?.source === 'memory_window'
+                          ? '记忆窗口'
+                          : '—'}
+                  </span>
+                </span>
+                {status.metered?.sampled_at && (
+                  <span title="实测样本的采集时间">
+                    采样：<span className="font-mono text-slate-400">{status.metered.sampled_at}</span>
+                  </span>
+                )}
+                {status.configured_token_limit != null && status.configured_token_limit !== status.token_limit && (
+                  <span title={status.configured_token_limit_note}>
+                    已保存值 <span className="font-mono text-slate-400">{fmt(status.configured_token_limit)}</span>
+                  </span>
+                )}
+                {reasons.length > 0 && (
+                  <span className={reasons.some((r) => r === 'usage_critical' || r === 'usage_high') ? 'text-amber-400' : 'text-slate-500'}>
+                    成因：{reasons.map((r) => (r === 'summary_degraded' ? '摘要退化（当前窗口压缩次数多，与占用无关）' : r === 'summary_warn' ? '摘要质量下降' : r === 'usage_critical' ? '占用 ≥95%' : r === 'usage_high' ? '占用 ≥80%' : r)).join(' · ')}
+                  </span>
+                )}
+              </div>
+
+
+              {/* 控制面板：滑块（松手 300ms 后自动保存） */}
+              <div data-testid="window-sliders" className="grid gap-2 sm:grid-cols-3">
+                {[
+                  // 值域对齐真实模型能力（deepseek-flash 实测 context_window=1048576 /
+                  // max_output_tokens=393216）；原先 20000 / 8192 的上限让"想调大也调不动"。
+                  { l: '最大 Token', hint: '上下文窗口上限；超限丢弃最旧消息（改完当场生效，重启后回落代码默认值；config.yaml 不参与运行时合成）', val: localLimit ?? status.token_limit ?? 131072, min: 8192, max: 1048576, step: 8192, set: (v: number) => { setLocalLimit(v); scheduleSave({ token_limit: v }) } },
+                  { l: '单次发送', hint: '单条消息最大 token —— 超限只告警，不截断原文', val: localSend ?? status.per_message_send_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalSend(v); scheduleSave({ per_message_send_limit: v }) } },
+                  { l: '单次回复', hint: '单次回复的 max_tokens（真实生效，受模型能力约束）', val: localRecv ?? status.per_message_recv_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalRecv(v); scheduleSave({ per_message_recv_limit: v }) } },
+                ].map((s) => (
+                  <div key={s.l} className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2">
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="text-micro text-slate-500">{s.l}</span>
+                      <span className="font-mono text-caption text-cyan-400">{fmt(s.val)}</span>
+                    </div>
+                    <Slider
+                      min={s.min} max={s.max} step={s.step}
+                      value={s.val}
+                      onValueChange={s.set}
+                      aria-label="预算比例"
+                    />
+                    <div className="mt-0.5 text-micro leading-tight text-slate-600">{s.hint}</div>
+                  </div>
+                ))}
+              </div>
+
+
               {/* ── DeepSeek Harness 同构读数（2026-10-14）──────────────────────
                   三组：会话统计 / Token 用量 / 上下文已用。取数口径：
                     · 会话统计   ← status.session_stats（后端流式主循环每轮实测累计）
@@ -1070,40 +1189,6 @@ export function ContextManagerBar() {
               {/* 【2026-11-29】原「窗口已用 / 窗口 Token / 轮数 / 当前窗口压缩」四张卡片已上移到折叠条，
                   这里删除以免同一读数重复出现（Owner 要求）。 */}
 
-              {/* 窗口来源与成因（读数必须可复核：分母从哪来、红色是因为什么） */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-slate-500">
-                <span>
-                  窗口来源：<span className="font-mono text-slate-400">{status.token_limit_source ?? '-'}</span>
-                </span>
-                <span title={status.metered_note}>
-                  最近触发：
-                  <span className="font-mono text-slate-400">
-                    {status.compression_trigger?.source === 'token_meter'
-                      ? '实测（token-meter）'
-                      : status.compression_trigger?.source === 'tool_results'
-                        ? '工具结果'
-                        : status.compression_trigger?.source === 'memory_window'
-                          ? '记忆窗口'
-                          : '—'}
-                  </span>
-                </span>
-                {status.metered?.sampled_at && (
-                  <span title="实测样本的采集时间">
-                    采样：<span className="font-mono text-slate-400">{status.metered.sampled_at}</span>
-                  </span>
-                )}
-                {status.configured_token_limit != null && status.configured_token_limit !== status.token_limit && (
-                  <span title={status.configured_token_limit_note}>
-                    已保存值 <span className="font-mono text-slate-400">{fmt(status.configured_token_limit)}</span>
-                  </span>
-                )}
-                {reasons.length > 0 && (
-                  <span className={reasons.some((r) => r === 'usage_critical' || r === 'usage_high') ? 'text-amber-400' : 'text-slate-500'}>
-                    成因：{reasons.map((r) => (r === 'summary_degraded' ? '摘要退化（累计压缩次数多，与占用无关）' : r === 'summary_warn' ? '摘要质量下降' : r === 'usage_critical' ? '占用 ≥95%' : r === 'usage_high' ? '占用 ≥80%' : r)).join(' · ')}
-                  </span>
-                )}
-              </div>
-
               {/* 进度明细（只读） */}
               <div>
                 <div className="mb-1 flex justify-between text-micro text-slate-500">
@@ -1148,89 +1233,6 @@ export function ContextManagerBar() {
                 </Notice>
               )}
 
-              {/* 控制面板：滑块（松手 300ms 后自动保存） */}
-              <div className="grid gap-2 sm:grid-cols-3">
-                {[
-                  // 值域对齐真实模型能力（deepseek-flash 实测 context_window=1048576 /
-                  // max_output_tokens=393216）；原先 20000 / 8192 的上限让"想调大也调不动"。
-                  { l: '最大 Token', hint: '上下文窗口上限；超限丢弃最旧消息（改完当场生效，重启后回落代码默认值；config.yaml 不参与运行时合成）', val: localLimit ?? status.token_limit ?? 131072, min: 8192, max: 1048576, step: 8192, set: (v: number) => { setLocalLimit(v); scheduleSave({ token_limit: v }) } },
-                  { l: '单次发送', hint: '单条消息最大 token —— 超限只告警，不截断原文', val: localSend ?? status.per_message_send_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalSend(v); scheduleSave({ per_message_send_limit: v }) } },
-                  { l: '单次回复', hint: '单次回复的 max_tokens（真实生效，受模型能力约束）', val: localRecv ?? status.per_message_recv_limit, min: 1024, max: 131072, step: 1024, set: (v: number) => { setLocalRecv(v); scheduleSave({ per_message_recv_limit: v }) } },
-                ].map((s) => (
-                  <div key={s.l} className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-2">
-                    <div className="mb-1 flex items-center justify-between">
-                      <span className="text-micro text-slate-500">{s.l}</span>
-                      <span className="font-mono text-caption text-cyan-400">{fmt(s.val)}</span>
-                    </div>
-                    <Slider
-                      min={s.min} max={s.max} step={s.step}
-                      value={s.val}
-                      onValueChange={s.set}
-                      aria-label="预算比例"
-                    />
-                    <div className="mt-0.5 text-micro leading-tight text-slate-600">{s.hint}</div>
-                  </div>
-                ))}
-              </div>
-
-              {/* 操作（2026-12-10：「手动压缩」与「复用前缀」已上移进上面那张「压缩」卡片 ——
-                  它们属于压缩决策链；这里只留「看」类入口：机制说明 / 窗口取值 / 刷新） */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {/* 【2026-11-15 Owner】原来常驻在面板底部的「上下文管理机制」太占版面 ⇒ 收成按钮，
-                      与「手动压缩」同一行（和 §11.123 的开关同一处：按下去压什么、规则在哪，一屏可见）。
-                      第二个按钮是「窗口取值参考」：按任务类型的建议值 + 我们这里的真实约束（全局一个窗口、
-                      分身影子目前没有窗口字段）。 */}
-                  <Button
-                    size="xs"
-                    variant="default"
-                    active={infoTab === 'mechanism'}
-                    onClick={() => setInfoTab((v) => (v === 'mechanism' ? null : 'mechanism'))}
-                    aria-expanded={infoTab === 'mechanism'}
-                    hint="自动压缩 / 三级水位 / 摘要退化 / System Prompt 预算 / 主动丢弃 —— 这套机制怎么运作"
-                  >
-                    <Info size={11} /> 上下文管理说明
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    active={infoTab === 'window'}
-                    onClick={() => setInfoTab((v) => (v === 'window' ? null : 'window'))}
-                    aria-expanded={infoTab === 'window'}
-                    aria-label="窗口取值参考"
-                    hint="窗口该开多大：按任务类型的建议值 + 本机的真实约束（全局一个窗口；分身不各带窗口）"
-                  >
-                    <Info size={11} /> 窗口取值参考
-                  </Button>
-                  <Button onClick={load} variant="default" size="xs">
-                    <RefreshCw size={11} /> 刷新
-                  </Button>
-                </div>
-                {/* 【2026-12-12 Owner】「查看完整请求 →」从装配摘要条移到这里：与「刷新」同一行（最下面一排）。
-                    它只是一次跳转（完整请求在提示词实验室逐条可查），不是读数，不该占读数区。
-                    【2026-12-02】带上当前会话 id：台账是全部会话的调用，带 session 过去才能定位最近一条。 */}
-                <span className="flex items-center gap-2">
-                  {/* 【2026-12-12 Owner】「本轮还没有实测样本」从卡片底部挪到跳转链接前面：
-                      它解释的是「为什么这屏没有实测读数」，跟「去看完整请求」是同一个动作的两半。 */}
-                  {!hasAssemblySample && (
-                    <span className="text-micro text-slate-500" data-testid="assembly-sample-empty">
-                      本轮还没有实测样本（演示模式 / 编排链路不写这份读数）
-                    </span>
-                  )}
-                <a
-                  href={hubHref('prompt-lab', {
-                    tab: 'llm-monitor',
-                    ...(activeSessionId ? { session: activeSessionId } : {}),
-                  })}
-                  data-testid="full-request-link"
-                  className="shrink-0 text-micro text-cyan-400 hover:text-cyan-300 hover:underline"
-                  title="打开「提示词实验室 · LLM 通信监控」并定位到本会话最近一次调用：逐条查看完整请求（system prompt + messages + tools）与响应"
-                >
-                  查看完整请求 →
-                </a>
-                </span>
-              </div>
-
               {/* 说明面板（Owner 2026-11-15）：原来常驻的机制正文收进「手动压缩」同一行的按钮。
                   两个入口各自只讲一件事：① 这套自动策略怎么运作 ② 窗口该开多大 + 我们这里的真实约束。 */}
               {/* 【2026-11-17 Owner 第三次反馈「窗口取值参考」还是看不全】根因不是高度不够，而是**定位错了**：
@@ -1268,18 +1270,18 @@ export function ContextManagerBar() {
                     所以两次压缩之间正文需再长 10% 才会触发第二次 —— 否则过了阈值会每条消息压一次。
                   </div>
                   <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
-                    <span className="text-cyan-400">② 三级水位预警</span>：
-                    🟢 &lt;60% 正常 · 🟡 60%~80% 接近阈值 · 🔴 ≥80% 即将溢出。
+                    <span className="text-cyan-400">② 水位与告警档位</span>：
+                    🟢 &lt;60% 正常（ok）· 🟡 60%~80% 提示（info）· 🔴 ≥80% 预警（warning）· ≥95% critical（即将耗尽）。
                   </div>
                   <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">③ 摘要退化检测</span>：每次压缩都会损失细节，
-                    <b className="text-slate-100">累计压缩 ≥3 次</b>质量开始下降、<b className="text-slate-100">≥5 次</b>退化明显；
-                    判据用的是<b className="text-slate-100">累计值</b>（退化是累积效应，与当前占用无关），
+                    <b className="text-slate-100">当前窗口压缩 ≥3 次</b>质量开始下降、<b className="text-slate-100">≥5 次</b>退化明显；
+                    判据用的是<b className="text-slate-100">当前窗口的压缩次数</b>（按会话/窗口统计，换会话不沿用旧累计；与当前占用无关），
                     故可能「占用很低但成因显示摘要退化」。
                   </div>
                   <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
-                    <span className="text-cyan-400">④ System Prompt 预算保护</span>：System prompt 有
-                    <b className="text-slate-100"> 10000 tokens</b> 的预算上限，超限时自动截断工具状态列表，保证核心指令完整。
+                    <span className="text-cyan-400">④ System Prompt 预算保护</span>（编排器链路）：System prompt 有
+                    <b className="text-slate-100"> 10000 tokens</b> 的预算上限；超限时截断工具状态列表（并清空可裁剪的技能指令、丢弃易变任务素材），保证核心指令完整。
                   </div>
                   <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">⑤ 主动丢弃</span>：即使压缩后仍超限，系统会从
@@ -1293,7 +1295,8 @@ export function ContextManagerBar() {
                     <b className="text-slate-100">shadow</b> = 只记录判定、不改行为（只在旧阈值未触发的检查点记录）；
                     <b className="text-slate-100">on</b> = 命中 L1/L2 时按策略触发压缩；
                     <b className="text-slate-100">L3 换会话</b>目前只出判定、尚未自动执行。
-                    压缩结果会落盘（成功/失败/节省率，重启不丢）；<b className="text-slate-100">L0 工具预算</b>默认关（开启后工具 schema 按窗口 18% 裁剪，受保护工具不裁）。
+                    压缩结果会落盘（成功/失败/节省率，重启不丢）；<b className="text-slate-100">L0 工具预算</b>默认关（开启后工具 schema 按窗口 18% 裁剪，受保护工具不裁）；
+                    <b className="text-slate-100">轮内工具结果累计预算</b>默认关（开启后超 L1 折叠较早工具结果、保留最近 4 条，不持久化历史）。
                   </div>
                   <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
                     <span className="text-cyan-400">⑦ 摘要保留（v2）</span>：摘要要求六项硬清单（目标/验收/禁止、已确认事实与来源、进度/已改/测试、未完成与真正阻塞、
@@ -1328,7 +1331,7 @@ export function ContextManagerBar() {
                     <b className="text-slate-100"> {fmt(status.token_limit)}</b> tok
                     （来源 <span className="font-mono text-slate-400">{status.token_limit_source ?? '-'}</span>
                     {String(status.token_limit_source ?? '').startsWith('line:')
-                      ? ' —— 这是当前分身档案里的默认值'
+                      ? ' —— 这是当前主线档案里的默认值'
                       : String(status.token_limit_source ?? '').startsWith('runtime_override')
                         ? ' —— 你在面板上调过，进程内生效'
                         : ' —— 没有任何覆盖，用内置默认'}
@@ -1383,8 +1386,9 @@ export function ContextManagerBar() {
                       </li>
                       <li>
                         <b className="text-slate-200">算力随长度近似 O(n²)</b>：长上下文显著抬高首 token 延迟与成本。
-                        本机实测一次真实请求 <b className="text-slate-100">8.8k tok</b>，其中 tools 段约 7.6k、
-                        前缀缓存命中 <b className="text-slate-100">96.7%</b> ⇒ 砍 tools 省的是<strong>上下文窗口</strong>，几乎不省钱。
+                        本机最近一次装配：{bk.tools_tokens != null ? <>工具段 <b className="text-slate-100">{fmt(bk.tools_tokens)} tok</b></> : '工具段读数不可用（本轮无装配样本）'}
+                        {llmHasData && llm?.cache_hit_ratio != null ? <>，LLM 监控最近缓存命中 <b className="text-slate-100">{(llm.cache_hit_ratio * 100).toFixed(0)}%</b></> : ''}
+                        ⇒ 砍 tools 省的是<strong>上下文窗口</strong>，几乎不省钱（命中后按缓存价，首次/失效才付全价）。
                       </li>
                       <li>
                         <b className="text-slate-200">Agent 要做 token 预算</b>：系统指令 / 工具输出 / 检索片段 / 历史
@@ -1395,8 +1399,8 @@ export function ContextManagerBar() {
 
                   {/* ④ 分身：已经做了（2026-11-15）—— 给出**各分身窗口一览**（读 /api/agent-lines，不手抄） */}
                   <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5 text-caption leading-relaxed text-slate-300">
-                    <span className="text-cyan-400">④ 按智能体分身分窗（已支持）</span>：每个分身档案带
-                    <b className="text-slate-100"> context_window_tokens</b>，切激活主线即换默认。各分身当前声明值：
+                    <span className="text-cyan-400">④ 按主线（智能体装配档）分窗（已支持）</span>：每条主线档案带
+                    <b className="text-slate-100"> context_window_tokens</b>，切激活主线即换默认。各主线当前声明值：
                     {lines.length === 0 ? (
                       <span className="text-slate-500">（读不到 /api/agent-lines，未列出 —— 不编数）</span>
                     ) : (
@@ -1418,11 +1422,11 @@ export function ContextManagerBar() {
                     )}
                     <div className="mt-1 text-slate-400">
                       优先级：<b className="text-slate-100">面板/接口的运行时覆盖</b>（你在滑块上调的值，进程内生效）
-                      &gt; <b className="text-slate-100">本分身的默认值</b>（line:…，重启后回到它） &gt;
+                      &gt; <b className="text-slate-100">本会话主线的默认值</b>（line:…，重启后回到它） &gt;
                       内置默认 131,072。切换主线时不会覆盖你手调过的值。
                     </div>
                     <div className="mt-1 text-micro text-slate-500">
-                      改分身默认：工作台 → 智能体主线（组装台 →「主线模板」，列表里有「窗口 …」徽章、编辑区有 context_window_tokens 字段）；改本机当前值：用上面的滑块。
+                      改主线默认：分身与带走 → 组装台 → 主线模板（列表里有「窗口 …」徽章、编辑区有 context_window_tokens 字段）；改本机当前值：用上面的滑块。
                     </div>
                   </div>
                 </ModalBase>

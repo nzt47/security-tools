@@ -526,9 +526,19 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     const row = screen.getByRole('button', { name: '窗口取值参考' }).parentElement
     expect(row?.contains(btn)).toBe(true)
     expect(row?.contains(screen.getByRole('button', { name: /手动压缩/ }))).toBe(false)
+    // 2026-12-15 Owner：这一行移到展开区最上面，紧接「窗口来源」与三个滑块
+    const actionRow = row?.parentElement
+    expect(actionRow?.parentElement?.firstElementChild).toBe(actionRow)
+    expect(actionRow?.nextElementSibling?.getAttribute('data-testid')).toBe('window-source-row')
+    expect(actionRow?.nextElementSibling?.nextElementSibling?.getAttribute('data-testid')).toBe('window-sliders')
     fireEvent.click(btn)
     expect(await screen.findByText(/上下文管理机制/)).toBeTruthy()
     expect(screen.getByText(/异步后台压缩/)).toBeTruthy()
+    // 文案与实现对齐（2026-12-15 复核）：水位四档按占用 60/80/95，摘要退化看当前窗口压缩次数
+    expect(screen.getByText(/水位与告警档位/)).toBeTruthy()
+    expect(screen.getByText(/≥95% critical/)).toBeTruthy()
+    expect(screen.getByText(/当前窗口的压缩次数/)).toBeTruthy()
+    expect(document.body.textContent).not.toContain("累计压缩 ≥3 次")
     // 再点一次收起（正文回到不渲染）
     fireEvent.click(btn)
     await waitFor(() => expect(screen.queryByText(/上下文管理机制/)).toBeNull())
@@ -549,7 +559,7 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(switches).toHaveLength(1)
   })
 
-  it('窗口取值参考：本机真实约束 + 建议表 + 如实说明「分身目前不各带窗口」', async () => {
+  it('窗口取值参考：本机真实约束 + 建议表 + 按主线分窗（文案不过时）', async () => {
     render(<ContextManagerBar />)
     expand()
     await screen.findByText('会话统计')
@@ -563,13 +573,16 @@ describe('ContextManagerBar · DSH 三组读数', () => {
     expect(screen.getByText(/日常对话/)).toBeTruthy()
     expect(screen.getByText('8K–16K')).toBeTruthy()
     expect(screen.getByText(/不是本机配置/)).toBeTruthy()
-    // ③ 工程要点对着实测数字写（8.8k / 96.7%）
-    expect(screen.getByText(/8.8k tok/)).toBeTruthy()
-    expect(screen.getByText(/96.7%/)).toBeTruthy()
-    // ④ 分身：已支持（2026-11-15）—— 讲机制与优先级，不再写"做不到"
-    expect(screen.getByText(/按智能体分身分窗（已支持）/)).toBeTruthy()
+    // ③ 工程要点读当前装配/LLM 监控（fixture：工具段 6,700 tok / 最近缓存命中 75%），不再硬编码旧数
+    expect(document.body.textContent).toContain("工具段 6,700 tok")
+    expect(document.body.textContent).toContain("缓存命中 75%")
+    expect(document.body.textContent).not.toContain("8.8k tok")
+    expect(document.body.textContent).not.toContain("96.7%")
+    // ④ 主线分窗（2026-11-15 已支持；文案按主线而非「分身不各带窗口」）
+    expect(screen.getByText(/按主线（智能体装配档）分窗（已支持）/)).toBeTruthy()
     expect(screen.getAllByText(/context_window_tokens/).length).toBeGreaterThan(0)
     expect(screen.getByText(/不会覆盖你手调过的值/)).toBeTruthy()
+    expect(screen.getByText(/分身与带走 → 组装台 → 主线模板/)).toBeTruthy()
     expect(screen.queryByText(/目前做不到/)).toBeNull()
     // 收起
     fireEvent.click(screen.getByRole('button', { name: '关闭' }))
