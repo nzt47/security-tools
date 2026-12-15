@@ -922,8 +922,9 @@ export function ContextManagerBar() {
                   {/* 【2026-12-12 Owner】「本轮还没有实测样本」从卡片底部挪到跳转链接前面：
                       它解释的是「为什么这屏没有实测读数」，跟「去看完整请求」是同一个动作的两半。 */}
                   {!hasAssemblySample && (
-                    <span className="text-micro text-slate-500" data-testid="assembly-sample-empty">
-                      本轮还没有实测样本（演示模式 / 编排链路不写这份读数）
+                    <span className="whitespace-nowrap text-micro text-slate-500" data-testid="assembly-sample-empty"
+                      title="演示模式 / 编排链路不写这份读数">
+                      本轮还没有实测样本
                     </span>
                   )}
                 <a
