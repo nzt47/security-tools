@@ -1,7 +1,7 @@
 # DSH ↔ 云枢 协作台账写入（2026-12-15）。只写 data/collab/ledger.jsonl 的追加式消息流，
 # 不改仓库文件/不碰外部系统 ⇒ effect=write、risk=low（不弹审批）。
 name: collab_write
-category: core
+category: system
 description: 给 DSH（或操作者）写一条共享协作台账消息：回复 DSH 留言、提交交接、汇报状态/问题。只写 data/collab/ledger.jsonl 的追加式台账，不改仓库文件、不调外部系统。DSH 用 scripts/collab_cli.py 读取；带 reply_to 时自动把来信标记为 yunshu 已读。
 location_reason: 调用链（agent.tools.collab_tools:_collab_write → agent.collab.ledger.append_message）只写本机追加式台账文件，不访问外部网络或系统资源。
 effect: write

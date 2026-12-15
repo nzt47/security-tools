@@ -123,7 +123,9 @@ _COSINE_CUTOFF = 0.2      # Embedding 余弦剪枝阈值(低于此值不进入�
 #                 （n=11 / p10=2.9207 / p90=11.7026 / max=12.0386）
 # 【2026-11-27 六度重标定】E4-3 mcp_resource ⇒ 索引 108→109 篇，中位数 5.9246 → 5.9497
 #                 （n=11 / p10=2.938 / p90=11.7509 / max=11.9693）
-_BM25_HALF_SATURATION = 5.9497
+# 【2026-12-15 七度重标定】collab_write ⇒ 索引 109→110 篇，中位数 5.9497 → 5.9696
+#                 （n=11 / p10=2.9516 / p90=11.792 / max=12.0199；产物 eval/routing_baseline/bm25_raw_top1.json）
+_BM25_HALF_SATURATION = 5.9696
 
 # ── 【W5/L28-A8】候选的"idf 证据下限"（查询相对，不是绝对分阈值）──
 # Why（对数 idf 的必要补充）: 取对数后，稀有词的权重优势被压缩（df=1 的 59.67 → 4.09），
@@ -2452,4 +2454,3 @@ __all__ = [
     "reset_hybrid_retriever",
     "hybrid_select_tools",
 ]
-

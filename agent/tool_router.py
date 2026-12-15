@@ -85,9 +85,6 @@ _DEFAULT_TOOL_CATEGORIES = {
             # 【2026-11-26 E2-1】运行中子代理控制：发现/追加指令/协作式打断。
             # 与 delegate 成对出现（派出去之后要能看见、能改口），归常驻核心。
             "subagent_control",
-            # 【2026-12-15】DSH ↔ 云枢 协作台账写入：与交互原语同属常驻自管理面，
-            #   模型需要随时能给 DSH 留言/回复（否则只能被动读提示块）。
-            "collab_write",
         ],
     },
     "web": {
@@ -173,6 +170,9 @@ _DEFAULT_TOOL_CATEGORIES = {
             "notify",
             # 2026-11-05 受控软件安装通道：probe 只读（默认可用）/ install 默认停用
             "software_probe", "software_install",
+            # 2026-12-15 DSH ↔ 云枢 协作台账写入（归系统类，与 notify 同属主动通信面；
+            #   放 core 会挤掉 HIGH_FREQ_TOOLS 里的 write_file 采样，故不归 core）。
+            "collab_write",
         ],
     },
     "extension": {

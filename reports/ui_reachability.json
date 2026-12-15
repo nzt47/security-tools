@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-09T23:31:56",
+  "generated_at": "2026-12-15T20:59:06",
   "entry": "yunshu-ui/src/main.tsx",
   "scanned": {
-    "source_modules": 358,
-    "reachable_modules": 350,
-    "page_files": 113
+    "source_modules": 367,
+    "reachable_modules": 358,
+    "page_files": 114
   },
   "unreachable": [],
   "orphan_default": [],
-  "content_hash": "d3f7f9f093d0eda2",
+  "content_hash": "0e1fb069a6952caa",
   "page_files": [
     "yunshu-ui/src/pages/Export/index.tsx",
     "yunshu-ui/src/pages/Login/index.tsx",
@@ -23,6 +23,7 @@
     "yunshu-ui/src/pages/hub/admin/search-perf.tsx",
     "yunshu-ui/src/pages/hub/assets/MigrationPanel.tsx",
     "yunshu-ui/src/pages/hub/assets/index.tsx",
+    "yunshu-ui/src/pages/hub/collab/index.tsx",
     "yunshu-ui/src/pages/hub/components/ui.tsx",
     "yunshu-ui/src/pages/hub/engine/heartbeat.tsx",
     "yunshu-ui/src/pages/hub/engine/hub.tsx",

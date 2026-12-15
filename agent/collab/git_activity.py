@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from agent.utils import proc as _proc
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MAIN_CI_WORKFLOW = "云枢系统测试流程"
 _CACHE: Dict[str, Any] = {"key": None, "at": 0.0, "value": None}
@@ -33,7 +35,7 @@ def _run_git(root: Path, args: Sequence[str], *, timeout: float = 5.0) -> Tuple[
     try:
         proc = subprocess.run(
             ["git", *args], cwd=str(root), capture_output=True,
-            timeout=timeout,
+            timeout=timeout, **_proc.hidden_kwargs(),
         )
     except FileNotFoundError:
         return 127, ""

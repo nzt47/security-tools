@@ -80,8 +80,10 @@ BASELINE_BY_VERSION: Dict[str, Dict[str, Optional[Dict[str, int]]]] = {
     "v2": {
         # 【2026-11-25 E1-2b】goal 进候选池后下发层 expected 命中 88 → 87
         # （决策层仍 48/111；这是"数字有没有漂"的基线，不是及格线）
+        # 【2026-12-15】collab_write 进候选池（system 类）后下发层 expected 命中 87 → 86
+        #   （决策层仍 48/111；payload 期望命中少 1 条是新增候选稀释所致，判据不变）
         "bm25_only": {"cases": 121, "positives": 111, "decision_pass": 48,
-                      "payload_expect_pass": 87},
+                      "payload_expect_pass": 86},
         "hybrid": None,
     },
 }
