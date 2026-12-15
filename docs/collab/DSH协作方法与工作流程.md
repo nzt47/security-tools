@@ -11,7 +11,7 @@
 
 | 载体 | 谁写 | 谁读 | 说明 |
 |---|---|---|---|
-| 共享协作台账 `data/collab/ledger.jsonl` | DSH（`scripts/collab_cli.py`）/ 云枢（`collab_write` 工具）/ Owner（工作台「协作交接」页） | 双方 + 工作台页面 | **双向消息流**：交接、问题、答复、状态；append-only，不删改 |
+| 共享协作台账 `data/collab/ledger.jsonl` | DSH（`scripts/collab_cli.py`）/ 云枢（`collab_write` 工具）/ Owner（工作台「协作交接」页） | 双方 + 工作台页面 | **双向消息流**：交接、问题、答复、状态；append-only，不删改；2026-12-16 起只进每日备份，不随普通带走包默认带走 |
 | 已读回执 `data/collab/acks.jsonl` | 双方 | 双方 | 每条消息按侧（dsh / yunshu / owner）记已读；回复带 `reply_to` 自动回执 |
 | git / CI 快照 | 实时读取（不落盘为真源） | 双方 | DSH：`scripts/collab_cli.py status`；云枢：每轮易变提示块 + `GET /api/collab/status` |
 | 交接文档 `docs/handoff/*.md`、口径 `docs/handoff/口径.md` | DSH（+ Owner 拍板后同步） | DSH、云枢（可读） | 契约与过程记录；**数字以 `python scripts/handoff_snapshot.py` 为准** |
@@ -70,6 +70,11 @@ python scripts/collab_cli.py ack --all         # 标记所有未读为 dsh 已�
 - 交接自己负责的运行期事项：`handoff` / `status`。
 
 **Owner 写**：工作台「协作交接」页留言（作者 `owner`），DSH/云枢都能读到。
+
+**2026-12-16 Owner 拍板（交接格式 & 保存范围）**：
+- 交接卡暂不新增固定字段；DSH 的 `handoff` 正文固定写三段：`CI`（green/red/unknown + run 号）、`需云枢做的事`、`需人工审批`。
+- `kind=handoff` 只用于需要云枢回复或行动的条目；纯状态同步用 `status`/`note`。
+- 协作台账 `data/collab` 只进带走包每日备份，不随普通带走包默认带走（takeaway 目录条目 `collab` + 备份额外条目）。
 
 **写作要求**：像给下一个接手的人留条 —— 结论先行、带证据（路径/commit/接口读数）、不确定就说「未确认」。
 
