@@ -380,6 +380,10 @@ def _final_system_prompt(monkeypatch):
 
     monkeypatch.setattr("agent.orchestrator.orchestrator._get_template", lambda: TEMPLATE)
     monkeypatch.setattr("agent.tools.get_tool_defs", lambda **kw: [], raising=False)
+    # 2026-12-15：协作状态块是新增的易变内容（读 git/台账）；本文件比对「旧路径逐字一致」，
+    #   隔离成空串，让断言仍然只针对模板渲染 + line 片段。
+    monkeypatch.setattr("agent.collab.context_block.prompt_block_for_workbench",
+                        lambda *a, **k: "")
 
     orch, client = _build_orch()
     orch._call_llm("用户输入", BODY_STATUS)
@@ -670,4 +674,3 @@ class TestRestSurfacePromptFragments:
         assert "line_fragment_for_profile(" in src, (
             "运行时装配必须复用 line_fragment_for_profile —— 否则 HTTP 投影与"
             "系统提示词真实注入会是两份口径")
-
