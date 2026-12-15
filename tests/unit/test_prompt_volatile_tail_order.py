@@ -257,6 +257,10 @@ class TestOrchestratorV2Layout:
     @patch("agent.orchestrator.orchestrator._get_template")
     def test_内容零丢失_拼接后等于原始渲染结果(self, mock_tpl, _mock_defs, monkeypatch):
         monkeypatch.delenv(spm.PROMPT_VOLATILE_TAIL_ENV, raising=False)
+        # 协作状态块是 2026-12-15 新增的易变内容（读 git/台账，动态）；本用例只测「搬运后文本零丢失」，
+        # 把它隔离成空串，期望值仍是模板渲染原文。
+        monkeypatch.setattr("agent.collab.context_block.prompt_block_for_workbench",
+                            lambda *a, **k: "")
         mock_tpl.return_value = REAL_TEMPLATE
         orch, tcs = self._build_orch()
 
@@ -279,6 +283,8 @@ class TestOrchestratorV2Layout:
         第 2 条断言（line 片段不得出现在最后一条尾簇消息里）立刻变红。
         """
         monkeypatch.delenv(spm.PROMPT_VOLATILE_TAIL_ENV, raising=False)
+        monkeypatch.setattr("agent.collab.context_block.prompt_block_for_workbench",
+                            lambda *a, **k: "")
         note = "LINE_NOTE_MARKER：本线身份边界"
         monkeypatch.setattr(
             "agent.orchestrator.orchestrator.line_prompt_fragment",
