@@ -194,7 +194,8 @@ class TestWorkbenchHonoursContextKnobs:
         _events_with_session()
         sent = FakeLLMService.instances[0].seen_call["messages"]
         assert len(sent) > 8, f"历史仍被按条数截断：{len(sent)} 条"
-        assert sent[-1]["content"].startswith("帮我看看云枢"), "末条必须是本轮用户输入"
+        # 易变尾簇（时间/协作状态等）拼在最后一条用户消息前面；本轮用户输入必须完整保留在末尾
+        assert sent[-1]["content"].endswith("帮我看看云枢"), "末条必须保留本轮用户输入"
 
     def test_窗口小_按token预算裁到最少保留条数(self, monkeypatch):
         """窗口极小 ⇒ 预算收敛到下限，且至少保留 2 条（能接上"上一句话"）"""
@@ -230,7 +231,8 @@ class TestWorkbenchHonoursContextKnobs:
         assert warn, "未外发单次发送告警事件"
         assert "未截断" in warn[0]["detail"] or "未截断" in str(warn[0])
         sent = FakeLLMService.instances[0].seen_call["messages"]
-        assert sent[-1]["content"] == long_q, "原文被截断了（违反只告警不截断的契约）"
+        # 最后一条 = 易变尾簇（协作状态等） + 本轮用户原文；原文必须完整在末尾
+        assert sent[-1]["content"].endswith(long_q), "原文被截断了（违反只告警不截断的契约）"
 
     def test_未超阈值时不发告警事件(self, monkeypatch):
         _install_app_server(monkeypatch, window=131072, per_message_send_limit=100000)

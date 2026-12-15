@@ -90,4 +90,5 @@ class TestVolatileContextGoesToTail:
             pass
         call = FakeLLMService.instances[-1].seen_call
         assert MARKER not in call["system_prompt"]
-        assert call["messages"][-1]["content"] == Q
+        # 协作状态块是新加的易变尾簇（无检索片段时也随末条用户消息下发），本轮用户输入在末尾
+        assert call["messages"][-1]["content"].endswith(Q)

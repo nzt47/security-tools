@@ -3632,6 +3632,15 @@ class Orchestrator:
             system_prompt = append_to_stable_block(system_prompt, _line_text)
         if _tail:
             system_prompt = system_prompt + "\n\n" + _tail
+        # DSH ↔ 云枢 协作状态（2026-12-15）：共享台账未读 + git/CI；放在易变尾簇里
+        #   （template 的「## 记忆线索」标记之后 ⇒ split_volatile_tail 会把整段搬到请求尾部）。
+        try:
+            from agent.collab.context_block import prompt_block_for_workbench as _collab_text
+            _collab_block = _collab_text()
+            if _collab_block:
+                system_prompt = system_prompt + "\n\n" + _collab_block
+        except Exception:  # noqa: BLE001 协作块失败不影响编排主链路
+            pass
 
         # ── System prompt Token 预算检查 ──
         try:
@@ -4564,6 +4573,15 @@ class Orchestrator:
             if _goal_block:
                 system_prompt = append_to_stable_block(system_prompt, _goal_block)
         except Exception:  # noqa: BLE001 目标提示注入失败不影响本轮
+            pass
+
+        # DSH ↔ 云枢 协作状态（2026-12-15）：与 _call_llm 同一口径，放在易变尾簇。
+        try:
+            from agent.collab.context_block import prompt_block_for_workbench as _collab_text2
+            _collab_block2 = _collab_text2()
+            if _collab_block2:
+                system_prompt = system_prompt + "\n\n" + _collab_block2
+        except Exception:  # noqa: BLE001 协作块失败不影响编排主链路
             pass
 
         messages = []

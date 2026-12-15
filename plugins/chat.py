@@ -2626,6 +2626,16 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     except Exception as _tc_err:  # noqa: BLE001 时钟提示失败绝不影响对话
         logger.debug("[workbench][SSE] 时间上下文跳过: %s", _tc_err)
 
+    # ── DSH ↔ 云枢 协作状态（2026-12-15）：共享台账未读 + git/CI 共同认知 ──
+    #   易变块（每轮生成，不进系统前缀）；台账/git 读不到时返回空串，绝不影响对话。
+    try:
+        from agent.collab.context_block import prompt_block_for_workbench as _collab_block
+        _collab_tail = _collab_block()
+        if _collab_tail:
+            _volatile_parts.append(_collab_tail)
+    except Exception as _collab_err:  # noqa: BLE001 协作块失败绝不影响对话
+        logger.debug("[workbench][SSE] 协作状态块跳过: %s", _collab_err)
+
     # ── 易变上下文落到「请求最后一条消息」（2026-11-08）──────────────────────
     # 【为什么】system prompt 从缓存前缀的第 0 个 token 起；把每轮都变的检索/技能片段塞进去，
     #   等于让**整条请求**（含 tools 段与全部历史）每轮重算。挪到最后一条用户消息后，
@@ -3001,6 +3011,21 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     _extra_body_supported = _supports_stream_param(getattr(llm, "chat_stream", None), "extra_body")
 
     _ask_raised = False   # 跨轮：ask 一提就终止（见工具循环里的同名判断）
+    # ── 轮内工具结果累计预算（2026-12-15；agent/context/in_turn_budget.py）──
+    #   开关 CP_IN_TURN_TOOL_BUDGET=off(默认)/shadow/on；阈值复用 window_policy 的 L1。
+    #   每轮工具结果回传后检查一次：超阈值就把较早的 tool 结果折叠成占位，保留最近几 条。
+    _in_turn_mode = "off"
+    _in_turn_threshold = 0
+    try:
+        from agent.context import in_turn_budget as _in_turn_budget
+        _in_turn_mode = _in_turn_budget.mode()
+        if _in_turn_mode != "off":
+            _in_turn_threshold = _in_turn_budget.threshold_for(
+                _window_tokens, _stream_max_tokens)
+    except Exception as _itb_setup_e:  # noqa: BLE001 预算不可用 ⇒ 保持旧行为
+        logger.debug("[workbench][SSE] 轮内预算初始化跳过: %s", _itb_setup_e)
+        _in_turn_mode = "off"
+        _in_turn_threshold = 0
     try:
         for round_idx in range(max_tool_rounds + 1):
             # 墙钟预算到点：不再开新一轮工具，直接转入收束（_last_round_had_tools=True）
@@ -3250,6 +3275,41 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
                         "tool_call_id": _call_id,
                         "content": _res[:4000],
                     })
+                # ── 轮内工具结果累计预算检查（默认关；shadow 只观测）──
+                if _in_turn_mode != "off" and _in_turn_threshold > 0:
+                    try:
+                        _folded_msgs, _itb_info = _in_turn_budget.fold_tool_results(
+                            loop_messages, base_tokens=_overhead,
+                            threshold_tokens=_in_turn_threshold,
+                            keep_recent_n=_in_turn_budget.keep_recent(),
+                            mode=_in_turn_mode)
+                        _itb_n = int(_itb_info.get("folded") or 0)
+                        _itb_would = int(_itb_info.get("would_fold") or 0)
+                        if _in_turn_mode == "on" and _itb_n:
+                            loop_messages = _folded_msgs
+                        if _itb_n or (_in_turn_mode == "shadow" and _itb_would):
+                            logger.info(
+                                "[workbench][SSE] 轮内工具预算 %s: 第 %d 轮折叠 %d 条"
+                                "（would=%d），估算 %d -> %d token（L1=%d，保留最近 %d 条）",
+                                _in_turn_mode, round_idx, _itb_n, _itb_would,
+                                int(_itb_info.get("estimated_before") or 0),
+                                int(_itb_info.get("estimated_after") or 0),
+                                _in_turn_threshold, int(_itb_info.get("keep_recent") or 0))
+                            yield _sse({
+                                "type": "thinking", "id": "in-turn-budget",
+                                "title": ("轮内工具结果折叠" if _in_turn_mode == "on"
+                                          else "轮内工具结果预算（shadow）"),
+                                "detail": ("第 %d 轮：估算 %d token 超 L1=%d，%s %d 条较早工具结果"
+                                           "（保留最近 %d 条）" % (
+                                               round_idx,
+                                               int(_itb_info.get("estimated_before") or 0),
+                                               _in_turn_threshold,
+                                               "折叠" if _in_turn_mode == "on" else "计划折叠",
+                                               (_itb_n if _in_turn_mode == "on" else _itb_would),
+                                               int(_itb_info.get("keep_recent") or 0))),
+                                "status": "done"})
+                    except Exception as _itb_e:  # noqa: BLE001 预算失败不得打断对话
+                        logger.debug("[workbench][SSE] 轮内工具预算跳过: %s", _itb_e)
             # ask 已提出 ⇒ 本轮到此结束：不再开下一轮模型，也不做"收束"补话
             # （补话会让用户看到「我已经问你了…」这种与卡片重复的正文）。
             if _ask_raised:

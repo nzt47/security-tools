@@ -3528,6 +3528,16 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "传给 prune_tool_defs(budget_tokens=...)（受保护工具不裁，账目进 prune_plan）"
        " [2026-12-14；agent/context/l0_budget.py]",
        owner="agent/context/l0_budget.py"),
+    _a("CP_IN_TURN_TOOL_BUDGET", CAT_ORCHESTRATION, "off",
+       "工作台单轮工具循环的轮内工具结果累计预算：off(默认，旧行为) / shadow(只记录) /"
+       " on(估算 系统提示+工具 schema+loop_messages 超 window_policy 的 L1 时，把较早的 tool"
+       " 结果折叠为占位，保留最近 N 条)。只改 loop_messages，不动持久化历史、不改工具配对"
+       " [2026-12-15；agent/context/in_turn_budget.py]",
+       owner="agent/context/in_turn_budget.py"),
+    _a("CP_IN_TURN_TOOL_KEEP_RECENT", CAT_ORCHESTRATION, 4,
+       "轮内工具结果预算保留最近 N 条工具结果原样（0–20，默认 4）；仅 CP_IN_TURN_TOOL_BUDGET"
+       " 非 off 时生效 [2026-12-15；agent/context/in_turn_budget.py]",
+       owner="agent/context/in_turn_budget.py"),
 
     # · 压缩复用对话前缀（默认关；实测命中 99.8%、单次压缩成本 −81%，见 docs/handoff §11.71）
     _a("CP_COMPRESS_REUSE_CHAT_PREFIX", CAT_ORCHESTRATION, False,
