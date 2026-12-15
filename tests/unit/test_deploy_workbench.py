@@ -320,7 +320,7 @@ class TestWatchdogTaskHeal:
         out = dw.ensure_watchdog_task(platform="posix")
         assert out["skipped"] == "not-windows" and out["ok"] is True
 
-    def test_windows_缺省按5分钟_system_调用自愈(self, monkeypatch):
+    def test_windows_缺省按5分钟_S4U调用自愈(self, monkeypatch):
         from scripts import deploy_workbench as dw
         from scripts import service_install as svc
         seen = {}
@@ -332,7 +332,8 @@ class TestWatchdogTaskHeal:
         monkeypatch.setattr(svc, "ensure_task", fake_ensure)
         out = dw.ensure_watchdog_task(platform="nt")
         assert out["ok"] is True
-        assert seen.get("interval") == 5 and seen.get("system") is True
+        assert seen.get("interval") == 5
+        assert "system" not in seen, "2026-12-15 起自愈重建走当前用户 S4U，不再传 system=True"
         assert seen.get("python_exe"), "必须把当前解释器传进去（任务要能起服务）"
 
     def test_自愈异常不拖垮部署(self, monkeypatch):

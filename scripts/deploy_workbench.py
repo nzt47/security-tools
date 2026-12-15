@@ -696,8 +696,8 @@ def ensure_watchdog_task(platform: Optional[str] = None) -> Dict[str, Any]:
     【为什么放在部署收尾】该任务历史上两次"自行消失"（任务文件被删；当时
     TaskScheduler/Operational 日志关闭，查不到删除者）。任务是后端唯一的"挂了还会被拉起"
     的保险：任务在，5 分钟内自愈；任务没了，进程死了就没人管。部署是唯一能保证有人执行的
-    时点，所以每次部署收尾检查一次。实现复用 scripts/service_install.py（与手工 --install
-    同一套 schtasks 参数），避免两处漂移。
+    时点，所以每次部署收尾检查一次。实现复用 scripts/service_install.py（重建按当前用户
+    S4U/Highest 的 XML 注册，不再 /RU SYSTEM），避免两处漂移与身份漂移。
     """
     if (platform or os.name) != "nt":
         return {"ok": True, "skipped": "not-windows"}
@@ -706,7 +706,8 @@ def ensure_watchdog_task(platform: Optional[str] = None) -> Dict[str, Any]:
             from scripts import service_install as _svc
         except ImportError:  # 直接跑 python scripts/deploy_workbench.py 时 scripts/ 在 sys.path[0]
             import service_install as _svc  # type: ignore[no-redef]
-        return _svc.ensure_task(interval=5, python_exe=sys.executable, system=True)
+        # 2026-12-15：自愈重建也用当前用户 S4U/Highest（不再 /RU SYSTEM，口径 §48）
+        return _svc.ensure_task(interval=5, python_exe=sys.executable)
     except Exception as exc:  # noqa: BLE001 自愈失败不许拖垮部署
         return {"ok": False, "error": type(exc).__name__}
 

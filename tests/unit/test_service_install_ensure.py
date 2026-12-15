@@ -3,7 +3,7 @@
 
 判据：
   · 任务存在且启用 ⇒ 不重建（不碰 schtasks /Create）；
-  · 缺失 ⇒ 用 /RU SYSTEM 重建并复查；
+  · 缺失 ⇒ 用当前用户 S4U / Highest（XML 注册）重建并复查（不再 /RU SYSTEM）；
   · 重建失败 ⇒ ok=False 且**不抛**（部署不因自愈失败而失败）；
   · 存在但被禁用 ⇒ /Change /ENABLE，repaired=True；
   · 非 Windows ⇒ skipped，不调用 schtasks。
@@ -36,9 +36,17 @@ class _FakeSchtasks:
     def __init__(self, responses):
         self.responses = list(responses)
         self.calls = []
+        self.xmls = []
 
     def __call__(self, *args):
-        self.calls.append([str(a) for a in args])
+        call = [str(a) for a in args]
+        self.calls.append(call)
+        if "/Create" in call and "/XML" in call and call.index("/XML") + 1 < len(call):
+            try:
+                raw = Path(call[call.index("/XML") + 1]).read_bytes()
+                self.xmls.append(raw.decode("utf-16", "replace"))
+            except OSError:
+                self.xmls.append("")
         if not self.responses:
             return _Proc(1)
         return self.responses.pop(0)
@@ -58,14 +66,22 @@ def test_任务存在且启用_不重建(monkeypatch):
     assert not any("/Create" in c for c in fake.calls), "已有任务不许重建"
 
 
-def test_任务缺失_按_system_重建并复查(monkeypatch):
+def test_任务缺失_按S4U重建并复查(monkeypatch):
     fake = _FakeSchtasks([_Proc(1), _Proc(0), _Proc(0), _xml(True)])
     monkeypatch.setattr(S, "_schtasks", fake)
-    out = S.ensure_task(platform="win32", python_exe="C:\\py.exe")
+    out = S.ensure_task(platform="win32", python_exe="C:\\py.exe",
+                        subject="DESKTOP-CN00D5I\\AdminWT")
     assert out["created"] is True and out["ok"] is True and out["exists"] is True
     create = [c for c in fake.calls if "/Create" in c][0]
-    assert "/RU" in create and "SYSTEM" in create, "必须按 SYSTEM 注册（跨会话存活）"
-    assert any("py.exe" in x for x in create)
+    assert "/XML" in create, "S4U 必须走 XML 注册（schtasks /RU 不能设 S4U）"
+    assert "SYSTEM" not in create and "/RU" not in create, "不得再回落 SYSTEM"
+    xml = fake.xmls[-1]
+    assert "<LogonType>S4U</LogonType>" in xml
+    assert "<RunLevel>HighestAvailable</RunLevel>" in xml
+    assert "DESKTOP-CN00D5I\\AdminWT" in xml
+    assert "<Interval>PT5M</Interval>" in xml
+    assert "C:\\py.exe" in xml and "service_run.py" in xml
+    assert out["subject"] == "DESKTOP-CN00D5I\\AdminWT"
 
 
 def test_重建失败_不抛且落_error(monkeypatch):

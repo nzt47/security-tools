@@ -96,9 +96,11 @@ class TestPackLayout:
 
         ps1 = T.takeaway_installer_ps1("full")
         assert "service_install.py" in ps1 and "-NoServiceTask" in ps1
+        assert "--install --system" not in ps1, "看护注册默认走当前用户 S4U，不再 SYSTEM"
         assert "runtime.embedded" in ps1 and "半包" in ps1
         sh = T.takeaway_installer_sh("clone")
         assert "半包" in sh
+        assert "handoff_next.json" in ps1 and "handoff_next.json" in sh
 
     def test_清单记录条目与密钥(self, tmp_path):
         repo = _make_repo(tmp_path / "repo")
@@ -169,12 +171,12 @@ class TestInstallLayout:
             proc = _run(["sh", str(pack / "install.sh"), str(target)], cwd=pack)
         assert proc.returncode != 0, "缺 app/ 时安装脚本居然成功了"
 
-    def test_旧包安装覆盖较新的交接队列_但data备份可恢复(self, tmp_path):
-        """观察项 handoff-queue-reverted-1210 的「是否刚装包」机制（合成数据 + 真跑安装脚本）。
+    def test_旧包安装保留较新的交接队列_且新机照常带入(self, tmp_path):
+        """观察项 handoff-queue-reverted-1210：2026-12-15 起安装脚本不再覆盖目标机已有队列。
 
         包内 data/handoff_next.json 是旧版（open: a,b）；目标机现有新版（open: a,b,c,d）。
-        真实安装后目标机被旧版覆盖（c,d 从当前读面消失），而安装前备份 data.bak-*
-        里保留了新版 ⇒ 可恢复，也解释了「队列被回退」的可能来源。
+        真实安装后目标机仍保留新版（c,d 不丢），同时 data.bak-* 备份也在；
+        而目标机原本没有交接队列时，仍照常安装包内版本（新机可用）。
         """
         import json  # noqa: PLC0415
 
@@ -194,10 +196,16 @@ class TestInstallLayout:
         proc = _install(pack, target)
         assert proc.returncode == 0, (proc.stdout or '')[-1500:] + (proc.stderr or '')[-1500:]
         got = json.loads((target / 'data' / 'handoff_next.json').read_text(encoding='utf-8'))
-        assert [i['id'] for i in got['items']] == ['a', 'b'], \
-            '旧包应覆盖较新的交接队列（复现机制）'
+        assert [i['id'] for i in got['items']] == ['a', 'b', 'c', 'd'], \
+            '目标机已有的较新交接队列不得被旧包覆盖'
         backups = sorted(target.glob('data.bak-*'))
         assert backups, '安装前必须留下 data.bak-* 备份'
         bak = json.loads((backups[0] / 'handoff_next.json').read_text(encoding='utf-8'))
         assert [i['id'] for i in bak['items']] == ['a', 'b', 'c', 'd'], \
             '备份里应能找回新版'
+        # 新机器：目标机没有 data 时，包内 handoff_next.json 照常安装
+        fresh = tmp_path / 'fresh'
+        proc2 = _install(pack, fresh)
+        assert proc2.returncode == 0, (proc2.stdout or '')[-1500:] + (proc2.stderr or '')[-1500:]
+        fresh_q = json.loads((fresh / 'data' / 'handoff_next.json').read_text(encoding='utf-8'))
+        assert [i['id'] for i in fresh_q['items']] == ['a', 'b']

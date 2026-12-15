@@ -170,16 +170,21 @@ class TestWatchdogObservation:
         out = S.ensure_task(platform='win32', python_exe='py.exe')
         assert out['ok'] is False and '启用失败' in out['error']
 
-    def test_现状记录_缺失重建仍走SYSTEM(self, monkeypatch):
-        # 2026-12-15 测试发现：ensure_task 默认 system=True ⇒ 任务真丢了会按 /RU SYSTEM 重建，
-        # 与 12-14 拍板的「看护主体保持 AdminWT/S4U」不一致（当日自检才能报出来）。
-        # 本用例只记录现状；修成 S4U 时同步改这里（或删掉）。
+    def test_缺失重建走S4U_Highest_不回落SYSTEM(self, monkeypatch):
+        # 2026-12-15 Owner 拍板：看护任务缺失自愈也必须用当前用户 S4U/Highest，
+        # 与 12-14 的「看护主体保持 AdminWT/S4U」一致（不再 /RU SYSTEM）。
         fake = _FakeSchtasks([_Proc(1), _Proc(0), _Proc(0), _xml(True)])
         monkeypatch.setattr(S, '_schtasks', fake)
-        out = S.ensure_task(platform='win32', python_exe='py.exe')
+        out = S.ensure_task(platform='win32', python_exe='py.exe',
+                            subject='DESKTOP-CN00D5I\\AdminWT')
         assert out['ok'] is True and out['created'] is True
         create = [c for c in fake.calls if '/Create' in c][0]
-        assert 'SYSTEM' in create
+        assert '/XML' in create and 'SYSTEM' not in create and '/RU' not in create
+        xml = S.s4u_task_xml(python_exe='py.exe', interval=5,
+                             subject='DESKTOP-CN00D5I\\AdminWT')
+        assert '<LogonType>S4U</LogonType>' in xml
+        assert '<RunLevel>HighestAvailable</RunLevel>' in xml
+        assert 'DESKTOP-CN00D5I\\AdminWT' in xml
 
 
 class TestFanoutWithheldObservation:

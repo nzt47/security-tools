@@ -8,8 +8,8 @@
 用法：
 
     python scripts/service_install.py --status           # 看任务存在与上次运行结果
-    python scripts/service_install.py --install          # 当前用户（需已登录时会话）
-    python scripts/service_install.py --install --system # SYSTEM（跨会话存活，需要管理员）
+    python scripts/service_install.py --install          # 当前用户 S4U / Highest（无需存密码，跨会话存活）
+    python scripts/service_install.py --install --system # SYSTEM（显式旧路径；不推荐，身份守卫会告警）
     python scripts/service_install.py --uninstall
 
 退出码：0 成功；2 schtasks 不可用或权限不足（错误原文会打印）。
@@ -17,11 +17,15 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
+import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
+from xml.sax.saxutils import escape as _xml_escape
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TASK_NAME = "YunshuWorkbench"
@@ -50,19 +54,105 @@ def _schtasks(*args: str) -> subprocess.CompletedProcess:
                                        _decode(proc.stdout), _decode(proc.stderr))
 
 
-def install(*, interval: int, system: bool, python_exe: str) -> int:
-    tr = '"%s" "%s"' % (python_exe, RUN_SCRIPT)
-    args = ["/Create", "/TN", TASK_NAME, "/TR", tr,
-            "/SC", "MINUTE", "/MO", str(interval), "/F"]
+def current_subject() -> str:
+    """S4U 计划任务主体：当前交互用户（优先 DOMAIN\\User）。"""
+    user = (os.environ.get("USERNAME") or os.environ.get("USER") or "").strip()
+    domain = (os.environ.get("USERDOMAIN") or "").strip()
+    if user and domain:
+        return "%s\\%s" % (domain, user)
+    return user
+
+
+def s4u_task_xml(*, python_exe: str, interval: int, subject: str,
+                 start_boundary: Optional[str] = None) -> str:
+    """构造 AdminWT/S4U/Highest 看护任务 XML（纯函数，便于单测）。
+
+    2026-12-15 口径：看护任务缺失时的自愈重建也必须用当前交互用户（本机 AdminWT）
+    + S4U + Highest，不再用 `/RU SYSTEM` —— 否则 360 删任务后自愈会把后端换回 SYSTEM 身份。
+    """
+    start = start_boundary or datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    cmd = _xml_escape('"%s"' % python_exe)
+    args = _xml_escape('"%s"' % RUN_SCRIPT)
+    who = _xml_escape(subject)
+    return (
+        '<?xml version="1.0" encoding="UTF-16"?>\n'
+        '<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'
+        '  <RegistrationInfo>\n'
+        '    <Date>%s</Date>\n'
+        '    <Author>%s</Author>\n'
+        '    <URI>\\%s</URI>\n'
+        '  </RegistrationInfo>\n'
+        '  <Principals>\n'
+        '    <Principal id="Author">\n'
+        '      <UserId>%s</UserId>\n'
+        '      <LogonType>S4U</LogonType>\n'
+        '      <RunLevel>HighestAvailable</RunLevel>\n'
+        '    </Principal>\n'
+        '  </Principals>\n'
+        '  <Settings>\n'
+        '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n'
+        '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\n'
+        '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\n'
+        '    <UseUnifiedSchedulingEngine>true</UseUnifiedSchedulingEngine>\n'
+        '  </Settings>\n'
+        '  <Triggers>\n'
+        '    <TimeTrigger>\n'
+        '      <StartBoundary>%s</StartBoundary>\n'
+        '      <Repetition>\n'
+        '        <Interval>PT%dM</Interval>\n'
+        '      </Repetition>\n'
+        '    </TimeTrigger>\n'
+        '  </Triggers>\n'
+        '  <Actions Context="Author">\n'
+        '    <Exec>\n'
+        '      <Command>%s</Command>\n'
+        '      <Arguments>%s</Arguments>\n'
+        '    </Exec>\n'
+        '  </Actions>\n'
+        '</Task>\n'
+    ) % (start, who, TASK_NAME, who, start, int(interval), cmd, args)
+
+
+def install(*, interval: int, system: bool, python_exe: str,
+            subject: Optional[str] = None) -> int:
+    """注册看护任务。system=True ⇒ SYSTEM（显式旧路径）；否则当前用户 S4U/Highest。"""
     if system:
-        args += ["/RU", "SYSTEM"]
-    proc = _schtasks(*args)
+        tr = '"%s" "%s"' % (python_exe, RUN_SCRIPT)
+        args = ["/Create", "/TN", TASK_NAME, "/TR", tr,
+                "/SC", "MINUTE", "/MO", str(interval), "/F", "/RU", "SYSTEM"]
+        proc = _schtasks(*args)
+        if proc.returncode != 0:
+            print("[service_install] 注册失败（%s）" % (proc.stderr or proc.stdout).strip()[:300], file=sys.stderr)
+            print("[service_install] --system 需要管理员。", file=sys.stderr)
+            return 2
+        print("[service_install] 已注册 %s：每 %d 分钟检查一次（SYSTEM）" % (TASK_NAME, interval))
+        return 0
+    who = (subject or current_subject() or "").strip()
+    if not who:
+        print("[service_install] 注册失败：读不到当前用户（S4U 主体未知）", file=sys.stderr)
+        return 2
+    xml = s4u_task_xml(python_exe=python_exe, interval=interval, subject=who)
+    tmp = ""
+    try:
+        fd, tmp = tempfile.mkstemp(prefix="yunshu_task_", suffix=".xml")
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(xml.encode("utf-16"))
+        proc = _schtasks("/Create", "/TN", TASK_NAME, "/XML", tmp, "/F")
+    except OSError as exc:
+        print("[service_install] 注册失败（%s: %s）" % (type(exc).__name__, exc), file=sys.stderr)
+        return 2
+    finally:
+        if tmp:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
     if proc.returncode != 0:
         print("[service_install] 注册失败（%s）" % (proc.stderr or proc.stdout).strip()[:300], file=sys.stderr)
-        print("[service_install] --system 需要管理员；当前用户模式只在登录会话内有效。", file=sys.stderr)
+        print("[service_install] S4U 注册需要管理员；请以管理员重试。", file=sys.stderr)
         return 2
-    print("[service_install] 已注册 %s：每 %d 分钟检查一次（%s）" % (
-        TASK_NAME, interval, "SYSTEM" if system else "当前用户"))
+    print("[service_install] 已注册 %s：每 %d 分钟检查一次（%s / S4U / Highest）" % (
+        TASK_NAME, interval, who))
     return 0
 
 
@@ -90,7 +180,7 @@ def task_enabled() -> Optional[bool]:
 
 
 def ensure_task(*, interval: int = 5, python_exe: Optional[str] = None,
-                system: bool = True, platform: Optional[str] = None) -> Dict[str, Any]:
+                subject: Optional[str] = None, platform: Optional[str] = None) -> Dict[str, Any]:
     """**看护任务自愈**：存在就不动；缺失就按 schtasks 重建；被禁用就重新启用。
 
     为什么要这个（2026-12-06）：`YunshuWorkbench` 当天两次自行消失（任务文件被删，
@@ -103,7 +193,7 @@ def ensure_task(*, interval: int = 5, python_exe: Optional[str] = None,
     plat = platform or sys.platform
     out: Dict[str, Any] = {"name": TASK_NAME, "exists": False, "created": False,
                            "enabled": None, "repaired": False, "ok": False,
-                           "error": "", "skipped": ""}
+                           "error": "", "skipped": "", "subject": ""}
     if not str(plat).startswith("win"):
         out.update({"ok": True, "skipped": "not-windows"})
         return out
@@ -121,8 +211,10 @@ def ensure_task(*, interval: int = 5, python_exe: Optional[str] = None,
             out["error"] = "任务存在但处于禁用状态，启用失败"
         return out
     py = python_exe or sys.executable
-    rc = install(interval=interval, system=system, python_exe=py)
+    who = (subject or current_subject() or "").strip()
+    rc = install(interval=interval, system=False, python_exe=py, subject=who)
     out["created"] = rc == 0
+    out["subject"] = who if rc == 0 else ""
     if rc != 0:
         out["error"] = "schtasks /Create 失败（rc=%d）" % rc
         return out
@@ -195,7 +287,7 @@ def identity_problem() -> str:
 
 
 def register_daily_check(scheduler: Any = None, *, hour: int = 7, minute: int = 40,
-                         interval: int = 5, system: bool = True) -> Dict[str, Any]:
+                         interval: int = 5) -> Dict[str, Any]:
     """把「每天检查看护任务是否还在」注册进进程内调度器（零 token；失败不抛）。
 
     【为什么需要（2026-12-07 复发）】YunshuWorkbench 会在**服务运行期间**被删除
@@ -214,7 +306,7 @@ def register_daily_check(scheduler: Any = None, *, hour: int = 7, minute: int = 
         return {"status": "error", "error": type(exc).__name__}
 
     def _tick() -> Dict[str, Any]:
-        heal = ensure_task(interval=interval, system=system)
+        heal = ensure_task(interval=interval)
         if not heal.get("ok"):
             raise RuntimeError("看护任务自检失败：%s" % (heal.get("error") or "unknown"))
         # 身份也在这一天检查一次：运行期被看护换成 SYSTEM 不会报错，只会静默退化
@@ -231,7 +323,7 @@ def register_daily_check(scheduler: Any = None, *, hour: int = 7, minute: int = 
             zero_token=True, owner="scripts/service_install.py",
             zero_token_note="只跑 schtasks /Query（必要时 /Create、/Change），不调 LLM",
             description=("每天 %02d:%02d 检查 YunshuWorkbench 是否存在且启用；"
-                         "缺失即按 SYSTEM/每 %d 分钟重建（P1 看护任务消失）" % (hour, minute, interval)),
+                         "缺失即按当前用户 S4U/Highest、每 %d 分钟重建（P1 看护任务消失）" % (hour, minute, interval)),
         )
     except Exception as exc:  # noqa: BLE001
         return {"status": "error", "error": type(exc).__name__}

@@ -439,6 +439,12 @@ foreach ($part in @('data', 'docs', 'static')) {
     Write-Host "[takeaway] 已安装 $part"
   }
 }
+# ── 3.1) 保留目标机已有的交接队列（2026-12-15 口径：旧包不得覆盖较新的 handoff_next） ──
+$bakHandoff = Join-Path $target ("data.bak-$stamp\handoff_next.json")
+if (Test-Path $bakHandoff) {
+  Copy-Item $bakHandoff (Join-Path $target 'data\handoff_next.json') -Force
+  Write-Host '[takeaway] 已保留目标机原有 data/handoff_next.json（不被包内交接队列覆盖）'
+}
 $envFile = Join-Path $here 'env\.env'
 if (Test-Path $envFile) {
   Copy-Item $envFile (Join-Path $target '.env') -Force
@@ -476,14 +482,14 @@ if (Test-Path $manifestPath) {
 if (-not $NoServiceTask) {
   $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   if ($isAdmin) {
-    & $py (Join-Path $target 'scripts\service_install.py') --install --system
+    & $py (Join-Path $target 'scripts\service_install.py') --install
     if ($LASTEXITCODE -ne 0) {
       Write-Host '[takeaway] 计划任务注册失败（不影响手动启动；可稍后重试）' -ForegroundColor Yellow
     }
   } else {
     Write-Host '[takeaway] 当前不是管理员：跳过 YunshuWorkbench 计划任务注册。' -ForegroundColor Yellow
     Write-Host '  要开机/崩溃自动拉起：以管理员重跑本脚本，或手动执行：'
-    Write-Host "  & '$py' (Join-Path '$target' 'scripts\service_install.py') --install --system"
+    Write-Host "  & '$py' (Join-Path '$target' 'scripts\service_install.py') --install"
   }
 }
 Write-Host "[takeaway] 完成。启动：.\start.ps1 $target"
@@ -516,6 +522,11 @@ for part in data docs static; do
     cp -a "$here/$part/." "$target/$part/" 2>/dev/null || true
   fi
 done
+# 2026-12-15 口径：旧包不得覆盖目标机已有的交接队列；备份里的新版原样保留
+if [ -f "$target/data.bak-$stamp/handoff_next.json" ]; then
+  cp -a "$target/data.bak-$stamp/handoff_next.json" "$target/data/handoff_next.json"
+  echo "[takeaway] 已保留目标机原有 data/handoff_next.json（不被包内交接队列覆盖）"
+fi
 [ -f "$here/env/.env" ] && cp -a "$here/env/.env" "$target/.env" && echo "[takeaway] 已安装 .env"
 py="$here/offline/runtime/python/python.exe"
 [ -x "$py" ] || py=python3
