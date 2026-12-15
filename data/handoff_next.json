@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-15T21:38:00+0800",
+ "updated_at": "2026-12-16T01:26:39+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1902,7 +1902,8 @@
    "priority": "P1",
    "title": "看护任务运行期再次被删（141 操作者 AdminWT / 7 秒前刚跑完）：已补每日自检 + 开 4688",
    "criteria": "2026-12-07 21:05 服务看护脚本报 task=MISSING；Operational 141：操作者 DESKTOP-CN00D5I\\AdminWT，删除发生在任务自身跑完 7 秒后（20:59:00 触发→20:59:08 完成→20:59:15 删除）。当时服务仍在跑（端口在听、owner AdminWT），部署收尾自愈只在部署时跑 ⇒ 运行期没人重建。Defender 无命中；当时未开进程创建审计，无法定位具体进程。",
-   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。 2026-12-08 07:41 验收：探针确认「维护·看护任务自检」last_run=07:40:04、enabled、zero_token，调度 31；任务同时刻 Ready、下次 07:41:36；06:00 日备 success（9,921 文件/166.8s）。运行期自检这层已实跑证明可用；仍待 Owner 的 360 白名单动作。证据 data/_selfcheck_0740_result.json（交接 §11.114）。【2026-12-10 12:1x 新形态】后端在运行期被看护换成 SYSTEM（pid 74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身没有用户凭据）。CI 48470745572 = success（head 7478f1024）。 【2026-12-10 12:1x 新形态】后端运行期被看护换成 SYSTEM（74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身无用户凭据）。commit 7478f1024；CI 48470745572=success。另：GH_TOKEN 已在 .env 且有效（40 位 / nzt47），SYSTEM 的凭据退化风险降到「取决于 .env 是否被加载」。 【2026-12-12 03:4x 复核】第三次复发：2026-12-09 13:17:16 141（AdminWT），其后无 106/140（下一条 106 是 13:43:23）⇒ 真删除；13:43 被重新登记，此后 3 天未复发，任务 Ready。4688 自 12-07 起 243,010 条进程创建中无任何命令行同时含 YunshuWorkbench 与 Delete/Unregister ⇒ 删除不经命令行（COM API），与 360 系统加固的推断一致。根因仍在，继续观察。 【Owner 2026-12-12 19:5x 拍板：按建议做】360 白名单（Owner 人工）；加白后观察 7 天无 141；代码侧自愈（部署 ensure_task + 07:40 自检含身份）不下调。 【2026-12-12 20:xx】Owner 拍板：人工在 360 安全卫士加白（YunshuWorkbench 计划任务 + python.exe 路径）。代码侧维持现状（部署 ensure_task + 每天 07:40 自检，不下调）。判据：加白后观察 7 天无 141；仍复发则抓 4688 父进程链（COM 调用无命令行）。 【2026-12-15 观察项测试】看护任务状态 / 身份矩阵 / 每日自检合成用例通过（任务缺失重建、禁用启用失败、XML 读不到不猜禁用、身份服务账号/交互/异常）；当前任务存在、运行身份 AdminWT / 交互（task_enabled 读导出 XML 无 Enabled 节点 ⇒ 未知，属正常）。新发现：ensure_task 缺失重建仍 /RU SYSTEM（与 12-14 看护主体 AdminWT/S4U 不一致）→ 新条目 watchdog-recreate-subject-system。 【2026-12-15】每日 08:40 观察项日检含看护任务缺失/禁用与运行身份为服务账号的条件告警（另有 07:40 自检）。"
+   "next": "已处置：① schtasks 重建（SYSTEM/5 分钟）；② 新增运行期每日自检 scripts/service_install.register_daily_check（每天 07:40，零 token，缺失重建/禁用启用，修不好进消息中心；调度 30→31）；③ 开进程创建审计（auditpol 0CCE922B + ProcessCreationIncludeCmdLine_Enabled=1）⇒ 下次看 Security 4688 的 schtasks /Delete 命令行与父进程；④ 重启服务看护采样。下次复发：先查 4688 → 父进程链 → 判断是部署脚本 / EDR / 优化软件 / 另一个 agent 会话；不要只凭 141 的用户名下结论。 2026-12-07 23:3x 新线索：4688 是 21:08 才开的 ⇒ 20:59:15 那次删除**没有**执行记录（不代表没执行，只代表早于审计开启）；System 日志 FilterManager 显示 360 的 disproc 驱动（system32\\drivers\\360disproc64.sys）在 20:59:15 UNLOAD+LOAD，与 141 **同一秒**（20:54 刚 LOAD、21:11 UNLOAD），360 主动防御 ZhuDongFangYu.exe 在跑 ⇒ 删除者高度指向 360 的系统加固/开机项保护，不是部署脚本、也不是另一个 agent 会话。待 Owner 决定是否把 YunshuWorkbench 加进 360 信任/白名单；代码侧保持\"部署 ensure_task + 每天 07:40 自检\"两条。再复发时 4688 会留下 schtasks /Delete 的命令行与父进程，直接对时间点。 2026-12-08 07:41 验收：探针确认「维护·看护任务自检」last_run=07:40:04、enabled、zero_token，调度 31；任务同时刻 Ready、下次 07:41:36；06:00 日备 success（9,921 文件/166.8s）。运行期自检这层已实跑证明可用；仍待 Owner 的 360 白名单动作。证据 data/_selfcheck_0740_result.json（交接 §11.114）。【2026-12-10 12:1x 新形态】后端在运行期被看护换成 SYSTEM（pid 74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身没有用户凭据）。CI 48470745572 = success（head 7478f1024）。 【2026-12-10 12:1x 新形态】后端运行期被看护换成 SYSTEM（74348/AdminWT → 77580/SYSTEM，无崩溃事件，11:53 被拉起）；已恢复 AdminWT 并把身份检查并入 07:40 每日自检（service_install.identity_problem ⇒ 抛错进消息中心；不自愈，因为自检本身无用户凭据）。commit 7478f1024；CI 48470745572=success。另：GH_TOKEN 已在 .env 且有效（40 位 / nzt47），SYSTEM 的凭据退化风险降到「取决于 .env 是否被加载」。 【2026-12-12 03:4x 复核】第三次复发：2026-12-09 13:17:16 141（AdminWT），其后无 106/140（下一条 106 是 13:43:23）⇒ 真删除；13:43 被重新登记，此后 3 天未复发，任务 Ready。4688 自 12-07 起 243,010 条进程创建中无任何命令行同时含 YunshuWorkbench 与 Delete/Unregister ⇒ 删除不经命令行（COM API），与 360 系统加固的推断一致。根因仍在，继续观察。 【Owner 2026-12-12 19:5x 拍板：按建议做】360 白名单（Owner 人工）；加白后观察 7 天无 141；代码侧自愈（部署 ensure_task + 07:40 自检含身份）不下调。 【2026-12-12 20:xx】Owner 拍板：人工在 360 安全卫士加白（YunshuWorkbench 计划任务 + python.exe 路径）。代码侧维持现状（部署 ensure_task + 每天 07:40 自检，不下调）。判据：加白后观察 7 天无 141；仍复发则抓 4688 父进程链（COM 调用无命令行）。 【2026-12-15 观察项测试】看护任务状态 / 身份矩阵 / 每日自检合成用例通过（任务缺失重建、禁用启用失败、XML 读不到不猜禁用、身份服务账号/交互/异常）；当前任务存在、运行身份 AdminWT / 交互（task_enabled 读导出 XML 无 Enabled 节点 ⇒ 未知，属正常）。新发现：ensure_task 缺失重建仍 /RU SYSTEM（与 12-14 看护主体 AdminWT/S4U 不一致）→ 新条目 watchdog-recreate-subject-system。 【2026-12-15】每日 08:40 观察项日检含看护任务缺失/禁用与运行身份为服务账号的条件告警（另有 07:40 自检）。 【2026-12-16 Owner 确认：已在 360 安全卫士加白（YunshuWorkbench 计划任务 + python.exe 路径，日期 2026-12-16）；开始观察 7 天（至 2026-12-23）无 141；代码侧自愈（部署 ensure_task + 每日自检含身份）保持不动。下次复核先查事件日志 141。】",
+   "owner_decision": "2026-12-16：Owner 确认已加白（12-16），观察至 2026-12-23 无 141。"
   },
   {
    "id": "assets-memory-source-truth",
@@ -2334,7 +2335,8 @@
    "priority": "P2",
    "title": "轮内工具结果累计预算已实现但默认 off（shadow/on 尚未打开）",
    "criteria": "工作台单轮工具循环的轮内累计预算默认关闭；小窗口线一轮撑爆的风险仍在；需要观察折叠是否误伤关键工具结果（保留最近 N 条/占位提示）。",
-   "next": "先在小窗口线/灰度会话把 CP_IN_TURN_TOOL_BUDGET=shadow 打开观察判定与保留条数；再决定是否 on；开关走开关中心并登记到口径。"
+   "next": "先在小窗口线/灰度会话把 CP_IN_TURN_TOOL_BUDGET=shadow 打开观察判定与保留条数；再决定是否 on；开关走开关中心并登记到口径。 【2026-12-16 01:2x Owner 拍板（1B）：已在开关中心开 CP_IN_TURN_TOOL_BUDGET=shadow（A 级 hot，覆盖层 data/ui_settings.json，审计 seq 95803；GET /api/cp/settings value=shadow / source=ui_override）；行为不变，先观察判定与保留条数。下一步：看 shadow 判定，12-21 与 shadow 复核一起评估是否 on；回滚：POST /api/cp/settings/CP_IN_TURN_TOOL_BUDGET/reset 或 value=off（hot）。】",
+   "owner_decision": "2026-12-16：1B 先开 shadow 观察；on 待后续。"
   },
   {
    "id": "collab-write-all-lines",
@@ -2342,7 +2344,16 @@
    "priority": "P3",
    "title": "协作台账写入工具 collab_write 只在 engineering 线工具集可见",
    "criteria": "agent/tools/collab_tools.py::collab_write 已注册（YAML 派生路由归 system）；lines 的 boost/max_tools 只在 engineering.yaml 加入（37→38 实测零丢失），其他线仍看不到该工具。",
-   "next": "若 Owner 要求任意线都能直接回复 DSH：逐线评估 boost + max_tools 并做离线装配零丢失验证，或改为 META_ALWAYS_TOOLS（需同批重派生路由基线）；未改前由提示块说明「无该工具则让操作者在协作交接页留言」。"
+   "next": "若 Owner 要求任意线都能直接回复 DSH：逐线评估 boost + max_tools 并做离线装配零丢失验证，或改为 META_ALWAYS_TOOLS（需同批重派生路由基线）；未改前由提示块说明「无该工具则让操作者在协作交接页留言」。 【2026-12-16 Owner 拍板（3A）：维持现状——collab_write 只在 engineering 线可见；不扩到其他线，不改为 META_ALWAYS_TOOLS。】",
+   "owner_decision": "2026-12-16：3A 维持仅在 engineering 线。"
+  },
+  {
+   "id": "session-llm-full-mode",
+   "status": "open",
+   "priority": "P2",
+   "title": "会话级模型/推理等级未接 full 模式（/api/chat 编排器链路）",
+   "criteria": "工作台/检索档已生效（session meta llm_instance_id / reasoning_effort）；full 模式（编排器全链路，非流式、可能多轮 LLM 调用）仍用全局默认。Owner 2026-12-16 要求先说明选 B（暂不接）的理由再定。",
+   "next": "等 Owner 看理由后决定：A 接（编排器按 session meta 解析模型/推理，需说明多调用链的生效面与成本）；B 暂不接（维持现状）。未拍板前不改。"
   }
  ]
 }

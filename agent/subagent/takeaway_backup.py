@@ -106,7 +106,8 @@ DEFAULT_DIR = "D:/yunshu-backups"
 DEFAULT_KEEP_DAILY = 7
 DEFAULT_KEEP_WEEKLY = 4
 DEFAULT_INCLUDE_ENV = True
-DEFAULT_EXTRA_ITEMS = "health,replays"
+# 2026-12-16 Owner 拍板：协作台账（data/collab）只进每日备份，不随普通带走包默认带走
+DEFAULT_EXTRA_ITEMS = "health,replays,collab"
 DEFAULT_ENCRYPT = False
 DEFAULT_DRILL_ENABLED = True
 DEFAULT_DRILL_DAY = 1

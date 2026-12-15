@@ -319,6 +319,11 @@ ITEMS: Tuple[CatalogItem, ...] = (
         "replays", "回放现场（data/replays）", "ops", SOURCE_FS, ("data/replays",),
         notes="排障现场；一般不必带",
     ),
+    # 2026-12-16 Owner 拍板：协作台账只进每日备份，不随普通带走包默认带走
+    CatalogItem(
+        "collab", "协作台账（data/collab）", "ops", SOURCE_FS, ("data/collab",),
+        notes="DSH ↔ 云枢 共享协作台账与已读回执；默认不随带走包（只在带走包每日备份的额外条目中包含）",
+    ),
     # ── 设置与身份（2026-12-06「完整备份」补齐：Owner 勾选全加进 full 默认）──
     CatalogItem(
         "prompt_persona", "提示词与人格（system_prompt / persona / prompts）", "settings",

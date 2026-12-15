@@ -90,7 +90,7 @@ def test_默认配置合法且可改(tmp_path):
     assert cfg["enabled"] is False, "默认关：手动成功一次后再开"
     assert cfg["keep_daily"] == 7 and cfg["keep_weekly"] == 4
     assert cfg["include_env"] is True
-    assert cfg["extra_items"] == ["health", "replays"]
+    assert cfg["extra_items"] == ["health", "replays", "collab"]
     assert cfg["dir"].endswith("bk")
 
 
@@ -102,11 +102,11 @@ def test_非法时刻与未知条目显式报错(tmp_path):
     assert "HH:MM" in cfg["error"] and "nope" in cfg["error"]
 
 
-def test_备份条目等于full默认加health与replays(tmp_path):
+def test_备份条目等于full默认加health_replays与collab(tmp_path):
     items = B.backup_items(B.config(_env(tmp_path)))
     defaults = [i for i, on in B._cat.default_selection("full").items() if on]
     assert set(defaults).issubset(set(items))
-    assert {"health", "replays"}.issubset(set(items))
+    assert {"health", "replays", "collab"}.issubset(set(items))
     assert "lifetrace" not in items, "lifetrace 不进日备"
 
 

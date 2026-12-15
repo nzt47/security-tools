@@ -417,6 +417,34 @@ class TestDataNeverGlob:
         assert C._is_excluded("data/_probe.py", ("data/_",)) is True
 
 
+class TestCollabLedgerBackupOnly:
+    """2026-12-16 Owner 拍板：协作台账只进每日备份，不随普通带走包默认带走。"""
+
+    def test_协作台账条目存在且不在两种默认集(self):
+        item = C.ITEM_BY_ID["collab"]
+        assert item.globs == ("data/collab",)
+        assert item.source == C.SOURCE_FS
+        assert item.default_full is False and item.default_clone is False
+        assert "collab" not in FULL_DEFAULT and "collab" not in CLONE_DEFAULT
+        assert "collab" not in {k for k, v in C.default_selection("full").items() if v}
+        assert "collab" not in {k for k, v in C.default_selection("clone").items() if v}
+
+    def test_协作台账被条目认领_默认不进_data_rest_兜底(self, tmp_path):
+        repo = _make_repo(tmp_path)
+        p = repo / "data" / "collab" / "ledger.jsonl"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("{}" + chr(10), encoding="utf-8")
+        assert "collab" not in C.data_top_level_unclaimed(str(repo))
+        assert "data/collab/ledger.jsonl" not in C.data_rest_files(str(repo))
+        sel = T.takeaway_resolve_selection(str(repo), "full", tracked=TRACKED)
+        assert "data/collab/ledger.jsonl" not in sel.data, "full 默认不带协作台账"
+        # 显式勾选（每日备份的额外条目走这条）才带
+        chosen = dict(C.default_selection("full"))
+        chosen["collab"] = True
+        sel2 = T.takeaway_resolve_selection(str(repo), "full", items=chosen, tracked=TRACKED)
+        assert "data/collab/ledger.jsonl" in sel2.data
+
+
 class TestClassificationComplete:
     """逐条归类（2026-12-07）：**没有名字再留给 data_rest 静默兜底**。
 
