@@ -13,7 +13,7 @@
   CP_TAKEAWAY_BACKUP_KEEP_DAILY   默认 7
   CP_TAKEAWAY_BACKUP_KEEP_WEEKLY  默认 4
   CP_TAKEAWAY_BACKUP_INCLUDE_ENV  默认 true（恢复即可用；包=密钥）
-  CP_TAKEAWAY_BACKUP_EXTRA_ITEMS  默认 health,replays（lifetrace 不进日备）
+CP_TAKEAWAY_BACKUP_EXTRA_ITEMS  默认 health,replays,collab（2026-12-16 起含协作台账；lifetrace 不进日备）
   CP_TAKEAWAY_BACKUP_ENCRYPT      默认 false；true 时 fail-closed（还不支持加密）
 
 【每月恢复演练（2026-12-07）】与日备同一套 config() 与调度器：
