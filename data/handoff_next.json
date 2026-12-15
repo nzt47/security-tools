@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-16T01:26:39+0800",
+ "updated_at": "2026-12-16T02:24:23+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2349,11 +2349,12 @@
   },
   {
    "id": "session-llm-full-mode",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "会话级模型/推理等级未接 full 模式（/api/chat 编排器链路）",
    "criteria": "工作台/检索档已生效（session meta llm_instance_id / reasoning_effort）；full 模式（编排器全链路，非流式、可能多轮 LLM 调用）仍用全局默认。Owner 2026-12-16 要求先说明选 B（暂不接）的理由再定。",
-   "next": "等 Owner 看理由后决定：A 接（编排器按 session meta 解析模型/推理，需说明多调用链的生效面与成本）；B 暂不接（维持现状）。未拍板前不改。"
+   "next": "等 Owner 看理由后决定：A 接（编排器按 session meta 解析模型/推理，需说明多调用链的生效面与成本）；B 暂不接（维持现状）。未拍板前不改。 【2026-12-16 02:2x Owner 决定：B 暂不接（维持 full 模式全局默认）。理由：full 是编排器链路（非流式、可能多次 LLM 调用、显式选择），会话级“单一模型+推理等级”需先定义作用范围与深度模型路由优先级，当前收益不成比例；未来接入复用 session meta + resolve_instance_llm，无需改 API/数据结构。】",
+   "owner_decision": "2026-12-16 02:2x：B 暂不接；full 模式维持全局默认。"
   }
  ]
 }
