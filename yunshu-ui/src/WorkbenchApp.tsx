@@ -52,6 +52,7 @@ import LlmGateControl from './components/workbench/LlmGateControl';
 import GeneralSettingsDialog, { type SettingsSectionId } from './components/settings/GeneralSettingsDialog';
 import ThemeMenu from './components/workbench/ThemeMenu';
 import InsightHistoryButton from './components/workbench/InsightHistoryButton';
+import ApiTokenField from './components/ApiTokenField';
 import BuildStamp from './components/workbench/BuildStamp';
 import ServiceUpdateNotice from './components/settings/ServiceUpdateNotice';
 import ServiceHealthPill from './components/workbench/ServiceHealthPill';
@@ -382,6 +383,8 @@ export default function WorkbenchApp() {
           {/* 观测摘要历史（2026-12-12）：横幅只弹一次，入口把「最近 24h 记录过什么」变成
               可回看的只读历史（后端只读回放日志，不消费抑制状态）。 */}
           <InsightHistoryButton />
+          {/* API 令牌（Owner 2026-12-16 A）：顶栏常驻入口；401 弹层（B）仍保留。 */}
+          <ApiTokenField />
           {/* 界面主题（2026-11-28 从通用设置·外观搬到顶栏）：亮 / 暗 / 跟随系统 */}
           <ThemeMenu />
           {/* 通用设置（2026-11-28）：用户偏好统一入口；Ctrl/⌘+, 同效。 */}
