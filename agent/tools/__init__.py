@@ -622,17 +622,37 @@ def call(*args, **params) -> Any:
     #   MagicMock 会返回一个自动生成的“永远可调用”属性 ⇒ 旧断言
     #   `limiter.check.assert_called_once_with(...)` 会被绕过。按类查找只认
     #   真正声明了该方法的新限流器，旧桩/MagicMock 一律走原 check(name) 路径。
-    _rate_check = (getattr(_rate_limiter, "check_tool_call", None)
-                   if callable(getattr(type(_rate_limiter), "check_tool_call", None))
-                   else None)
-    _rate_allowed = (_rate_check(name, params) if callable(_rate_check)
-                     else _rate_limiter.check(name))
+    # 【2026-12-17 Owner：不用提醒模型，从机制上吸收】真实 RateLimiter 的
+    #   `wait_for_tool_call` 在桶空时于本次工具调用线程内**有界等待**（默认 ≤12s，
+    #   env CP_TOOL_RATE_WAIT_MAX，0=旧行为立即拒）并按 retry_after 重试；只有等满
+    #   预算仍拿不到令牌才把限流错误返回给模型。旧桩/MagicMock 没有该方法 ⇒ 保持
+    #   原来的即时判定路径（测试语义不变）。
+    _rate_wait_hook = (getattr(_rate_limiter, "wait_for_tool_call", None)
+                       if callable(getattr(type(_rate_limiter), "wait_for_tool_call", None))
+                       else None)
+    _rate_waited = 0.0
+    if callable(_rate_wait_hook):
+        _rate_result = _rate_wait_hook(name, params)
+        _rate_allowed = bool(_rate_result.get("allowed"))
+        wait = float(_rate_result.get("retry_after") or 0.0)
+        _rate_waited = float(_rate_result.get("waited") or 0.0)
+        if _rate_allowed and _rate_waited > 0:
+            logger.info("[%s] 工具限流自动等待 %.2fs 后放行: %s",
+                        trace_id, _rate_waited, name)
+    else:
+        _rate_check = (getattr(_rate_limiter, "check_tool_call", None)
+                       if callable(getattr(type(_rate_limiter), "check_tool_call", None))
+                       else None)
+        _rate_allowed = (_rate_check(name, params) if callable(_rate_check)
+                         else _rate_limiter.check(name))
+        wait = 0.0
+        if not _rate_allowed:
+            _rate_wait_fn = (getattr(_rate_limiter, "wait_time_tool_call", None)
+                             if callable(getattr(type(_rate_limiter), "wait_time_tool_call", None))
+                             else None)
+            wait = (_rate_wait_fn(name, params) if callable(_rate_wait_fn)
+                    else _rate_limiter.wait_time(name))
     if not _rate_allowed:
-        _rate_wait_fn = (getattr(_rate_limiter, "wait_time_tool_call", None)
-                         if callable(getattr(type(_rate_limiter), "wait_time_tool_call", None))
-                         else None)
-        wait = (_rate_wait_fn(name, params) if callable(_rate_wait_fn)
-                else _rate_limiter.wait_time(name))
         # 【观测缺口 2026-12-16】被限流的调用此前在入口日志之前直接 return，日志里
         #   只看到模型的工具调用、看不到拒绝记录，也读不到是哪个桶挡的。现在打一条
         #   WARNING（带 trace/工具/分类/确认级/retry_after，不记参数值）+ 限流指标

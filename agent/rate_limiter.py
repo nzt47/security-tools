@@ -680,6 +680,51 @@ class RateLimiter:
         """工具分发层入口的等待时间（与 :meth:`check_tool_call` 同一口径）"""
         return self._wait_time_old(tool_name, params=params)
 
+    def wait_for_tool_call(self, tool_name: str, params: Optional[dict] = None,
+                           max_wait: Optional[float] = None) -> dict:
+        """工具分发层限流入口：桶空时**有界等待并按 retry_after 重试**。
+
+        2026-12-17 Owner 指示「不要靠提醒模型自己退避，从机制上吸收」后新增。
+        旧行为是桶空即返回「调用频率过高，请稍后重试」——模型常在同一轮立刻重试，
+        反而连续撞限流（见 ``docs/handoff/口径.md`` §61/§62 的会话证据）。现在：
+
+        - 首次 check 失败后，在**单次工具调用线程内**最多等待 ``CP_TOOL_RATE_WAIT_MAX``
+          秒（默认 12.0 = L3 桶最长回补 10s + 余量；``0`` ⇒ 回退旧行为立即拒绝）。
+        - 每轮按 :meth:`_wait_time_old` 算出的 retry_after 分段 sleep（至少 0.05s）
+          后重试；只有等满预算仍拿不到令牌才真的拒绝。
+        - **桶数值与开关一字未改**：只是把可等待的瞬时突发吸收在机制里，不改变长期速率。
+        - 等待发生在调用线程内、有上界，不引入进程级排队队列（不改变并发闸门语义）。
+
+        Returns:
+            ``{allowed, waited, retry_after, attempts}``；``allowed=False`` 时
+            ``retry_after`` 为最后一次算出的等待秒数（与旧返回字段口径一致）。
+        """
+        if self._check_old(tool_name, params=params):
+            return {"allowed": True, "waited": 0.0, "retry_after": 0.0, "attempts": 1}
+        if max_wait is None:
+            max_wait = _tool_rate_wait_max()
+        try:
+            max_wait = max(0.0, float(max_wait))
+        except (TypeError, ValueError):
+            max_wait = _tool_rate_wait_max()
+        start = time.monotonic()
+        attempts = 1
+        while max_wait > 0:
+            wait = self._wait_time_old(tool_name, params=params)
+            remaining = max_wait - (time.monotonic() - start)
+            if remaining <= 0:
+                break
+            time.sleep(min(max(float(wait), 0.05), remaining))
+            attempts += 1
+            if self._check_old(tool_name, params=params):
+                return {"allowed": True, "waited": time.monotonic() - start,
+                        "retry_after": 0.0, "attempts": attempts}
+            if time.monotonic() - start >= max_wait:
+                break
+        return {"allowed": False, "waited": time.monotonic() - start,
+                "retry_after": self._wait_time_old(tool_name, params=params),
+                "attempts": attempts}
+
     # ── 规则与桶管理 ─────────────────────────────────────────
 
     def register_rule(self, name: str, capacity: float, refill_rate: float) -> None:
@@ -1009,6 +1054,18 @@ def _env_float(name: str, default: float) -> float:
     except (TypeError, ValueError):
         logger.warning("[rate_limiter] %s=%r 不是数字，回退默认 %s", name, raw, default)
         return float(default)
+
+
+def _tool_rate_wait_max() -> float:
+    """工具限流自动等待预算（秒）；``CP_TOOL_RATE_WAIT_MAX`` 每次调用现读（hot）。
+
+    默认 12.0：覆盖 L3 确认级桶最长 10s 回补 + 余量。0 ⇒ 回退旧行为立即拒绝。
+    负数/非法值按 0 / 默认处理（降级而不让配置错误阻断工具调用）。
+    """
+    raw = _env_float("CP_TOOL_RATE_WAIT_MAX", 12.0)
+    if raw < 0:
+        return 0.0
+    return min(raw, 60.0)
 
 
 def _env_csv(name: str, default: str) -> tuple:

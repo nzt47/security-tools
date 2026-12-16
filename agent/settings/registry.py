@@ -3267,6 +3267,12 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "L2/L3 确认级低容量桶（默认开）；置 0 ⇒ 只留分类桶（分类桶键与数值一字未改）"
        " [C2；agent/rate_limiter.py:1309]",
        owner="agent/rate_limiter.py", needs_restart=True),
+    _a("CP_TOOL_RATE_WAIT_MAX", CAT_ORCHESTRATION, 12.0,
+       "工具调用遇到令牌桶限流时的有界自动等待上限（秒；默认 12.0，覆盖 L3 确认级桶"
+       "最长 10s 回补 + 余量；0 ⇒ 立即返回「调用频率过高，请稍后重试」（旧行为））；"
+       "每次限流调用现读（hot）；等待只发生在本次工具调用线程内，不设全局队列"
+       " [2026-12-17；agent/rate_limiter.py::wait_for_tool_call / _tool_rate_wait_max]",
+       owner="agent/rate_limiter.py", needs_restart=False),
 
     # · B2 卡：路由事件 jsonl sink（读取点 app_server.py:287-297 / 344-346；
     #   装配点 app_server.py:2159 __main__ 启动块，B2.md §6「后重启服务」）

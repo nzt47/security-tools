@@ -447,6 +447,7 @@ class TestToolLayerConcurrency:
 
     def test_rate_limit_rejection_logs_warning_with_retry_after(self, monkeypatch, probe_tools, caplog):
         """被限流的调用要留下 WARNING 日志（含 trace/工具/桶/retry_after），补齐观测。"""
+        monkeypatch.setenv("CP_TOOL_RATE_WAIT_MAX", "0")   # 本用例验证最终拒绝路径
         probe_tools("c2_probe_rate_log", lambda **kw: {"ok": True})
         lim = RateLimiter(limits={"default": (1, 0.0)}, concurrency_gate=False,
                           level_buckets=False)
@@ -459,6 +460,35 @@ class TestToolLayerConcurrency:
         assert "工具限流拒绝" in caplog.text
         assert "c2_probe_rate_log" in caplog.text
         assert "retry_after=1.0s" in caplog.text
+
+    def test_tools_call_auto_waits_burst_instead_of_rate_error(self, monkeypatch, probe_tools):
+        """桶空时有界等待重试，模型拿到的不是「调用频率过高」错误（2026-12-17）。"""
+        monkeypatch.setenv("CP_TOOL_RATE_WAIT_MAX", "2")   # 允许等满 2s
+        called: list = []
+        probe_tools("c2_probe_auto_wait", lambda **kw: called.append(1) or {"ok": True})
+        lim = RateLimiter(limits={"default": (1, 10.0)}, concurrency_gate=False,
+                          level_buckets=False)
+        monkeypatch.setattr(tools, "_rate_limiter", lim)
+        assert tools.call("c2_probe_auto_wait")["ok"] is True      # 第 1 次消耗桶
+        t0 = time.monotonic()
+        out = tools.call("c2_probe_auto_wait")                     # 第 2 次应等待 0.1s 后放行
+        elapsed = time.monotonic() - t0
+        assert out["ok"] is True
+        assert "error" not in out
+        assert len(called) == 2, "等到的调用必须真的执行 handler"
+        assert elapsed >= 0.05
+
+    def test_tools_call_auto_wait_budget_zero_keeps_old_immediate_reject(self, monkeypatch, probe_tools):
+        monkeypatch.setenv("CP_TOOL_RATE_WAIT_MAX", "0")
+        probe_tools("c2_probe_no_wait", lambda **kw: {"ok": True})
+        lim = RateLimiter(limits={"default": (1, 0.0)}, concurrency_gate=False,
+                          level_buckets=False)
+        monkeypatch.setattr(tools, "_rate_limiter", lim)
+        assert tools.call("c2_probe_no_wait")["ok"] is True
+        t0 = time.monotonic()
+        out = tools.call("c2_probe_no_wait")
+        assert out == {"ok": False, "error": "调用频率过高，请稍后重试", "retry_after": 1.0}
+        assert time.monotonic() - t0 < 0.5
 
     def test_call_prefers_params_aware_limiter_hook(self, monkeypatch, probe_tools):
         """tools.call 把本次 params 传给 check_tool_call（只读动作豁免依赖它）。"""
@@ -573,6 +603,27 @@ class TestConfirmLevelBuckets:
         assert lim.check_tool_call("terminal", {"action": "read"}) is True
         assert lim.wait_time_tool_call("terminal", {"action": "read"}) == 0.0
         assert "level:L3" not in lim._buckets
+
+    def test_wait_for_tool_call_absorbs_burst_until_token_refills(self):
+        """wait_for_tool_call：桶空时 wait 重试直到补出令牌（不把错误抛给模型）。"""
+        lim = RateLimiter(limits={"default": (1, 10.0)}, level_buckets=False)
+        assert lim.wait_for_tool_call("unknown_tool", max_wait=1.0)["allowed"] is True
+        t0 = time.monotonic()
+        res = lim.wait_for_tool_call("unknown_tool", max_wait=1.0)
+        assert res["allowed"] is True
+        assert res["attempts"] >= 2
+        assert 0.05 <= res["waited"] <= 1.0
+        assert time.monotonic() - t0 < 1.0
+
+    def test_wait_for_tool_call_budget_exhausted_still_rejects(self, monkeypatch):
+        monkeypatch.setenv("CP_TOOL_RATE_WAIT_MAX", "0")
+        lim = RateLimiter(limits={"default": (1, 0.0)}, level_buckets=False)
+        assert lim.wait_for_tool_call("unknown_tool")["allowed"] is True
+        t0 = time.monotonic()
+        res = lim.wait_for_tool_call("unknown_tool")
+        assert res["allowed"] is False
+        assert res["retry_after"] >= 0.0
+        assert time.monotonic() - t0 < 0.5
 
     def test_old_api_rejection_records_metric_with_endpoint_and_reason(self, monkeypatch):
         """旧 API 拒绝也要写限流指标；修复前 `_safe_metric` 缺必填 endpoint ⇒ 全被吞。"""
