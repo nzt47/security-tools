@@ -19,6 +19,7 @@ import json
 import threading
 import time
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from flask import Flask, jsonify
@@ -444,6 +445,43 @@ class TestToolLayerConcurrency:
         out = tools.call("c2_probe_copy")
         assert out == {"ok": False, "error": "调用频率过高，请稍后重试", "retry_after": 2.5}
 
+    def test_rate_limit_rejection_logs_warning_with_retry_after(self, monkeypatch, probe_tools, caplog):
+        """被限流的调用要留下 WARNING 日志（含 trace/工具/桶/retry_after），补齐观测。"""
+        probe_tools("c2_probe_rate_log", lambda **kw: {"ok": True})
+        lim = RateLimiter(limits={"default": (1, 0.0)}, concurrency_gate=False,
+                          level_buckets=False)
+        monkeypatch.setattr(tools, "_rate_limiter", lim)
+        assert tools.call("c2_probe_rate_log")["ok"] is True
+        with caplog.at_level("WARNING", logger="agent.tools"):
+            out = tools.call("c2_probe_rate_log")
+        assert out["ok"] is False
+        assert out["error"] == "调用频率过高，请稍后重试"
+        assert "工具限流拒绝" in caplog.text
+        assert "c2_probe_rate_log" in caplog.text
+        assert "retry_after=1.0s" in caplog.text
+
+    def test_call_prefers_params_aware_limiter_hook(self, monkeypatch, probe_tools):
+        """tools.call 把本次 params 传给 check_tool_call（只读动作豁免依赖它）。"""
+        probe_tools("c2_probe_params", lambda **kw: {"ok": True})
+        seen = {}
+
+        class _HookLimiter:
+            concurrency_gate = False
+
+            def check_tool_call(self, name, params=None):
+                seen["check"] = (name, dict(params or {}))
+                return True
+
+            def wait_time_tool_call(self, name, params=None):
+                return 0.0
+
+            def rate_classes_for(self, name, params=None):
+                return ("file", "")
+
+        monkeypatch.setattr(tools, "_rate_limiter", _HookLimiter())
+        assert tools.call("c2_probe_params", action="read")["ok"] is True
+        assert seen["check"] == ("c2_probe_params", {"action": "read"})
+
 
 # ════════════════════════════════════════════════════════════
 #  5. 确认级低容量桶（L2/L3）与分类桶回归
@@ -504,6 +542,63 @@ class TestConfirmLevelBuckets:
         assert lim.get_confirm_level("edit") == "L2"
         assert lim.get_confirm_level("read_file") == "L0"
         assert lim.get_confirm_level("没有任何这个工具_xyz") == ""
+
+    def test_readonly_terminal_actions_are_on_file_bucket_not_l3(self):
+        """terminal 的 read/list 只读动作：按 file 桶计、不占 L3 确认级桶。
+
+        回归 2026-12-16：云枢轮询 terminal read 每 1–4 秒一次，被工具级 L3 桶
+        （2 容量 / 0.1 每秒）连续拒绝（retry_after 4.2/1.4/5.5）。
+        """
+        lim = RateLimiter(level_buckets=True)
+        assert lim.rate_classes_for("terminal", {"action": "read"}) == ("file", "")
+        assert lim.rate_classes_for("terminal", {"action": "list"}) == ("file", "")
+        # 写/执行类 action 仍按终端工具级 L3
+        for action in ("open", "send", "signal", "close"):
+            assert lim.rate_classes_for("terminal", {"action": action}) == ("shell", "L3")
+
+        results = [lim.check("terminal", params={"action": "read"}) for _ in range(16)]
+        assert results[:15] == [True] * 15 and results[15] is False
+        assert not any(k.startswith("level:") for k in lim._buckets), "只读动作不应创建 L3 桶"
+        assert lim.wait_time("terminal", params={"action": "read"}) == 1.0
+
+    def test_terminal_write_action_still_uses_l3_bucket(self):
+        lim = RateLimiter(level_buckets=True)
+        assert lim.rate_classes_for("terminal", {"action": "send"}) == ("shell", "L3")
+        assert [lim.check("terminal", params={"action": "send"}) for _ in range(3)] == [
+            True, True, False]
+        assert "level:L3" in lim._buckets
+
+    def test_check_tool_call_hooks_forward_params(self):
+        lim = RateLimiter(level_buckets=True)
+        assert lim.check_tool_call("terminal", {"action": "read"}) is True
+        assert lim.wait_time_tool_call("terminal", {"action": "read"}) == 0.0
+        assert "level:L3" not in lim._buckets
+
+    def test_old_api_rejection_records_metric_with_endpoint_and_reason(self, monkeypatch):
+        """旧 API 拒绝也要写限流指标；修复前 `_safe_metric` 缺必填 endpoint ⇒ 全被吞。"""
+        from agent import rate_limiter as rl_mod
+        collector = MagicMock()
+        monkeypatch.setattr(rl_mod, "get_business_metrics_collector", lambda: collector)
+        lim = RateLimiter(level_buckets=True)
+        # write_file：file 分类桶 15 个 / L2 桶 5 个 ⇒ 第 6 次由 L2 桶拒绝
+        results = [lim.check("write_file") for _ in range(6)]
+        assert results[:5] == [True] * 5 and results[5] is False
+        collector.record_rate_limit_trigger.assert_called_once()
+        kw = collector.record_rate_limit_trigger.call_args.kwargs
+        assert kw["level"] == "tool"
+        assert kw["endpoint"] == "write_file"
+        assert kw["reason"] == "tool_level:L2"
+
+    def test_multi_level_metric_passes_required_args(self, monkeypatch):
+        from agent import rate_limiter as rl_mod
+        collector = MagicMock()
+        monkeypatch.setattr(rl_mod, "get_business_metrics_collector", lambda: collector)
+        lim = RateLimiter(max_concurrent=100)
+        lim._global_bucket = rl_mod.TokenBucket(capacity=0, refill_rate=0.0)
+        assert lim.check(endpoint="/api/chat", user_id="u1") is False
+        kw = collector.record_rate_limit_trigger.call_args.kwargs
+        assert kw == {"level": "global", "endpoint": "/api/chat",
+                      "user_id": "u1", "reason": "global"}
 
 
 # ════════════════════════════════════════════════════════════

@@ -108,6 +108,18 @@ CONFIRM_LEVEL_LIMITS: dict = {
     "L3": (2, 0.1),
 }
 
+#: 只读动作覆盖（工具名小写 → 视为只读的 action 取值集合）。
+#: 【为什么需要】限流是「性能/背压」判据，但确认级桶是按**工具**派生的；
+#: ``terminal`` 的 ``read``/``list`` 只读取已有 PTY 输出/列会话，不执行新命令，
+#: 若仍按工具级 L3 计，会把「轮询终端输出」误判成「连发危险能力」。
+#: 2026-12-16 实测：云枢在会话里每 1–4 秒发一次 ``terminal read`` 轮询输出，
+#: 连续被 L3 桶（2 容量 / 0.1 每秒）拒绝 3 次（retry_after 4.2/1.4/5.5）。
+#: 这里的动作按「读工具」计：走 ``file`` 分类桶、**不占确认级桶**；
+#: ``open``/``send``/``signal``/``close`` 等仍按终端工具级 L3 计。
+READ_ONLY_ACTIONS: dict = {
+    "terminal": frozenset({"read", "list"}),
+}
+
 #: 确认级取值集合（与 ``data/tool_definitions/*.yaml`` 的 ``effective_confirm_level`` 对齐）
 CONFIRM_LEVELS = ("L0", "L1", "L2", "L3")
 
@@ -366,17 +378,19 @@ class RateLimiter:
         *,
         endpoint: Optional[str] = None,
         user_id: Optional[str] = None,
+        params: Optional[dict] = None,
     ) -> bool:
         """检查是否允许调用
 
         新 API: check(endpoint="api/chat", user_id="user1")
-        旧 API: check("tool_name")
+        旧 API: check("tool_name"[, params=...])
 
         多级限流：全局 → 接口 → 用户 → 并发，失败时回退已消费的令牌。
+        旧 API 可选 ``params``：用于只读动作豁免（见 :data:`READ_ONLY_ACTIONS`）。
         """
         # 旧 API 兼容：传了 tool_name 且未传 endpoint/user_id
         if tool_name is not None and endpoint is None and user_id is None:
-            return self._check_old(tool_name)
+            return self._check_old(tool_name, params=params)
 
         return self._check_multi_level(endpoint, user_id)
 
@@ -388,7 +402,8 @@ class RateLimiter:
         """多级限流检查（全局→接口→用户→并发）"""
         # 1. 全局限流
         if not self._global_bucket.try_acquire():
-            self._safe_metric("global")
+            self._safe_metric("global", endpoint=endpoint or "",
+                              user_id=user_id or "", reason="global")
             return False
 
         acquired_levels = ["global"]
@@ -398,7 +413,8 @@ class RateLimiter:
             ep_bucket = self._get_endpoint_bucket(endpoint)
             if not ep_bucket.try_acquire():
                 self._global_bucket.release()
-                self._safe_metric("endpoint")
+                self._safe_metric("endpoint", endpoint=endpoint or "",
+                                  user_id=user_id or "", reason="endpoint")
                 return False
             acquired_levels.append(("endpoint", endpoint))
 
@@ -414,7 +430,8 @@ class RateLimiter:
                         bucket_type, ident = key
                         if bucket_type == "endpoint":
                             self._get_endpoint_bucket(ident).release()
-                self._safe_metric("user")
+                self._safe_metric("user", endpoint=endpoint or "",
+                                  user_id=user_id or "", reason="user")
                 return False
             acquired_levels.append(("user", user_id))
 
@@ -430,7 +447,8 @@ class RateLimiter:
                         self._get_endpoint_bucket(ident).release()
                     else:
                         self._get_user_bucket(ident).release()
-            self._safe_metric("concurrent")
+            self._safe_metric("concurrent", endpoint=endpoint or "",
+                              user_id=user_id or "", reason="concurrent")
             return False
 
         return True
@@ -463,7 +481,7 @@ class RateLimiter:
 
     # ── 旧 API 兼容 ─────────────────────────────────────────
 
-    def _check_old(self, tool_name: str) -> bool:
+    def _check_old(self, tool_name: str, params: Optional[dict] = None) -> bool:
         """旧 API: 按工具类别限流
 
         【C2】**分类桶部分（容量/速率/内联字典实现）一字未改**，只在其后**追加**
@@ -473,7 +491,7 @@ class RateLimiter:
         （模块既有纪律："失败时回退已消费的令牌"，否则一次被挡的调用会
         白吃一个分类令牌，等于把两类判据的代价叠加）。
         """
-        category = self.get_category(tool_name)
+        category, level = self.rate_classes_for(tool_name, params)
         capacity, rate = self._limits.get(category, self._limits["default"])
 
         with self._lock:
@@ -499,12 +517,14 @@ class RateLimiter:
                     category_ok = False
 
         if not category_ok:
+            self._safe_metric("tool", endpoint=str(tool_name), reason="tool_category:" + category)
             return False
 
         if not self._level_buckets:
             return True
 
-        level = self.get_confirm_level(tool_name)
+        if not level:
+            return True
         level_limit = CONFIRM_LEVEL_LIMITS.get(level)
         if level_limit is None:
             return True
@@ -514,6 +534,7 @@ class RateLimiter:
             refund = self._buckets.get(category)
             if isinstance(refund, dict):
                 refund["tokens"] = min(capacity, refund["tokens"] + 1)
+        self._safe_metric("tool", endpoint=str(tool_name), reason="tool_level:" + level)
         return False
 
     def _consume_bucket(self, key: str, limits: tuple, now: float) -> bool:
@@ -635,6 +656,30 @@ class RateLimiter:
             _LEVEL_CACHE[name] = level
         return level
 
+    def rate_classes_for(self, tool_name: str, params: Optional[dict] = None) -> tuple[str, str]:
+        """解析本次调用的 ``(分类桶, 确认级)``，支持只读动作覆盖。
+
+        只读动作（:data:`READ_ONLY_ACTIONS`，如 ``terminal read/list``）按
+        ``file`` 分类桶计、确认级返回空串（不占 L2/L3 桶）；其余与
+        :meth:`get_category` / :meth:`get_confirm_level` 逐字一致。
+        限流是性能判据，这里只放宽对**无副作用动作**的背压，不改变任何安全/审批口径。
+        """
+        name = str(tool_name or "").strip()
+        if isinstance(params, dict):
+            action = str(params.get("action") or "").strip().lower()
+            readonly = READ_ONLY_ACTIONS.get(name.lower())
+            if readonly and action in readonly:
+                return "file", ""
+        return self.get_category(name), self.get_confirm_level(name)
+
+    def check_tool_call(self, tool_name: str, params: Optional[dict] = None) -> bool:
+        """工具分发层入口（旧 API 兼容，附带本次 params 以识别只读动作）"""
+        return self._check_old(tool_name, params=params)
+
+    def wait_time_tool_call(self, tool_name: str, params: Optional[dict] = None) -> float:
+        """工具分发层入口的等待时间（与 :meth:`check_tool_call` 同一口径）"""
+        return self._wait_time_old(tool_name, params=params)
+
     # ── 规则与桶管理 ─────────────────────────────────────────
 
     def register_rule(self, name: str, capacity: float, refill_rate: float) -> None:
@@ -686,6 +731,7 @@ class RateLimiter:
         *,
         endpoint: Optional[str] = None,
         user_id: Optional[str] = None,
+        params: Optional[dict] = None,
     ) -> Any:
         """获取需要等待的时间
 
@@ -693,7 +739,7 @@ class RateLimiter:
         旧 API 返回 float
         """
         if tool_name is not None and endpoint is None and user_id is None:
-            return self._wait_time_old(tool_name)
+            return self._wait_time_old(tool_name, params=params)
 
         # 新 API：返回多级中最大等待时间
         waits = []
@@ -715,14 +761,14 @@ class RateLimiter:
             return (0.0, "none")
         return max(waits, key=lambda x: x[0])
 
-    def _wait_time_old(self, tool_name: str) -> float:
+    def _wait_time_old(self, tool_name: str, params: Optional[dict] = None) -> float:
         """旧 API 的 wait_time
 
         【C2】开了确认级桶时取**两个桶里更久的那个** —— 否则被确认级桶挡下的调用
         会拿到 ``retry_after=0.0``（分类桶还有令牌），报错文案里的重试提示就成了假话。
         分类桶分支的算式与返回值与改动前逐字一致（未开确认级桶时结果不变）。
         """
-        category = self.get_category(tool_name)
+        category, level = self.rate_classes_for(tool_name, params)
         capacity, rate = self._limits.get(category, self._limits["default"])
 
         with self._lock:
@@ -734,9 +780,9 @@ class RateLimiter:
                 wait = needed / rate if rate > 0 else 1.0
 
         if self._level_buckets:
-            level_limit = CONFIRM_LEVEL_LIMITS.get(self.get_confirm_level(tool_name))
+            level_limit = CONFIRM_LEVEL_LIMITS.get(level)
             if level_limit is not None:
-                wait = max(wait, self._bucket_wait_time("level:" + self.get_confirm_level(tool_name),
+                wait = max(wait, self._bucket_wait_time("level:" + level,
                                                         level_limit))
         return round(wait, 1)
 
@@ -804,12 +850,22 @@ class RateLimiter:
 
     # ── 可观测性 ─────────────────────────────────────────────
 
-    def _safe_metric(self, level: str) -> None:
-        """埋点上报（吞掉异常不影响主流程）"""
+    def _safe_metric(self, level: str, *, endpoint: str = "", user_id: str = "",
+                     reason: str = "") -> None:
+        """埋点上报（吞掉异常不影响主流程）
+
+        【2026-12-16 修复】此前只传 ``level=``，而
+        ``record_rate_limit_trigger(level, endpoint, user_id, reason)`` 的
+        ``endpoint`` 是必填位置参数 ⇒ 每次调用都抛 TypeError 被下面的 except 吞掉，
+        限流指标实际上一直没写进去（旧 API 拒绝也没有任何记录）。现在四个标签
+        全部显式传入；旧 API 工具拒绝用 ``level="tool"`` / ``endpoint=<工具名>`` /
+        ``reason="tool_category:<分类>"`` 或 ``"tool_level:<L级>"``。
+        """
         try:
             collector = get_business_metrics_collector()
             if collector and hasattr(collector, "record_rate_limit_trigger"):
-                collector.record_rate_limit_trigger(level=level)
+                collector.record_rate_limit_trigger(
+                    level=level, endpoint=endpoint, user_id=user_id, reason=reason)
         except Exception:
             pass
 

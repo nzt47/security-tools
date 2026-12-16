@@ -614,8 +614,42 @@ def call(*args, **params) -> Any:
         return _denied
 
     # 限流检查
-    if not _rate_limiter.check(name):
-        wait = _rate_limiter.wait_time(name)
+    # 【2026-12-16】优先使用带 params 的工具级入口：rate_limiter 用它识别只读动作
+    #   （如 terminal read/list 不占 L3 确认级桶）；旧测试桩/外部替换的限流器没有
+    #   `check_tool_call` 时回退旧的 `check(name)/wait_time(name)`，保持兼容。
+    # 【为什么从 type 取方法而不是 getattr(instance, ...)】测试/外部常把
+    #   `_rate_limiter` 换成 MagicMock 或只实现 check(name) 的旧桩；getattr 对
+    #   MagicMock 会返回一个自动生成的“永远可调用”属性 ⇒ 旧断言
+    #   `limiter.check.assert_called_once_with(...)` 会被绕过。按类查找只认
+    #   真正声明了该方法的新限流器，旧桩/MagicMock 一律走原 check(name) 路径。
+    _rate_check = (getattr(_rate_limiter, "check_tool_call", None)
+                   if callable(getattr(type(_rate_limiter), "check_tool_call", None))
+                   else None)
+    _rate_allowed = (_rate_check(name, params) if callable(_rate_check)
+                     else _rate_limiter.check(name))
+    if not _rate_allowed:
+        _rate_wait_fn = (getattr(_rate_limiter, "wait_time_tool_call", None)
+                         if callable(getattr(type(_rate_limiter), "wait_time_tool_call", None))
+                         else None)
+        wait = (_rate_wait_fn(name, params) if callable(_rate_wait_fn)
+                else _rate_limiter.wait_time(name))
+        # 【观测缺口 2026-12-16】被限流的调用此前在入口日志之前直接 return，日志里
+        #   只看到模型的工具调用、看不到拒绝记录，也读不到是哪个桶挡的。现在打一条
+        #   WARNING（带 trace/工具/分类/确认级/retry_after，不记参数值）+ 限流指标
+        #   （在 rate_limiter._check_old 里记 yunshu_rate_limit_trigger_total）。
+        _rate_category = ""
+        _rate_level = ""
+        _rate_classes = (getattr(_rate_limiter, "rate_classes_for", None)
+                         if callable(getattr(type(_rate_limiter), "rate_classes_for", None))
+                         else None)
+        if callable(_rate_classes):
+            try:
+                _rate_category, _rate_level = _rate_classes(name, params)
+            except Exception:  # noqa: BLE001 观测字段失败不影响拒绝结果
+                _rate_category, _rate_level = "", ""
+        logger.warning(
+            "[%s] 工具限流拒绝: %s（category=%s, level=%s, retry_after=%.1fs）—— 未执行，返回退避提示",
+            trace_id, name, _rate_category or "?", _rate_level or "-", wait)
         return {"ok": False, "error": f"调用频率过高，请稍后重试", "retry_after": round(wait, 1)}
 
     # ── 工具层并发额度（C2 背压第二道）──────────────────────────────────
