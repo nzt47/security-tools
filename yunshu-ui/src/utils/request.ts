@@ -12,6 +12,8 @@ import { toast } from '@/components/Toaster'
 import { STORAGE_KEYS, storage } from '@/utils/storage'
 // API 令牌（工作台插件面板用的那个）：管理后台请求需**同时**携带它，见下方请求拦截器
 import { getApiToken } from '@/lib/apiToken'
+import { payloadLooksLikeApiTokenDenied } from '@/lib/apiTokenDenied'
+import { promptForApiToken } from '@/lib/tokenPrompt'
 
 /** 后端统一返回结构 */
 export interface ApiResponse<T = unknown> {
@@ -131,6 +133,24 @@ service.interceptors.response.use(
 
     switch (status) {
       case 401: {
+        // 【2026-12-16 Owner 拍板 B】401 明确是「缺少/无效 API 令牌」时：先弹全局令牌输入并自动重试一次，
+        // 不再当作登录过期登出；取消/仍失败只提示，不清管理后台会话。
+        if (payloadLooksLikeApiTokenDenied(error.response?.data)) {
+          const cfg = error.config as
+            | (AxiosRequestConfig & { __apiTokenPromptRetried?: boolean })
+            | undefined
+          if (cfg && !cfg.__apiTokenPromptRetried) {
+            const token = await promptForApiToken()
+            if (token) {
+              cfg.__apiTokenPromptRetried = true
+              return service.request(cfg)
+            }
+            notify('缺少或无效的 API 令牌：请填入 .env 的 FLASK_API_TOKEN 后重试')
+            return Promise.reject(error)
+          }
+          notify('API 令牌无效：请检查 .env 的 FLASK_API_TOKEN')
+          return Promise.reject(error)
+        }
         // 【Why】动态 import 延迟加载 userStore，避免静态循环依赖（userStore 依赖本模块 clearToken）；
         // 仅在拦截器回调运行时访问，不影响模块加载
         const { useUserStore } = await import('@/store/userStore')

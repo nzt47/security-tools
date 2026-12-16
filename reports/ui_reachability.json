@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-15T20:59:06",
+  "generated_at": "2026-12-16T12:30:36",
   "entry": "yunshu-ui/src/main.tsx",
   "scanned": {
-    "source_modules": 367,
-    "reachable_modules": 358,
-    "page_files": 114
+    "source_modules": 370,
+    "reachable_modules": 362,
+    "page_files": 113
   },
   "unreachable": [],
   "orphan_default": [],
-  "content_hash": "0e1fb069a6952caa",
+  "content_hash": "466502b43f16252b",
   "page_files": [
     "yunshu-ui/src/pages/Export/index.tsx",
     "yunshu-ui/src/pages/Login/index.tsx",
@@ -55,7 +55,6 @@
     "yunshu-ui/src/pages/hub/memory/MemoryImportPanel.tsx",
     "yunshu-ui/src/pages/hub/memory/SkillAssetTable.tsx",
     "yunshu-ui/src/pages/hub/memory/SkillIntakeDialog.tsx",
-    "yunshu-ui/src/pages/hub/memory/api-token-prompt.tsx",
     "yunshu-ui/src/pages/hub/memory/class-icon.tsx",
     "yunshu-ui/src/pages/hub/memory/generate-requirement-modal.tsx",
     "yunshu-ui/src/pages/hub/memory/hub.tsx",

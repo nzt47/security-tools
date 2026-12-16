@@ -4,6 +4,12 @@ import AppRouter from './router'
 import './index.css'
 import { initObservability } from './observability'
 import { bootTheme } from './lib/theme'
+import { installFetchAuthGate } from './lib/fetchAuthGate'
+import ApiTokenGate from './components/ApiTokenGate'
+
+// ─── 全局 401 API 令牌门禁（Owner 2026-12-16 B）───
+// 任意页面同一源请求 401 且明确是「缺少/无效 API 令牌」→ 弹全局令牌输入；保存后自动重试原请求。
+installFetchAuthGate()
 
 // ─── 可观测性初始化（Sentry/GlitchTip 错误上报 + rrweb 行为回放）───
 // 失败安全：DSN（VITE_SENTRY_DSN）未配置时 initSentry 返回 false 自动禁用，
@@ -51,6 +57,8 @@ if (typeof __YUNSHU_BUILD__ === 'string') {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    {/* 放在 AppRouter 之前：先挂好 401 提示的订阅，避免首个页面请求的 401 落在订阅之前 */}
+    <ApiTokenGate />
     <AppRouter />
   </StrictMode>,
 )

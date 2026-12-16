@@ -18,7 +18,7 @@ import {
 import { Button, CallabilityBadge, Checkbox, hubGet, hubPost, Input, Notice, RowButton, Select, Switch, Textarea } from '../components/ui'
 import { authHeader, getApiToken } from '../../../lib/apiToken'
 import ClassIcon from './class-icon'
-import ApiTokenPrompt from './api-token-prompt'
+import ApiTokenPrompt from '@/components/ApiTokenPrompt'
 import SkillDetailDrawer from './skill-detail-drawer'
 import MergeDuplicatesModal from './merge-duplicates-modal'
 import InstalledExtensions from '../extensions/installed-extensions'
