@@ -190,7 +190,10 @@ def _build_zip(item: Dict[str, Any], out_path: Path, body: str,
         "source": IMPORT_SOURCE,
         "tags": ["claude-skills"],
         "content_type": "markdown",
-        # 不写 enabled：与既有 .zip 导入保持一致（缺省=启用）。启停交给技能中心。
+        # 显式写 enabled: true（缺省也是启用，语义不变）：skill.md 形状门禁
+        # （skill_md_schema.REQUIRED_KEYS）要求必填 9 键含 enabled，缺省虽等价启用
+        # 但会让导入后的文件轨自检报错。导入后启停仍交给技能中心。
+        "enabled": True,
     }
     # skill.md 用与 file_store 同一套序列化，避免手拼 YAML 出界
     from .file_store import SkillMDParser
@@ -204,6 +207,7 @@ def _build_zip(item: Dict[str, Any], out_path: Path, body: str,
         "source": IMPORT_SOURCE,
         "tags": ["claude-skills"],
         "content_type": "markdown",
+        "enabled": True,
     }
     skill_md = SkillMDParser.serialize(meta, body or item["description"])
 

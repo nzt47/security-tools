@@ -129,6 +129,8 @@ class TestImport:
         # category=claude 会命中外来技能安全预检（assessor._EXTERNAL_CATEGORIES）
         assert manifest["category"] == "claude"
         assert manifest["source"] == "claude-skills"
+        # 显式写入 enabled（缺省等价启用，但 skill.md 形状门禁把它列为必填键）
+        assert manifest["enabled"] is True
         assert "scripts/run.py" in call["names"]
         # skill.md = 云枢 front matter + Claude 正文（原 front matter 已剥离）
         assert call["skill_md"].startswith("---")
@@ -136,6 +138,25 @@ class TestImport:
         assert "Use this when the user asks to read a PDF." in call["skill_md"]
         # 原 Claude front matter 已剥离，只剩云枢自己写的一对分隔符
         assert call["skill_md"].count("---") == 2
+        assert "enabled: true" in call["skill_md"]
+
+    def test_imported_skill_md_passes_shape_gate(self, tmp_path):
+        """导入产物必须过 skill.md 形状门禁（9 个必填键齐全 / id 与目录名一致）。
+
+        回归 2026-12-16：Claude 导入器此前不写 manifest/skill.md 的 enabled，
+        shuohao-skills 7 技能导入后 validate_skill_md 报 7 error「缺少必填键 enabled」。
+        """
+        from agent.skills_mgmt import skill_md_schema as schema
+
+        _write_skill(tmp_path, "pdf-toolkit", FRONT_MATTER_SKILL)
+        svc = _FakeSvc()
+        result = import_claude_skills(svc, base_dir=tmp_path)
+        assert result["ok"] is True
+
+        skill_md = svc.calls[0]["skill_md"]
+        report = schema.validate_text(skill_md, dir_name="pdf-toolkit")
+        assert report["ok"] is True, report["errors"]
+        assert not any("enabled" in e for e in report["errors"])
 
     def test_import_only_selected_ids(self, tmp_path):
         _write_skill(tmp_path, "pdf-toolkit", FRONT_MATTER_SKILL)
