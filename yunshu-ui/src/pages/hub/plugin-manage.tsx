@@ -8,8 +8,8 @@
  * 仍是插件的唯一导航入口（禁止双入口）。
  * 数据源：/api/plugins（GET manifest）、/api/plugins/reload（POST 刷新，受令牌保护）
  *
- * 能力（任务 5 / P1-4：并入 legacy src/plugins/ 的 PluginPanel + SchemaRenderer +
- * ApiTokenField，不迁移 SlotHost/profile.json 插槽宿主体系）：
+ * 能力（任务 5 / P1-4：并入 legacy src/plugins/ 的 PluginPanel + SchemaRenderer，
+ * 不迁移 SlotHost/profile.json 插槽宿主体系）：
  * 1. 插件卡片列表：名称/版本/描述、路由数、「可配置」/「前端插槽」徽标；
  * 2. 每个插件「配置」入口：点击展开 manifest schema 驱动的表单（复用
  *    @/plugins/schema 的 SchemaRenderer；wire 字段兼容 schema 与 config_schema）；
@@ -17,10 +17,9 @@
  *    - 有 schema 但无 submit_url → 只读预览 + 「暂不支持在线修改」提示；
  *    - 有 schema + submit_url → 展开时 GET submit_url 预填当前生效值（失败静默
  *      回退 schema default），提交 POST submit_url，成功后重新读取当前值；
- * 3. 令牌：FLASK_API_TOKEN 启用时 reload / 部分提交端点返回 401 → 明确提示
- *    「请在『API 令牌』中填入 FLASK_API_TOKEN 后重试」（文案与 legacy PluginPanel
- *    一致）；ApiTokenField 输入后经 lib/apiToken 持久化，apiClient.request 自动注入
- *    Authorization 头，无需重复输入。
+ * 3. 令牌：FLASK_API_TOKEN 启用时 reload / 部分提交端点返回 401 → 全局 ApiTokenGate
+ *    弹层提示并自动重试（lib/fetchAuthGate）；本页不再放常驻令牌输入（Owner 2026-12-16）。
+ *    取消/仍 401 时本页提示「API 令牌缺失或无效，请重试并在弹框中填入 FLASK_API_TOKEN」。
  * 4. 【2026-10-18】「从市场安装插件包」收敛到本页：插件包的安装入口只在这里
  *    （抽屉内搜索 /api/extensions/market/search?type=plugin → POST
  *    /api/extensions/install {type:'plugin', source:id}）。扩展市场只保留发现/浏览 ——
@@ -31,7 +30,6 @@ import { ChevronDown, Download, Loader2, PackagePlus, RefreshCw, Search, Server,
 import { Badge, Button, Card, ErrorBox, Input, Loading, PageHeader } from './components/ui'
 import InstalledExtensions from './extensions/installed-extensions'
 import { SchemaRenderer } from '@/plugins/schema'
-import { ApiTokenField } from '@/plugins/ApiTokenField'
 import { ApiError, request } from '@/lib/apiClient'
 import { registerPluginModule, type SlotEntry } from '@/plugins/extensionHost'
 
@@ -286,7 +284,7 @@ export default function PluginManagePage() {
       setNotice({
         kind: 'err',
         text: is401
-          ? '刷新插件清单失败（401 未授权）：请在「API 令牌」中填入 FLASK_API_TOKEN 后重试'
+          ? '刷新插件清单失败（401 未授权）：API 令牌缺失或无效，请重试并在弹框中填入 FLASK_API_TOKEN'
           : `刷新请求失败：${e instanceof Error ? e.message : String(e)}`,
       })
     } finally {
@@ -294,7 +292,7 @@ export default function PluginManagePage() {
     }
   }
 
-  /** SchemaRenderer 提交：POST submit_url；401 → FLASK_API_TOKEN 指引（与仓库既有文案一致） */
+  /** SchemaRenderer 提交：POST submit_url；401 → 提示 API 令牌缺失或无效（全局弹层已先拦截并自动重试） */
   const handleSubmit = useCallback(
     async (formValues: Json) => {
       if (!config?.submitUrl) return
@@ -318,7 +316,7 @@ export default function PluginManagePage() {
         const is401 = e instanceof ApiError && e.status === 401
         setFormError(
           is401
-            ? `「${name}」配置提交失败（401 未授权）：请在「API 令牌」中填入 FLASK_API_TOKEN 后重试`
+            ? `「${name}」配置提交失败（401 未授权）：API 令牌缺失或无效，请重试并在弹框中填入 FLASK_API_TOKEN`
             : e instanceof Error
               ? e.message
               : String(e),
@@ -492,9 +490,6 @@ export default function PluginManagePage() {
         description={`已加载 ${plugins.length} 个插件${host?.flask ? `（Flask ${host.flask} / Python ${host.python ?? ''}）` : ''}；逐插件可展开配置、路由明细与插件自带界面${host?.plugin_api_version ? `；插件 API v${host.plugin_api_version}` : ''}`}
         actions={
           <div className="flex items-center gap-2">
-            <div className="w-60" data-testid="plugin-api-token-wrap">
-              <ApiTokenField />
-            </div>
             <Button
               onClick={load}
               variant="default" size="sm"

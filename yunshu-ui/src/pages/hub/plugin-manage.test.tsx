@@ -5,7 +5,7 @@
  * - 清单渲染：每个插件有「配置」入口；
  * - 无 schema 插件点「配置」→ 优雅降级提示无可配置界面；
  * - 带 schema + submit_url 插件：展开配置面板 → 预填当前值 → POST submit_url 提交成功；
- * - 提交端点 401 → 明确提示「请在『API 令牌』中填入 FLASK_API_TOKEN 后重试」；
+ * - 提交端点 401 → 明确提示「API 令牌缺失或无效，请重试并在弹框中填入 FLASK_API_TOKEN」；
  * - 刷新清单（/api/plugins/reload）401 → 同样提示；
  * - 有 schema 无 submit_url → 表单只读预览 + 「暂不支持在线修改」提示。
  */
@@ -131,6 +131,15 @@ describe('PluginManagePage：插件清单与「配置」入口', () => {
     expect(screen.getAllByText(/条路由/)).toHaveLength(3)
   })
 
+  it('页头不再放常驻 API 令牌输入（统一走 401 全局弹层）', async () => {
+    installFetch([{ match: isGetPlugins, body: MANIFEST }])
+    render(<PluginManagePage />)
+
+    await screen.findByTestId('plugin-config-toggle-memory')
+    expect(screen.queryByTestId('plugin-api-token-wrap')).toBeNull()
+    expect(screen.queryByTestId('api-token-field')).toBeNull()
+  })
+
   it('无 schema 插件点「配置」→ 优雅降级：提示无可配置界面', async () => {
     installFetch([{ match: isGetPlugins, body: MANIFEST }])
     render(<PluginManagePage />)
@@ -174,7 +183,7 @@ describe('PluginManagePage：schema 配置表单（预填 + 提交）', () => {
     expect(body.greeting).toBe('新问候语')
   })
 
-  it('提交端点 401 → 明确提示需 FLASK_API_TOKEN（与仓库既有文案一致）', async () => {
+  it('提交端点 401 → 明确提示 API 令牌缺失或无效（引导用弹框重试）', async () => {
     installFetch([
       { match: isGetPlugins, body: MANIFEST },
       { match: (u, init) => u === '/api/demo/config' && isGet(init), body: { greeting: 'x' } },
@@ -188,7 +197,7 @@ describe('PluginManagePage：schema 配置表单（预填 + 提交）', () => {
 
     const err = await screen.findByTestId('plugin-config-error-demo')
     expect(err).toHaveTextContent('401 未授权')
-    expect(err).toHaveTextContent('请在「API 令牌」中填入 FLASK_API_TOKEN 后重试')
+    expect(err).toHaveTextContent('API 令牌缺失或无效，请重试并在弹框中填入 FLASK_API_TOKEN')
   })
 
   it('有 schema 无 submit_url：只读预览表单 + 提示暂不支持在线修改，且不发起读值请求', async () => {
@@ -204,7 +213,7 @@ describe('PluginManagePage：schema 配置表单（预填 + 提交）', () => {
 })
 
 describe('PluginManagePage：刷新清单的 401 令牌指引', () => {
-  it('POST /api/plugins/reload 401 → 提示需 FLASK_API_TOKEN', async () => {
+  it('POST /api/plugins/reload 401 → 提示 API 令牌缺失或无效', async () => {
     installFetch([
       { match: isGetPlugins, body: MANIFEST },
       { match: (u, init) => u === '/api/plugins/reload' && isPost(init), status: 401 },
@@ -219,7 +228,7 @@ describe('PluginManagePage：刷新清单的 401 令牌指引', () => {
     const line = await screen.findByText(/刷新插件清单失败（401 未授权）/)
     const alert = line.closest('[role="alert"]')
     expect(alert).not.toBeNull()
-    expect(alert).toHaveTextContent('请在「API 令牌」中填入 FLASK_API_TOKEN 后重试')
+    expect(alert).toHaveTextContent('API 令牌缺失或无效，请重试并在弹框中填入 FLASK_API_TOKEN')
   })
 })
 
@@ -368,4 +377,3 @@ describe('PluginManagePage：安全默认（插件包/插件 UI 关闭）', () =
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes('demo-ui.js'))).toBe(false)
   })
 })
-

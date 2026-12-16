@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-16T12:30:36",
+  "generated_at": "2026-12-16T13:08:05",
   "entry": "yunshu-ui/src/main.tsx",
   "scanned": {
-    "source_modules": 370,
-    "reachable_modules": 362,
+    "source_modules": 369,
+    "reachable_modules": 361,
     "page_files": 113
   },
   "unreachable": [],

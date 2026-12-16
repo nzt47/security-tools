@@ -106,7 +106,7 @@ export default function MemoryWorkflowVisual() {
     } catch (e) {
       setStatus({
         kind: 'err',
-        text: `保存失败：${errText(e)}。若返回 401/未授权，请在界面 API Token 输入框填入后端 FLASK_API_TOKEN；也可先用「导出 YAML」离线保存。`,
+        text: `保存失败：${errText(e)}。若返回 401/未授权（缺少或无效的 API 令牌），请重试并在弹出的令牌输入框中填入后端 FLASK_API_TOKEN；也可先用「导出 YAML」离线保存。`,
       })
     } finally {
       setBusy(null)

@@ -2,8 +2,7 @@
  * ApiTokenPrompt —— 受保护接口 401 时的一站式令牌引导
  * ---------------------------------------------------------------
  * 输入后端 FLASK_API_TOKEN → 经 lib/apiToken 持久化（yunshu_api_token）。
- * 两个入口共用：技能资产表的页内引导（SkillAssetTable）与全局 401 弹层
- * （ApiTokenGate，Owner 2026-12-16 B）；全局弹层保存后由门禁自动重试原请求。
+ * 全局 401 弹层（ApiTokenGate，Owner 2026-12-16 B）使用；保存后由门禁自动重试原请求。
  */
 import { useState, type ReactNode } from 'react'
 import { KeyRound } from 'lucide-react'
@@ -24,8 +23,7 @@ export interface ApiTokenPromptProps {
 
 const DEFAULT_DESCRIPTION = (
   <>
-    在此输入后端 .env 的 <code className="text-cyan-300">FLASK_API_TOKEN</code>（仅存本机浏览器）后重试；
-    技能启停 / 补说明 / 插件刷新等写操作即会携带令牌。
+    在此输入后端 .env 的 <code className="text-cyan-300">FLASK_API_TOKEN</code>（仅存本机浏览器）；保存后会自动重试刚才的操作。
   </>
 )
 
@@ -33,7 +31,7 @@ export default function ApiTokenPrompt({
   onSaved,
   onCancel,
   showTitle = true,
-  title = '受保护写接口需要 API 令牌（FLASK_API_TOKEN）',
+  title = '需要 API 令牌（FLASK_API_TOKEN）',
   description = DEFAULT_DESCRIPTION,
   className = 'mb-3',
 }: ApiTokenPromptProps) {

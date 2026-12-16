@@ -293,10 +293,10 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
       }
     } catch (e) {
       const raw = e instanceof Error ? e.message : '删除失败，请重试';
-      // 401 → 引导配置 FLASK_API_TOKEN（与 ContextManagerBar 的提示口径一致）
+      // 401 已由全局 ApiTokenGate 弹层先拦截并重试；这里是取消/仍失败后的提示
       flashHint(
         raw.includes('401')
-          ? '删除失败：写操作需配置 FLASK_API_TOKEN（401）'
+          ? '删除失败：缺少或无效的 API 令牌（401）'
           : raw,
       );
     }

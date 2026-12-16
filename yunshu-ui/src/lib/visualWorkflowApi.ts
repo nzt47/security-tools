@@ -10,7 +10,7 @@
  * 说明：草稿与 workflow-learning 的"学习工作流"（learned_workflows.json，
  * 匹配/执行用）完全隔离 —— 可视化编排图仅做 JSON 原样存取。
  * 请求经 lib/apiClient.request() 发出：配置了 API 令牌（FLASK_API_TOKEN，
- * 在界面 API Token 输入框中填写）时自动携带 Authorization 头。
+ * 在 401 全局令牌弹框中填写）时自动携带 Authorization 头。
  *
  * 序列化契约：画布上的 xyflow Node/Edge 对象含大量运行时字段
  * （measured/internals 等），落盘前必须收敛为平面 JSON；加载时重建为

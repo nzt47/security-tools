@@ -8,7 +8,7 @@
  *     与本组件无关（滑块保留）。
  * 数据源：/api/context/status、/api/context/config、/api/context/compress，
  *         以及 /api/llm-monitor/stats（会话级读数：轮数 / 调用频数 / tok·s⁻¹ / 总 tokens / 缓存命中）
- * 注：config/compress 写操作需 FLASK_API_TOKEN（401 时提示）。
+ * 注：config/compress 写操作受 FLASK_API_TOKEN 保护；401 先由全局 ApiTokenGate 弹层拦截并重试，取消后这里提示缺少或无效令牌。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, Gauge, History, Info, RefreshCw, Minimize2, X } from 'lucide-react'
@@ -553,7 +553,7 @@ export function ContextManagerBar() {
         flashMsg('上下文配置已保存')
       }).catch((e) => {
         const m = e instanceof Error ? e.message : String(e)
-        flashMsg(m.includes('401') ? '保存需配置 FLASK_API_TOKEN（仅本地界面演示）' : `保存失败：${m}`, 3500)
+        flashMsg(m.includes('401') ? '保存失败：缺少或无效的 API 令牌（401）' : `保存失败：${m}`, 3500)
       })
     }, 300)
   }
@@ -581,7 +581,7 @@ export function ContextManagerBar() {
       else flashMsg('本轮没有可压缩的消息（摘要未变更）')
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e)
-      flashMsg(m.includes('401') ? '压缩需配置 FLASK_API_TOKEN' : `压缩失败：${m}`, 3500)
+      flashMsg(m.includes('401') ? '压缩失败：缺少或无效的 API 令牌（401）' : `压缩失败：${m}`, 3500)
     } finally {
       setBusy(false)
       load()
@@ -1081,7 +1081,7 @@ export function ContextManagerBar() {
                       — 本会话还没有压缩记录（没触发过 / 后端刚重启）
                     </span>
                   ) : (
-                    <span className="ml-auto text-micro text-slate-600">压缩为写操作，需 FLASK_API_TOKEN</span>
+                    <span className="ml-auto text-micro text-slate-600">压缩为写操作</span>
                   )}
                 </div>
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">

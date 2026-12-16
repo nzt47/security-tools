@@ -10,7 +10,7 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { toast } from '@/components/Toaster'
 import { STORAGE_KEYS, storage } from '@/utils/storage'
-// API 令牌（工作台插件面板用的那个）：管理后台请求需**同时**携带它，见下方请求拦截器
+// API 令牌（与全局 401 令牌弹层共用 localStorage 的那枚）：管理后台请求需**同时**携带它，见下方请求拦截器
 import { getApiToken } from '@/lib/apiToken'
 import { payloadLooksLikeApiTokenDenied } from '@/lib/apiTokenDenied'
 import { promptForApiToken } from '@/lib/tokenPrompt'

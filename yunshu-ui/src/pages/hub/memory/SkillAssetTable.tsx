@@ -18,7 +18,6 @@ import {
 import { Button, CallabilityBadge, Checkbox, hubGet, hubPost, Input, Notice, RowButton, Select, Switch, Textarea } from '../components/ui'
 import { authHeader, getApiToken } from '../../../lib/apiToken'
 import ClassIcon from './class-icon'
-import ApiTokenPrompt from '@/components/ApiTokenPrompt'
 import SkillDetailDrawer from './skill-detail-drawer'
 import MergeDuplicatesModal from './merge-duplicates-modal'
 import InstalledExtensions from '../extensions/installed-extensions'
@@ -166,7 +165,6 @@ export default function SkillAssessManager() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [createOpen, setCreateOpen] = useState(false)
   const [publishTarget, setPublishTarget] = useState<SkillItem | null>(null)
-  const [needAuth, setNeedAuth] = useState(false)
   const [adviceTarget, setAdviceTarget] = useState<SkillItem | null>(null)
   const [versionsTarget, setVersionsTarget] = useState<SkillItem | null>(null)
   const [redraftTarget, setRedraftTarget] = useState<SkillItem | null>(null)
@@ -342,7 +340,7 @@ export default function SkillAssessManager() {
   useEffect(() => { void load() }, [load])
 
   const act = async (label: string, fn: () => Promise<unknown>) => {
-    setBusy(label); setError(''); setMsg(''); setNeedAuth(false)
+    setBusy(label); setError(''); setMsg('')
     try {
       const r = (await fn()) as { ok?: boolean; error?: string } | undefined
       if (r && r.ok === false && r.error) setMsg(`操作未完成：${r.error}`)
@@ -350,7 +348,6 @@ export default function SkillAssessManager() {
       await load()
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e)
-      if (m.includes('401') || m.includes('未授权')) setNeedAuth(true)
       setMsg(`${label} 失败：${m}`)
     } finally { setBusy(''); void loadEvents() }
   }
@@ -361,7 +358,7 @@ export default function SkillAssessManager() {
    * 旧实现只说「完成」，而实际常常是 0 个 —— 用户看到的就是「按钮没反应」。
    */
   const runAll = async () => {
-    setBusy('全量自动评审-评估'); setError(''); setMsg(''); setNeedAuth(false)
+    setBusy('全量自动评审-评估'); setError(''); setMsg('')
     try {
       const r = await hubPost<{ ok?: boolean; total?: number; assessed?: number; blocked?: number; skipped?: number; error?: string }>(SKILLS_MGMT_ASSESS_RUN_ALL)
       if (r?.ok === false) setMsg(`全量自动评审-评估未完成：${r.error || '接口返回失败'}`)
@@ -372,7 +369,6 @@ export default function SkillAssessManager() {
       await load()
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e)
-      if (m.includes('401') || m.includes('未授权')) setNeedAuth(true)
       setMsg(`全量自动评审-评估失败：${m}`)
     } finally { setBusy(''); void loadEvents() }
   }
@@ -413,7 +409,6 @@ export default function SkillAssessManager() {
       await load()
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e)
-      if (m.includes('401') || m.includes('未授权')) setNeedAuth(true)
       setMsg(`生成文件轨失败：${m}`)
     } finally { setBusy('') }
   }
@@ -902,7 +897,6 @@ export default function SkillAssessManager() {
 
       {error && <p className="mb-2 text-caption text-red-400">{error}</p>}
       {msg && <p className="mb-2 rounded-md border border-cyan-900/60 bg-cyan-950/30 px-2 py-1 text-caption text-cyan-300">{msg}</p>}
-      {needAuth && <ApiTokenPrompt onSaved={() => { setNeedAuth(false); void load() }} />}
 
       {/* 【2026-11-30 核查】本页刷新**不会**把 loading 置 true（load 只在 finally 置 false）⇒ 内容不卸载，
           没有"点开关跳回顶部"这个问题，故这里保持原样（不再挂刷新徽条，免得成为死代码）。 */}
