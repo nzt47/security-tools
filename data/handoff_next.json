@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-17T21:07:02+0800",
+ "updated_at": "2026-12-17T22:12:31+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2390,6 +2390,15 @@
    "criteria": "Owner 2026-12-17 19:3x 新任务：现在身份提示词没有 persona 节，提示词影响因素实验室的「人格」要如何处理？检查提示词影响因素实验室所有项是否发生作用、评估影响效果，全面重构；把「提示词影响因素实验室」改为「提示词影响因素」。",
    "next": "新会话（第 22 份提示词）任务，尚未开始：① 逐项检查 yunshu-ui/src/lib/promptFactors.ts 的因素定义 / src/stores/usePromptLabStore.ts 持久化 / PreviewPanel 预览与 /api/prompt-lab/llm-preview / personalityFactors.ts（/api/personality）到真实提示词与模型请求的链路，确认每项是否真正作用、作用对象（system prompt / tools / 请求参数）与效果；② 身份提示词已删除 persona 节且 persona 模块未安装（find_spec=False），给出「人格」因素应保留/改接线/移除的结论并让 Owner 定夺；③ 全面重构影响因素实验室（去伪存真、合并冗余、修准描述）；④ 展示名「提示词影响因素实验室」→「提示词影响因素」（index.tsx LAB_TABS、promptLabRequirements.test.tsx 断言、docs/ui/页面说明/prompt-lab.md、deepLink/缓存键等同步）；⑤ 前端改动跑 npm run ui:check，重大行为取舍先报 Owner。入口：yunshu-ui/src/pages/prompt-lab/{index.tsx,personalityFactors.ts,PreviewPanel.tsx,FactorCard.tsx,FactorControl.tsx,CustomFactorForm.tsx,RadarChart.tsx}、src/lib/promptFactors.ts、src/stores/usePromptLabStore.ts、src/api/endpoints.ts；后端 /api/personality*（plugins/status.py）、/api/prompt-lab/llm-preview（plugins/chat.py）。 【2026-12-17 20:0x–21:0x 已交付】Owner 拍板：人格改为只影响试跑提示词；其余全面重构。代码 8862fa083 / 测试+可达性 edf1711d1 / maxTokens 修复 2c7ce4684；CI 50053413846（head 2c7ce4684）success 30/0（首轮 50048116364 仅 Shard1 因缺省 maxTokens=1024 字面量被 context_limits_alignment 拦下，已改走 _resolve_stream_max_tokens）；部署 docs(ci) fb26f9a91，bundle index-CsFuSkyG.js / pid 12960 / AdminWT / 200×3 / 看护 Ready。旧 21 项逐项审计见 docs/handoff/evidence/prompt_factors_refactor_20261217.md：删 9 个假因素 + 自评雷达；三类 13 项（提示词内容/模型参数/人格仅试跑）；temperature/topP 后端已真透传；自定义因素真正进试跑且 hydrate 保留；默认模型不再被 gpt-4o-mini 覆盖。修正：persona 包存在但运行期 v2_persona=false 且不读 /api/personality 六维。真机：API 200 回显参数；Edge 新 tab=提示词影响因素 / 无旧名 / 无雷达 / 试跑 OK、deepseek-flash、1068ms。open 15→14。详见口径 §67 / 交接 §11.202。",
    "done_at": "2026-12-17T21:07:02+0800"
+  },
+  {
+   "id": "identity-preview-follow-1217",
+   "status": "done",
+   "priority": "P2",
+   "title": "身份提示词实时预览顶部对齐、左侧节高亮自动跟随与文案复核",
+   "criteria": "Owner 2026-12-17 21:33：身份提示词的实时预览面板应靠最上方，与左边各节的关联预览应跟随，并检查文案是否需要修正。改前实测 preview top=158 比左栏 title top=104 低 54px；hover 左侧靠后节时 preview.scrollTop 仍 0，高亮不可见。",
+   "next": "已交付 759d40968：.pl-preview sticky top 158→104 / max-height 178→124，顶边与左栏对齐；新增 highlightScrollTop+useEffect 只滚 .pl-preview 使高亮段居中（不滚外层页面）；新增 4 条回归。文案删旧“系统提示词区域/原工作台/LifeTrace 恒为空”，改准模板原文、阶段标签、保存≠应用、缓存提示独立成行。相关 18 passed、全量 259 files/1984 passed、ui:check+build通过；CI 50066338441 success 30/0；bot bf308b87f；部署 bundle index-ef_AtbMo.js / pid 1604 / AdminWT / 200×3 / 看护 Ready；修正后真机 title104=preview104，hover2 scrollTop 0→614，mark 458–532 可见。证据 docs/handoff/evidence/identity_preview_follow_20261217.md，口径 §68 / 交接 §11.203。open 仍 14。",
+   "done_at": "2026-12-17T22:12:31+0800"
   }
  ]
 }
