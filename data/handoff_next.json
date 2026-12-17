@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-18T00:15:46+0800",
+ "updated_at": "2026-12-18T01:13:55+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2415,8 +2415,17 @@
    "priority": "P2",
    "title": "顶栏按钮/字号/图标统一；会话任务按钮高度/字号统一并收窄背板",
    "criteria": "Owner 2026-12-17 23:33（feedback c373f6b9）：顶栏的按钮、字号、图标做大小统一；会话任务的按钮高度和字号统一，按钮背板调窄一点。改前顶栏混 32/24 高、icon12/13/14、字10/12；会话菜单 24/10/icon11/pad8，附件语音反馈22×20，发送32；顶排6按钮474..1036，分享被右栏裁。",
-   "next": "已交付 6cfec9b86：Button 新增 toolbar(28高/12字/px4/gap4)+icon-toolbar(28×28)；顶栏除开关16轨道外全32高/文字12/图标14（LLM设置24→32、报警器xs→sm、API令牌/重置/服务图标→14）；会话 分享/思考/工具/轮次/计划/智能体/主线/子代理/后台任务/更多/模式/权限/细节/外观/模型/推理→toolbar(icon12)，发送32→28，busy插话→toolbar，wb-vote 22×20→28×28，顶排gap8→4。顶排宽562→531=474..1005完整。上下文折叠条/展开diff等微控件不动。33文件212 passed，全量259文件1989 passed，ui:check/build过；CI 50092887192 success 30/0；bot b377446c2；部署 bundle index-8vEOMP0D.js/pid23732/AdminWT/200×3/看护Ready/服务b377446c2三处一致；线上1440复测一致。文档 components/README、docs/ui/封装规范 已登记；证据 docs/handoff/evidence/ui_button_consistency_20261217.md；口径§70/交接§11.205。open仍14。",
+   "next": "⚠ 已被 2026-12-18 00:37 Owner 更正：顶栏/会话按钮改为右坞 Tabs xs 同款（25高/10字/11图标），见 done ui-button-rightdock-match-1218。以下为当时交付：已交付 6cfec9b86：Button 新增 toolbar(28高/12字/px4/gap4)+icon-toolbar(28×28)；顶栏除开关16轨道外全32高/文字12/图标14（LLM设置24→32、报警器xs→sm、API令牌/重置/服务图标→14）；会话 分享/思考/工具/轮次/计划/智能体/主线/子代理/后台任务/更多/模式/权限/细节/外观/模型/推理→toolbar(icon12)，发送32→28，busy插话→toolbar，wb-vote 22×20→28×28，顶排gap8→4。顶排宽562→531=474..1005完整。上下文折叠条/展开diff等微控件不动。33文件212 passed，全量259文件1989 passed，ui:check/build过；CI 50092887192 success 30/0；bot b377446c2；部署 bundle index-8vEOMP0D.js/pid23732/AdminWT/200×3/看护Ready/服务b377446c2三处一致；线上1440复测一致。文档 components/README、docs/ui/封装规范 已登记；证据 docs/handoff/evidence/ui_button_consistency_20261217.md；口径§70/交接§11.205。open仍14。",
    "done_at": "2026-12-18T00:15:46+0800"
+  },
+  {
+   "id": "ui-button-rightdock-match-1218",
+   "status": "done",
+   "priority": "P2",
+   "title": "Owner 更正：顶栏与会话任务按钮一律对齐右坞 Tabs xs（25/10/11）",
+   "criteria": "Owner 2026-12-18 00:37：「将会话按钮和字体改到同右坞一样就可以了」，随后「顶栏也一样」。右坞顶部 Tabs pill xs 实测 25px高/10px字/11px图标/pad8/py4/gap6；§70 的32/12/14 和28/12/12 偏高，改这套。",
+   "next": "已交付 0e833e2cf：Button toolbar = h-[25px] rounded-control px-1.5 text-micro gap-1.5（与右坞同高/字/图标/gap，左右6px非8px保背板窄且顶排不溢出）；icon-toolbar 25×25。顶栏所有 action=>toolbar/icon-toolbar，图标14→11；会话顶层图标12→11，顶排容器gap改6；wb-vote28→25；发送25。py1+内嵌Badge会撑到31/32，改 h-[25px] 定高后思考/工具/轮次/报警器均回25。最终顶栏 action 全25/icon11，有字10；会话顶排474..1002(528)完整，各菜单/输入区全25/10/icon11；右坞tabs25/10/11/pad8；上下文折叠条24/10等专用微控件不动。相关32 files/207 passed，全量259 files/1989 passed，ui:check/build过。CI 50104937139 success30/0(head0e833e2cf，16:45:21Z→17:09:32Z，24m11s)；bot 6a7fce653；部署 bundle index-Cn0DR7pn.js/pid9300/AdminWT/200×3/看护Ready/服务6a7fce653三处一致；01:13交接卡；线上1440复测一致。文档 docs/ui/封装规范+components/README 已更正；证据 ui_button_rightdock_match_20261218.md；口径§72/交接§11.206；旧证据与第23份提示词顶部已标更正。open仍14。",
+   "done_at": "2026-12-18T01:13:55+0800"
   }
  ]
 }
