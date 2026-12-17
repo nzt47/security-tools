@@ -51,7 +51,7 @@ export default function ApiTokenField() {
         type="button"
         data-testid="api-token-toggle"
         variant="default"
-        size="sm"
+        size="toolbar"
         aria-label="API 令牌"
         aria-haspopup="menu"
         aria-expanded={menu.open}
@@ -62,7 +62,7 @@ export default function ApiTokenField() {
         }
         onClick={openMenu}
       >
-        <KeyRound size={14} />
+        <KeyRound size={11} />
         API 令牌{hasToken ? ' ✓' : ''}
       </Button>
       {menu.open && (

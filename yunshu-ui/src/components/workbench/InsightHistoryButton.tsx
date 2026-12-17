@@ -98,12 +98,12 @@ export default function InsightHistoryButton({ hours = 24 }: { hours?: number })
       <Button
         type="button"
         variant="ghost"
-        size="icon"
+        size="icon-toolbar"
         aria-label="观测摘要历史（最近 24 小时）"
         hint="最近 24 小时的观测摘要（只读历史；看它不会让提示重新弹）"
         onClick={() => setOpen(true)}
       >
-        <History size={14} />
+        <History size={11} />
       </Button>
       <ModalBase
         open={open}

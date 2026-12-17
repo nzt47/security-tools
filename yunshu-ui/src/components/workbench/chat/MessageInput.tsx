@@ -147,7 +147,7 @@ export function MessageInput({
             className="mb-1.5 shrink-0 self-end"
             data-testid="busy-send-button"
           >
-            <ListOrdered size={12} />
+            <ListOrdered size={11} />
             {current.label}
           </Button>
         ) : (
@@ -161,7 +161,7 @@ export function MessageInput({
             hint="发送消息"
             className="mb-1.5 shrink-0 self-end"
           >
-            <CornerDownLeft size={14} />
+            <CornerDownLeft size={11} />
           </Button>
         )}
       </div>

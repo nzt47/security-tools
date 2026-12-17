@@ -140,7 +140,7 @@ export function SessionAgentMenu({ sessionId, agent, onChanged }: SessionAgentMe
             : '未选择会话，无法切换智能体'
         }
       >
-        <Bot size={12} />
+        <Bot size={11} />
         智能体
         <span className="max-w-[110px] truncate text-slate-500" title={label}>
           {label}

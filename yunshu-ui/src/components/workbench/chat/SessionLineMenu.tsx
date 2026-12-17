@@ -118,10 +118,10 @@ export function SessionLineMenu({ sessionId, line, messageCount = 0, onChanged }
         aria-label={`主线：${label}`}
         hint="本会话按哪条主线装配：prompt 片段 / 工具排序与上限 / 记忆主题 / 窗口默认；不是换身份"
       >
-        <Layers size={12} />
+        <Layers size={11} />
         <span className="text-slate-400">主线：</span>
         <span className={current ? 'text-slate-200' : 'text-slate-500'}>{label}</span>
-        <ChevronDown size={12} />
+        <ChevronDown size={11} />
       </Button>
       {open && (
         <div className="absolute right-0 z-30 mt-1 w-80 rounded-lg border border-slate-700 bg-slate-900 p-2 shadow-xl">

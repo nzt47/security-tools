@@ -38,7 +38,7 @@ export default function ThemeMenu() {
         ref={menu.anchorRef}
         type="button"
         variant="ghost"
-        size="icon"
+        size="icon-toolbar"
         aria-label={`界面主题：${current.label}（点击切换）`}
         aria-haspopup="menu"
         aria-expanded={menu.open}
@@ -49,7 +49,7 @@ export default function ThemeMenu() {
         }
         onClick={menu.toggle}
       >
-        <CurrentIcon size={14} />
+        <CurrentIcon size={11} />
       </Button>
       {menu.open && (
         <MenuPanel anchorRef={menu.anchorRef} onClose={menu.close} align="right" width={176} label="界面主题">

@@ -136,12 +136,12 @@ export default function ServiceHealthPill({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="toolbar"
           onClick={retry}
           className="text-warning"
           hint="探测 GET /api/health 失败；点一下立即重试"
         >
-          <AlertTriangle size={14} />
+          <AlertTriangle size={11} />
           服务不可达 · 重试
         </Button>
       </span>
@@ -151,8 +151,8 @@ export default function ServiceHealthPill({
   if (status === 'checking') {
     return (
       <span role="status" aria-live="polite">
-        <Button type="button" variant="ghost" size="sm" loading hint="正在重新探测服务健康">
-          <RefreshCw size={14} />
+        <Button type="button" variant="ghost" size="toolbar" loading hint="正在重新探测服务健康">
+          <RefreshCw size={11} />
           重新连接中…
         </Button>
       </span>
@@ -163,7 +163,7 @@ export default function ServiceHealthPill({
     return (
       <span role="status" aria-live="polite">
         <Badge tone="success" size="sm">
-          <CheckCircle2 size={14} className="mr-1 inline" aria-hidden />
+          <CheckCircle2 size={11} className="mr-1 inline" aria-hidden />
           连接已恢复
         </Badge>
       </span>

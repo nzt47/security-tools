@@ -419,7 +419,7 @@ export function ChatPanel() {
             size="toolbar"
             variant="default"
           >
-            <ListTree size={12} />
+            <ListTree size={11} />
             轮次
             {turnCount > 0 && (
               <Badge tone="neutral" size="sm" data-testid="turn-history-count">{turnCount}</Badge>

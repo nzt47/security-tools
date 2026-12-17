@@ -318,7 +318,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
         aria-expanded={open}
         hint="子代理：展示并选择当前任务委托的子代理"
       >
-        <Bot size={12} />
+        <Bot size={11} />
         子代理
         <span className="max-w-[110px] truncate text-slate-500">
           {/* 只回显**用户所选**（不是回落目标）：否则触发器上的名字会与列表项同名，

@@ -135,7 +135,7 @@ export default function LlmGateControl() {
   return (
     <>
       <div className="flex items-center gap-1.5" title={title}>
-        <Ban size={14} className={blocked ? 'text-rose-400' : 'text-slate-500'} aria-hidden="true" />
+        <Ban size={11} className={blocked ? 'text-rose-400' : 'text-slate-500'} aria-hidden="true" />
         <Switch
           size="sm"
           checked={!!config?.enabled}
@@ -147,13 +147,13 @@ export default function LlmGateControl() {
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-toolbar"
           aria-label="设置 LLM 禁用时段"
           title="设置禁用时段"
           onClick={openSettings}
           disabled={!config}
         >
-          <Settings2 size={14} />
+          <Settings2 size={11} />
         </Button>
         {error && (
           <span className="hidden text-caption text-danger lg:inline" title={error}>

@@ -153,7 +153,7 @@ export function BackgroundTasksMenu() {
         aria-expanded={open}
         hint="后台任务：查看/管理系统中后台运行的任务"
       >
-        <Zap size={12} />
+        <Zap size={11} />
         后台任务
         {active > 0 && (
           <Badge tone="primary" size="sm" title="运行中任务数">

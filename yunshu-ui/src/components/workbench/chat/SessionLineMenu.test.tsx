@@ -54,12 +54,12 @@ describe('SessionLineMenu · 会话主线', () => {
     render(<SessionLineMenu sessionId="sess-1" line={null} messageCount={0} />)
     const btn = screen.getByRole('button', { name: '主线：跟随全局' })
     expect(btn).toBeTruthy()
-    // 2026-12-17：会话任务菜单统一到 toolbar 档（h-7 28px / text-body 12px），
-    // 不再用 xs（h-6）或 sm（h-8）；这里锁住同档，防止回退。
-    expect(btn.className).toContain('h-7')
-    expect(btn.className).toContain('text-body')
+    // 2026-12-18：顶栏/会话任务按钮都对齐右坞 Tabs pill xs。
+    // toolbar 用 py-1 + text-micro（实际 25px 高）而不是定高 h-7/h-6。
+    expect(btn.className).toContain('text-micro')
+    expect(btn.className).toContain('h-[25px]')
     expect(btn.className).not.toContain('h-6')
-    expect(btn.className).not.toContain('h-8')
+    expect(btn.className).not.toContain('h-7')
     fireEvent.click(btn)
     expect(await screen.findByText(/全局激活主线/)).toBeTruthy()
     // 端点必须按裸 JSON 取（/api/agent-lines），且**只**打一次

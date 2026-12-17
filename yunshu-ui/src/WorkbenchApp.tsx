@@ -339,18 +339,18 @@ export default function WorkbenchApp() {
             <Button
               type="button"
               variant={navVisible ? 'primary' : 'ghost'}
-              size="icon"
+              size="icon-toolbar"
               aria-pressed={navVisible}
               aria-label="导航"
               onClick={() => togglePanel(PANEL.NAV)}
               hint="显示 / 隐藏左侧导航（关掉后仍可从这里打开）"
             >
-              <PanelLeft size={14} />
+              <PanelLeft size={11} />
             </Button>
             <Button
               type="button"
               variant={dockVisible ? 'primary' : 'ghost'}
-              size="icon"
+              size="icon-toolbar"
               aria-pressed={dockVisible}
               aria-label="右栏"
               // 打开 = 插回布局树最右（主内容收缩、中间分割条可拖宽）；关闭 = 从树里摘掉
@@ -360,19 +360,19 @@ export default function WorkbenchApp() {
               }}
               hint="显示 / 隐藏右栏（打开后是独立一列：主内容收缩，拖分割条可改宽度）"
             >
-              <PanelRight size={14} />
+              <PanelRight size={11} />
             </Button>
             {!chatVisible && (
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-toolbar"
                 aria-pressed={false}
                 aria-label="主内容"
                 onClick={() => togglePanel(PANEL.CHAT)}
                 hint="主内容面板已被关掉：点这里恢复"
               >
-                <MessageSquare size={14} />
+                <MessageSquare size={11} />
               </Button>
             )}
           </div>
@@ -391,18 +391,18 @@ export default function WorkbenchApp() {
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-toolbar"
             aria-label="通用设置"
             hint="通用设置（Ctrl+,）"
             onClick={() => openSettings('shortcuts')}
           >
-            <Settings size={14} />
+            <Settings size={11} />
           </Button>
           {/* 报警器：系统运行期问题的汇报入口（读 /api/alarms，与消息中心同一张台账）。
               「查看全部」由这里注入导航动作 —— 组件本身不认识路由。 */}
           <AlarmBell onOpenAll={() => useWorkbenchNav.getState().setActiveKey('admin/notifications')} />
-          <Button type="button" variant="default" size="sm" onClick={resetLayout} hint="恢复默认布局">
-            <RotateCcw size={14} />
+          <Button type="button" variant="default" size="toolbar" onClick={resetLayout} hint="恢复默认布局">
+            <RotateCcw size={11} />
             重置布局
           </Button>
         </div>

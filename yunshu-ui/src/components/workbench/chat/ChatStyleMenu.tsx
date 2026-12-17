@@ -76,7 +76,7 @@ export function ChatStyleMenu() {
         aria-expanded={open}
         hint="对话外观（输出格式 / 主题 / 气泡样式 / 字号）"
       >
-        <Palette size={12} />
+        <Palette size={11} />
         外观
       </Button>
 

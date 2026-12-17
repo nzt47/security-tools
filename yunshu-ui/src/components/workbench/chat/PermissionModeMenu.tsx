@@ -50,7 +50,7 @@ export function PermissionModeMenu() {
       >
         <span>{current.icon}</span>
         <span>权限：{current.label}</span>
-        <ChevronDown size={12} className={menu.open ? 'rotate-180 transition-transform' : 'transition-transform'} />
+        <ChevronDown size={11} className={menu.open ? 'rotate-180 transition-transform' : 'transition-transform'} />
       </Button>
 
       {menu.open && (

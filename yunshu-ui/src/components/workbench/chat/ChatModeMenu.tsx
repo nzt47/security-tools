@@ -47,7 +47,7 @@ export function ChatModeMenu() {
       >
         <span>{current.icon}</span>
         <span>模式：{current.label}</span>
-        <ChevronDown size={12} className={menu.open ? 'rotate-180 transition-transform' : 'transition-transform'} />
+        <ChevronDown size={11} className={menu.open ? 'rotate-180 transition-transform' : 'transition-transform'} />
       </Button>
 
       {menu.open && (
