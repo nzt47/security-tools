@@ -359,6 +359,43 @@ class TestOrchestratorV1MessagesOrder:
         assert api_messages[1]["content"] == "BUDGET_MARKER_1"  # 直接是 budget_context
         assert api_messages[-1]["role"] == "user"
 
+    @patch("agent.orchestrator.orchestrator._get_template")
+    @patch("agent.tools.get_tool_defs")
+    @patch("agent.orchestrator.orchestrator._working_memory_enabled", return_value=False)
+    def test_v1_working_memory_开关关闭时不追加(
+            self, _mock_wm, mock_get_tool_defs, mock_get_template):
+        """2026-12-17：working_memory 开关关闭时 V1 不追加 [工作中] 工作记忆。"""
+        mock_get_template.return_value = (
+            "你是云枢。\n{current_date}\n{memory_context}\n{tool_status}\n{skill_instructions}"
+        )
+        mock_get_tool_defs.return_value = []
+        orch, mock_client = self._build_orchestrator_with_mocks()
+        orch._memory.get_working_memory.return_value = {"task": "WM_MARKER_1217"}
+
+        orch._call_llm("USER_INPUT_MARKER", "CPU: 正常")
+
+        api_messages = mock_client.chat.completions.create.call_args[1]["messages"]
+        joined = "".join(str(m.get("content") or "") for m in api_messages)
+        assert "WM_MARKER_1217" not in joined
+
+    @patch("agent.orchestrator.orchestrator._get_template")
+    @patch("agent.tools.get_tool_defs")
+    @patch("agent.orchestrator.orchestrator._working_memory_enabled", return_value=True)
+    def test_v1_working_memory_开启时追加(
+            self, _mock_wm, mock_get_tool_defs, mock_get_template):
+        mock_get_template.return_value = (
+            "你是云枢。\n{current_date}\n{memory_context}\n{tool_status}\n{skill_instructions}"
+        )
+        mock_get_tool_defs.return_value = []
+        orch, mock_client = self._build_orchestrator_with_mocks()
+        orch._memory.get_working_memory.return_value = {"task": "WM_MARKER_1217"}
+
+        orch._call_llm("USER_INPUT_MARKER", "CPU: 正常")
+
+        api_messages = mock_client.chat.completions.create.call_args[1]["messages"]
+        joined = "".join(str(m.get("content") or "") for m in api_messages)
+        assert "WM_MARKER_1217" in joined
+
 
 # ============================================================================
 #  测试 4: Few-shot 注入(动态区,user_input 之前)
@@ -484,24 +521,29 @@ class TestSystemPromptTemplateStableOrder:
     → 日期 → 记忆线索（最易变，置于最末）。
     """
 
-    # 稳定块 → 半稳定块 → 易变尾簇 的通用标记序列
+    # 稳定块 → 易变尾簇 的通用标记序列（2026-12-17 身份提示词重构后的节序）
     def _assert_cache_order(self, text, label=""):
         def idx(marker):
             pos = text.find(marker)
             assert pos != -1, f"{label}: 缺少标记 {marker!r}"
             return pos
 
-        # 稳定区顺序：身份 < 核心原则 < 技能指令 < 工具状态
-        assert idx("## 你的身份") < idx("## 核心原则"), f"{label}: 身份应前置"
-        assert idx("## 核心原则") < idx("{skill_instructions}"), f"{label}: 原则应在技能指令前"
-        assert idx("{skill_instructions}") < idx("## 当前工具与技能状态"), f"{label}: 技能指令应在工具状态前"
+        # 稳定区顺序（全部是跨请求稳定文本）：
+        # 身份 → 原则 → 沟通 → 执行 → 工具使用 → 安全 → 记忆与上下文 → 技能指令 → 工具状态
+        stable = [
+            "你是「云枢」", "## 核心原则", "## 沟通风格", "## 执行与验收",
+            "## 工具使用", "## 安全与边界", "## 记忆与上下文",
+            "{skill_instructions}", "## 当前工具与技能状态",
+        ]
+        positions = [idx(marker) for marker in stable]
+        assert positions == sorted(positions), f"{label}: 稳定节顺序应为 {' < '.join(stable)}"
 
-        # 易变尾簇顺序：当前状态(身体/行为模式) → 日期 → 记忆线索(最末)
+        # 易变尾簇顺序：当前状态（日期）→ 记忆线索（最末）
         assert idx("## 当前状态") < idx("{current_date}"), f"{label}: 日期应后置到易变尾簇"
         assert idx("{current_date}") < idx("## 记忆线索"), f"{label}: 记忆线索应位于最末"
         assert idx("## 当前工具与技能状态") < idx("## 当前状态"), f"{label}: 稳定块整体应位于易变块之前"
 
-        # 日期不得出现在稳定头（身份/核心原则）中——每日变化不可击穿原则/技能缓存
+        # 日期不得出现在稳定头中——每日变化不可击穿原则/技能缓存
         assert idx("## 核心原则") < idx("{current_date}"), f"{label}: 日期不得前置到原则之前"
 
     def test_system_prompt_manager_default_template_order(self):
@@ -522,5 +564,5 @@ class TestSystemPromptTemplateStableOrder:
         )
         self._assert_cache_order(template, label="config-driven build_template(default)")
         # 日期占位符不得出现在身份/核心原则稳定区内（位于「## 当前状态」尾簇）
-        head_end = max(template.find("## 你的身份"), template.find("## 核心原则"))
+        head_end = max(template.find("## 核心原则"), template.find("## 工具使用"))
         assert "{current_date}" not in template[:head_end], "日期不得出现在稳定头（身份/原则）"

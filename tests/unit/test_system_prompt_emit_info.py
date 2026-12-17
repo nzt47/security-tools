@@ -22,50 +22,54 @@ import agent.system_prompt_config as spc
 
 @pytest.fixture
 def sections() -> dict:
-    """最小可用配置（不读真实 data/system_prompt_config.json）"""
+    """最小可用配置（不读真实 data/system_prompt_config.json；2026-12-17 新节集）"""
     return {
         "identity": {"enabled": True, "label": "身份设定", "custom_content": "你是云枢。"},
         "principles": {"enabled": True, "label": "核心原则",
                        "custom_content": "## 核心原则\n先调工具再说话。"},
+        "communication": {"enabled": True, "label": "沟通风格"},
+        "execution": {"enabled": True, "label": "执行与验收"},
+        "tool_policy": {"enabled": True, "label": "工具使用"},
+        "safety": {"enabled": True, "label": "安全与边界"},
+        "memory_usage": {"enabled": True, "label": "记忆与上下文"},
         "skill_instructions": {"enabled": True, "label": "技能指令", "custom_content": ""},
-        "memory_context": {"enabled": True, "label": "记忆上下文", "custom_content": ""},
-        "body_status": {"enabled": False, "label": "身体状态"},
-        "mode_info": {"enabled": False, "label": "行为模式"},
+        "memory_context": {"enabled": True, "label": "记忆线索", "custom_content": ""},
+        "current_status": {"enabled": True, "label": "当前状态（日期）"},
         "tool_status": {"enabled": False, "label": "工具与技能状态"},
         "working_memory": {"enabled": True, "label": "工作记忆"},
         "tool_definitions": {"enabled": False, "label": "工具定义"},
+        "tool_urge": {"enabled": True, "label": "工具催促消息"},
+        "smart_tool_selection": {"enabled": True, "label": "智能工具选择"},
     }
 
 
 @pytest.fixture
-def template() -> str:
+def template(sections) -> str:
     """与真实组装一致的模板（仅启用节，按注册表渲染顺序拼接）"""
-    return "\n\n".join([
-        "你是云枢。",
-        "## 核心原则\n先调工具再说话。",
-        "{skill_instructions}",
-        "## 记忆线索\n{memory_context}",
-    ])
+    return spc.SystemPromptConfigManager().build_template({"sections": sections})
 
 
 class TestEmitOrder:
     def test_启用节按模板出现位置排序(self, sections, template):
         info = spc.compute_emit_info(sections, template)
-        # 只有模板里真正出现的节算「system message 注入」
+        expected = ("identity", "principles", "communication", "execution",
+                    "tool_policy", "safety", "memory_usage", "skill_instructions",
+                    "current_status", "memory_context")
         emitted = {k: v for k, v in info.items()
                    if v["emitted"] and v["emit_stage"] == "system_prompt"}
-        assert set(emitted) == {"identity", "principles", "skill_instructions", "memory_context"}
-        order = [info[k]["emit_order"] for k in
-                 ("identity", "principles", "skill_instructions", "memory_context")]
+        assert set(emitted) == set(expected)
+        order = [info[k]["emit_order"] for k in expected]
         assert order == sorted(order)
         assert order[0] == template.index("你是云枢。")
 
     def test_未启用节排在同组末尾且标记未发出(self, sections, template):
         info = spc.compute_emit_info(sections, template)
-        for key in ("tool_status", "body_status", "mode_info"):
-            assert info[key]["emitted"] is False
-            assert info[key]["emit_order"] >= 10_000
+        assert info["tool_status"]["emitted"] is False
+        assert info["tool_status"]["emit_order"] >= 10_000
         assert info["skill_instructions"]["emit_order"] < info["tool_status"]["emit_order"]
+        # 2026-12-17：已删除的旧节不再出现在 emit_info
+        for gone in ("body_status", "mode_info", "lifetrace", "persona", "distillation"):
+            assert gone not in info
 
     def test_额外组件按阶段排在模板节之后(self, sections, template):
         info = spc.compute_emit_info(sections, template)
@@ -87,15 +91,11 @@ class TestEmitOrder:
         assert "工作台不注入" in by_key["tool_urge"]["description"]
         assert "无激活主线" in by_key["smart_tool_selection"]["description"]
 
-    def test_聚合节子节紧随父节(self, sections):
-        enabled_body = {**sections,
-                        "body_status": {**sections["body_status"], "enabled": True},
-                        "mode_info": {**sections["mode_info"], "enabled": True}}
-        template = "\n\n".join(["你是云枢。", "## 当前状态\n{body_status}\n当前处于「{mode_name}」"])
-        info = spc.compute_emit_info(enabled_body, template)
-        assert info["body_status"]["emitted"] is True
-        assert info["mode_info"]["emitted"] is True
-        assert info["body_status"]["emit_order"] < info["mode_info"]["emit_order"]
+    def test_当前状态固定输出日期(self, sections):
+        info = spc.compute_emit_info(sections)
+        assert info["current_status"]["emitted"] is True
+        assert "当前日期：{current_date}" in info["current_status"]["emit_text"]
+        assert "body_status" not in info and "mode_info" not in info
 
     def test_模板缺省时按注册表现场渲染(self, sections):
         """不传 template 时函数自己渲染一份（调用方漏传也不会算错顺序）"""
@@ -115,10 +115,11 @@ class TestEmitText:
         assert info["tool_status"]["emitted"] is False
         assert "{tool_status}" in info["tool_status"]["emit_text"]
 
-    def test_子节未启用也给占位符(self, sections, template):
-        info = spc.compute_emit_info(sections, template)
-        assert info["body_status"]["emit_text"] == "{body_status}"
-        assert "{mode_name}" in info["mode_info"]["emit_text"]
+    def test_当前状态禁用时给若启用会发出的日期节(self, sections):
+        sections["current_status"]["enabled"] = False
+        info = spc.compute_emit_info(sections)
+        assert info["current_status"]["emitted"] is False
+        assert "当前日期：{current_date}" in info["current_status"]["emit_text"]
 
     def test_自定义内容优先于默认渲染(self, sections, template):
         info = spc.compute_emit_info(sections, template)
@@ -146,9 +147,12 @@ class TestConfigWithStats:
     def test_响应携带全量_emit_info_与阶段标签(self, isolated_config):
         res = isolated_config.get_config_with_stats()
         assert "emit_info" in res and "emit_stage_labels" in res
-        # 子节不在 get_all_registry_keys() 里，必须由 emit_info 覆盖（面板需要排序）
-        assert "body_status" in res["emit_info"]
-        assert "mode_info" in res["emit_info"]
+        # 2026-12-17：新增的 5 节 + 日期节都在 emit_info；已删除的旧节不在
+        for key in ("communication", "execution", "tool_policy", "safety",
+                    "memory_usage", "current_status"):
+            assert key in res["emit_info"]
+        assert "body_status" not in res["emit_info"]
+        assert "mode_info" not in res["emit_info"]
         assert res["emit_stage_labels"]["system_prompt"]
 
     def test_面板排序即发出顺序(self, isolated_config):
@@ -156,4 +160,31 @@ class TestConfigWithStats:
         res = isolated_config.get_config_with_stats()
         rows = sorted(res["emit_info"].items(), key=lambda kv: kv[1]["emit_order"])
         emitted = [k for k, v in rows if v["emitted"] and v["emit_stage"] == "system_prompt"]
-        assert emitted[:4] == ["identity", "principles", "skill_instructions", "memory_context"]
+        assert emitted == ["identity", "principles", "communication", "execution",
+                           "tool_policy", "safety", "memory_usage", "skill_instructions",
+                           "current_status", "memory_context"]
+
+
+class TestRefactorDefaults:
+    """2026-12-17 重构：新节默认文本、可编辑性、旧节移除。"""
+
+    def test_五节默认文本与旧节移除(self):
+        from dataclasses import asdict
+        cfg = asdict(spc.SystemPromptConfigData())
+        sections = cfg["sections"]
+        for key in ("communication", "execution", "tool_policy", "safety", "memory_usage"):
+            assert key in sections and sections[key]["enabled"] is True
+        for gone in ("lifetrace", "persona", "distillation", "body_status", "mode_info"):
+            assert gone not in sections
+        tpl = spc.SystemPromptConfigManager().build_template(cfg)
+        for header in ("## 核心原则", "## 沟通风格", "## 执行与验收", "## 工具使用",
+                       "## 安全与边界", "## 记忆与上下文", "## 当前状态",
+                       "当前日期：{current_date}", "## 记忆线索"):
+            assert header in tpl
+
+    def test_新节均可编辑(self):
+        reg = {k: (fn, meta) for k, fn, meta in spc.SECTION_REGISTRY}
+        for key in ("communication", "execution", "tool_policy", "safety", "memory_usage"):
+            fn, meta = reg[key]
+            assert meta.get("editable") is True
+            assert fn({key: {"enabled": True, "custom_content": "ZZ_SENTINEL"}}) == "ZZ_SENTINEL"

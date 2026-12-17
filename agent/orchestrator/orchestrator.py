@@ -114,6 +114,19 @@ def _tool_urge_enabled() -> bool:
         return True
 
 
+def _working_memory_enabled() -> bool:
+    """「工作记忆」开关（身份提示词 working_memory，2026-12-17 接线）。
+
+    只在编排器 V1 的追加点读取；配置读取失败按默认启用（保持旧行为）。
+    工作台路径不注入工作记忆（其内部无此语义）。
+    """
+    try:
+        from agent.system_prompt_config import is_section_enabled
+        return bool(is_section_enabled("working_memory", default=True))
+    except Exception:  # noqa: BLE001 配置读取失败不得击穿对话
+        return True
+
+
 # ── P1：本轮步骤的**外发出口**（流式层复用编排器回合，只做事件出口）──────────
 #
 # 【解决什么】/api/chat/stream 此前有自己的一套流式工具循环，与编排器是两套实现。
@@ -3612,7 +3625,7 @@ class Orchestrator:
             tool_status=tool_status,
             skill_instructions=skill_instructions,
         )
-        if wm_text:
+        if wm_text and _working_memory_enabled():
             system_prompt += wm_text
 
         # ── ContextAssembler 旁路注入（CEL，观察模式；异常静默降级零影响）──
@@ -3672,7 +3685,7 @@ class Orchestrator:
                     tool_status=_brief_tools,
                     skill_instructions="",
                 )
-                if wm_text:
+                if wm_text and _working_memory_enabled():
                     system_prompt += wm_text
                 # 截断口径与改动前一致：可裁剪的尾部素材（task）丢弃、tool 段截到
                 # 300 字符、skill 段置空；但**不可裁剪的硬片段**（role=line）必须

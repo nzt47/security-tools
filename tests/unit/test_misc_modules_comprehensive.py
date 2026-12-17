@@ -252,8 +252,10 @@ class TestSystemPromptTemplate:
     def test_default_template_contains_placeholders(self):
         from agent.system_prompt_manager import DEFAULT_TEMPLATE
         assert "{current_date}" in DEFAULT_TEMPLATE
-        assert "{body_status}" in DEFAULT_TEMPLATE
-        assert "{mode_name}" in DEFAULT_TEMPLATE
+        # 2026-12-17 重构：身体状态/行为模式节删除，新增日期/技能/工具/记忆占位
+        assert "{skill_instructions}" in DEFAULT_TEMPLATE
+        assert "{tool_status}" in DEFAULT_TEMPLATE
+        assert "{memory_context}" in DEFAULT_TEMPLATE
 
     def test_default_template_contains_identity(self):
         from agent.system_prompt_manager import DEFAULT_TEMPLATE

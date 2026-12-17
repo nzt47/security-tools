@@ -2193,8 +2193,10 @@ def _render_workbench_system_prompt() -> str:
     硬编码 75 字常量 ⇒ 用户改了看不到效果（口径分裂，2026-11-08 实测确认）。
 
     【缓存口径】只填**跨请求稳定**的槽位：
-      · skill_instructions / memory_context 留空 —— 工作台把技能指令与检索片段放在
-        本轮**最后一条消息**（见 _workbench_real_stream 里易变上下文的处置），不进系统前缀；
+      · skill_instructions 填 persona 技能片段（本线技能包 ∩ 全局启用，按线稳定）；
+        semantic 命中的单条技能 instruction 与检索片段仍放在本轮**最后一条消息**
+        （见 _workbench_real_stream 里易变上下文的处置），不进系统前缀；
+      · memory_context 留空 —— 工作台的历史走 messages；
       · tool_status 用部署级计数，**不按档位列工具名**（换档会让前缀整段失效）；
       · current_date 填当天：跨天只损失一次前缀（一次全价），可接受；
       · body_status / mode_name / mode_description 留空（工作台没有这两层语义）。
@@ -2217,11 +2219,36 @@ def _render_workbench_system_prompt() -> str:
             mode_description="",
             memory_context="",
             tool_status=_tools_registry_summary(),
-            skill_instructions="",
+            skill_instructions=_workbench_skill_instructions(),
         )
     except Exception:  # noqa: BLE001 自定义模板含裸花括号/未知占位符 ⇒ 不猜，回退
         return _WORKBENCH_FALLBACK_SYSTEM_PROMPT
     return (rendered or "").strip() or _WORKBENCH_FALLBACK_SYSTEM_PROMPT
+
+
+_WORKBENCH_SKILL_HOST = None
+
+
+def _workbench_skill_instructions() -> str:
+    """工作台 system prompt 的技能指令槽位：与编排器同源的 persona 技能片段（稳定文本）。
+
+    2026-12-17：此前这里恒为空，skill_instructions 节只在编排器生效。persona 片段由
+    「本线技能包 ∩ 全局启用 ∩ _PERSONA_SKILL_IDS」决定（按线稳定；按线分键缓存在
+    复用的轻量宿主上）。semantic 命中的单条技能 instruction 仍走易变尾簇，不放这里。
+    """
+    global _WORKBENCH_SKILL_HOST
+    try:
+        from agent.digital_life_persona import DigitalLifePersonaMixin
+        host = _WORKBENCH_SKILL_HOST
+        if host is None:
+            host = object.__new__(DigitalLifePersonaMixin)
+            host._cached_skill_instructions = None
+            host._loaded_skill_ids = []
+            host._warned_missing_persona = set()
+            _WORKBENCH_SKILL_HOST = host
+        return host._build_skill_instructions() or ""
+    except Exception:  # noqa: BLE001 技能段失败不得阻断对话
+        return ""
 
 
 def _append_line_note(base: str) -> str:

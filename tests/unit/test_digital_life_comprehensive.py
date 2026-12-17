@@ -829,9 +829,10 @@ class TestDigitalLifeConstantsAndDefaults:
     def test_default_system_prompt_placeholders(self):
         """测试默认系统提示包含占位符"""
         content = DEFAULT_SYSTEM_PROMPT
-        assert '{body_status}' in content
-        assert '{mode_name}' in content
-        assert '{mode_description}' in content
+        # 2026-12-17 重构：身体状态/行为模式节删除，模板占位符为日期/技能/工具/记忆
+        assert '{current_date}' in content
+        assert '{skill_instructions}' in content
+        assert '{tool_status}' in content
         assert '{memory_context}' in content
 
     def test_default_system_prompt_content(self):

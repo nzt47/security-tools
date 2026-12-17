@@ -88,6 +88,14 @@ class TestRender:
         for name in ("read_file", "list_directory", "grep", "shell_execute"):
             assert name not in out, "工具名不得进系统提示词（换档会整段失效）"
 
+    def test_技能指令槽位来自_persona_技能(self, monkeypatch):
+        """2026-12-17：工作台的 skill_instructions 槽位不再恒为空（与编排器同源）。"""
+        monkeypatch.setattr(spm, "get_template", lambda: TEMPLATE)
+        monkeypatch.setattr(chat_module, "_workbench_skill_instructions",
+                            lambda: "SKILL_SENTINEL_1217")
+        out = chat_module._render_workbench_system_prompt()
+        assert "SKILL_SENTINEL_1217" in out
+
 
 class TestEndToEnd:
     def _run(self, monkeypatch, mode="plain"):
