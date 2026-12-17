@@ -7,7 +7,7 @@
 
 | 组件 | 说明 | Props 要点 |
 |---|---|---|
-| `Button` | 通用按钮（语义 Token） | `variant: primary/default/danger/ghost`、`size: sm/md`、`loading` |
+| `Button` | 通用按钮（语义 Token） | `variant: primary/default/danger/ghost`；`size: xs(24) / toolbar(28, 会话工具条) / sm(32, 顶栏) / md(36) / icon(32) / icon-sm(24) / icon-xs(20) / icon-toolbar(28) / bare`；`loading` |
 | `Input` | 通用输入框 | `label`、`error`、`loading` |
 | `Card` | 统一卡片容器 | `rounded-lg + border-border + shadow-card` |
 | `ModalBase` | 弹窗基座（受控） | `open/onClose/title/footer/width/closeOnMask`；内置遮罩/Esc/滚动锁定/焦点还原 |
