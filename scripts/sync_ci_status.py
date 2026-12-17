@@ -21,7 +21,9 @@
     {"synced_at": "...", "source": "gh run list", "repo": "owner/name", "runs": [
         {"workflow": "云枢系统测试流程", "name": "...", "status": "completed",
          "conclusion": "success", "branch": "master", "created_at": "...",
-         "database_id": 123, "url": "...", "title": "..."}]}
+         "database_id": 123, "url": "...", "title": "..."}],
+     "main_run": {...}}  # 2026-12-17 起：另取「云枢系统测试流程」× master 最新一次；
+                          # 协作卡/云枢提示块的「CI 主流程」只认它（不再是任意分支的第一条）
 """
 from __future__ import annotations
 
@@ -43,7 +45,7 @@ from agent.monitoring.ci_status import (  # noqa: E402  必须在 sys.path 调�
     read_status,
     sync_once,
 )
-from agent.monitoring.ci_status import _run_gh, _repo_slug  # noqa: E402
+from agent.monitoring.ci_status import _run_gh, _run_gh_main_master, _repo_slug  # noqa: E402
 
 OUT_PATH = ROOT / OUT_REL_PATH
 FAILED_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
@@ -61,7 +63,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         if runs is None:
             print("[sync-ci] " + reason, file=sys.stderr)
             return 2
-        payload: Dict[str, Any] = build_payload(runs, repo=_repo_slug())
+        # 与真实同步（sync_once）同口径：另外带上「主流程 × master」最新一次。
+        main_runs, main_reason = _run_gh_main_master()
+        if main_runs is None:
+            print("[sync-ci] 主流程 master 查询失败：" + main_reason, file=sys.stderr)
+        main_run = (main_runs[0] if main_runs else None)
+        payload: Dict[str, Any] = build_payload(runs, repo=_repo_slug(), main_run=main_run)
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
