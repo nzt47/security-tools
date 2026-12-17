@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-17T22:12:31+0800",
+ "updated_at": "2026-12-17T23:17:28+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2399,6 +2399,15 @@
    "criteria": "Owner 2026-12-17 21:33：身份提示词的实时预览面板应靠最上方，与左边各节的关联预览应跟随，并检查文案是否需要修正。改前实测 preview top=158 比左栏 title top=104 低 54px；hover 左侧靠后节时 preview.scrollTop 仍 0，高亮不可见。",
    "next": "已交付 759d40968：.pl-preview sticky top 158→104 / max-height 178→124，顶边与左栏对齐；新增 highlightScrollTop+useEffect 只滚 .pl-preview 使高亮段居中（不滚外层页面）；新增 4 条回归。文案删旧“系统提示词区域/原工作台/LifeTrace 恒为空”，改准模板原文、阶段标签、保存≠应用、缓存提示独立成行。相关 18 passed、全量 259 files/1984 passed、ui:check+build通过；CI 50066338441 success 30/0；bot bf308b87f；部署 bundle index-ef_AtbMo.js / pid 1604 / AdminWT / 200×3 / 看护 Ready；修正后真机 title104=preview104，hover2 scrollTop 0→614，mark 458–532 可见。证据 docs/handoff/evidence/identity_preview_follow_20261217.md，口径 §68 / 交接 §11.203。open 仍 14。",
    "done_at": "2026-12-17T22:12:31+0800"
+  },
+  {
+   "id": "feedback-labels-cn-1217",
+   "status": "done",
+   "priority": "P2",
+   "title": "反馈中心类型/分类全部中文化并补齐全部分类筛选（不再只有随记）",
+   "criteria": "Owner 2026-12-17 22:33：反馈中心面板上的全部类型、对每条反馈的编辑分类全部改成中文。全部分类怎么只有随记1类？实查：前端分类筛选写死 dev-note 单项（12-03合并遗留）；类型/编辑分类/行内字段显示英文枚举。全库92条实际有 dev-note84/other6/quality1/accuracy1 等类，7天summary只有dev-note33（时间窗）。",
+   "next": "已交付 6c489ccbb：新增 FEEDBACK_TYPE_LABELS（点赞/点踩/举报/建议）、FEEDBACK_CATEGORY_LABELS（8枚举+dev-note=9类中文）、FEEDBACK_STATUS_LABELS；全部类型筛选、全部分类（9类）、行内类型/分类/状态、编辑分类、提交类型全中文，请求仍发英文 protocol value；未知自由文本不冒充其他。feedback.test.tsx 5 passed（新增3），全量前端259 files/1987 passed，ui:check+build过；CI 50078250939 success 30/0（30m48s）；bot 31865eeb9；部署 bundle index-DIwTfTBh.js / pid12656 / AdminWT / 200×3 / 看护 Ready / 服务31865eeb9 三处一致。真机 Edge：类型选项[全部类型,点赞,点踩,举报,建议]；分类[全部分类,质量问题,准确性问题,相关性问题,完整性问题,速度问题,安全问题,可用性问题,其他,开发随记]；行内建议/开发随记/待处理；编辑下拉9项中文当前开发随记，取消可关闭且未改库。证据 docs/handoff/evidence/feedback_labels_20261217.md，口径§69 / 交接§11.204。open仍14。",
+   "done_at": "2026-12-17T23:17:28+0800"
   }
  ]
 }
