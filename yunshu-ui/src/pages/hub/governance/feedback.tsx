@@ -63,10 +63,43 @@ interface Summary {
 // 现在一个列表 + 「分类」筛选（全部 / 开发随记）+ 就地记一条；不再单开 Tab。
 type Tab = 'list' | 'report' | 'cases' | 'submit'
 
-//: 编辑时可选分类（与后端 FeedbackCategory 枚举一致，外加工作台自用的 dev-note）
-const EDIT_CATEGORIES = [
-  'other', 'quality', 'accuracy', 'relevance', 'completeness', 'speed', 'safety', 'usability', 'dev-note',
-]
+/**
+ * 反馈中心所有类型的用户可见中文名（后端 FeedbackType + 工作台自用的 dev-note 分类）。
+ * value 仍是接口协议里的英文枚举；只有 label 上屏，筛选请求继续发 value。
+ */
+export const FEEDBACK_TYPE_LABELS: Record<string, string> = {
+  like: '点赞',
+  dislike: '点踩',
+  report: '举报',
+  suggestion: '建议',
+}
+
+/** 后端 FeedbackCategory 8 类 + 工作台自用 dev-note（开发随记），共 9 类（value 保持协议值） */
+export const FEEDBACK_CATEGORY_LABELS: Record<string, string> = {
+  quality: '质量问题',
+  accuracy: '准确性问题',
+  relevance: '相关性问题',
+  completeness: '完整性问题',
+  speed: '速度问题',
+  safety: '安全问题',
+  usability: '可用性问题',
+  other: '其他',
+  'dev-note': '开发随记',
+}
+
+/** 列表行里显示的状态中文；筛选选项仍由下方 Select 的固定 3 项（pending/analyzed/resolved）提供 */
+export const FEEDBACK_STATUS_LABELS: Record<string, string> = {
+  pending: '待处理',
+  analyzed: '已分析',
+  resolved: '已解决',
+  archived: '已归档',
+}
+
+export const FEEDBACK_TYPE_OPTIONS = Object.entries(FEEDBACK_TYPE_LABELS).map(([value, label]) => ({ value, label }))
+export const FEEDBACK_CATEGORY_OPTIONS = Object.entries(FEEDBACK_CATEGORY_LABELS).map(([value, label]) => ({ value, label }))
+
+/** 已知枚举显示中文；后端允许自由文本的未知分类保留原值，避免把「未归类」误并进「其他」 */
+const labelOf = (labels: Record<string, string>, value?: string): string => (value ? labels[value] ?? value : '')
 
 export default function FeedbackCenter() {
   const [tab, setTab] = useState<Tab>('list')
@@ -346,8 +379,8 @@ export default function FeedbackCenter() {
               窗口再窄也是横向滚动，不再往上叠行。 */}
           <div className="mb-2 flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
             <div className="w-28 shrink-0"><Select value={statusFilter} onChange={(v) => setStatusFilter(v)} aria-label="反馈状态" size="sm" placeholder="全部状态" placeholderOptionDisabled={false} options={[{ label: '待处理', value: 'pending' }, { label: '已分析', value: 'analyzed' }, { label: '已解决', value: 'resolved' }]} /></div>
-            <div className="w-28 shrink-0"><Select value={typeFilter} onChange={(v) => setTypeFilter(v)} aria-label="反馈类型" size="sm" placeholder="全部类型" placeholderOptionDisabled={false} options={[{ label: 'like', value: 'like' }, { label: 'dislike', value: 'dislike' }, { label: 'report', value: 'report' }, { label: 'suggestion', value: 'suggestion' }]} /></div>
-            <div className="w-28 shrink-0"><Select value={categoryFilter} onChange={(v) => setCategoryFilter(v)} aria-label="反馈分类" size="sm" placeholder="全部分类" placeholderOptionDisabled={false} options={[{ label: '开发随记', value: 'dev-note' }]} /></div>
+            <div className="w-28 shrink-0"><Select value={typeFilter} onChange={(v) => setTypeFilter(v)} aria-label="反馈类型" size="sm" placeholder="全部类型" placeholderOptionDisabled={false} options={FEEDBACK_TYPE_OPTIONS} /></div>
+            <div className="w-28 shrink-0"><Select value={categoryFilter} onChange={(v) => setCategoryFilter(v)} aria-label="反馈分类" size="sm" placeholder="全部分类" placeholderOptionDisabled={false} options={FEEDBACK_CATEGORY_OPTIONS} /></div>
             <Button type="button" variant="accent" size="xs" className="shrink-0" onClick={() => void loadList()} disabled={loading} aria-label="按条件查询反馈">
               {busy === 'list' ? <Loader2 size={11} className="animate-spin" /> : null} 查询
             </Button>
@@ -359,15 +392,17 @@ export default function FeedbackCenter() {
           <div className="flex flex-col gap-1">
             {rows.map((r, i) => {
               const id = r.feedback_id ?? r.id ?? ''
+              const typeLabel = labelOf(FEEDBACK_TYPE_LABELS, r.feedback_type) || '?'
+              const categoryLabel = labelOf(FEEDBACK_CATEGORY_LABELS, r.category)
+              const statusLabel = labelOf(FEEDBACK_STATUS_LABELS, r.status)
               return (
                 <div key={id + i} className="rounded-sm border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-caption">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-sm bg-slate-800 px-1.5 text-micro text-slate-400">{r.feedback_type ?? '?'}</span>
-                    {r.category === 'dev-note' && (
-                      <span className="rounded-sm bg-cyan-900/40 px-1.5 text-micro text-cyan-300">随记</span>
+                    <span className="rounded-sm bg-slate-800 px-1.5 text-micro text-slate-400">{typeLabel}</span>
+                    {categoryLabel && (
+                      <span className={r.category === 'dev-note' ? 'rounded-sm bg-cyan-900/40 px-1.5 text-micro text-cyan-300' : 'text-slate-300'}>{categoryLabel}</span>
                     )}
-                    <span className="text-slate-300">{r.category && r.category !== 'dev-note' ? r.category : ''}</span>
-                    <span className={'text-micro ' + (r.status === 'resolved' ? 'text-emerald-400' : 'text-amber-400')}>{r.status ?? ''}</span>
+                    <span className={'text-micro ' + (r.status === 'resolved' ? 'text-emerald-400' : 'text-amber-400')}>{statusLabel}</span>
                     <span className="font-mono text-micro text-slate-600">{r.created_at_iso ?? ''}</span>
                     <span className="ml-auto flex items-center gap-1">
                       <Button type="button" variant="default" size="xs" onClick={() => void copyRow(r)} disabled={loading} aria-label={'复制反馈 ' + id}>
@@ -448,7 +483,7 @@ export default function FeedbackCenter() {
                     onChange={(v) => setEditing({ ...editing, category: v })}
                     aria-label="编辑反馈分类"
                     hidePlaceholder
-                    options={EDIT_CATEGORIES.map((c) => ({ label: c, value: c }))}
+                    options={FEEDBACK_CATEGORY_OPTIONS}
                   />
                 </label>
                 <label className="flex items-center gap-1 text-caption text-slate-400">
@@ -509,7 +544,7 @@ export default function FeedbackCenter() {
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1 text-caption text-slate-400">
               类型
-              <Select value={subType} onChange={(v) => setSubType(v)} aria-label="反馈类型选择" size="sm" hidePlaceholder options={[{ label: 'like', value: 'like' }, { label: 'dislike', value: 'dislike' }, { label: 'report', value: 'report' }, { label: 'suggestion', value: 'suggestion' }]} />
+              <Select value={subType} onChange={(v) => setSubType(v)} aria-label="反馈类型选择" size="sm" hidePlaceholder options={FEEDBACK_TYPE_OPTIONS} />
             </label>
             <label className="flex items-center gap-1 text-caption text-slate-400">
               评分(0-5)

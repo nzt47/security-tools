@@ -100,3 +100,75 @@ describe('FeedbackCenter', () => {
     expect(await screen.findByText(/已复制反馈内容：f1/)).toBeTruthy()
   })
 })
+
+describe('反馈类型/分类中文化（2026-12-17）', () => {
+  it('类型筛选、分类筛选和行内标签都显示中文，分类 9 项不再只有随记', async () => {
+    api.hubGet.mockImplementation((url: string) => {
+      if (url.startsWith('/api/feedback/summary')) return Promise.resolve(SUMMARY)
+      if (url.startsWith('/api/feedback/list')) return Promise.resolve(ROWS)
+      return Promise.resolve({ success: true, data: [] })
+    })
+    render(<FeedbackCenter />)
+    expect(await screen.findByText('待办内容')).toBeTruthy()
+
+    const typeSelect = screen.getByRole('combobox', { name: '反馈类型' }) as HTMLSelectElement
+    expect(Array.from(typeSelect.options).map((o) => o.textContent)).toEqual(['全部类型', '点赞', '点踩', '举报', '建议'])
+    const categorySelect = screen.getByRole('combobox', { name: '反馈分类' }) as HTMLSelectElement
+    expect(Array.from(categorySelect.options).map((o) => o.textContent)).toEqual([
+      '全部分类', '质量问题', '准确性问题', '相关性问题', '完整性问题', '速度问题', '安全问题', '可用性问题', '其他', '开发随记',
+    ])
+
+    // 旧版直接显示原始枚举；现在列表与筛选层都用中文
+    expect(screen.queryByText('suggestion')).toBeNull()
+    expect(screen.queryByText('usability')).toBeNull()
+    expect(screen.queryByText('pending')).toBeNull()
+    expect(screen.getAllByText('建议').length).toBeGreaterThanOrEqual(3)
+    expect(screen.getAllByText('可用性问题').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('待处理').length).toBeGreaterThanOrEqual(2)
+
+    // 上屏中文不妨碍请求发协议值
+    fireEvent.change(typeSelect, { target: { value: 'report' } })
+    fireEvent.change(categorySelect, { target: { value: 'quality' } })
+    fireEvent.click(screen.getByRole('button', { name: '按条件查询反馈' }))
+    await waitFor(() => expect(api.hubGet.mock.calls.some(([u]) => {
+      const url = String(u)
+      return url.includes('feedback_type=report') && url.includes('category=quality')
+    })).toBe(true))
+  })
+
+  it('编辑反馈分类下拉全部中文且可选，保存仍发 quality 协议值', async () => {
+    api.hubGet.mockImplementation((url: string) => {
+      if (url.startsWith('/api/feedback/summary')) return Promise.resolve(SUMMARY)
+      if (url.startsWith('/api/feedback/list')) return Promise.resolve(ROWS)
+      return Promise.resolve({ success: true, data: [] })
+    })
+    api.hubPut.mockResolvedValue({ success: true, data: { feedback_id: 'f1' } })
+    render(<FeedbackCenter />)
+    expect(await screen.findByText('待办内容')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /编辑反馈/ }))
+    const sel = (await screen.findByLabelText('编辑反馈分类')) as HTMLSelectElement
+    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual([
+      '质量问题', '准确性问题', '相关性问题', '完整性问题', '速度问题', '安全问题', '可用性问题', '其他', '开发随记',
+    ])
+    expect(sel.value).toBe('usability')
+    expect(sel.selectedOptions[0].textContent).toBe('可用性问题')
+    fireEvent.change(sel, { target: { value: 'quality' } })
+    fireEvent.click(screen.getByRole('button', { name: /保存/ }))
+    await waitFor(() => expect(api.hubPut).toHaveBeenCalledWith(
+      '/api/feedback/f1', expect.objectContaining({ category: 'quality' }),
+    ))
+  })
+
+  it('提交反馈的类型下拉也全部中文', async () => {
+    api.hubGet.mockImplementation((url: string) => {
+      if (url.startsWith('/api/feedback/summary')) return Promise.resolve(SUMMARY)
+      if (url.startsWith('/api/feedback/list')) return Promise.resolve(ROWS)
+      return Promise.resolve({ success: true, data: [] })
+    })
+    render(<FeedbackCenter />)
+    fireEvent.click(await screen.findByRole('tab', { name: '提交反馈' }))
+    const sel = screen.getByRole('combobox', { name: '反馈类型选择' }) as HTMLSelectElement
+    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['点赞', '点踩', '举报', '建议'])
+    expect(sel.value).toBe('suggestion')
+  })
+})
