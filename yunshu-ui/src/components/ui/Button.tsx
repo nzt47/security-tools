@@ -40,8 +40,10 @@ export type ButtonVariant =
  * 【为什么要有三档】只有 32 一档时，面板标题行里的 ×/刷新图标只能用
  * `size="icon" className="h-5 w-5"` 这种"外面套原语、里面再覆盖尺寸"的写法 —— 那等于原语没封装住：
  * 2026-11-18 全仓数到 18 处这种覆盖。现在三档都在原语里，调用方只挑档、不再写 h-/w-。
+ * toolbar：会话任务菜单 / 工具条的文字按钮（28px 高、12px 字、左右 4px、图标间隙 4px）。
+ * icon-toolbar：同一行的 28×28 方形图标按钮（如发送）；与 toolbar 同高。
  */
-export type ButtonSize = 'xs' | 'sm' | 'md' | 'icon' | 'icon-sm' | 'icon-xs' | 'bare'
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'toolbar' | 'icon' | 'icon-sm' | 'icon-xs' | 'icon-toolbar' | 'bare'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /** 视觉类型，默认 default */
@@ -104,9 +106,11 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
   xs: 'h-6 rounded-control px-2 text-micro',
   sm: 'h-8 rounded-control px-3 text-body',
   md: 'h-9 rounded-control px-4 text-ui',
+  toolbar: 'h-7 rounded-control px-1 text-body gap-1',
   icon: 'h-8 w-8 rounded-control p-0',
   'icon-sm': 'h-6 w-6 rounded-control p-0',
   'icon-xs': 'h-5 w-5 rounded-control p-0',
+  'icon-toolbar': 'h-7 w-7 rounded-control p-0',
   // bare：不设高度与内边距（外观全交给 className），用于"可点区域"类按钮
   bare: 'p-0',
 }

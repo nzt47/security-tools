@@ -135,7 +135,7 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
         <Button
           ref={modelMenu.anchorRef}
           type="button"
-          size="xs"
+          size="toolbar"
           variant="default"
           active={modelMenu.open}
           onClick={() => { if (!modelMenu.open) void load(); modelMenu.toggle() }}
@@ -148,9 +148,9 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
           disabled={noSession}
           data-testid="session-model-menu"
         >
-          {loading ? <Loader2 size={11} className="animate-spin" /> : <Cpu size={11} />}
+          {loading ? <Loader2 size={12} className="animate-spin" /> : <Cpu size={12} />}
           <span className="max-w-[140px] truncate">{modelLabel(data)}</span>
-          <ChevronDown size={11} className={`transition-transform ${modelMenu.open ? 'rotate-180' : ''}`} />
+          <ChevronDown size={12} className={`transition-transform ${modelMenu.open ? 'rotate-180' : ''}`} />
         </Button>
         {modelMenu.open && (
           <MenuPanel anchorRef={modelMenu.anchorRef} onClose={modelMenu.close} width={320} label="模型选择">
@@ -225,7 +225,7 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
         <Button
           ref={effortMenu.anchorRef}
           type="button"
-          size="xs"
+          size="toolbar"
           variant="default"
           active={effortMenu.open}
           onClick={() => { if (!effortMenu.open) void load(); effortMenu.toggle() }}
@@ -238,9 +238,9 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
           disabled={noSession}
           data-testid="session-reasoning-menu"
         >
-          <Brain size={11} />
+          <Brain size={12} />
           <span>推理等级：{effortLabel}</span>
-          <ChevronDown size={11} className={`transition-transform ${effortMenu.open ? 'rotate-180' : ''}`} />
+          <ChevronDown size={12} className={`transition-transform ${effortMenu.open ? 'rotate-180' : ''}`} />
         </Button>
         {effortMenu.open && (
           <MenuPanel anchorRef={effortMenu.anchorRef} onClose={effortMenu.close} width={280} label="推理等级">

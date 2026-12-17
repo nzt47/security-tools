@@ -37,7 +37,7 @@ export function SessionMoreMenu({
       <Button
         ref={menu.anchorRef}
         type="button"
-        size="xs"
+        size="toolbar"
         variant="default"
         active={menu.open}
         onClick={menu.toggle}
@@ -46,7 +46,7 @@ export function SessionMoreMenu({
         hint="更多：工作空间 / 技能要求 / 交接文档（低频入口，收在这里）"
         data-testid="session-more-toggle"
       >
-        <ChevronDown size={11} />
+        <ChevronDown size={12} />
         更多
       </Button>
 

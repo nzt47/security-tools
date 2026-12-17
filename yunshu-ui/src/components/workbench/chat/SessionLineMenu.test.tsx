@@ -54,9 +54,11 @@ describe('SessionLineMenu · 会话主线', () => {
     render(<SessionLineMenu sessionId="sess-1" line={null} messageCount={0} />)
     const btn = screen.getByRole('button', { name: '主线：跟随全局' })
     expect(btn).toBeTruthy()
-    // 2026-12-15：原来误用 size="sm"（h-8）比同排「智能体/子代理/更多」等 xs（h-6）大一号；
-    // 封装本身没问题，是调用点传错档。这里锁住同档，防止回退。
-    expect(btn.className).toContain('h-6')
+    // 2026-12-17：会话任务菜单统一到 toolbar 档（h-7 28px / text-body 12px），
+    // 不再用 xs（h-6）或 sm（h-8）；这里锁住同档，防止回退。
+    expect(btn.className).toContain('h-7')
+    expect(btn.className).toContain('text-body')
+    expect(btn.className).not.toContain('h-6')
     expect(btn.className).not.toContain('h-8')
     fireEvent.click(btn)
     expect(await screen.findByText(/全局激活主线/)).toBeTruthy()

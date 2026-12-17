@@ -78,7 +78,7 @@ export function WorkDetailMenu() {
     <div className="relative">
       <Button
         ref={menu.anchorRef}
-        size="xs"
+        size="toolbar"
         variant="default"
         active={menu.open}
         onClick={menu.toggle}
@@ -88,7 +88,7 @@ export function WorkDetailMenu() {
         data-testid="work-detail-toggle"
       >
         <span>🗂 细节：{current.label}</span>
-        <ChevronDown size={10} className={menu.open ? 'rotate-180 transition-transform' : 'transition-transform'} />
+        <ChevronDown size={12} className={menu.open ? 'rotate-180 transition-transform' : 'transition-transform'} />
       </Button>
 
       {menu.open && (

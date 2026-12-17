@@ -140,28 +140,28 @@ export function MessageInput({
           <Button
             type="button"
             variant="default"
-            size="sm"
+            size="toolbar"
             onClick={() => onSend('primary')}
             disabled={disabled}
             hint={`${current.label}：${current.hint}`}
             className="mb-1.5 shrink-0 self-end"
             data-testid="busy-send-button"
           >
-            <ListOrdered size={13} />
+            <ListOrdered size={12} />
             {current.label}
           </Button>
         ) : (
           <Button
             type="button"
             variant="primary"
-            size="icon"
+            size="icon-toolbar"
             onClick={() => onSend('primary')}
             disabled={disabled || !value.trim()}
             aria-label="发送"
             hint="发送消息"
             className="mb-1.5 shrink-0 self-end"
           >
-            <CornerDownLeft size={15} />
+            <CornerDownLeft size={14} />
           </Button>
         )}
       </div>

@@ -147,7 +147,7 @@ export default function LlmGateControl() {
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           aria-label="设置 LLM 禁用时段"
           title="设置禁用时段"
           onClick={openSettings}

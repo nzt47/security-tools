@@ -956,8 +956,9 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 20px;
+  /* 2026-12-17：会话任务区的图标按钮与 toolbar 档同高（28px）；附件/语音/消息反馈共用。 */
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
   color: var(--wb-text-dim);
   cursor: pointer;

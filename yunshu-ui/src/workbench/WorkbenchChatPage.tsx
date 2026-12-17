@@ -565,7 +565,7 @@ export default function WorkbenchChatPage() {
               SSE 流式
             </Badge>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1">
             {/* 本会话智能体：选母体或某个分身承接这段对话（写入 session.agent） */}
             <SessionAgentMenu
               sessionId={sessionId || null}
@@ -598,10 +598,10 @@ export default function WorkbenchChatPage() {
               aria-expanded={shareOpen}
               data-testid="session-share-open"
               variant="accent"
-              size="xs"
+              size="toolbar"
               disabled={!sessionId}
             >
-              <Share2 size={11} />
+              <Share2 size={12} />
               分享
             </Button>
           </div>

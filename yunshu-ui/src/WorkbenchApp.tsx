@@ -402,7 +402,7 @@ export default function WorkbenchApp() {
               「查看全部」由这里注入导航动作 —— 组件本身不认识路由。 */}
           <AlarmBell onOpenAll={() => useWorkbenchNav.getState().setActiveKey('admin/notifications')} />
           <Button type="button" variant="default" size="sm" onClick={resetLayout} hint="恢复默认布局">
-            <RotateCcw size={13} />
+            <RotateCcw size={14} />
             重置布局
           </Button>
         </div>

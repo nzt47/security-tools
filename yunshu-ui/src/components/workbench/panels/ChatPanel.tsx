@@ -365,7 +365,7 @@ export function ChatPanel() {
               : '显示/隐藏对话内的思考过程（当前对话暂无可显隐的思考步骤）'
           }
           className={stepCounts.thoughts === 0 ? 'opacity-60' : undefined}
-          size="xs"
+          size="toolbar"
           variant="default"
           active={showThinking}
         >
@@ -384,7 +384,7 @@ export function ChatPanel() {
               : '显示/隐藏对话内的工具调用步骤（本次对话未触发工具调用，故暂无可显隐内容）'
           }
           className={stepCounts.tools === 0 ? 'opacity-60' : undefined}
-          size="xs"
+          size="toolbar"
           variant="default"
           active={showToolCalls}
         >
@@ -416,10 +416,10 @@ export function ChatPanel() {
             onClick={() => useLayoutStore.getState().setTurnHistoryOpen(true)}
             aria-haspopup="dialog"
             hint="轮次与历史问话（当前会话）：按轮跳转 / 搜索 / 复制 / 删除；也能看大纲、统计与导出"
-            size="xs"
+            size="toolbar"
             variant="default"
           >
-            <ListTree size={11} />
+            <ListTree size={12} />
             轮次
             {turnCount > 0 && (
               <Badge tone="neutral" size="sm" data-testid="turn-history-count">{turnCount}</Badge>
@@ -585,7 +585,7 @@ export function ChatPanel() {
                 ? '退出计划模式（计划文件与历史保留）'
                 : '进入计划模式：只做只读调研并产出一份计划，批准后才执行'
             }
-            size="xs"
+            size="toolbar"
             variant="default"
             active={!!plan?.plan_mode}
           >

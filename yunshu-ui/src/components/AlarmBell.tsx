@@ -143,8 +143,8 @@ export default function AlarmBell({ onOpenAll }: AlarmBellProps) {
 
   return (
     <div className="relative">
-      <Button type="button" onClick={toggle} data-testid="alarm-bell" aria-label={unread > 0 ? '报警器（' + unread + ' 条未读）' : '报警器'} title={error ? '报警器不可用：' + error : unread > 0 ? unread + ' 条未读报警' : '报警器：暂无未读'} variant="default" size="xs">
-        {error ? <BellOff size={13} className="text-slate-500" /> : <Bell size={13} />}
+      <Button type="button" onClick={toggle} data-testid="alarm-bell" aria-label={unread > 0 ? '报警器（' + unread + ' 条未读）' : '报警器'} title={error ? '报警器不可用：' + error : unread > 0 ? unread + ' 条未读报警' : '报警器：暂无未读'} variant="default" size="sm">
+        {error ? <BellOff size={14} className="text-slate-500" /> : <Bell size={14} />}
         <span className="hidden sm:inline">报警</span>
         {unread > 0 && (
           <Badge tone="danger" size="sm" className="ml-0.5 min-w-[16px] text-center leading-4" data-testid="alarm-badge">

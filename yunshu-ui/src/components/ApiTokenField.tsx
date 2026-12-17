@@ -62,7 +62,7 @@ export default function ApiTokenField() {
         }
         onClick={openMenu}
       >
-        <KeyRound size={12} />
+        <KeyRound size={14} />
         API 令牌{hasToken ? ' ✓' : ''}
       </Button>
       {menu.open && (

@@ -53,6 +53,23 @@ describe('ui/Button', () => {
     expect(screen.getByRole('button', { name: '紧凑' }).className).toContain('h-6')
   })
 
+  it('size=toolbar 是会话任务工具条档：28px 高 / 12px 字 / 左右 4px', () => {
+    render(<Button size="toolbar">工具条</Button>)
+    const cls = screen.getByRole('button', { name: '工具条' }).className
+    expect(cls).toContain('h-7')
+    expect(cls).toContain('text-body')
+    expect(cls.split(' ')).toContain('px-1')
+    expect(cls.split(' ')).toContain('gap-1')
+    expect(cls.split(' ')).not.toContain('gap-1.5')
+  })
+
+  it('size=icon-toolbar 是 28×28 方形，与 toolbar 同高', () => {
+    render(<Button size="icon-toolbar" aria-label="发送">→</Button>)
+    const cls = screen.getByRole('button', { name: '发送' }).className
+    expect(cls).toContain('h-7')
+    expect(cls).toContain('w-7')
+  })
+
   it('active 态走主色（菜单触发器展开 / 多选项选中）', () => {
     render(<Button active>模式</Button>)
     const el = screen.getByRole('button', { name: '模式' })

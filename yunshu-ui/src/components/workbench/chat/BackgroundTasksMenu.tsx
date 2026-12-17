@@ -146,14 +146,14 @@ export function BackgroundTasksMenu() {
   return (
     <div className="relative" ref={boxRef}>
       <Button
-        size="xs"
+        size="toolbar"
         variant="default"
         active={open}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         hint="后台任务：查看/管理系统中后台运行的任务"
       >
-        <Zap size={11} />
+        <Zap size={12} />
         后台任务
         {active > 0 && (
           <Badge tone="primary" size="sm" title="运行中任务数">

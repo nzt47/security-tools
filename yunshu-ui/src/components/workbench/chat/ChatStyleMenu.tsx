@@ -69,14 +69,14 @@ export function ChatStyleMenu() {
   return (
     <div className="relative" ref={boxRef}>
       <Button
-        size="xs"
+        size="toolbar"
         variant="default"
         active={open}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         hint="对话外观（输出格式 / 主题 / 气泡样式 / 字号）"
       >
-        <Palette size={11} />
+        <Palette size={12} />
         外观
       </Button>
 
