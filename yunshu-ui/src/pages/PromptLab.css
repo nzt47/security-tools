@@ -185,8 +185,11 @@
   flex: 1 1 360px;
   min-width: 0;
   position: sticky;
-  top: 158px;
-  max-height: calc(100vh - 178px);
+  /* 吸顶起点必须与 .pl-body 的顶边（页头 84 + padding-top 20 = 104）一致。
+     旧值 158 是页头还没收口时的高度；当预览内容短于视口（身份提示词 15 节处）
+     sticky 的 top 会按 158 直接下推，导致右栏比左栏顶边低 54px。 */
+  top: 104px;
+  max-height: calc(100vh - 124px);
   overflow-y: auto;
 }
 
@@ -704,6 +707,16 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
+}
+.pl-id-toolbar {
+  /* 四个按钮之后的长缓存提示不能挤在 440px 窄列的最后 20px 里逐字换行 */
+  flex-wrap: wrap;
+}
+.pl-id-cache-note {
+  flex-basis: 100%;
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--wb-text-dim);
 }
 .pl-id-dirty {
   margin-left: 4px;

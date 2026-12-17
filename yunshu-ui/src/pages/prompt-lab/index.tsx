@@ -83,7 +83,7 @@ type LabTab = 'factors' | 'identity' | 'llm-monitor';
 const LAB_TABS: { id: LabTab; label: string; icon: typeof FlaskConical; hint: string }[] = [
   { id: 'factors', label: '提示词影响因素', icon: FlaskConical, hint: '只影响本页试跑：调提示词内容、模型参数与人格风格 → 看生成的 user 消息、真实试跑读数、Token 估算、导出' },
   // 【2026-11-15 Owner】「把 身份提示词 及身份提示词变化产生的 实时预览拆成一个 TAB」
-  { id: 'identity', label: '身份提示词', icon: FileText, hint: '分节配置（每个开关就是一节组装）+ 它组装出来的最终注入文本（实时）' },
+  { id: 'identity', label: '身份提示词', icon: FileText, hint: '分节配置（开关决定该节是否发出）→ 右侧实时预览；悬停或聚焦左侧节会自动高亮并滚动到对应段落' },
   { id: 'llm-monitor', label: 'LLM 通信监控', icon: Radio, hint: '每次 LLM 调用的完整收发内容（折叠展开）+ Token 统计' },
 ];
 
@@ -469,7 +469,7 @@ export default function PromptLab() {
           }
         >
           <section className="pl-identity-col" aria-label="身份提示词（分节配置）">
-            <h2 className="pl-col-title text-ui">分节配置（哪些块进提示词）</h2>
+            <h2 className="pl-col-title text-ui">分节配置（哪些节启用）</h2>
             <IdentityPromptPanel
               {...toIdentityPromptPanelProps(identity)}
               roleSets={roleSets.groups}

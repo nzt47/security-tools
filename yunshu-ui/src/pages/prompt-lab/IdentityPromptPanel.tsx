@@ -95,11 +95,11 @@ export default function IdentityPromptPanel(props: IdentityPromptPanelProps) {
         身份提示词（系统提示词 · 线上配置）
       </SectionTitle>
       <p className="pl-category-desc">
-        原工作台「人格与提示词 → 身份提示词」并入。<b>面板顺序 = 发出顺序</b>（该节被拼进
-        system message 的先后）＝ DeepSeek 前缀缓存命中顺序（稳定节前置、易变节后置）。
-        某节<b>启用</b>后，其「发出内容」只在右侧「系统提示词」区域显示；悬停卡片即可在那段高亮定位
-        （卡片内不再重复预览 —— 右侧实时预览已是同一份文本）。
-        <b>保存</b> 仅写配置库；<b>应用</b> 再按 registry 顺序组装并写入运行时
+        <b>面板顺序 = 发出顺序</b>（该节拼进线上 system message 的先后；稳定节前置、易变节后置，
+        也影响前缀缓存命中）。进入 system message 模板的启用节，会按顺序出现在右侧「实时预览」中；
+        <b>悬停或键盘聚焦</b>左侧卡片时，右侧会自动高亮并滚动到对应段落。
+        不在模板里的启用节，右侧会单列它们实际走的通道。
+        <b>保存配置</b>只写配置库；<b>应用到运行时</b>才按 registry 顺序组装并写入
         <code>data/system_prompt.txt</code>，后续每次 LLM 调用立即生效。
       </p>
 
@@ -143,9 +143,8 @@ export default function IdentityPromptPanel(props: IdentityPromptPanelProps) {
         {/* 【2026-11-10】身份提示词是 system message 的稳定前缀段：一改就会让缓存前缀整段失效一次，
             这里是唯一会「赔一次全价」的动作，必须在按钮旁说清楚（§11.81 新条目 lab-apply-cache-notice）。 */}
         <span className="pl-id-cache-note"
-          style={{ marginLeft: 8, fontSize: 11, color: '#94a3b8' }}
-          title="身份提示词位于 system message 的稳定前缀：一旦改变，下一次 LLM 调用无法复用旧前缀，整段按未命中计价（只赔一次，之后重新稳定）。">
-          ⓘ 改身份 = 下一次调用整段前缀失效一次（按未命中计价）
+          title="身份提示词位于 system message 的稳定前缀：一旦改变，下一次 LLM 调用无法复用旧前缀缓存，整段按未命中计价（只赔一次，之后重新稳定）。">
+          ⓘ 改身份会让下一次调用的稳定前缀缓存失效一次（按未命中计价，之后重新稳定）
         </span>
         {dirty && <span className="pl-id-dirty">● 有未保存修改</span>}
       </div>

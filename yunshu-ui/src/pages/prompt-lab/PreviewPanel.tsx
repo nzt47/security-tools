@@ -13,6 +13,7 @@
  *      系统提示词 / 生成的提示词 / 真跑结果 / 效果评估 / Token / 导出。
  * 组件不再接收 mode / onModeChange / sim。
  */
+import { useEffect, useRef } from 'react';
 import { Loader2, Settings2, Download, Wrench } from 'lucide-react';
 import { Button, Checkbox, Input, Textarea } from '@/components/ui'
 import { usePromptLabStore } from '../../stores/usePromptLabStore';
@@ -78,6 +79,24 @@ export function splitHighlight(
   return [text.slice(0, idx), s, text.slice(idx + s.length)];
 }
 
+/**
+ * 高亮段不在预览滚动视口里时，算出要让该段居中的 scrollTop；已完整可见/无需滚动返回 null。
+ * 只算 `.pl-preview` 自己的滚动（不滚外层页面）：否则悬停左侧行时页面会被一起滚走，
+ * 指针离开该行 → 高亮消失，反复抖动。坐标都相对预览盒顶边。
+ */
+export function highlightScrollTop(
+  m: { markTop: number; markBottom: number; scrollTop: number; scrollHeight: number; clientHeight: number },
+  margin = 16,
+): number | null {
+  if (m.clientHeight <= 0 || m.scrollHeight <= m.clientHeight) return null;
+  if (m.markTop >= margin && m.markBottom <= m.clientHeight - margin) return null;
+  const markHeight = Math.max(1, m.markBottom - m.markTop);
+  const room = Math.max(1, m.clientHeight - margin * 2);
+  const offset = markHeight >= room ? margin : (m.clientHeight - markHeight) / 2;
+  const target = Math.round(m.scrollTop + m.markTop - offset);
+  return Math.max(0, Math.min(target, Math.max(0, Math.round(m.scrollHeight - m.clientHeight))));
+}
+
 export default function PreviewPanel({
   part,
   offTemplateSections,
@@ -96,6 +115,27 @@ export default function PreviewPanel({
   const llm = usePromptLabStore((s) => s.llm);
   const setLlm = usePromptLabStore((s) => s.setLlm);
   const hl = splitHighlight(systemPrompt, highlightSnippet);
+  const highlightRef = useRef<HTMLElement | null>(null);
+
+  // 左侧某节的关联预览要“跟着走”：高亮段已被渲染但落在预览滚动视口外时，只滚预览盒子到它。
+  useEffect(() => {
+    if (part !== 'identity' || !highlightSnippet) return;
+    const mark = highlightRef.current;
+    const scroller = mark?.closest('.pl-preview') as HTMLElement | null;
+    if (!mark || !scroller) return;
+    const mr = mark.getBoundingClientRect();
+    const sr = scroller.getBoundingClientRect();
+    const top = highlightScrollTop({
+      markTop: mr.top - sr.top,
+      markBottom: mr.bottom - sr.top,
+      scrollTop: scroller.scrollTop,
+      scrollHeight: scroller.scrollHeight,
+      clientHeight: scroller.clientHeight,
+    });
+    if (top === null) return;
+    if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top, behavior: 'smooth' });
+    else scroller.scrollTop = top;
+  }, [part, highlightSnippet, systemPrompt]);
 
   if (part === 'identity') {
     // 身份提示词 Tab：这里只有「身份提示词变化产生的实时预览」这一块
@@ -110,16 +150,16 @@ export default function PreviewPanel({
           {/* 这块只由左侧「分节配置」的开关组装；因素滑块改的是另一个 Tab 的「生成的提示词」。
               2026-11-15 补两句「哪份是真发的 / 为什么到记忆线索就没了」，见下面与 offTemplateSections。 */}
           <p className="pl-export-hint">
-            这一段就是<b>线上每次对话真正发出的 system message</b>（配置模板 → 应用后写
-            <code> data/system_prompt.txt</code>，真实请求按同一份组装）。预览里
-            <code>{'{…}'}</code> 占位符<b>不代入</b>——真实请求才填值。
+            这一段是<b>线上每次对话真正发出的 system message 的模板原文</b>（配置模板 → 应用后写
+            <code> data/system_prompt.txt</code>，真实请求按同一份组装）。预览里的
+            <code>{'{…}'}</code> 占位符<b>不代入</b>——真实请求时才填值；不在模板里的启用节见下。
           </p>
           <pre className="pl-sim-out">
             {systemPrompt ? (
               hl ? (
                 <>
                   {hl[0]}
-                  <mark className="pl-hl" title="左侧「身份提示词」当前聚焦的配置项发出的内容">
+                  <mark ref={highlightRef} className="pl-hl" title="左侧当前聚焦的节在这段模板中的内容">
                     {hl[1]}
                   </mark>
                   {hl[2]}
@@ -138,7 +178,7 @@ export default function PreviewPanel({
               ② LifeTrace / 工作记忆 / 工具定义 走的是别的通道，不在这一段文本里。
               列表按后端 emit_stage 现算，B 级不写死名字（新增运行期节自动出现）。 */}
           <div className="pl-off-template">
-            <div className="pl-off-template-head">模板到此为止 —— 下面这些启用节<b>不在</b>这段文本里</div>
+            <div className="pl-off-template-head">这段文本只是 system message 模板 —— 下面这些启用节不在其中</div>
             <ul>
               {(offTemplateSections ?? []).map((s) => (
                 <li key={s.key}>
@@ -149,17 +189,10 @@ export default function PreviewPanel({
               {(offTemplateSections ?? []).length === 0 && <li className="pl-off-template-none">（没有：所有启用节都在模板里）</li>}
             </ul>
             <p>
-              「记忆线索」那一行在 system message 里<b>恒为空</b>：模板只承载稳定前缀，检索到的
-              工作记忆 / 长期记忆片段按「稳定前缀 + 易变尾部」随<b>本轮最后一条消息</b>下发
-              （轻量档不检索 ⇒ 那一段就空着；检索 / 完整·流式档实测会带上，见「LLM 通信监控」里
-              那条请求的最后一条 user 消息）。要看实际注入内容，去那里看原文。
-            </p>
-            <p>
-              标「运行期注入」的是<b>并入型</b>：LifeTrace 的检索结果并进上面「记忆线索」那一段——
-              所以它不会在模板里另起一段，而是让
-              <code>{'{memory_context}'}</code> 那一行在真实请求里变成有内容的几行。
-              标「tools 参数」的走请求体的 <code>tools</code> 字段，标「用户消息前置」的拼在你的
-              那句话前面。真实请求里这些位置到底填了什么，去「LLM 通信监控」看 system_prompt 原文。
+              它们按上面的阶段标签走各自通道：标「tools 参数」的走请求体的 <code>tools</code> 字段；
+              标「独立 system 消息」的由对应链路单独发出；标「用户消息前置」的拼到 user 消息前面；
+              标「运行期注入」的在本轮运行时追加或并入上下文。这些节不在这段模板里，是否真的注入、
+              注入到哪里，以「LLM 通信监控」里的原始请求为准。
             </p>
           </div>
         </div>

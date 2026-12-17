@@ -170,7 +170,7 @@ const promptArea = () => document.querySelector('.pl-preview .pl-sim-out') as HT
 const openIdentityTab = async () => {
   const tablist = await screen.findByRole('tablist', { name: '提示词实验室模块' })
   fireEvent.click(within(tablist).getByRole('tab', { name: '身份提示词' }))
-  await screen.findByText('分节配置（哪些块进提示词）')
+  await screen.findByText('分节配置（哪些节启用）')
 }
 
 /** 按标题定位某个身份提示词面板项卡片 */
@@ -304,10 +304,10 @@ describe('拆 Tab（Owner 2026-11-15）：身份提示词 + 它的实时预览�
     expect(offTpl, '要有「模板到此为止」说明块').toBeTruthy()
     expect(offTpl!.textContent ?? '').toContain('LifeTrace 语义检索')
     expect(offTpl!.textContent ?? '').toContain('运行期注入')
-    // Owner 追问「为什么到记忆线索就没了」的正面答案：那段在 system message 里恒为空，
-    // 检索内容随本轮最后一条消息下发（2026-11-15 实测：检索档 120 token 挂到最后一条 user 消息）
-    expect(offTpl!.textContent ?? '').toContain('恒为空')
-    expect(offTpl!.textContent ?? '').toContain('本轮最后一条消息')
+    // 2026-12-17 晚：去掉旧的 LifeTrace/“恒为空”文案；现在按实际 emit 阶段说明各走哪条通道
+    expect(offTpl!.textContent ?? '').toContain('按上面的阶段标签走各自通道')
+    expect(offTpl!.textContent ?? '').toContain('以「LLM 通信监控」里的原始请求为准')
+    expect(offTpl!.textContent ?? '').not.toContain('LifeTrace 的检索结果并进')
     splits = screen.getAllByRole('separator')
     expect(splits.map((s) => s.getAttribute('aria-label'))).toEqual(['拖动调整身份提示词列宽'])
     expect(splits.every((s) => s.getAttribute('aria-orientation') === 'vertical')).toBe(true)
