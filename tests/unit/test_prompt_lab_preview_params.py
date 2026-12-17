@@ -78,12 +78,15 @@ def test_preview_passes_temperature_top_p_and_max_tokens(monkeypatch):
 def test_preview_omitted_top_p_is_not_forced(monkeypatch):
     client, mod = _make_client(monkeypatch)
     calls = _fake_service(monkeypatch, mod)
+    monkeypatch.setattr(mod, "_resolve_stream_max_tokens", lambda model: 4321)
     resp = client.post("/api/prompt-lab/llm-preview", json={"prompt": "hi"})
     assert resp.status_code == 200
     data = (resp.get_json() or {}).get("data") or {}
     assert data["temperature"] == 0.7
     assert data["topP"] is None
+    assert data["maxTokens"] == 4321, "maxTokens 缺省必须复用工作台统一上限口径"
     assert calls["kwargs"]["temperature"] == 0.7
+    assert calls["kwargs"]["max_tokens"] == 4321
     assert calls["kwargs"]["extra_body"] is None
 
 

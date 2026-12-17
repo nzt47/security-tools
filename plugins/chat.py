@@ -3582,10 +3582,13 @@ def api_prompt_lab_llm_preview():
                 raise ValueError
         except (TypeError, ValueError):
             return _ok({"text": ""}, message="topP 必须是 0–1 之间的数字", status=400)
+    _preview_model = str(data.get("model") or os.environ.get("LLM_MODEL", "deepseek-v4-flash"))
     try:
         _raw_max_tokens = data.get("maxTokens")
         if _raw_max_tokens is None or _raw_max_tokens == "":
-            _max_tokens = 1024
+            # 缺省值走工作台同一条统一口径（配置优先 + 模型启发式 + 硬上限），
+            # 不在对话/试跑入口再写死一个输出上限字面量（test_context_limits_alignment 守）。
+            _max_tokens = _resolve_stream_max_tokens(_preview_model)
         elif isinstance(_raw_max_tokens, bool):
             raise ValueError
         else:
@@ -3598,7 +3601,7 @@ def api_prompt_lab_llm_preview():
         from memory.llm_service import LLMService
         _provider = os.environ.get("LLM_PROVIDER", "deepseek").strip().lower()
         _api_key = os.environ.get("LLM_API_KEY", "") or os.environ.get("DEEPSEEK_API_KEY", "")
-        _model = str(data.get("model") or os.environ.get("LLM_MODEL", "deepseek-v4-flash"))
+        _model = _preview_model
         _base_url = (os.environ.get("LLM_BASE_URL", "")
                      or os.environ.get("DEEPSEEK_BASE_URL", ""))
         _svc = LLMService(provider=_provider, api_key=_api_key, model=_model,
