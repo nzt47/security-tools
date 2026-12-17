@@ -100,6 +100,20 @@ _TURN_STATE_INIT_LOCK = threading.Lock()
 #: 注：只截断素材，不改动上下文预算逻辑（D4 归 S9-03）。
 _WF_MATERIAL_MAX_CHARS = int(os.getenv("ORCHESTRATOR_WF_MATERIAL_MAX_CHARS", "6000"))
 
+
+def _tool_urge_enabled() -> bool:
+    """「工具催促消息」开关（身份提示词 tool_urge，2026-12-17 Owner 方案 A）。
+
+    只在编排器 V1 的插入点读取；配置模块不可用 / 查询异常时按默认启用，
+    保持旧行为（与 SectionConfig 的 enabled=True 一致）。工作台不注入该消息。
+    """
+    try:
+        from agent.system_prompt_config import is_section_enabled
+        return bool(is_section_enabled("tool_urge", default=True))
+    except Exception:  # noqa: BLE001 配置读取失败不得击穿对话
+        return True
+
+
 # ── P1：本轮步骤的**外发出口**（流式层复用编排器回合，只做事件出口）──────────
 #
 # 【解决什么】/api/chat/stream 此前有自己的一套流式工具循环，与编排器是两套实现。
@@ -3676,7 +3690,7 @@ class Orchestrator:
         # 固定 system 消息前置（提升 LLM 前缀缓存命中率）
         # TASK-S9-01: allow_tools=False（工作流层已执行过工具）时不注入"立即调用工具"催促，
         # 避免模型重复调用已在工作流中执行过的工具（尤其写类工具会重复产生副作用）。
-        if self._tool_calling_service and allow_tools:
+        if self._tool_calling_service and allow_tools and _tool_urge_enabled():
             messages.append({
                 "role": "system",
                 "content": (

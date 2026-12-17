@@ -75,6 +75,18 @@ class TestEmitOrder:
         assert info["working_memory"]["emit_stage"] == "runtime"
         assert "tools 字段" in info["tool_definitions"]["emit_text"]
 
+    def test_工具催促与智能选择描述与运行时一致(self, sections, template):
+        """2026-12-17：两节此前描述的发出通道/生效范围与运行时脱节，已改准。"""
+        info = spc.compute_emit_info(sections, template)
+        assert info["tool_urge"]["emit_stage"] == "system_message"
+        assert "工作台不注入" in info["tool_urge"]["emit_text"]
+        assert "不在用户消息前追加" in info["tool_urge"]["emit_text"]
+        assert "无激活主线" in info["smart_tool_selection"]["emit_text"]
+        meta = spc.get_registry_meta()
+        by_key = {m["key"]: m for m in meta}
+        assert "工作台不注入" in by_key["tool_urge"]["description"]
+        assert "无激活主线" in by_key["smart_tool_selection"]["description"]
+
     def test_聚合节子节紧随父节(self, sections):
         enabled_body = {**sections,
                         "body_status": {**sections["body_status"], "enabled": True},

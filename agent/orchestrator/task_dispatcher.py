@@ -1,10 +1,13 @@
-"""TaskDispatcher — 云枢任务调度器
+"""TaskDispatcher — 云枢任务调度混入（mixin）
 
-职责:
-- 任务类型判断与分发决策
+职责（供 DigitalLife 等宿主类混入）:
 - 复杂度评估（是否需要规划引擎）
 - 智能模型选择（待命模型 vs 深度模型）
-- 智能工具选择（路由到相关工具）
+- 身份提示词开关查询（smart_tool_selection 等）
+
+【2026-12-17】历史入口 ``dispatch_task`` 已无生产调用方（脚本里的旧调用
+还带着不存在的 ``verbose`` 参数），按 Owner 方案 A 清理；智能工具选择
+改由编排器 / 工作台在各自唯一入口直接读 ``smart_tool_selection`` 开关。
 """
 
 import logging
@@ -13,54 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class TaskDispatcher:
-    """云枢任务调度与分发
-
-    负责评估任务复杂度，决策使用哪种处理路径（直接/规划/深度模型），
-    并为任务选择最合适的工具集合。
-
-    继承自 DigitalLifePersonaMixin 和 DigitalLifeStateMixin 的宿主类
-    应对外暴露 dispatch_task 作为任务分发的统一入口。
-    """
-
-    def dispatch_task(self, user_input: str) -> dict:
-        """统一任务分发入口
-
-        分析输入并返回任务处理策略:
-        - 处理路径: direct / planning / v2
-        - 模型选择: 待命模型 / 深度模型
-        - 工具列表: 相关工具白名单
-
-        Args:
-            user_input: 用户输入
-
-        Returns:
-            dict: {path, model, tools_whitelist, needs_planning, complexity}
-        """
-        from agent import tools as _tools
-
-        needs_planning = self._needs_planning(user_input)
-        _llm, _model = self._select_model_for_request(user_input)
-        whitelist = self._get_enabled_tools_whitelist()
-
-        # 智能工具选择
-        if self._is_smart_tool_selection_enabled():
-            try:
-                from agent.tool_router import get_tools_for_input
-                from agent.tool_router_hybrid import hybrid_select_tools
-                _smart = hybrid_select_tools(user_input, whitelist) or get_tools_for_input(user_input, whitelist)
-                if _smart:
-                    whitelist = _smart
-                    logger.info("[任务分发] 智能工具选择: %d/%d 个工具",
-                                len(_smart), len(_tools.list_tools()))
-            except Exception as _e:
-                logger.debug("工具路由失败: %s", _e)
-
-        return {
-            "path": "planning" if needs_planning else "direct",
-            "model": _model,
-            "tools_whitelist": whitelist,
-            "needs_planning": needs_planning,
-        }
+    """云枢任务调度混入：模型选择 / 规划判定 / 身份提示词开关查询。"""
 
     def _needs_planning(self, message: str) -> bool:
         """判断是否需要规划

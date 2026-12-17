@@ -127,7 +127,7 @@ class SystemPromptConfigData:
         "tool_urge": SectionConfig(
             enabled=True,
             label="工具催促消息",
-            description="在用户消息前追加「⚡ 立即检查是否需要工具，直接发起函数调用」",
+            description="编排器 V1 工具调用路径在 system prompt 之后、上下文之前注入一条固定 system 消息（⚡ 立即检查…）；工作台不注入；关闭即不注入",
         ),
         # ── 高级 ──
         "persona": SectionConfig(
@@ -150,7 +150,7 @@ class SystemPromptConfigData:
         "smart_tool_selection": SectionConfig(
             enabled=False,
             label="智能工具选择",
-            description="根据用户输入只发送相关的工具定义，可节省大量 token",
+            description="仅在无激活主线时按用户输入筛选工具定义（编排器 V1/V2 与工作台回退路径读同一开关）；有主线时由主线装配决定、本开关不生效；逐轮换工具集会降低前缀缓存命中",
         ),
     })
     # 自定义模板覆盖（None 表示使用默认模板按配置动态生成）
@@ -181,11 +181,11 @@ EXTRA_EMIT_INFO: dict[str, tuple[str, str]] = {
     ),
     "smart_tool_selection": (
         "tools",
-        "对 tools 字段按需筛选（只影响工具定义数量，不改变 system message 文本）",
+        "仅在无激活主线时按输入筛选 tools 字段（只影响工具定义数量，不改变 system message 文本）；有主线时不生效",
     ),
     "tool_urge": (
-        "user_message",
-        "在用户消息前追加：⚡ 立即检查是否需要工具，直接发起函数调用",
+        "system_message",
+        "编排器 V1 工具调用路径在 messages[0] 注入一条固定 system 消息（⚡ 立即检查…）；不在用户消息前追加，工作台不注入",
     ),
     "working_memory": (
         "runtime",
@@ -210,6 +210,7 @@ EMIT_STAGE_LABEL: dict[str, str] = {
     "system_prompt": "system message 注入",
     "tools": "tools 参数",
     "user_message": "用户消息前置",
+    "system_message": "独立 system 消息",
     "runtime": "运行期注入",
 }
 
@@ -500,11 +501,11 @@ EXTRA_REGISTRY = [
      "ui_type": "toggle"}),
     ("smart_tool_selection", {"tokens": 0, "range": "",
      "icon": "\U0001f9e9", "label": "智能工具选择",
-     "description": "根据用户输入只发送相关的工具定义（按需选择，而非全部），可节省大量 token",
+     "description": "仅在无激活主线时按用户输入筛选工具定义（编排器 V1/V2 与工作台回退路径读同一开关）；有主线时由主线装配决定、本开关不生效；逐轮换工具集会降低前缀缓存命中",
      "ui_type": "toggle"}),
     ("tool_urge", {"tokens": 50, "range": "40-60",
      "icon": "\U000026a1", "label": "工具催促消息",
-     "description": "在用户消息前追加「⚡ 立即检查是否需要工具，直接发起函数调用」",
+     "description": "编排器 V1 工具调用路径在 system prompt 之后、上下文之前注入一条固定 system 消息（⚡ 立即检查…）；工作台不注入；关闭即不注入",
      "ui_type": "toggle"}),
     ("persona", {"tokens": 1500, "range": "1000-2000",
      "icon": "\U0001f3ad", "label": "Persona 人格系统（V2）",

@@ -228,7 +228,8 @@ class TestOrchestratorV1MessagesOrder:
 
     @patch("agent.orchestrator.orchestrator._get_template")
     @patch("agent.tools.get_tool_defs")
-    def test_v1_messages_order(self, mock_get_tool_defs, mock_get_template):
+    @patch("agent.orchestrator.orchestrator._tool_urge_enabled", return_value=True)
+    def test_v1_messages_order(self, _mock_tool_urge, mock_get_tool_defs, mock_get_template):
         """V1 路径：tool_urge(固定) → budget_context(动态) → user_input(动态)"""
         mock_get_template.return_value = (
             "你是云枢。\n当前日期：{current_date}\n{body_status}\n{mode_name}\n"
@@ -273,6 +274,26 @@ class TestOrchestratorV1MessagesOrder:
         budget_idx = 2
         user_idx = len(api_messages) - 1
         assert tool_urge_idx < budget_idx < user_idx, "固定区应在动态区之前"
+
+    @patch("agent.orchestrator.orchestrator._get_template")
+    @patch("agent.tools.get_tool_defs")
+    @patch("agent.orchestrator.orchestrator._tool_urge_enabled", return_value=False)
+    def test_v1_tool_urge_开关关闭时不注入(self, _mock_tool_urge, mock_get_tool_defs, mock_get_template):
+        """2026-12-17：tool_urge 开关关闭时 V1 路径不注入催促消息。"""
+        mock_get_template.return_value = (
+            "你是云枢。\n当前日期：{current_date}\n{body_status}\n{mode_name}\n"
+            "{mode_description}\n{memory_context}\n{tool_status}\n{skill_instructions}"
+        )
+        mock_get_tool_defs.return_value = []
+
+        orch, mock_client = self._build_orchestrator_with_mocks()
+        orch._call_llm("USER_INPUT_MARKER", "CPU: 正常")
+
+        call_kwargs = mock_client.chat.completions.create.call_args
+        api_messages = call_kwargs[1].get("messages") or call_kwargs[1]["messages"]
+        assert api_messages[0]["role"] == "system"
+        assert api_messages[1]["content"] == "BUDGET_MARKER_1"
+        assert all("立即检查" not in str(m.get("content") or "") for m in api_messages)
 
     @patch("agent.orchestrator.orchestrator._get_template")
     @patch("agent.tools.get_tool_defs")
@@ -503,4 +524,3 @@ class TestSystemPromptTemplateStableOrder:
         # 日期占位符不得出现在身份/核心原则稳定区内（位于「## 当前状态」尾簇）
         head_end = max(template.find("## 你的身份"), template.find("## 核心原则"))
         assert "{current_date}" not in template[:head_end], "日期不得出现在稳定头（身份/原则）"
-

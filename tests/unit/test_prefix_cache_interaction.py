@@ -296,3 +296,18 @@ def test_工作台SSE的工具选择作用于tools而非提示词():
     assert "_smart = hybrid_select_tools(question) or get_tools_for_input(question)" in src
     assert "_whitelist = _smart" in src
     assert "tool_defs = _get_defs(whitelist=_whitelist)" in src
+
+
+def test_工作台智能选择读身份提示词开关(monkeypatch):
+    """2026-12-17：工作台无主线时的智能选择不再无条件执行，改读 smart_tool_selection。"""
+    src = _chat_src()
+    assert "if _whitelist is None and _workbench_smart_tool_selection_enabled():" in src
+    from plugins import chat as chat_plugin
+    monkeypatch.setattr(
+        "agent.system_prompt_config.is_section_enabled",
+        lambda name, default=True: False if name == "smart_tool_selection" else default)
+    assert chat_plugin._workbench_smart_tool_selection_enabled() is False
+    monkeypatch.setattr(
+        "agent.system_prompt_config.is_section_enabled",
+        lambda name, default=True: True if name == "smart_tool_selection" else default)
+    assert chat_plugin._workbench_smart_tool_selection_enabled() is True

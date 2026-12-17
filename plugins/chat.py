@@ -113,6 +113,21 @@ def _console_log_summary(logs) -> str:
     return f"📊 对话请求日志 [{stamp}] —— 共 {len(logs)} 条（详见响应 logs 字段）"
 
 
+def _workbench_smart_tool_selection_enabled() -> bool:
+    """工作台「无主线时智能工具选择」是否启用（与编排器读同一个身份提示词开关）。
+
+    2026-12-17 Owner 方案 A：此前工作台在该分支无条件智能选择、不看
+    `smart_tool_selection`；现在统一由配置节决定。异常/模块缺失按关闭处理
+    （与编排器 TaskDispatcher._is_smart_tool_selection_enabled 同口径），
+    选择链失败仍由外层退回全量工具，不让工作台缺工具。
+    """
+    try:
+        from agent.system_prompt_config import is_section_enabled
+        return bool(is_section_enabled("smart_tool_selection", default=False))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @bp.route("/api/chat", methods=["POST"])
 @_require_token
 def api_chat():
@@ -2710,7 +2725,7 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
         except Exception as _le:  # noqa: BLE001 主线不可用不影响后续选择
             logger.debug("[workbench][SSE] 主线装配不可用: %s", _le)
 
-        if _whitelist is None:
+        if _whitelist is None and _workbench_smart_tool_selection_enabled():
             try:
                 from agent.orchestrator.orchestrator import Orchestrator  # noqa: F401
             except Exception:
