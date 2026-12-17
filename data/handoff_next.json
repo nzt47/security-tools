@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-17T12:10:00+0800",
+ "updated_at": "2026-12-17T13:48:00+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2366,11 +2366,12 @@
   },
   {
    "id": "identity-prompt-tool-sections-wiring-1217",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "身份提示词「工具催促消息」/「智能工具选择」两节开关与运行时脱节（当前几乎无效果）",
    "criteria": "2026-12-17 评估（只读）：tool_urge enabled=true 但无 is_section_enabled(\"tool_urge\") 读取点；消息仅在 orchestrator._call_llm 硬编码为 messages[0] role=system（tool_calling_service and allow_tools），prompt_builder 同文案生产未调用；workbench 与编排器 V2 不注入；UI EXTRA_EMIT_INFO 标 user_message 与实际 role=system 不符；模板 data/system_prompt.txt 已有执行铁律。smart_tool_selection enabled=true；is_section_enabled 仅在 TaskDispatcher._is_smart_tool_selection_enabled（dispatch_task 无调用方）使用；orchestrator 只在无主线时用；workbench 无主线时无条件用、不看开关；当前 active line=engineering ⇒ 两路径被主线装配短路；日志 0 次「智能选择」，工具集日志为 主线:engineering(38)+交互原语(2)->38 个 / 9336 token(cl100k)；逐轮换 tools 集合会击穿前缀缓存（旧轻量档减法命中 12.8%）。",
-   "next": "待 Owner 决定：(A) 接线修复——tool_urge 在插入点用 is_section_enabled('tool_urge', default=True) 门控并明确是否加到 workbench（注意 test_prompt_cache_order 锁定 messages[0] 顺序）；smart_tool_selection 明确语义（仅无主线 fallback 还是主线后再筛；前者需让 workbench 读同一开关/改描述，后者需评估主线治理与缓存），并清理/接入 TaskDispatcher.dispatch_task 死路径；(B) 移除两节或改准确描述/默认值。未拍板前不要自行改运行时行为。证据与细节见 docs/handoff/口径.md §63 / 交接文档 §11.198；未改代码。"
+   "next": "待 Owner 决定：(A) 接线修复——tool_urge 在插入点用 is_section_enabled('tool_urge', default=True) 门控并明确是否加到 workbench（注意 test_prompt_cache_order 锁定 messages[0] 顺序）；smart_tool_selection 明确语义（仅无主线 fallback 还是主线后再筛；前者需让 workbench 读同一开关/改描述，后者需评估主线治理与缓存），并清理/接入 TaskDispatcher.dispatch_task 死路径；(B) 移除两节或改准确描述/默认值。未拍板前不要自行改运行时行为。证据与细节见 docs/handoff/口径.md §63 / 交接文档 §11.198；未改代码。 【2026-12-17 Owner 拍板方案 A，提交 df62f9aee / b3d2438d0 / ef5766501 + 253203974 落地】tool_urge 在编排器 V1 插入点读 is_section_enabled('tool_urge', default=True)（messages[0] 位置不变、工作台不注入、关闭即不注入）；smart_tool_selection 让工作台无主线 fallback 读同一开关（有主线仍由主线装配决定）；EXTRA_EMIT_INFO/描述改准（tool_urge 阶段 system_message「独立 system 消息」）；清理无生产调用方的 TaskDispatcher.dispatch_task，保留混入测试文件路径（改为覆盖保留混入方法，权重表不动）；相关 12 文件 314 passed + 混入测试/权重守卫 19 passed。另修协作卡 CI 主流程只认 master（ci_status 同步写 main_run；git_activity 优先 main_run、否则按 workflow=云枢系统测试流程 且 branch=master 过滤）。CI 49981865883（head 253203974）success 30/0；部署 055f7e4e7cf1（bundle index-BTOCD0Iy.js / pid 9844 / AdminWT / 冒烟 200×3 / 看护 Ready / 身份守卫无告警）；sync 后 main_run=49981865883。",
+   "done_at": "2026-12-17T13:48:00+0800"
   }
  ]
 }
