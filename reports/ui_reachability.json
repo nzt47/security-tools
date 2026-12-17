@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-16T13:38:52",
+  "generated_at": "2026-12-17T20:01:26",
   "entry": "yunshu-ui/src/main.tsx",
   "scanned": {
-    "source_modules": 370,
-    "reachable_modules": 362,
-    "page_files": 113
+    "source_modules": 369,
+    "reachable_modules": 361,
+    "page_files": 112
   },
   "unreachable": [],
   "orphan_default": [],
-  "content_hash": "466502b43f16252b",
+  "content_hash": "96c42564025055be",
   "page_files": [
     "yunshu-ui/src/pages/Export/index.tsx",
     "yunshu-ui/src/pages/Login/index.tsx",
@@ -109,7 +109,6 @@
     "yunshu-ui/src/pages/prompt-lab/IdentityPromptPanel.tsx",
     "yunshu-ui/src/pages/prompt-lab/LlmMonitorPanel.tsx",
     "yunshu-ui/src/pages/prompt-lab/PreviewPanel.tsx",
-    "yunshu-ui/src/pages/prompt-lab/RadarChart.tsx",
     "yunshu-ui/src/pages/prompt-lab/index.tsx",
     "yunshu-ui/src/pages/system/AuditList.tsx",
     "yunshu-ui/src/pages/system/ConfigChangeLogPanel.tsx",
