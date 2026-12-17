@@ -70,9 +70,18 @@
 ## 5. 验证
 
 - 本地前端三文件（promptLab / promptLabRequirements / personalityFactors）：**3 files / 28 tests passed**（新增页面级断言：作用范围、无雷达、无旧假因素、试跑发 temperature=0.7/topP=0.9/maxTokens=2048 且不带 model、显示真实读数）。
+- 新增 `yunshu-ui/src/stores/usePromptLabStore.test.ts`：**2 passed**（hydrate 保留自定义值并把旧分类迁到 prompt；resetValues 回到自定义默认值且保留定义）。
 - 后端新增 `tests/unit/test_prompt_lab_preview_params.py`：**3 passed**（温度/topP/maxTokens 实际到 LLMService.chat，extra_body 透传 top_p；model 留空用服务端配置；越界参数 400 且不调用上游）。
+- 受影响后端测试（c6 预览异常、信封 batch8、prompt 节契约、新试跑参数）：**50 passed**；删除 RadarChart 后可达性报告重派生（source 369 / reachable 361 / pages 112 / 不可达 0），`test_shard_time_weights.py + test_ui_reachability.py` **25 passed**。
+- 完整前端套件（加 store 测试之前）**257 files / 1978 tests passed**；`npm run build` 成功。
 - `cd yunshu-ui && npm run ui:check` 通过（tsc + eslint + guard 26 tests + 量具 + 页面说明门禁 + 术语守卫）。
 
-## 6. 后续记录
+## 6. CI / 部署 / 真机
 
-- 代码提交、CI run、部署结果见 `docs/handoff/口径.md` §67 与交接文档 §11.202；本文件验证段在部署后补记。
+- 首轮 CI `50048116364`（head `edf1711d1`）30 job 中仅 Shard 1 ubuntu/windows 失败，同一处 `test_context_limits_alignment::test_对话链路无写死的输出上限字面量` 报 `chat.py: _max_tokens = 1024`。根因是本次新端点缺省 maxTokens 写了字面量，与改动直接相关；26 job success、2 fail。
+- 修复 `2c7ce4684`：缺省改为 `_resolve_stream_max_tokens(_preview_model)`（工作台同一口径：配置优先+模型启发式+硬上限），显式 maxTokens 仍 1–32768 校验；新增测试断言缺省确实走 resolver 并传给 LLMService.chat。本地 `test_context_limits_alignment + test_prompt_lab_preview_params` 28 passed；相关四文件再跑 50 passed。
+- 修复后 CI run `50053413846`（head `2c7ce4684`，12:31:22Z 触发，13:01:49Z 完成，30m27s）= **success 30 job / 0 failed**。bot 追加 docs(ci) `fb26f9a91`（仅 `docs/dashboards/ci_health_dashboard.md` 一行）。
+- 部署：`python scripts/deploy_workbench.py --smoke`（21:03 完成）—— 前端重建 `index-CsFuSkyG.js`、新后端 pid 12960、运行身份 `DESKTOP-CN00D5I\AdminWT`、`/api/health` `/api/version` `/chat` 均 200、看护 Ready（AdminWT/S4U/Highest）、身份守卫无告警；服务三处一致 `fb26f9a91 / fb26f9a91`。部署后 21:06 交接卡确认 bundle `index-CsFuSkyG.js`、pid 12960、open 仍 15（收口 handoff_next 后 14）。
+- 真机 API（部署后）：POST 带 `temperature=0.2, topP=0.8, maxTokens=128`（不传 model）→ HTTP 200、code 200、text `OK`、model `deepseek-flash`、provider `deepseek`、回显 temperature 0.2 / topP 0.8 / maxTokens 128、elapsedMs 为非负 int；`temperature=3` → HTTP 400、message「temperature 必须是 0–2 之间的数字」。
+- 真机 UI（Headless Edge 1440，独立 profile，截图在 `.ui_shots/PROMPT_FACTORS_1217_before_trial_1440.png` 与 `..._after_trial_1440.png`，未跟踪证据）：h1=提示词实验室；tabs 精确为 `提示词影响因素 / 身份提示词 / LLM 通信监控`；正文 oldNameInBody=false；分类=提示词内容 / 模型参数 / 人格风格（仅试跑）；13 个 factorNames 与默认集一致；hasRadar=false；作用范围提示存在。点「跑一次看效果」真返回 `OK`，读数 `deepseek-flash · deepseek` / 客户端端到端耗时 1,068 ms / 输出 2 字符 / 输出 token 估算 ~1；无错误。
+- open：`prompt-lab-factors-refactor-1217` → done，open 15 → 14。
