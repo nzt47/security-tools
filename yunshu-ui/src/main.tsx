@@ -28,7 +28,7 @@ bootTheme();
  * - `/`            → 重定向统一工作台
  * - `/workbench`   → 云枢 Mosaic 工作台（唯一主入口；系统管理/数据导出等
  *                    收敛到「系统管理」栏目，见 workbench/hubNav.tsx）
- * - `/prompt-lab`  → 提示词影响因素实验室
+ * - `/prompt-lab`  → 提示词影响因素
  * - `/login`       → 登录页（管理页面 401 拦截器 / AdminGuard 跳转而来）
  * - `/profile`     → 登录流程测试页
  * - `/403`         → 无权限页

@@ -12,7 +12,7 @@
  *        【2026-11-16 Owner】卡片内不再重复预览同一份内容，只保留悬停→右侧高亮。
  *
  *   ③ LLM 通信监控
- *      - 位于**主内容区**，与「提示词影响因素实验室」以 **TAB 并列**展示
+ *      - 位于**主内容区**，与「提示词影响因素」以 **TAB 并列**展示
  *        （而非原页面最底部）。
  *
  * 被测数据流（与线上同一条链路，见 identityPrompt.ts）：
@@ -27,6 +27,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, waitFor, cleanup, fireEvent, act } from '@testing-library/react'
 import PromptLab from './index'
+import { postEnvelope } from '@/api/envelope'
 
 type Section = { enabled?: boolean; custom_content?: string; label?: string; token_limit?: number }
 type Sections = Record<string, Section>
@@ -283,7 +284,7 @@ describe('拆 Tab（Owner 2026-11-15）：身份提示词 + 它的实时预览�
     expect(screen.queryByLabelText('系统提示词模板'), '模板编辑器已删除').toBeNull()
 
     // 影响因素 Tab：因素列 + 生成的提示词（因素滑块的产物）
-    expect(screen.getByText('生成的提示词（左侧因素实时生成 · 试跑用它）')).toBeTruthy()
+    expect(screen.getByText('试跑提示词（仅本次试跑 · 左侧因素实时生成）')).toBeTruthy()
     // 这一份只在试跑时发（不是线上 system message）—— 文案里有 <b> 分段，故按整块 textContent 判
     const factorPreviewText = document.querySelector('.pl-preview')?.textContent ?? ''
     expect(factorPreviewText).toContain('试跑时')
@@ -341,7 +342,7 @@ describe('拆 Tab（Owner 2026-11-15）：身份提示词 + 它的实时预览�
     localStorage.setItem('yunshu.prompt-lab.tab', 'system-prompt')
     render(<PromptLab />)
 
-    const factorsTab = await screen.findByRole('tab', { name: '提示词影响因素实验室' })
+    const factorsTab = await screen.findByRole('tab', { name: '提示词影响因素' })
     expect(factorsTab.getAttribute('aria-selected'), '系统提示词 Tab 已取消，存量值必须归一').toBe('true')
     // 归一后的值要写回去，否则每次刷新都要再归一一次
     expect(localStorage.getItem('yunshu.prompt-lab.tab')).toBe('factors')
@@ -349,7 +350,7 @@ describe('拆 Tab（Owner 2026-11-15）：身份提示词 + 它的实时预览�
 })
 
 describe('需求③：LLM 通信监控位于主内容区并以 TAB 并列', () => {
-  it('主内容区 Tab 条含「提示词影响因素实验室」与「LLM 通信监控」，切换后渲染监控', async () => {
+  it('主内容区 Tab 条含「提示词影响因素」与「LLM 通信监控」，切换后渲染监控', async () => {
     render(<PromptLab />)
     const tablist = await screen.findByRole('tablist', { name: '提示词实验室模块' })
     const labels = within(tablist)
@@ -359,7 +360,7 @@ describe('需求③：LLM 通信监控位于主内容区并以 TAB 并列', () =
     //   · 系统提示词 Tab 取消（其后基础模板编辑器也整块删除）；
     //   · 人格不再两份：6 维 + 预设 + 重置全在影响因素的「人格」分类里；
     //   · 「身份提示词」独立成 Tab（分节配置 + 它组装出来的最终注入文本）。
-    expect(labels).toEqual(['提示词影响因素实验室', '身份提示词', 'LLM 通信监控'])
+    expect(labels).toEqual(['提示词影响因素', '身份提示词', 'LLM 通信监控'])
 
     // 默认在影响因素实验室：监控面板未挂载（不在页面最底部）
     expect(screen.queryByText('发送 Tokens')).toBeNull()
@@ -377,7 +378,7 @@ describe('需求③：LLM 通信监控位于主内容区并以 TAB 并列', () =
 describe('人格不再两份（Owner 2026-11-15）：只在影响因素页，含预设与重置', () => {
   it('人格分类里有 6 个滑块、预设档与重置按钮，且不再有「人格」Tab', async () => {
     render(<PromptLab />)
-    await screen.findByText('生成的提示词（左侧因素实时生成 · 试跑用它）')
+    await screen.findByText('试跑提示词（仅本次试跑 · 左侧因素实时生成）')
 
     // 6 个滑块（0–1：top_p 也是 max=1，故按 aria-label 精确点）
     for (const name of ['语气', '情感', '简练', '主动', '幽默', '同理心']) {
@@ -389,5 +390,37 @@ describe('人格不再两份（Owner 2026-11-15）：只在影响因素页，含
     expect(within(presets).getByRole('button', { name: '温和助人型' })).toBeTruthy()
     expect(within(presets).getByRole('button', { name: '专业顾问型' })).toBeTruthy()
     expect(within(presets).getByRole('button', { name: '重置' })).toBeTruthy()
+  })
+})
+
+describe('2026-12-17 重构：只留真正作用于试跑的因素', () => {
+  it('页头四件事说清：作用范围仅试跑、没有效果评估雷达、旧假因素不再出现', async () => {
+    render(<PromptLab />)
+    await screen.findByText('试跑提示词（仅本次试跑 · 左侧因素实时生成）')
+    expect(screen.getByRole('note', { name: '作用范围' }).textContent).toContain('只影响本页「跑一次看效果」')
+    expect(screen.getByText('本次试跑读数（非质量评分）')).toBeTruthy()
+    expect(screen.queryByRole('img', { name: '效果评估雷达图' })).toBeNull()
+    expect(screen.queryByRole('slider', { name: '指令明确性' })).toBeNull()
+    expect(screen.queryByText('上下文参数控制')).toBeNull()
+    expect(screen.getByText('人格风格（仅试跑）')).toBeTruthy()
+  })
+
+  it('点试跑把 temperature/topP/maxTokens 发到后端，不传写死的 model，并显示真实读数', async () => {
+    render(<PromptLab />)
+    await screen.findByText('试跑提示词（仅本次试跑 · 左侧因素实时生成）')
+    const post = vi.mocked(postEnvelope)
+    post.mockClear()
+    post.mockResolvedValueOnce({ text: '真实试跑回答', model: 'unit-model', provider: 'deepseek' } as never)
+    fireEvent.click(screen.getByRole('button', { name: /跑一次看效果/ }))
+    await waitFor(() => expect(screen.getByText('真实试跑回答')).toBeTruthy())
+
+    const [, body] = post.mock.calls.at(-1) as [string, Record<string, unknown>]
+    expect(body.temperature).toBe(0.7)
+    expect(body.topP).toBe(0.9)
+    expect(body.maxTokens).toBe(2048)
+    expect(body).not.toHaveProperty('model')
+    expect(String(body.prompt)).toContain('## 表达风格')
+    expect(screen.getByText('unit-model · deepseek')).toBeTruthy()
+    expect(screen.getByText('客户端端到端耗时')).toBeTruthy()
   })
 })

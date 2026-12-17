@@ -3546,8 +3546,12 @@ def api_prompt_lab_llm_preview():
     本端点用云枢**自己已配置**的 LLM（与工作台对话同一条 .env 来源）生成，
     前端默认走它；自定义 Endpoint 仍保留给「想验证别的网关」的场景。
 
-    请求体：{prompt, systemPrompt?, model?, maxTokens?}
-    返回：统一信封，data = {text}
+    请求体：{prompt, systemPrompt?, model?, maxTokens?, temperature?, topP?}
+    返回：统一信封，data = {text, model, provider, temperature, topP, maxTokens, elapsedMs}
+
+    【2026-12-17】此前只读 maxTokens：界面上的 temperature / top_p 滑块在默认
+    「云枢默认 LLM」路径下完全不生效。现在三项都校验后交给 LLMService.chat；
+    top_p 走 OpenAI SDK 的 extra_body 透传。model 省略时用服务端 .env 当前模型。
     """
     from flask import request as _rq
     from agent.api_envelope import ok as _ok
@@ -3558,6 +3562,39 @@ def api_prompt_lab_llm_preview():
     if not prompt.strip():
         return _ok({"text": ""}, message="缺少 prompt", status=400)
     try:
+        _raw_temperature = data.get("temperature", 0.7)
+        if isinstance(_raw_temperature, bool):
+            raise ValueError
+        _temperature = float(_raw_temperature)
+        if not (0.0 <= _temperature <= 2.0):
+            raise ValueError
+    except (TypeError, ValueError):
+        return _ok({"text": ""}, message="temperature 必须是 0–2 之间的数字", status=400)
+    _raw_top_p = data.get("topP", data.get("top_p"))
+    if _raw_top_p is None:
+        _top_p = None
+    else:
+        try:
+            if isinstance(_raw_top_p, bool):
+                raise ValueError
+            _top_p = float(_raw_top_p)
+            if not (0.0 <= _top_p <= 1.0):
+                raise ValueError
+        except (TypeError, ValueError):
+            return _ok({"text": ""}, message="topP 必须是 0–1 之间的数字", status=400)
+    try:
+        _raw_max_tokens = data.get("maxTokens")
+        if _raw_max_tokens is None or _raw_max_tokens == "":
+            _max_tokens = 1024
+        elif isinstance(_raw_max_tokens, bool):
+            raise ValueError
+        else:
+            _max_tokens = int(_raw_max_tokens)
+        if not (1 <= _max_tokens <= 32768):
+            raise ValueError
+    except (TypeError, ValueError):
+        return _ok({"text": ""}, message="maxTokens 必须是 1–32768 之间的整数", status=400)
+    try:
         from memory.llm_service import LLMService
         _provider = os.environ.get("LLM_PROVIDER", "deepseek").strip().lower()
         _api_key = os.environ.get("LLM_API_KEY", "") or os.environ.get("DEEPSEEK_API_KEY", "")
@@ -3566,10 +3603,18 @@ def api_prompt_lab_llm_preview():
                      or os.environ.get("DEEPSEEK_BASE_URL", ""))
         _svc = LLMService(provider=_provider, api_key=_api_key, model=_model,
                           base_url=_base_url or "")
+        _started = time.perf_counter()
+        # top_p 是 OpenAI 兼容请求体的顶层字段；LLMService.chat 没有单独形参，用它既有的 extra_body 口透传。
+        _extra_body = {"top_p": _top_p} if _top_p is not None else None
         _text = _svc.chat([{"role": "user", "content": prompt}],
                           system_prompt=system_prompt,
-                          max_tokens=int(data.get("maxTokens") or 1024))
-        return _ok({"text": _text or "", "model": _model, "provider": _provider})
+                          max_tokens=_max_tokens,
+                          temperature=_temperature,
+                          extra_body=_extra_body)
+        _elapsed_ms = int(round((time.perf_counter() - _started) * 1000))
+        return _ok({"text": _text or "", "model": _model, "provider": _provider,
+                    "temperature": _temperature, "topP": _top_p,
+                    "maxTokens": _max_tokens, "elapsedMs": _elapsed_ms})
     except Exception as _e:  # noqa: BLE001 代理失败如实回报，前端据此给出可读错误
         _log.error("[prompt-lab][llm-preview] 代理调用失败: %s", _e)
         # 【C-6】message 会原样进响应信封；原文只进上面的 logger.error。

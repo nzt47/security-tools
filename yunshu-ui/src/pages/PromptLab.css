@@ -28,7 +28,7 @@
 }
 
 /**
- * PromptLab · 提示词影响因素实验室 样式
+ * PromptLab · 提示词影响因素 样式
  * ------------------------------------------------
  * 复用工作台主题变量（--wb-*），独立作用域 .pl- 前缀，避免污染其他模块。
  * 布局：顶栏 + 筛选条 + 主体（因素区 / 身份提示词区 / 右粘性预览区，因素一行一张卡），
@@ -511,21 +511,6 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-}
-
-/* ── 雷达图 ── */
-.pl-radar {
-  display: block;
-  margin: 0 auto;
-}
-.pl-radar-label {
-  fill: var(--wb-text-dim);
-  font-size: var(--text-caption);
-}
-.pl-radar-value {
-  fill: color-mix(in srgb, var(--color-primary) 55%, white);
-  font-size: var(--text-caption);
-  font-family: var(--wb-mono);
 }
 
 /* ── 导出 ── */
@@ -1190,4 +1175,3 @@ html.light {
   --pl-shadow: rgb(15 23 42 / 0.18);
   --pl-tool-accent: #7c3aed;
 }
-

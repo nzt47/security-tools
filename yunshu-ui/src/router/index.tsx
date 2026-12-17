@@ -5,7 +5,7 @@
  *   /                  → 重定向统一工作台 /workbench（保留 '/' 空地址兜底）
  *   /workbench         → 云枢统一工作台（唯一主入口：Mosaic 导航 + 主内容区；
  *                        系统管理 / 数据导出等全部收敛到「系统管理」栏目，见 workbench/hubNav.tsx）
- *   /prompt-lab        → 提示词影响因素实验室（公开）
+ *   /prompt-lab        → 提示词影响因素（公开）
  *   /login             → 登录页（LoginLayout 空白布局）
  *   /profile           → 登录流程测试页（保留原行为）
  *   /403               → 无权限页（保留原行为，手输 URL 可访问）

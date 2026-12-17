@@ -3,7 +3,7 @@
  * ------------------------------------------------
  * 布局：顶栏（标题 + 模块 Tab 条）+ 【影响因素 Tab：分类筛选 → 因素列 + 生成的提示词/试跑】
  *      / 身份提示词 Tab（分节配置 + 最终注入文本）/ LLM 通信监控 Tab（全宽）
- * 功能：6 类因素调节（滑块/下拉/文本/开关）、实时预览（真实模型试跑 + Token/雷达/导出）、
+ * 功能：3 类因素调节（提示词内容 / 模型参数 / 人格风格）、实时预览（真实模型试跑 + 读数/Token/导出）、
  *       分类筛选、自定义因素添加/删除、JSON/CSV 导出。
  *
  * 【2026-11-15 拆 Tab】Owner：「把 身份提示词 及身份提示词变化产生的实时预览拆成一个 TAB」
@@ -18,8 +18,8 @@
  * 页面只剩「分节配置 → 最终注入文本」两层（现各自在身份提示词 Tab 里）。存量用户存过 'system-prompt' Tab 的，
  * readSavedTab() 会把它归一到 'factors'（否则刷新后落在一个不存在的 Tab 上）。
  *
- * 【2026-11-15 人格并进因素（§11.124 D-2 轻量版）】人格 6 维从独立 Tab 复制一份到因素里
- * （Tab 保留）：滑块直接写 /api/personality（防抖 400ms，见 personalityFactors.ts）。
+ * 【2026-12-17 全面重构】只保留会影响本页试跑的因素；人格 6 维只进试跑提示词
+ * （不再是 persona 节/线上人格）。旧 /api/personality 存档仍同步，但没有任何线上消费者。
  *
  * 【深度合并（身份提示词 + LLM 通信并入）】
  *   - 「系统提示词」区不再本地沙箱：由 useIdentityPrompt 直接编辑后端
@@ -29,7 +29,7 @@
  *     实验室」并列为一个 Tab（req：从最后位置移至主内容区，TAB 形式并列展示）。
  *   - 顶栏不再提供「返回工作台」按钮（工作台内导航由左侧导航树负责）。
  *
- * 子组件拆分见 prompt-lab/ 目录：RadarChart / FactorControl / FactorCard /
+ * 子组件拆分见 prompt-lab/ 目录：FactorControl / FactorCard /
  * CustomFactorForm / PreviewPanel / IdentityPromptPanel / LlmMonitorPanel。
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -43,11 +43,11 @@ import {
   CATEGORIES,
   allFactors,
   buildPrompt,
+  estimateTokens,
   exportCsv,
   exportJson,
   factorsOfCategory,
   numOf,
-  radarData,
   requestLlmPreview,
   requestBackendLlmPreview,
   usageReport,
@@ -55,7 +55,7 @@ import {
 import type { FactorCategory, FactorValue } from '../../lib/promptFactorTypes';
 import FactorCard from './FactorCard';
 import CustomFactorForm from './CustomFactorForm';
-import PreviewPanel from './PreviewPanel';
+import PreviewPanel, { type TrialMeta } from './PreviewPanel';
 import IdentityPromptPanel, { toIdentityPromptPanelProps } from './IdentityPromptPanel';
 import { readPromptLabDeepLink } from './deepLink';
 import LlmMonitorPanel from './LlmMonitorPanel';
@@ -81,7 +81,7 @@ type Filter = 'all' | FactorCategory;
 type LabTab = 'factors' | 'identity' | 'llm-monitor';
 
 const LAB_TABS: { id: LabTab; label: string; icon: typeof FlaskConical; hint: string }[] = [
-  { id: 'factors', label: '提示词影响因素实验室', icon: FlaskConical, hint: '6 类因素（含人格与预设）调节 → 生成的提示词实时可见 + 试跑/评估/Token/导出' },
+  { id: 'factors', label: '提示词影响因素', icon: FlaskConical, hint: '只影响本页试跑：调提示词内容、模型参数与人格风格 → 看生成的 user 消息、真实试跑读数、Token 估算、导出' },
   // 【2026-11-15 Owner】「把 身份提示词 及身份提示词变化产生的 实时预览拆成一个 TAB」
   { id: 'identity', label: '身份提示词', icon: FileText, hint: '分节配置（每个开关就是一节组装）+ 它组装出来的最终注入文本（实时）' },
   { id: 'llm-monitor', label: 'LLM 通信监控', icon: Radio, hint: '每次 LLM 调用的完整收发内容（折叠展开）+ Token 统计' },
@@ -152,6 +152,7 @@ export default function PromptLab() {
   const [llmOutput, setLlmOutput] = useState<string | null>(null);
   const [llmError, setLlmError] = useState<string | null>(null);
   const [llmLoading, setLlmLoading] = useState(false);
+  const [trialMeta, setTrialMeta] = useState<TrialMeta | null>(null);
 
   useEffect(() => {
     try {
@@ -174,11 +175,9 @@ export default function PromptLab() {
 
   const defs = useMemo(() => allFactors(customFactors), [customFactors]);
 
-  const prompt = useMemo(() => buildPrompt(values), [values]);
-  const radar = useMemo(() => radarData(values), [values]);
+  // 自定义因素必须一起传：旧版只把 values 给 buildPrompt ⇒ 自定义因素从未进过提示词。
+  const prompt = useMemo(() => buildPrompt(values, customFactors), [values, customFactors]);
   const systemPrompt = identity.template;
-  // 人格那 6 维参数是否真的进了提示词：由身份提示词的 persona 节说了算（见人格分类的黄条）
-  const personaEmitted = identity.rows.some((r) => r.key === 'persona' && r.emitted);
   const token = useMemo(
     () => usageReport(systemPrompt, prompt, llm.contextWindow),
     [systemPrompt, prompt, llm.contextWindow],
@@ -190,45 +189,52 @@ export default function PromptLab() {
   );
 
   /**
-   * 人格黄条上的「去分节配置」：切到「身份提示词」Tab 并高亮 persona 节。
-   * 【2026-11-15 拆 Tab 后】分节配置不再与因素同屏，故这里是切 Tab 而不是滚动。
-   */
-  const focusPersonaRow = () => {
-    setFocusRowKey('persona');
-    setTab('identity');
-  };
-
-  /**
    * 人格 6 维的后端同步状态（一行小字，如实说现在是"后端值"还是"还没读到"）。
    * 【2026-11-15 删除人格 Tab 后】预设/重置也在这里，故状态里要能看出"正在应用预设"。
    */
   const personalityStatus = personality.loading
-    ? '正在读取后端人格参数…'
+    ? '正在读取旧人格存档…'
     : personality.error
       ? personality.error
       : personality.applying
         ? '正在应用人格预设…'
         : personality.saving
-          ? '正在写入 /api/personality…'
+          ? '正在写入旧人格存档 /api/personality…'
           : personality.syncedAt !== null
-            ? `已写入 /api/personality（档位 ${personality.profile || 'custom'}）`
-            : `已载入后端参数（档位 ${personality.profile || '未知'}）· 拖动后自动写回，停手 400ms 发一次`;
+            ? `已写入旧人格存档 /api/personality（档位 ${personality.profile || 'custom'}）；该存档当前无线上消费者`
+            : `已载入旧人格存档（档位 ${personality.profile || '未知'}）· 拖动会写回存档；这些值只进入试跑提示词`;
+
+  // 修改模型/接口设置后，上一条回答也不再对应当前请求，清掉旧结果与读数。
+  useEffect(() => {
+    setLlmOutput(null);
+    setTrialMeta(null);
+  }, [llm.useBackend, llm.endpoint, llm.apiKey, llm.model]);
 
   const runLlm = async () => {
     if (!llm.useBackend && !llm.endpoint.trim()) {
       setLlmError('先勾选「用云枢默认 LLM」（推荐），或在「高级：改用自己填的接口」里填 Endpoint。');
       return;
     }
+    if (!llm.useBackend && !llm.model.trim()) {
+      setLlmError('自定义接口需要填写模型名。');
+      return;
+    }
     setLlmLoading(true);
     setLlmError(null);
+    setTrialMeta(null);
+    const startedAt = Date.now();
+    const temperature = numOf(values, 'temperature');
+    const topP = numOf(values, 'top_p');
+    const maxTokens = numOf(values, 'max_tokens');
     // 【2026-10-14 修 404】默认走后端代理（用 .env 已配置的 LLM），
     // 只有用户显式取消勾选时才直连自带的 OpenAI 兼容地址。
     const res = llm.useBackend
       ? await requestBackendLlmPreview({
           systemPrompt,
           prompt,
-          model: llm.model,
-          maxTokens: numOf(values, 'max_tokens'),
+          maxTokens,
+          temperature,
+          topP,
         })
       : await requestLlmPreview({
           endpoint: llm.endpoint.trim(),
@@ -236,22 +242,32 @@ export default function PromptLab() {
           model: llm.model,
           systemPrompt,
           prompt,
-          temperature: numOf(values, 'temperature'),
-          topP: numOf(values, 'top_p'),
-          maxTokens: numOf(values, 'max_tokens'),
+          temperature,
+          topP,
+          maxTokens,
         });
+    const elapsedMs = Math.max(0, Date.now() - startedAt);
     setLlmLoading(false);
     if (res.ok === true) {
       setLlmOutput(res.text);
       setLlmError(null);
+      setTrialMeta({
+        elapsedMs,
+        model: res.model || (llm.useBackend ? '后端未回报' : llm.model),
+        provider: res.provider || (llm.useBackend ? '' : '自定义 OpenAI 兼容接口'),
+        outputChars: res.text.length,
+        outputTokensEstimate: estimateTokens(res.text),
+      });
     } else {
       setLlmError(res.error);
+      setTrialMeta(null);
     }
   };
 
   const onValueChange = (id: string, v: FactorValue) => {
     setValue(id, v);
     setLlmOutput(null); // 参数变化后旧的模型回答失效（避免拿旧答案对照新参数）
+    setTrialMeta(null);
   };
 
   const exportWith = (kind: 'json' | 'csv') => {
@@ -319,6 +335,15 @@ export default function PromptLab() {
             ))}
           </nav>
 
+          <div className="pl-warn-strip pl-warn-strip-narrow mx-4" role="note" aria-label="作用范围">
+            <TriangleAlert size={13} aria-hidden />
+            <span>
+              <strong>作用范围：只影响本页「跑一次看效果」。</strong>
+              试跑是一次独立请求：不带线上会话历史、工具或工作记忆，也不改线上对话的身份提示词、模型、推理等级或工具。
+              线上系统提示词请在「身份提示词」Tab 维护。
+            </span>
+          </div>
+
           {/* 三列宽度由 Owner 拖定（两条拖拽条，松手即写 localStorage）：
               宽度用 CSS 变量下发给 .pl-factors / .pl-identity-col，正文列仍是 flex:1 吃剩余，
               因此窄屏（≤1300 纵向堆叠）的媒体查询可以直接把它们复位成满宽。 */}
@@ -349,25 +374,11 @@ export default function PromptLab() {
                     {cat.label}
                   </SectionTitle>
                   <p className="pl-category-desc">{cat.desc}</p>
-                  {/* 人格分类：视图如实（§11.123 K-2）—— 调了写后端，但进不进提示词由 persona 节决定 */}
+                  {/* 人格 6 维现在只进试跑提示词；仍保留对旧 /api/personality 存档的同步（兼容既有设置）。 */}
                   {cat.id === 'personality' && (
                     <>
-                      {!personaEmitted && (
-                        // 这里在 300px 窄列里，故用 pl-warn-strip-narrow（可换行、按钮独占一行），
-                        // 文案也短 —— 分节配置在「身份提示词」Tab 里，点按钮直接过去。
-                        <div className="pl-warn-strip pl-warn-strip-narrow" role="status">
-                          <TriangleAlert size={13} />
-                          <span>
-                            <strong>现在调不会进提示词</strong>：persona 节是关的（约 1500 tok），
-                            拖动只写后端 <code>/api/personality</code>。
-                          </span>
-                          <Button type="button" variant="default" size="sm" onClick={focusPersonaRow}>
-                            去「身份提示词」打开
-                          </Button>
-                        </div>
-                      )}
                       {/* 预设人格 + 重置：原本在「人格」Tab 的 PageHeader 与预设卡里，
-                          Tab 删除后搬到这里（能力不能跟着 Tab 一起消失）。 */}
+                          Tab 删除后搬到这里。现在它们同样只用于试跑风格。 */}
                       {Object.keys(personality.profiles).length > 0 && (
                         <div className="pl-preset-row" role="group" aria-label="人格预设">
                           {Object.entries(personality.profiles).map(([key, preset]) => (
@@ -433,7 +444,8 @@ export default function PromptLab() {
               part="factors"
               systemPrompt={systemPrompt}
               prompt={prompt}
-              radar={radar}
+              requestSummary={`temperature=${numOf(values, 'temperature').toFixed(1)} · top_p=${numOf(values, 'top_p').toFixed(2)} · max_tokens=${numOf(values, 'max_tokens')}`}
+              trialMeta={trialMeta}
               token={token}
               llmOutput={llmOutput}
               llmError={llmError}
@@ -482,7 +494,6 @@ export default function PromptLab() {
             systemPrompt={systemPrompt}
             highlightSnippet={focusRowKey ? identity.rows.find((r) => r.key === focusRowKey)?.emitText : null}
             prompt={prompt}
-            radar={radar}
             token={token}
             llmOutput={llmOutput}
             llmError={llmError}

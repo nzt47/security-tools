@@ -47,9 +47,9 @@ interface PromptLabState {
   setLlm: (patch: Partial<LlmConfig>) => void;
 }
 
-/** 反序列化校验：values 仅保留已知因素 id 且值类型匹配 */
-function sanitizeValues(raw: unknown): Record<string, FactorValue> {
-  const defs = allFactors([]); // 默认因素作为 id 白名单
+/** 反序列化校验：values 仅保留当前默认/自定义因素 id 且值类型匹配 */
+function sanitizeValues(raw: unknown, customFactors: PromptFactorDef[]): Record<string, FactorValue> {
+  const defs = allFactors(customFactors);
   const known = new Map(defs.map((d) => [d.id, d]));
   const out: Record<string, FactorValue> = {};
   if (raw && typeof raw === 'object') {
@@ -68,6 +68,9 @@ function sanitizeValues(raw: unknown): Record<string, FactorValue> {
   return out;
 }
 
+/** 旧分类（2026-12-17 重构前）迁移到 prompt；自定义因素现在统一进试跑提示词 */
+const LEGACY_CUSTOM_CATEGORIES = new Set(['structure', 'language', 'context', 'evaluation']);
+
 /** 反序列化校验：自定义因素必须是合法结构 */
 function sanitizeCustomFactors(raw: unknown): PromptFactorDef[] {
   if (!Array.isArray(raw)) return [];
@@ -75,16 +78,26 @@ function sanitizeCustomFactors(raw: unknown): PromptFactorDef[] {
   // 时漏改就会把该分类下的自定义因素静默丢掉（脏数据回退不报错，最难查）。
   const cats: FactorCategory[] = CATEGORIES.map((c) => c.id);
   const ctrls: FactorControl[] = ['slider', 'select', 'text', 'toggle'];
-  return raw.filter(
-    (f): f is PromptFactorDef =>
-      !!f &&
-      typeof f === 'object' &&
-      typeof (f as PromptFactorDef).id === 'string' &&
-      typeof (f as PromptFactorDef).name === 'string' &&
-      typeof (f as PromptFactorDef).desc === 'string' &&
-      cats.includes((f as PromptFactorDef).category) &&
-      ctrls.includes((f as PromptFactorDef).control),
-  );
+  return raw
+    .filter((f): f is PromptFactorDef => {
+      if (
+        !f ||
+        typeof f !== 'object' ||
+        typeof (f as PromptFactorDef).id !== 'string' ||
+        typeof (f as PromptFactorDef).name !== 'string' ||
+        typeof (f as PromptFactorDef).desc !== 'string' ||
+        !ctrls.includes((f as PromptFactorDef).control)
+      ) return false
+      const cat = String((f as PromptFactorDef).category)
+      return cats.includes(cat as FactorCategory) || LEGACY_CUSTOM_CATEGORIES.has(cat)
+    })
+    .map((f) => {
+      const rawCat = String((f as PromptFactorDef).category)
+      const category: FactorCategory = cats.includes(rawCat as FactorCategory)
+        ? (rawCat as FactorCategory)
+        : 'prompt'
+      return { ...f, category, custom: true }
+    })
 }
 
 /** 反序列化校验：LLM 配置 */
@@ -133,7 +146,13 @@ export const usePromptLabStore = create<PromptLabState>()(
           return { customFactors, values };
         }),
 
-      resetValues: () => set({ values: { ...DEFAULT_VALUES } }),
+      resetValues: () =>
+        set((s) => ({
+          values: {
+            ...DEFAULT_VALUES,
+            ...Object.fromEntries(s.customFactors.map((f) => [f.id, f.defaultValue])),
+          },
+        })),
 
       setLlm: (patch) =>
         set((s) => ({ llm: { ...s.llm, ...patch } })),
@@ -151,10 +170,11 @@ export const usePromptLabStore = create<PromptLabState>()(
         const saved = persisted as Partial<
           Pick<PromptLabState, 'values' | 'customFactors' | 'llm'>
         >;
+        const customFactors = sanitizeCustomFactors(saved.customFactors)
         return {
           ...current,
-          values: { ...DEFAULT_VALUES, ...sanitizeValues(saved.values) },
-          customFactors: sanitizeCustomFactors(saved.customFactors),
+          values: { ...DEFAULT_VALUES, ...sanitizeValues(saved.values, customFactors) },
+          customFactors,
           llm: sanitizeLlm(saved.llm),
         };
       },

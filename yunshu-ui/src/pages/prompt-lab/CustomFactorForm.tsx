@@ -5,8 +5,7 @@
 import { useState } from 'react';
 import { Button, Input, Select, Textarea } from '@/components/ui';
 import { usePromptLabStore } from '../../stores/usePromptLabStore';
-import { CATEGORIES } from '../../lib/promptFactors';
-import type { FactorCategory, FactorControl, PromptFactorDef } from '../../lib/promptFactorTypes';
+import type { FactorControl, PromptFactorDef } from '../../lib/promptFactorTypes';
 
 interface CustomFactorFormProps {
   onClose: () => void;
@@ -15,7 +14,6 @@ interface CustomFactorFormProps {
 export default function CustomFactorForm({ onClose }: CustomFactorFormProps) {
   const addCustomFactor = usePromptLabStore((s) => s.addCustomFactor);
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<FactorCategory>('structure');
   const [control, setControl] = useState<FactorControl>('slider');
   const [min, setMin] = useState('0');
   const [max, setMax] = useState('100');
@@ -30,7 +28,8 @@ export default function CustomFactorForm({ onClose }: CustomFactorFormProps) {
     if (!name.trim()) return;
     const def: PromptFactorDef = {
       id: `custom-${Date.now()}`,
-      category,
+      // 自定义因素统一归属「提示词内容」：会以「自定义补充」段真正写进试跑 user 消息
+      category: 'prompt',
       name: name.trim(),
       desc: desc.trim() || '用户自定义因素',
       control,
@@ -61,26 +60,17 @@ export default function CustomFactorForm({ onClose }: CustomFactorFormProps) {
     <div className="pl-modal-mask" onClick={onClose}>
       <div className="pl-modal" onClick={(e) => e.stopPropagation()}>
         <h2 className="pl-modal-title text-title">添加自定义因素</h2>
+        <p className="pl-export-hint">
+          自定义因素会以「名称：当前值」追加到<b>试跑的 user 消息</b>；不改变线上对话，也不会变成模型请求参数。
+        </p>
         <label className="pl-field">
           <span>名称 *</span>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：输出语言风格" size="sm" />
         </label>
-        <div className="pl-modal-grid">
-          <label className="pl-field">
-            <span>分类</span>
-            <Select
-              value={category}
-              onChange={(v) => setCategory(v as FactorCategory)}
-              size="sm"
-              hidePlaceholder
-              options={CATEGORIES.map((c) => ({ label: c.label, value: c.id }))}
-            />
-          </label>
-          <label className="pl-field">
-            <span>控件类型</span>
-            <Select value={control} onChange={(v) => setControl(v as FactorControl)} size="sm" hidePlaceholder options={[{ label: '滑块', value: 'slider' }, { label: '下拉', value: 'select' }, { label: '文本输入', value: 'text' }, { label: '开关', value: 'toggle' }]} />
-          </label>
-        </div>
+        <label className="pl-field">
+          <span>控件类型</span>
+          <Select value={control} onChange={(v) => setControl(v as FactorControl)} size="sm" hidePlaceholder options={[{ label: '滑块', value: 'slider' }, { label: '下拉', value: 'select' }, { label: '文本输入', value: 'text' }, { label: '开关', value: 'toggle' }]} />
+        </label>
         {control === 'slider' && (
           <div className="pl-modal-grid">
             <label className="pl-field"><span>最小值</span><Input value={min} onChange={(e) => setMin(e.target.value)} size="sm" /></label>

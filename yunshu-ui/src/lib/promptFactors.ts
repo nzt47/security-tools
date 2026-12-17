@@ -1,16 +1,17 @@
 /**
- * 提示词影响因素 · 数据模型 / 默认因素 / 提示词构建与 LLM 试跑
+ * 提示词影响因素 · 数据模型 / 默认因素 / 试跑提示词构建
  * ------------------------------------------------
- * 设计约束（不易）：
- *  - 因素定义（def）与"当前值"分离：def 描述"有什么因素、怎么调节"，
- *    当前值由 usePromptLabStore 持久化。默认因素不可改，仅可调值。
- *  - 因素 id 是持久化锚点（LocalStorage 键值），改名/删号即丢配置。
- *  - 所有纯数据，无 React 依赖，便于单测与导出。
+ * 2026-12-17 全面重构（Owner 拍板）：
+ *  - 只保留真正作用于「本页一次试跑」的因素：提示词内容、模型请求参数、6 维人格风格。
+ *  - 人格 6 维不再冒充线上生效：它们只被渲染进试跑提示词（见 personalityStyleText），
+ *    不和已经删除的 persona 节挂钩。旧 /api/personality 存档同步仍在页面层保留。
+ *  - 原 clarity / context_completeness / task_clarity / word_precision / sentence_complexity
+ *    / history_len / relevance / creativity / accuracy 全部移除：它们只改自评分显示或不进请求。
+ *  - 自定义因素现在会被 buildPrompt 真正追加为「自定义补充」段（旧版本只是存着和导出）。
  *
- * 深度合并说明（系统提示词不再本地沙箱化）：
- *  - 提示词实验室注入预览/真实输出的 system message = 后端「身份提示词」
- *    配置生成的模板（见 identityPrompt.ts），本地不再维护独立 7 段组件。
- *  - 因此本文件只保留因素引擎与 token 估算；模板文本由上游传入。
+ * 设计约束（不易）：
+ *  - 默认因素 id 是 localStorage 的持久化锚点，保留不变。
+ *  - 所有纯数据，无 React 依赖，便于单测与导出。
  */
 import type { FactorCategory, PromptFactorDef, FactorValue } from './promptFactorTypes';
 import { postEnvelope } from '@/api/envelope';
@@ -18,27 +19,37 @@ import { PROMPT_LAB_LLM_PREVIEW } from '@/api/endpoints';
 
 export type { FactorCategory, PromptFactorDef, FactorValue };
 
-/** 五大分类元数据：id 为锚点，label 用于界面展示 */
+/** 三类因素：每一类都在界面上明确写出作用范围 */
 export const CATEGORIES: { id: FactorCategory; label: string; short: string; desc: string; color: string }[] = [
-  { id: 'structure', label: '提示词结构要素', short: '结构', desc: '提示词的骨架与组织方式', color: '#22d3ee' },
-  { id: 'language', label: '语言表达特征', short: '语言', desc: '措辞、句式与术语的风格', color: '#a78bfa' },
-  { id: 'context', label: '上下文参数控制', short: '上下文', desc: '对话历史、角色与背景注入', color: '#fbbf24' },
-  { id: 'model', label: '模型参数调节', short: '模型', desc: '采样与输出长度等生成控制', color: '#34d399' },
-  { id: 'evaluation', label: '效果评估指标', short: '评估', desc: '对输出质量的多维量化评估', color: '#f87171' },
-  // 【2026-11-15】人格并进因素（§11.124 D-2 轻量版）：6 个 0–1 滑块直接写
-  // POST /api/personality/params（防抖 400ms）。与其它分类的区别写在 desc 里：
-  // 它不是"这一份预览提示词"的参数，而是后端的人格档位，只有 persona 节启用才进提示词。
   {
-    id: 'personality', label: '人格（云枢的语气体征）', short: '人格',
-    desc: '这 6 维直接写后端 /api/personality（不是本页预览参数）；只有系统提示词的 persona 节启用时，它们才会被渲染进提示词',
+    id: 'prompt',
+    label: '提示词内容',
+    short: '提示词',
+    desc: '以下文字会进入本次试跑的 user 消息；不会改线上对话的身份提示词。',
+    color: '#22d3ee',
+  },
+  {
+    id: 'model',
+    label: '模型参数',
+    short: '模型',
+    desc: '以下参数会随本次试跑请求发送；不改线上会话的模型、推理等级与上下文策略。',
+    color: '#34d399',
+  },
+  {
+    id: 'personality',
+    label: '人格风格（仅试跑）',
+    short: '人格',
+    desc: '6 维会渲染为试跑提示词里的「表达风格」段；不进入线上身份提示词。数值也同步写入旧 /api/personality 存档（目前无线上消费者）。',
     color: '#e879f9',
   },
 ];
 
+/** 开启「背景信息注入」时进入试跑提示词的固定背景段 */
+export const BACKGROUND_INJECTION_TEXT = '请基于本项目的技术背景回答，聚焦可落地的建议。';
+
 /**
- * 人格 6 维 —— 后端 /api/personality 的 `dimensions` 原样搬来（key/label/left/right 逐字对齐，
- * 默认值取后端 `_default().custom_params`）。这里是「因素 id ↔ 后端键」的**唯一一份**映射：
- * 界面文案、默认值、以及 personalityParamsOf() 的收发都用它，避免两处各写一遍走样。
+ * 人格 6 维 —— 沿用后端 dimensions 的 key/label/left/right 与默认值（持久化 id 为 personality.<key>）。
+ * 现在它们的唯一生效路径：buildPrompt → 「表达风格」段 → 本次试跑 user 消息。
  */
 export const PERSONALITY_DIMENSIONS: {
   key: string;
@@ -48,15 +59,15 @@ export const PERSONALITY_DIMENSIONS: {
   defaultValue: number;
   desc: string;
 }[] = [
-  { key: 'tone', label: '语气', left: '正式', right: '随意', defaultValue: 0.6, desc: '措辞的正式程度。左端拘谨克制，右端松弛口语。' },
+  { key: 'tone', label: '语气', left: '正式', right: '随意', defaultValue: 0.6, desc: '措辞的正式程度。左端正式克制，右端轻松口语。' },
   { key: 'emotion', label: '情感', left: '克制', right: '丰富', defaultValue: 0.7, desc: '情绪表达的多寡。左端只讲事实，右端会表达感受。' },
-  { key: 'conciseness', label: '简练', left: '详细', right: '简洁', defaultValue: 0.4, desc: '回答的详略。左端展开推演，右端先给结论。' },
-  { key: 'initiative', label: '主动', left: '被动', right: '主动', defaultValue: 0.5, desc: '是否主动补充/推进。左端问什么答什么，右端会接着追问。' },
-  { key: 'humor', label: '幽默', left: '严肃', right: '幽默', defaultValue: 0.3, desc: '开玩笑的密度。左端一本正经，右端会玩梗。' },
+  { key: 'conciseness', label: '简练', left: '详细', right: '简洁', defaultValue: 0.4, desc: '回答的详略。左端展开说明，右端先给结论。' },
+  { key: 'initiative', label: '主动', left: '被动', right: '主动', defaultValue: 0.5, desc: '是否主动补充或推进。左端问什么答什么，右端会接着给下一步。' },
+  { key: 'humor', label: '幽默', left: '严肃', right: '幽默', defaultValue: 0.3, desc: '幽默的密度。左端一本正经，右端可以玩梗。' },
   { key: 'empathy', label: '同理心', left: '理性', right: '感性', defaultValue: 0.8, desc: '回应的落脚点。左端先分析，右端先接住情绪。' },
 ];
 
-/** 人格维度的因素 id（`personality.<后端键>`）；持久化锚点，勿改 */
+/** 人格维度的因素 id（持久化锚点，勿改） */
 export const PERSONALITY_FACTOR_IDS: string[] = PERSONALITY_DIMENSIONS.map((d) => 'personality.' + d.key);
 
 /** 人格 6 维的因素定义（category='personality'） */
@@ -64,7 +75,7 @@ const PERSONALITY_FACTORS: PromptFactorDef[] = PERSONALITY_DIMENSIONS.map((d) =>
   id: 'personality.' + d.key,
   category: 'personality',
   name: d.label,
-  desc: d.desc,
+  desc: d.desc + ' 只影响试跑提示词的表达风格段。',
   control: 'slider',
   min: 0,
   max: 1,
@@ -75,38 +86,38 @@ const PERSONALITY_FACTORS: PromptFactorDef[] = PERSONALITY_DIMENSIONS.map((d) =>
   defaultValue: d.defaultValue,
 }));
 
-/** 默认因素（唯一 id，值为锚点，勿随意修改 id） */
+/** 术语密度的三档会各自生成一句写进试跑提示词的表达要求（不再是摆设下拉） */
+const TERMINOLOGY_INSTRUCTIONS: Record<string, string> = {
+  none: '避免专业术语；必须使用时给出通俗解释。',
+  moderate: '可以使用领域术语，首次出现时用一句话解释。',
+  heavy: '使用准确的领域术语，保持专业表达。',
+};
+
+/**
+ * 默认因素（唯一 id，值为持久化锚点，勿随意修改 id）。
+ * 2026-12-17：只保留在试跑里有实际路由的 13 项（4 个提示词内容 + 3 个模型参数 + 6 个人格）。
+ */
 export const DEFAULT_FACTORS: PromptFactorDef[] = [
-  // ── 1. 提示词结构要素 ──
+  // ── 1. 提示词内容（强制要求：每一项都必须改变 buildPrompt 的输出） ──
   {
-    id: 'clarity', category: 'structure', name: '指令明确性', control: 'slider',
-    desc: '指令措辞是否明确、无歧义。分数越高，模型越不容易偏离任务意图。',
-    min: 0, max: 100, step: 1, unit: '分', defaultValue: 70,
+    id: 'role_setting', category: 'prompt', name: '角色设定', control: 'text',
+    desc: '会写进试跑 user 消息的「角色」段；不是线上身份提示词。',
+    placeholder: '例如：你是一位资深技术顾问', defaultValue: '你是一位资深技术顾问',
   },
   {
-    id: 'context_completeness', category: 'structure', name: '上下文完整性', control: 'slider',
-    desc: '提示词是否包含完成任务所需的全部背景。缺失信息会导致模型猜测补全。',
-    min: 0, max: 100, step: 1, unit: '分', defaultValue: 60,
+    id: 'task_instruction', category: 'prompt', name: '任务指令', control: 'text',
+    desc: '会写进试跑 user 消息的「任务」段。说清这次要让模型做什么；试跑不带线上会话历史。',
+    placeholder: '例如：请用三步说明如何排查接口超时',
+    defaultValue: '请完成用户提出的任务，并给出可执行的结论。',
   },
   {
-    id: 'task_clarity', category: 'structure', name: '任务描述清晰度', control: 'slider',
-    desc: '输出目标、边界与验收标准的清晰程度。',
-    min: 0, max: 100, step: 1, unit: '分', defaultValue: 75,
-  },
-  // ── 2. 语言表达特征 ──
-  {
-    id: 'word_precision', category: 'language', name: '用词精准度', control: 'slider',
-    desc: '词汇是否精确传达语义。精准的用词可减少模型的字面理解偏差。',
-    min: 0, max: 100, step: 1, unit: '分', defaultValue: 65,
+    id: 'background_inject', category: 'prompt', name: '背景信息注入', control: 'toggle',
+    desc: '开启时会把固定背景段写进试跑提示词：' + BACKGROUND_INJECTION_TEXT,
+    defaultValue: true,
   },
   {
-    id: 'sentence_complexity', category: 'language', name: '句式复杂度', control: 'slider',
-    desc: '低分=短句直白易读；高分=复杂从句，信息密度高但可读性下降。',
-    min: 0, max: 100, step: 1, unit: '分', defaultValue: 50,
-  },
-  {
-    id: 'terminology', category: 'language', name: '专业术语使用', control: 'select',
-    desc: '提示词中专业术语的密度，影响目标领域的专业度与可读性。',
+    id: 'terminology', category: 'prompt', name: '专业术语使用', control: 'select',
+    desc: '所选档位会生成一句表达要求写进试跑提示词：通俗 / 适度 / 专业。',
     options: [
       { value: 'none', label: '不使用（通俗）' },
       { value: 'moderate', label: '适度（混合）' },
@@ -114,55 +125,23 @@ export const DEFAULT_FACTORS: PromptFactorDef[] = [
     ],
     defaultValue: 'moderate',
   },
-  // ── 3. 上下文参数控制 ──
-  {
-    id: 'history_len', category: 'context', name: '历史对话长度', control: 'slider',
-    desc: '携带前几轮对话作为上下文。过长会稀释注意力，过短则丢失线索。',
-    min: 0, max: 50, step: 1, unit: '轮', defaultValue: 10,
-  },
-  {
-    id: 'role_setting', category: 'context', name: '角色设定', control: 'text',
-    desc: '为模型设定扮演的身份，影响语气、立场与知识侧重。',
-    placeholder: '例如：你是一位资深技术顾问', defaultValue: '你是一位资深技术顾问',
-  },
-  {
-    id: 'background_inject', category: 'context', name: '背景信息注入', control: 'toggle',
-    desc: '是否在提示词开头注入项目背景说明（如领域、约束、目标读者）。',
-    defaultValue: true,
-  },
-  // ── 4. 模型参数调节 ──
+  // ── 2. 模型参数（实际请求参数；后端代理与自定义直连都透传） ──
   {
     id: 'temperature', category: 'model', name: '温度系数', control: 'slider',
-    desc: '采样随机性。越低越确定保守，越高越发散创新。',
+    desc: '本次试跑的 temperature 请求参数。越低越确定，越高越发散。',
     min: 0, max: 2, step: 0.1, unit: '', defaultValue: 0.7,
   },
   {
     id: 'top_p', category: 'model', name: 'Top-P', control: 'slider',
-    desc: '核采样：仅从累计概率达 P 的最小词集采样。越小输出越聚焦。',
+    desc: '本次试跑的 top_p 请求参数。核采样越接近 1 候选范围越大。',
     min: 0, max: 1, step: 0.05, unit: '', defaultValue: 0.9,
   },
   {
     id: 'max_tokens', category: 'model', name: '最大输出长度', control: 'slider',
-    desc: '单次生成的最大 token 上限，超出会被截断。',
+    desc: '本次试跑的 max_tokens 请求参数；过小会截断（推理模型还需给思考 token 留量）。',
     min: 512, max: 8192, step: 256, unit: 'tok', defaultValue: 2048,
   },
-  // ── 5. 效果评估指标 ──
-  {
-    id: 'relevance', category: 'evaluation', name: '相关性评分', control: 'slider',
-    desc: '输出与用户诉求的匹配程度（0-100，越高越好）。',
-    min: 0, max: 100, step: 1, unit: '分', defaultValue: 80,
-  },
-  {
-    id: 'creativity', category: 'evaluation', name: '创造性指数', control: 'slider',
-    desc: '输出的新颖与发散程度，与温度/Top-P 强相关。',
-    min: 0, max: 100, step: 1, unit: '分', defaultValue: 60,
-  },
-  {
-    id: 'accuracy', category: 'evaluation', name: '事实准确性', control: 'slider',
-    desc: '输出中事实信息的可靠程度，受上下文完整性影响。',
-    min: 0, max: 100, step: 1, unit: '分', defaultValue: 85,
-  },
-  // ── 6. 人格（后端 /api/personality，定义见上方 PERSONALITY_DIMENSIONS） ──
+  // ── 3. 人格风格（只渲染进试跑提示词） ──
   ...PERSONALITY_FACTORS,
 ];
 
@@ -175,8 +154,8 @@ export const DEFAULT_VALUES: Record<string, FactorValue> = Object.fromEntries(
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 
 /**
- * 从因素值取出人格 6 维参数（`{tone, emotion, conciseness, initiative, humor, empathy}`）。
- * 键名就是后端 dimensions 的 key，可直接作为 POST /api/personality/params 的 params。
+ * 从因素值取出人格 6 维参数（{tone, emotion, conciseness, initiative, humor, empathy}）。
+ * 页面仍用它们读写旧 /api/personality 存档；试跑则由 personalityStyleText 渲染成文本。
  */
 export function personalityParamsOf(values: Record<string, FactorValue>): Record<string, number> {
   const out: Record<string, number> = {};
@@ -185,12 +164,8 @@ export function personalityParamsOf(values: Record<string, FactorValue>): Record
 }
 
 /**
- * 只挑出**真正变了**的键。
- *
- * 【为什么不是整份 6 键提交】后端 update_params() 是 `custom_params.update(params)` 的
- * 合并语义，所以只发改动项就够了。整份提交会在一个真实场景里写坏数据：用户在「人格」
- * Tab 里改了 A，再回到实验室拖 B —— 实验室内存里的 A 还是旧值，整份提交会把 Tab 里的
- * 改动悄悄覆盖回去。只发改动项，最坏也只影响正在拖的那一维。
+ * 只挑出真正变了的键。
+ * 后端 update_params() 是合并语义；只发变动项，避免在其它页面改过后被旧值覆盖。
  */
 export function personalityParamsDiff(
   prev: Record<string, number>,
@@ -221,10 +196,63 @@ export function boolOf(values: Record<string, FactorValue>, id: string): boolean
   return typeof v === 'boolean' ? v : Boolean(DEFAULT_VALUES[id]);
 }
 
+/** 把一个因素的当前值转成显示文本（界面导出与试跑提示词共用的唯一口径） */
+export function displayFactorValue(def: PromptFactorDef, value: FactorValue): string {
+  if (def.control === 'toggle') return value === true ? '开启' : '关闭';
+  if (def.control === 'select') return def.options?.find((o) => o.value === value)?.label ?? String(value);
+  if (typeof value === 'number' && def.unit) return value + def.unit;
+  return String(value);
+}
+
 /**
- * Token 估算（近似，非精确）：CJK 字符约 0.7 token/字，其余按 4 字符/token。
- * 用于实时观察各组件与总提示词的体积，实际消耗以模型计数为准。
+ * 人格 6 维 → 写进试跑 user 消息的「表达风格」段。
+ * 每个值都带精确两位小数与两端语义：任何一维数值改变，都会改变这段文本（因此在试跑里可观测）。
  */
+export function personalityStyleText(values: Record<string, FactorValue>): string {
+  return PERSONALITY_DIMENSIONS.map((d) => {
+    const v = clamp01(numOf(values, 'personality.' + d.key));
+    return '- ' + d.label + '（0 = ' + d.left + '，1 = ' + d.right + '）：' + v.toFixed(2);
+  }).join('\n');
+}
+
+/**
+ * 由当前因素值构建一份可复制/试跑用的 user 消息文本。
+ * customFactors 必须传入：自定义因素会以「名称：值」追加，真正参与本次试跑。
+ */
+export function buildPrompt(
+  values: Record<string, FactorValue>,
+  customFactors: PromptFactorDef[] = [],
+): string {
+  const lines: string[] = ['# 试跑提示词（仅本页使用）'];
+
+  const role = strOf(values, 'role_setting').trim();
+  if (role) lines.push('## 角色\n' + role);
+
+  if (boolOf(values, 'background_inject')) {
+    lines.push('## 背景\n' + BACKGROUND_INJECTION_TEXT);
+  }
+
+  const task = strOf(values, 'task_instruction').trim();
+  if (task) lines.push('## 任务\n' + task);
+
+  const terminology = TERMINOLOGY_INSTRUCTIONS[strOf(values, 'terminology')];
+  if (terminology) lines.push('## 术语要求\n- ' + terminology);
+
+  lines.push('## 表达风格\n' + personalityStyleText(values));
+
+  if (customFactors.length > 0) {
+    const customLines = customFactors.map((def) => {
+      const value = values[def.id] ?? def.defaultValue;
+      const shown = displayFactorValue(def, value).replace(/\s*\n+\s*/g, ' ');
+      return '- ' + def.name + '：' + shown;
+    });
+    lines.push('## 自定义补充\n' + customLines.join('\n'));
+  }
+
+  return lines.join('\n\n');
+}
+
+/** Token 估算（近似，非精确）：CJK 约 0.7 token/字，其余按 4 字符/token。 */
 export function estimateTokens(text: string): number {
   const cjk = (text.match(/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/g) ?? []).length;
   const other = text.length - cjk;
@@ -232,8 +260,8 @@ export function estimateTokens(text: string): number {
 }
 
 /**
- * Token 用量报告（注入 system 文本 + 用户提示词 + 上下文窗口占用）。
- * 输入文本为已知明文（后端模板 / 生成的提示词），直接估算，不做逐节拆分。
+ * Token 估算报告：只覆盖「身份提示词模板原样文本 + 试跑 user 提示词」。
+ * 不含 tools、运行时注入、推理 token 或 cache 命中；不是 provider usage。
  */
 export function usageReport(
   systemText: string,
@@ -263,64 +291,13 @@ export function allFactors(customFactors: PromptFactorDef[]): PromptFactorDef[] 
   return [...DEFAULT_FACTORS, ...customFactors];
 }
 
-/**
- * 由当前因素值构建一份可复制的提示词文本（模拟预览 & 导出的核心产物）。
- */
-export function buildPrompt(values: Record<string, FactorValue>): string {
-  const lines: string[] = [];
-  const role = strOf(values, 'role_setting');
-  const temp = numOf(values, 'temperature');
-  const topP = numOf(values, 'top_p');
-  const maxTok = numOf(values, 'max_tokens');
-  const history = numOf(values, 'history_len');
-
-  lines.push(`# 提示词模板（由影响因素面板生成）`);
-  if (role) lines.push(`## 角色\n${role}`);
-  if (boolOf(values, 'background_inject')) {
-    lines.push(`## 背景\n请基于本项目的技术背景回答，聚焦可落地的建议。`);
-  }
-  const historyDesc = history > 0 ? `携带最近 ${history} 轮对话作为上下文。` : `不携带历史对话（单轮问答）。`;
-  lines.push(`## 上下文\n${historyDesc}`);
-  lines.push(
-    `## 任务\n请完成用户提出的任务，并遵循以下输出约束：\n` +
-    `- 指令明确度 ${numOf(values, 'clarity')}/100 · 任务清晰度 ${numOf(values, 'task_clarity')}/100\n` +
-    `- 用词精准度 ${numOf(values, 'word_precision')}/100 · 句式复杂度 ${numOf(values, 'sentence_complexity')}/100`,
-  );
-  lines.push(
-    `## 生成参数\ntemperature=${temp.toFixed(1)} · top_p=${topP.toFixed(2)} · max_tokens=${maxTok}`,
-  );
-  return lines.join('\n\n');
-}
-
-
-/** 雷达图五维数据：评估类 3 维取自用户设置，连贯性/完整性由结构与语言因素推导 */
-export function radarData(values: Record<string, FactorValue>): { label: string; value: number }[] {
-  const coherence = Math.round(
-    (numOf(values, 'word_precision') + (100 - numOf(values, 'sentence_complexity')) * 0.5) / 1.5,
-  );
-  const completeness = Math.round(
-    (numOf(values, 'clarity') + numOf(values, 'context_completeness') + numOf(values, 'task_clarity')) / 3,
-  );
-  return [
-    { label: '相关性', value: numOf(values, 'relevance') },
-    { label: '创造性', value: numOf(values, 'creativity') },
-    { label: '事实准确', value: numOf(values, 'accuracy') },
-    { label: '连贯性', value: Math.max(0, Math.min(100, coherence)) },
-    { label: '完整性', value: Math.max(0, Math.min(100, completeness)) },
-  ];
-}
-
 /** 因素 → 行文本（导出 CSV 用） */
 export function factorRow(def: PromptFactorDef, value: FactorValue): Record<string, string> {
-  const display =
-    def.control === 'toggle' ? (value === true ? '开启' : '关闭') :
-    def.control === 'select' ? (def.options?.find((o) => o.value === value)?.label ?? String(value)) :
-    typeof value === 'number' && def.unit ? `${value}${def.unit}` : String(value);
   return {
     分类: CATEGORIES.find((c) => c.id === def.category)?.label ?? def.category,
     因素: def.name,
-    当前值: display,
-    默认值: typeof def.defaultValue === 'boolean' ? (def.defaultValue ? '开启' : '关闭') : String(def.defaultValue),
+    当前值: displayFactorValue(def, value),
+    默认值: displayFactorValue(def, def.defaultValue),
     类型: def.custom ? '自定义' : '内置',
     说明: def.desc,
   };
@@ -328,8 +305,7 @@ export function factorRow(def: PromptFactorDef, value: FactorValue): Record<stri
 
 /**
  * 导出为 JSON 字符串（不包含 apiKey）。
- * systemText = 后端「身份提示词」生成的注入模板（见 identityPrompt.ts），
- * 为空时表示线上配置未加载/不可用，导出仍以因素数据为主。
+ * systemText = 后端「身份提示词」模板的当前预览文本（占位符未代入）。
  */
 export function exportJson(
   values: Record<string, FactorValue>,
@@ -338,13 +314,14 @@ export function exportJson(
   contextWindow: number,
 ): string {
   const defs = allFactors(customFactors);
-  const report = usageReport(systemText, buildPrompt(values), contextWindow);
+  const report = usageReport(systemText, buildPrompt(values, customFactors), contextWindow);
   return JSON.stringify(
     {
-      app: '云枢 · 提示词影响因素实验室',
-      version: 3,
+      app: '云枢 · 提示词影响因素',
+      version: 4,
+      scope: '仅本页试跑；不改变线上对话的身份提示词、模型、推理等级或工具',
       exportedAt: new Date().toISOString(),
-      prompt: buildPrompt(values),
+      prompt: buildPrompt(values, customFactors),
       systemPrompt: systemText,
       tokenEstimate: {
         systemTokens: report.systemTotal,
@@ -352,6 +329,7 @@ export function exportJson(
         totalTokens: report.total,
         contextWindow: report.windowSize,
         usedPct: report.usedPct,
+        note: '启发式字符估算，仅覆盖两段明文；不含 tools / 运行时注入 / 推理 token，不是 provider usage',
       },
       factors: defs.map((d) => ({
         id: d.id,
@@ -359,6 +337,7 @@ export function exportJson(
         name: d.name,
         control: d.control,
         value: values[d.id] ?? d.defaultValue,
+        scope: d.category === 'model' ? '试跑请求参数' : d.category === 'personality' ? '试跑提示词·表达风格' : '试跑提示词',
       })),
     },
     null,
@@ -366,43 +345,53 @@ export function exportJson(
   );
 }
 
-/** 导出为 CSV 字符串 */
+/** 导出为 CSV 字符串（当前没有导入功能，导出仅用于留档/比对） */
 export function exportCsv(values: Record<string, FactorValue>, customFactors: PromptFactorDef[]): string {
   const defs = allFactors(customFactors);
   const header = ['分类', '因素', '当前值', '默认值', '类型', '说明'];
   const rows = defs.map((d) => factorRow(d, values[d.id] ?? d.defaultValue));
-  const escape = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  const escape = (s: string) => '"' + s.replace(/"/g, '""') + '"';
   return [header.map(escape).join(','), ...rows.map((r) => header.map((h) => escape(r[h] ?? '')).join(','))].join('\n');
 }
 
+/** 试跑返回值：成功时带上后端实际返回的模型名（用于展示本次真实走到了哪里） */
+export type LlmPreviewResult =
+  | { ok: true; text: string; model?: string; provider?: string }
+  | { ok: false; error: string };
+
 /**
- * 走**云枢后端代理**的真实预览（默认路径，2026-10-14 修 404）。
- *
- * 【为什么默认走它】前端直连用户填的 Endpoint 有三个坑：面板默认值是空串、外部域名
- * 被浏览器 CORS 挡（响应体为空 ⇒ 界面只显示 "HTTP 404："）、路径写错同样是 404。
- * 后端 /api/prompt-lab/llm-preview 用 .env 里已配置的 LLM 生成，开箱可用。
+ * 走**云枢后端代理**的真实试跑（默认路径）。
+ * 注意：不传 model —— 用 .env 当前配置的模型；以前前端把默认 gpt-4o-mini 硬塞给后端导致 502。
+ * temperature / topP / maxTokens 现在都会被后端实际传入 LLMService.chat。
  */
 export async function requestBackendLlmPreview(opts: {
   systemPrompt: string;
   prompt: string;
-  model?: string;
   maxTokens: number;
-}): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  temperature: number;
+  topP: number;
+}): Promise<LlmPreviewResult> {
   try {
-    const body = await postEnvelope<{ text?: string }>(PROMPT_LAB_LLM_PREVIEW, {
+    const body = await postEnvelope<{ text?: string; model?: string; provider?: string }>(PROMPT_LAB_LLM_PREVIEW, {
       systemPrompt: opts.systemPrompt,
       prompt: opts.prompt,
-      model: opts.model || '',
+      temperature: opts.temperature,
+      topP: opts.topP,
       maxTokens: opts.maxTokens,
     });
-    return { ok: true, text: String(body?.text ?? '') };
+    return {
+      ok: true,
+      text: String(body?.text ?? ''),
+      model: typeof body?.model === 'string' ? body.model : '',
+      provider: typeof body?.provider === 'string' ? body.provider : '',
+    };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
 /**
- * 真实 LLM 预览接口（**自定义Endpoint 直连**）：兼容 OpenAI 风格 chat/completions。
+ * 自定义 Endpoint 直连（高级）：兼容 OpenAI 风格 chat/completions。
  * 仅在用户显式取消「使用云枢默认 LLM」时使用；直连受浏览器 CORS 约束。
  */
 export async function requestLlmPreview(opts: {
@@ -414,13 +403,13 @@ export async function requestLlmPreview(opts: {
   temperature: number;
   topP: number;
   maxTokens: number;
-}): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+}): Promise<LlmPreviewResult> {
   try {
     const res = await fetch(opts.endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(opts.apiKey ? { Authorization: `Bearer ${opts.apiKey}` } : {}),
+        ...(opts.apiKey ? { Authorization: 'Bearer ' + opts.apiKey } : {}),
       },
       body: JSON.stringify({
         model: opts.model,
@@ -433,10 +422,10 @@ export async function requestLlmPreview(opts: {
         max_tokens: opts.maxTokens,
       }),
     });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}：${(await res.text()).slice(0, 300)}` };
+    if (!res.ok) return { ok: false, error: 'HTTP ' + res.status + '：' + (await res.text()).slice(0, 300) };
     const data = await res.json();
     const text = data?.choices?.[0]?.message?.content ?? data?.output?.text ?? JSON.stringify(data);
-    return { ok: true, text: String(text) };
+    return { ok: true, text: String(text), model: String(data?.model ?? opts.model ?? '') };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }

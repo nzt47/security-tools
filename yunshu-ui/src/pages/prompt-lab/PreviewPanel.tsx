@@ -16,7 +16,15 @@
 import { Loader2, Settings2, Download, Wrench } from 'lucide-react';
 import { Button, Checkbox, Input, Textarea } from '@/components/ui'
 import { usePromptLabStore } from '../../stores/usePromptLabStore';
-import RadarChart from './RadarChart';
+
+/** 最近一次试跑的真实读数；只描述这是哪次请求/返回多大，不是回答质量评分 */
+export interface TrialMeta {
+  elapsedMs: number;
+  model: string;
+  provider: string;
+  outputChars: number;
+  outputTokensEstimate: number;
+}
 
 export interface PreviewUsage {
   systemTotal: number;
@@ -46,7 +54,10 @@ interface PreviewPanelProps {
   /** 聚焦面板项的发出内容：命中则在该段高亮（启用状态 ↔ 内容显示联动） */
   highlightSnippet?: string | null;
   prompt: string;
-  radar: { label: string; value: number }[];
+  /** 本次试跑将发送的取样/长度参数（只用于展示，真实值随请求发送） */
+  requestSummary?: string;
+  /** 最近一次试跑的真实读数（耗时/返回模型/输出规模） */
+  trialMeta?: TrialMeta | null;
   token: PreviewUsage;
   llmOutput: string | null;
   llmError: string | null;
@@ -73,7 +84,8 @@ export default function PreviewPanel({
   systemPrompt,
   highlightSnippet,
   prompt,
-  radar,
+  requestSummary,
+  trialMeta,
   token,
   llmOutput,
   llmError,
@@ -123,7 +135,7 @@ export default function PreviewPanel({
           {/* 「模板到此为止」——Owner 2026-11-15 的原话是"为什么到 ## 记忆线索 {memory_context}
               就没有下文了？LifeTrace 语义检索 以下都没有了"。答案两半：
               ① 模板里只有 system_prompt 阶段的节，剩下的占位符本来就到这一行为止；
-              ② LifeTrace / Persona / 工作记忆 / 工具定义 走的是别的通道，不在这一段文本里。
+              ② LifeTrace / 工作记忆 / 工具定义 走的是别的通道，不在这一段文本里。
               列表按后端 emit_stage 现算，B 级不写死名字（新增运行期节自动出现）。 */}
           <div className="pl-off-template">
             <div className="pl-off-template-head">模板到此为止 —— 下面这些启用节<b>不在</b>这段文本里</div>
@@ -143,8 +155,8 @@ export default function PreviewPanel({
               那条请求的最后一条 user 消息）。要看实际注入内容，去那里看原文。
             </p>
             <p>
-              标「运行期注入」的是<b>并入型</b>：LifeTrace 的检索结果并进上面「记忆线索」那一段、
-              Persona 的人格文本接在记忆线索之后——所以它们不会在模板里另起一段，而是让
+              标「运行期注入」的是<b>并入型</b>：LifeTrace 的检索结果并进上面「记忆线索」那一段——
+              所以它不会在模板里另起一段，而是让
               <code>{'{memory_context}'}</code> 那一行在真实请求里变成有内容的几行。
               标「tools 参数」的走请求体的 <code>tools</code> 字段，标「用户消息前置」的拼在你的
               那句话前面。真实请求里这些位置到底填了什么，去「LLM 通信监控」看 system_prompt 原文。
@@ -155,7 +167,7 @@ export default function PreviewPanel({
     )
   }
 
-  // 因素 Tab：滑块能改的东西（生成的提示词 / 试跑 / 评估 / Token / 导出）
+  // 因素 Tab：滑块能改的东西（试跑提示词 / 试跑 / 读数 / Token / 导出）
   return (
     <aside className="pl-preview">
       <div className="pl-preview-head">
@@ -163,13 +175,18 @@ export default function PreviewPanel({
       </div>
 
       <div className="pl-preview-block">
-        <h3 className="text-body">生成的提示词（左侧因素实时生成 · 试跑用它）</h3>
+        <h3 className="text-body">试跑提示词（仅本次试跑 · 左侧因素实时生成）</h3>
         {/* 两份预览里"哪份是真发的"必须写死在这里：这一份**不是**线上对话的 system message，
             它只在点「跑一次看效果」时作为 user 消息发出去。 */}
         <p className="pl-export-hint">
           这一份是<b>试跑时</b>作为 user 消息发出去的文本；线上真实对话发的是你自己输入的那句话，
           <b>不会</b>用这一份。真发的 system message 在「身份提示词」Tab 里。
         </p>
+        {requestSummary && (
+          <p className="pl-export-hint">
+            <b>本次请求参数：</b><code>{requestSummary}</code>（随试跑请求发送，不写进提示词文本）。
+          </p>
+        )}
         <Textarea variant="bare" className="pl-prompt-out" readOnly value={prompt} rows={9} spellCheck={false} />
       </div>
 
@@ -213,35 +230,63 @@ export default function PreviewPanel({
             <span>API Key</span>
             <Input type="password" value={llm.apiKey} disabled={llm.useBackend} onChange={(e) => setLlm({ apiKey: e.target.value })} placeholder="sk-…（仅本地存储）" size="sm" />
           </label>
-          <label className="pl-field">
-            <span>模型</span>
-            <Input value={llm.model} onChange={(e) => setLlm({ model: e.target.value })} size="sm" />
-          </label>
+          {!llm.useBackend && (
+            <label className="pl-field">
+              <span>模型（仅自定义接口）</span>
+              <Input value={llm.model} onChange={(e) => setLlm({ model: e.target.value })} size="sm" />
+            </label>
+          )}
         </details>
       </div>
 
       <div className="pl-preview-block">
-        <h3 className="text-body">效果评估</h3>
-        <RadarChart data={radar} />
+        <h3 className="text-body">本次试跑读数（非质量评分）</h3>
+        {trialMeta ? (
+          <>
+            <div className="pl-token-table" role="group" aria-label="最近一次试跑的真实读数">
+              <div className="pl-token-row">
+                <span>返回模型</span>
+                <span>{trialMeta.model}{trialMeta.provider ? ` · ${trialMeta.provider}` : ''}</span>
+              </div>
+              <div className="pl-token-row">
+                <span>客户端端到端耗时</span>
+                <span>{trialMeta.elapsedMs.toLocaleString()} ms</span>
+              </div>
+              <div className="pl-token-row">
+                <span>输出字符</span>
+                <span>{trialMeta.outputChars.toLocaleString()}</span>
+              </div>
+              <div className="pl-token-row">
+                <span>输出 token（估算）</span>
+                <span>~{trialMeta.outputTokensEstimate.toLocaleString()} tok</span>
+              </div>
+            </div>
+            <p className="pl-export-hint">
+              这是本次请求的真实交付读数（返回模型 / 客户端耗时 / 输出规模）。
+              本页不自动给回答质量打分：相关性、创造性、事实准确性需要独立评分标准，不能由滑块自填。
+            </p>
+          </>
+        ) : (
+          <p className="pl-export-hint">
+            跑一次后显示：实际返回模型、客户端端到端耗时、输出字符数与输出 token 估算。
+            本页不提供“相关性 / 创造性 / 准确性”的自动质量评分。
+          </p>
+        )}
       </div>
 
       <div className="pl-preview-block">
-        {/* 【2026-11-15】这里显示的是**各节声明的 token 预算**之和，不是一次请求的实测用量
-            （实测：一次真实请求 8.8k，其中 tools 定义 7.6k、system 提示词只有 ~130 tok、
-            记忆线索实测只有几十字符，而面板曾把记忆线索按 5000 计）。改标题 + 指路，
-            免得按这些数字去砍不存在的开销。 */}
-        <h3 className="text-body">Token 预算（各节声明值 · 非实测）</h3>
+        <h3 className="text-body">Token 估算（启发式 · 非实测）</h3>
         <p className="pl-export-hint">
-          真实用量请看「LLM 通信监控」里每次请求的 usage —— 那边的 tools 段通常是大头
-          （本部署实测：26 个工具 ≈ 7.6k tok、system 提示词 ≈ 130 tok、缓存命中率 ~97%）。
+          按字符估算「身份提示词模板原文 + 试跑提示词」两段文本：CJK 约 0.7 tok/字，其余约 4 字符/tok。
+          未计 tools、运行时注入、推理 token，也不是 provider 的 usage；不能拿它判断费用或缓存命中。
         </p>
         <div className="pl-token-table">
           <div className="pl-token-row">
-            <span>身份提示词模板（注入）</span>
+            <span>身份提示词模板（原文）</span>
             <span>~{token.systemTotal} tok</span>
           </div>
           <div className="pl-token-row">
-            <span>生成的提示词</span>
+            <span>试跑提示词</span>
             <span>~{token.userTokens} tok</span>
           </div>
           <div className="pl-token-row total">
@@ -268,7 +313,7 @@ export default function PreviewPanel({
 
       <div className="pl-export">
         <h3 className="text-body">数据导出</h3>
-        <p className="pl-export-hint">导出当前参数组合与身份提示词模板，便于提示词优化分析（JSON 可再导入，CSV 用于表格处理）。</p>
+        <p className="pl-export-hint">导出当前因素、试跑提示词与身份提示词模板，便于留档与比对。当前没有导入功能；CSV 供表格查看。</p>
         <div className="pl-export-actions">
           <Button type="button" variant="default" size="sm" onClick={() => onExport('json')}>
             <Download size={13} /> 导出 JSON
