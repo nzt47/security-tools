@@ -99,7 +99,8 @@ class TestGitActivity:
                 {"workflow": "CodeQL", "status": "completed", "conclusion": "success",
                  "title": "x", "database_id": 1},
                 {"workflow": ga.MAIN_CI_WORKFLOW, "status": "completed",
-                 "conclusion": "success", "title": "feat", "database_id": 2},
+                 "conclusion": "success", "title": "feat", "database_id": 2,
+                 "branch": "master"},
             ]}, ensure_ascii=False), encoding="utf-8")
         snap = ga.snapshot(root, cache_ttl=0)
         assert snap["ci"]["main"]["id"] == 2
@@ -109,6 +110,60 @@ class TestGitActivity:
         assert "相对 origin/master：领先 1 / 落后 2" in text
         assert "CI 主流程：run 2 success" in text
         assert "仓库：" in text
+
+    def test_ci_主流程只认_master_分支(self, root, monkeypatch):
+        """2026-12-17：dependabot PR 分支的主流程 run 不得冒充主流程。"""
+        self._fake_git(monkeypatch)
+        (root / "data" / "ci").mkdir(parents=True)
+        (root / "data" / "ci" / "status.json").write_text(json.dumps({
+            "synced_at": "2026-12-17T12:00:00+08:00", "source": "gh run list",
+            "repo": "o/r",
+            "runs": [
+                {"workflow": ga.MAIN_CI_WORKFLOW, "status": "completed",
+                 "conclusion": "success", "title": "bump vite", "database_id": 3,
+                 "branch": "dependabot/npm_and_yarn/yunshu-ui/ab4088e3aa"},
+                {"workflow": ga.MAIN_CI_WORKFLOW, "status": "completed",
+                 "conclusion": "success", "title": "feat: prod", "database_id": 2,
+                 "branch": "master"},
+            ]}, ensure_ascii=False), encoding="utf-8")
+        snap = ga.snapshot(root, cache_ttl=0)
+        assert snap["ci"]["main"]["id"] == 2
+        assert snap["ci"]["main"]["branch"] == "master"
+
+    def test_ci_主流程只有PR分支时如实未见(self, root, monkeypatch):
+        self._fake_git(monkeypatch)
+        (root / "data" / "ci").mkdir(parents=True)
+        (root / "data" / "ci" / "status.json").write_text(json.dumps({
+            "synced_at": "2026-12-17T12:00:00+08:00", "source": "gh run list",
+            "repo": "o/r",
+            "runs": [
+                {"workflow": ga.MAIN_CI_WORKFLOW, "status": "completed",
+                 "conclusion": "success", "title": "bump vite", "database_id": 3,
+                 "branch": "dependabot/npm_and_yarn/yunshu-ui/ab4088e3aa"},
+            ]}, ensure_ascii=False), encoding="utf-8")
+        snap = ga.snapshot(root, cache_ttl=0)
+        assert snap["ci"]["main"] is None
+        assert "未见主流程" in ga.render_text(snap)
+
+    def test_ci_优先用同步侧写入的_main_run(self, root, monkeypatch):
+        """同步侧单独取的 main_run 即使不在最近 runs 窗口内也生效。"""
+        self._fake_git(monkeypatch)
+        (root / "data" / "ci").mkdir(parents=True)
+        (root / "data" / "ci" / "status.json").write_text(json.dumps({
+            "synced_at": "2026-12-17T12:00:00+08:00", "source": "gh run list",
+            "repo": "o/r",
+            "runs": [
+                {"workflow": ga.MAIN_CI_WORKFLOW, "status": "completed",
+                 "conclusion": "success", "title": "bump vite", "database_id": 3,
+                 "branch": "dependabot/npm_and_yarn/yunshu-ui/ab4088e3aa"},
+            ],
+            "main_run": {"workflow": ga.MAIN_CI_WORKFLOW, "status": "completed",
+                         "conclusion": "success", "title": "feat: prod",
+                         "database_id": 9, "branch": "master"},
+        }, ensure_ascii=False), encoding="utf-8")
+        snap = ga.snapshot(root, cache_ttl=0)
+        assert snap["ci"]["main"]["id"] == 9
+        assert "CI 主流程：run 9 success" in ga.render_text(snap)
 
     def test_非git目录不抛(self, tmp_path):
         snap = ga.git_snapshot(tmp_path)

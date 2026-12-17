@@ -23,6 +23,7 @@ from agent.utils import proc as _proc
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MAIN_CI_WORKFLOW = "云枢系统测试流程"
+MAIN_CI_BRANCH = "master"
 _CACHE: Dict[str, Any] = {"key": None, "at": 0.0, "value": None}
 _CACHE_TTL_S = 10.0
 
@@ -138,11 +139,16 @@ def ci_snapshot(root: Optional[os.PathLike] = None) -> Optional[Dict[str, Any]]:
     if not isinstance(raw, dict):
         return None
     runs = [r for r in (raw.get("runs") or []) if isinstance(r, dict)]
-    main_run = None
-    for r in runs:
-        if str(r.get("workflow") or "") == MAIN_CI_WORKFLOW:
-            main_run = r
-            break
+    # 主流程只认 master（2026-12-17）：同步侧专门取一条 main_run；旧缓存没有该字段
+    # 时退回「workflow=主流程 且 branch=master」过滤 —— 不能把 PR 分支的 run
+    # 冒充主流程（同仓库的 dependabot 分支曾顶替 master 被显示成「CI 主流程」）。
+    main_run = raw.get("main_run") if isinstance(raw.get("main_run"), dict) else None
+    if main_run is None:
+        for r in runs:
+            if (str(r.get("workflow") or "") == MAIN_CI_WORKFLOW
+                    and str(r.get("branch") or "") == MAIN_CI_BRANCH):
+                main_run = r
+                break
     out: Dict[str, Any] = {
         "synced_at": str(raw.get("synced_at") or ""),
         "repo": str(raw.get("repo") or ""),
@@ -232,6 +238,6 @@ def render_text(snap: Optional[Dict[str, Any]], *, max_commits: int = 2) -> str:
 
 
 __all__ = [
-    "REPO_ROOT", "MAIN_CI_WORKFLOW", "git_snapshot", "ci_snapshot", "snapshot",
+    "REPO_ROOT", "MAIN_CI_WORKFLOW", "MAIN_CI_BRANCH", "git_snapshot", "ci_snapshot", "snapshot",
     "render_text",
 ]

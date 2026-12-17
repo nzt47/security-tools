@@ -50,6 +50,11 @@ DEFAULT_LIMIT = 10
 #: gh 的 JSON 字段（少取字段 = 少泄露面；url 是浏览器可点的 URL，不含令牌）
 GH_FIELDS = "databaseId,name,displayTitle,workflowName,status,conclusion,headBranch,createdAt,url"
 
+#: 主流程（协作卡 / 云枢提示块展示用；与 agent/collab/git_activity.MAIN_CI_WORKFLOW 同口径）
+MAIN_CI_WORKFLOW = "云枢系统测试流程"
+MAIN_CI_WORKFLOW_FILE = "ci.yml"
+MAIN_CI_BRANCH = "master"
+
 ENV_ENABLED = "CP_CI_SYNC_ENABLED"
 ENV_INTERVAL_SECONDS = "CP_CI_SYNC_INTERVAL_SECONDS"
 
@@ -110,10 +115,16 @@ def _subprocess_runner(argv: List[str]) -> Tuple[int, str, str]:
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-def _run_gh(limit: int, runner: Optional[Runner] = None) -> Tuple[Optional[List[Dict[str, Any]]], str]:
-    """跑 `gh run list`；失败返回 (None, 可操作原因)。"""
+def _run_gh_list(limit: int, *, workflow: str = "", branch: str = "",
+                 runner: Optional[Runner] = None) -> Tuple[Optional[List[Dict[str, Any]]], str]:
+    """跑 `gh run list`（可按 workflow / branch 过滤）；失败返回 (None, 可操作原因)。"""
     run = runner or _subprocess_runner
-    argv = ["gh", "run", "list", "--limit", str(limit), "--json", GH_FIELDS]
+    argv = ["gh", "run", "list"]
+    if workflow:
+        argv += ["--workflow", workflow]
+    if branch:
+        argv += ["--branch", branch]
+    argv += ["--limit", str(limit), "--json", GH_FIELDS]
     try:
         code, out, err = run(argv)
     except FileNotFoundError:
@@ -133,6 +144,22 @@ def _run_gh(limit: int, runner: Optional[Runner] = None) -> Tuple[Optional[List[
     return (data if isinstance(data, list) else None), ""
 
 
+def _run_gh(limit: int, runner: Optional[Runner] = None) -> Tuple[Optional[List[Dict[str, Any]]], str]:
+    """跑 `gh run list`（全体运行，供报警器按工作流判读）；失败返回 (None, 可操作原因)。"""
+    return _run_gh_list(limit, runner=runner)
+
+
+def _run_gh_main_master(runner: Optional[Runner] = None) -> Tuple[Optional[List[Dict[str, Any]]], str]:
+    """专门取「主流程 × master」最新一次（2026-12-17）。
+
+    【为什么单独取】协作卡/云枢提示块此前从最近 10 条全体运行里找第一条
+    `云枢系统测试流程` —— 不分分支，dependabot PR 的 run 会顶替 master，
+    而 master 的主流程 run 很快被挤出 10 条窗口。主流程只能代表 master。
+    """
+    return _run_gh_list(1, workflow=MAIN_CI_WORKFLOW_FILE, branch=MAIN_CI_BRANCH,
+                        runner=runner)
+
+
 def _repo_slug(runner: Optional[Runner] = None) -> str:
     """当前仓库 slug（失败留空，不影响同步）。"""
     run = runner or _subprocess_runner
@@ -145,28 +172,39 @@ def _repo_slug(runner: Optional[Runner] = None) -> str:
     return ""
 
 
-def build_payload(runs: List[Dict[str, Any]], *, repo: str = "") -> Dict[str, Any]:
+def _row(run: Any) -> Optional[Dict[str, Any]]:
+    """gh 运行 → 报警器/协作快照共用的字段行（非 dict ⇒ None）。"""
+    if not isinstance(run, dict):
+        return None
+    return {
+        "workflow": str(run.get("workflowName") or run.get("name") or ""),
+        "name": str(run.get("name") or ""),
+        "title": str(run.get("displayTitle") or ""),
+        "status": str(run.get("status") or ""),
+        "conclusion": str(run.get("conclusion") or ""),
+        "branch": str(run.get("headBranch") or ""),
+        "created_at": str(run.get("createdAt") or ""),
+        "database_id": run.get("databaseId"),
+        "url": str(run.get("url") or ""),
+    }
+
+
+def build_payload(runs: List[Dict[str, Any]], *, repo: str = "",
+                  main_run: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """gh 运行列表 → 报警器读的状态文件（字段名与 collector.ci_candidates 对齐）。"""
     rows: List[Dict[str, Any]] = []
     for run in runs or []:
-        if not isinstance(run, dict):
-            continue
-        rows.append({
-            "workflow": str(run.get("workflowName") or run.get("name") or ""),
-            "name": str(run.get("name") or ""),
-            "title": str(run.get("displayTitle") or ""),
-            "status": str(run.get("status") or ""),
-            "conclusion": str(run.get("conclusion") or ""),
-            "branch": str(run.get("headBranch") or ""),
-            "created_at": str(run.get("createdAt") or ""),
-            "database_id": run.get("databaseId"),
-            "url": str(run.get("url") or ""),
-        })
+        row = _row(run)
+        if row is not None:
+            rows.append(row)
     return {
         "synced_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "source": "gh run list",
         "repo": repo,
         "runs": rows,
+        # 主流程 × master 最新一次（新增 2026-12-17）；同步侧取不到时为 None，
+        # 协作快照会退回「runs 里 workflow=主流程 且 branch=master」的过滤结果。
+        "main_run": _row(main_run),
     }
 
 
@@ -211,7 +249,15 @@ def sync_once(*, limit: int = DEFAULT_LIMIT, out_path: Optional[Path] = None,
         logger.warning("[CISync] 本轮同步未完成：%s", reason)
         _record_failure(reason, _out_path(out_path))
         return {"status": "unavailable", "reason": reason, "path": str(_out_path(out_path))}
-    payload = build_payload(runs, repo=repo if repo is not None else _repo_slug(runner))
+    # 主流程 × master 单独取（失败不影响其余运行的同步；返回字段如实为 None）
+    main_runs, main_reason = _run_gh_main_master(runner=runner)
+    if main_runs is None:
+        logger.warning("[CISync] 主流程 master 查询失败：%s", main_reason)
+        main_run = None
+    else:
+        main_run = main_runs[0] if main_runs else None
+    payload = build_payload(runs, repo=repo if repo is not None else _repo_slug(runner),
+                            main_run=main_run)
     path = _out_path(out_path)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -75,6 +75,53 @@ def test_sync_once_writes_status_file(tmp_path):
     assert saved["runs"][0]["workflow"] == "云枢系统测试流程"
 
 
+def test_sync_once_fetches_main_master_run(tmp_path):
+    """2026-12-17：单独抓 master 的 ci.yml 最新一次，写进 main_run。"""
+    calls = []
+
+    def run(argv):
+        calls.append(list(argv))
+        if argv[1:3] == ["run", "list"]:
+            if "--workflow" in argv:
+                row = dict(GH_ROWS[0], databaseId=99, displayTitle="master-prod")
+                return 0, json.dumps([row], ensure_ascii=False), ""
+            return 0, json.dumps(GH_ROWS, ensure_ascii=False), ""
+        if argv[1:3] == ["repo", "view"]:
+            return 0, json.dumps({"nameWithOwner": "owner/name"}), ""
+        return 1, "", "unexpected argv"
+
+    out = tmp_path / "status.json"
+    result = cs.sync_once(out_path=out, runner=run)
+    assert result["status"] == "written"
+    main_calls = [c for c in calls if "--workflow" in c]
+    assert main_calls, "应单独查询主流程"
+    assert main_calls[0][main_calls[0].index("--workflow") + 1] == "ci.yml"
+    assert main_calls[0][main_calls[0].index("--branch") + 1] == "master"
+    assert main_calls[0][main_calls[0].index("--limit") + 1] == "1"
+    saved = json.loads(out.read_text(encoding="utf-8"))
+    assert saved["main_run"]["database_id"] == 99
+    assert saved["main_run"]["branch"] == "master"
+
+
+def test_sync_once_main_query_failure_still_writes(tmp_path):
+    """主流程 master 查询失败不阻断其余运行同步；main_run 如实为 None。"""
+    def run(argv):
+        if argv[1:3] == ["run", "list"]:
+            if "--workflow" in argv:
+                return 1, "", "workflow not found"
+            return 0, json.dumps(GH_ROWS, ensure_ascii=False), ""
+        if argv[1:3] == ["repo", "view"]:
+            return 0, json.dumps({"nameWithOwner": "owner/name"}), ""
+        return 1, "", "unexpected argv"
+
+    out = tmp_path / "status.json"
+    result = cs.sync_once(out_path=out, runner=run)
+    assert result["status"] == "written"
+    saved = json.loads(out.read_text(encoding="utf-8"))
+    assert saved["main_run"] is None
+    assert len(saved["runs"]) == 1
+
+
 def test_sync_once_missing_gh_returns_unavailable(tmp_path):
     def boom(argv):
         raise FileNotFoundError("gh")
