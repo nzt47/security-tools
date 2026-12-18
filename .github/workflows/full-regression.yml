@@ -139,11 +139,16 @@ jobs:
           pip install pytest pytest-mock pytest-timeout pytest-asyncio
           pip install -e .
 
+      - name: 计算 artifact 安全名称
+        id: safe_name
+        run: |
+          # artifact 名不允许出现 /：把 matrix.file 的 / 换成 _，由 step output 传给后续步骤。
+          # （GitHub Actions 表达式没有 replace() 函数；跨 step 的 shell 变量也不会保留）
+          echo "name=$(echo '${{ matrix.file }}' | tr '/' '_')" >> "$GITHUB_OUTPUT"
+
       - name: 运行慢速测试
         run: |
           mkdir -p test-results
-          # 文件名中的 / 替换为 _ 作为 artifact 名
-          SAFE_NAME=$(echo "${{ matrix.file }}" | tr '/' '_')
           # --timeout=300: 慢速用例单测放宽超时（并发 join 类 40-50 线程）
           pytest "${{ matrix.file }}" \
             -m "slow" \
@@ -152,12 +157,12 @@ jobs:
             --tb=short \
             --timeout=300 \
             --timeout-method=signal \
-            --junitxml=test-results/junit-${SAFE_NAME}.xml \
+            --junitxml=test-results/junit-${{ steps.safe_name.outputs.name }}.xml \
             -rA
 
       - name: 上传测试结果
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: junit-slow-${SAFE_NAME}
+          name: junit-slow-${{ steps.safe_name.outputs.name }}
           path: test-results/
