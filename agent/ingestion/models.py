@@ -56,6 +56,7 @@ FORM_LABELS: Dict[str, str] = {
 #: 来源类型
 SOURCE_KIND_PATH = "path"
 SOURCE_KIND_TEXT = "text"
+SOURCE_KIND_URL = "url"
 
 
 # ════════════════════════════════════════════════════════════
@@ -166,28 +167,36 @@ class IngestSource:
     kind: str = SOURCE_KIND_PATH
     path: str = ""
     text: str = ""
+    url: str = ""
     label: str = ""
     #: 可选的生态提示（claude/openclaw/trae/...）。默认空 = 由路径推断；
     #: 自定义扫描根（INGEST_SCAN_ROOTS 的 label=path）下由前端把 label 带回来。
     ecosystem: str = ""
+    #: URL 来源下载完成后，回填原始 URL 作为来源记录（路径来源为空）。
+    origin_url: str = ""
 
     def __post_init__(self) -> None:
         kind = str(self.kind or "").strip().lower()
         if not kind:
-            kind = SOURCE_KIND_PATH if self.path else SOURCE_KIND_TEXT
-        if kind not in (SOURCE_KIND_PATH, SOURCE_KIND_TEXT):
+            kind = SOURCE_KIND_PATH if self.path else (SOURCE_KIND_URL if self.url else SOURCE_KIND_TEXT)
+        if kind not in (SOURCE_KIND_PATH, SOURCE_KIND_TEXT, SOURCE_KIND_URL):
             raise ValueError(f"未知来源类型: {self.kind!r}")
         object.__setattr__(self, "kind", kind)
         if kind == SOURCE_KIND_PATH:
             if not str(self.path or "").strip():
                 raise ValueError("path 来源必须提供 path")
             object.__setattr__(self, "path", str(self.path).strip())
+        elif kind == SOURCE_KIND_URL:
+            if not str(self.url or "").strip():
+                raise ValueError("url 来源必须提供 url")
+            object.__setattr__(self, "url", str(self.url).strip())
         else:
             if not str(self.text or "").strip():
                 raise ValueError("text 来源必须提供非空 text")
             object.__setattr__(self, "text", str(self.text))
         object.__setattr__(self, "label", str(self.label or "").strip())
         object.__setattr__(self, "ecosystem", str(self.ecosystem or "").strip().lower())
+        object.__setattr__(self, "origin_url", str(self.origin_url or "").strip())
 
     @classmethod
     def from_mapping(cls, raw: Any) -> "IngestSource":
@@ -197,25 +206,30 @@ class IngestSource:
           - `"C:/path/to/skill"`
           - `{"path": "...", "label": "..."}`
           - `{"text": "...", "label": "..."}`
+          - `{"url": "https://...", "label": "..."}`（S3 URL 来源；只接受白名单主机；需 service 下载）
         """
         if isinstance(raw, cls):
             return raw
         if isinstance(raw, (str, os.PathLike)):
             return cls(kind=SOURCE_KIND_PATH, path=os.fspath(raw))
         if not isinstance(raw, dict):
-            raise InvalidSource("source 必须是路径字符串或 {path|text, label, ecosystem} 对象")
+            raise InvalidSource("source 必须是路径字符串或 {path|text|url, label, ecosystem} 对象")
         ecosystem = str(raw.get("ecosystem") or raw.get("ecosystem_hint") or "")
         path = raw.get("path")
         text = raw.get("text")
-        if path and text:
-            raise InvalidSource("source.path 与 source.text 不能同时提供")
+        url = raw.get("url")
+        if sum(bool(x) for x in (path, text is not None, url)) > 1:
+            raise InvalidSource("source.path / source.text / source.url 只能给一个")
         if path:
             return cls(kind=SOURCE_KIND_PATH, path=str(path),
                        label=str(raw.get("label") or ""), ecosystem=ecosystem)
         if text is not None:
             return cls(kind=SOURCE_KIND_TEXT, text=str(text),
                        label=str(raw.get("label") or ""), ecosystem=ecosystem)
-        raise InvalidSource("source 必须包含 path 或 text")
+        if url:
+            return cls(kind=SOURCE_KIND_URL, url=str(url),
+                       label=str(raw.get("label") or ""), ecosystem=ecosystem)
+        raise InvalidSource("source 必须包含 path、text 或 url")
 
     @property
     def display_name(self) -> str:
@@ -224,6 +238,10 @@ class IngestSource:
         if self.kind == SOURCE_KIND_PATH:
             import os
             return os.path.basename(self.path.rstrip("\\/")) or self.path
+        if self.kind == SOURCE_KIND_URL:
+            from urllib.parse import urlparse
+            p = urlparse(self.url)
+            return (os.path.basename(p.path.rstrip("/")) or p.hostname or self.url)[:120]
         return "粘贴的原文"
 
     def text_digest(self) -> str:
@@ -232,7 +250,13 @@ class IngestSource:
     def to_public(self) -> Dict[str, Any]:
         common = {"ecosystem": self.ecosystem} if self.ecosystem else {}
         if self.kind == SOURCE_KIND_PATH:
-            return {"kind": self.kind, "path": self.path,
+            out = {"kind": self.kind, "path": self.path,
+                   "label": self.display_name, **common}
+            if self.origin_url:
+                out["origin_url"] = self.origin_url
+            return out
+        if self.kind == SOURCE_KIND_URL:
+            return {"kind": self.kind, "url": self.url,
                     "label": self.display_name, **common}
         return {
             "kind": self.kind,
@@ -245,7 +269,12 @@ class IngestSource:
     def identity(self) -> Dict[str, Any]:
         """来源身份（不含内容指纹；内容指纹由 service 叠加）。"""
         if self.kind == SOURCE_KIND_PATH:
-            return {"kind": self.kind, "path": self.path, "ecosystem": self.ecosystem}
+            out = {"kind": self.kind, "path": self.path, "ecosystem": self.ecosystem}
+            if self.origin_url:
+                out["origin_url"] = self.origin_url
+            return out
+        if self.kind == SOURCE_KIND_URL:
+            return {"kind": self.kind, "url": self.url, "ecosystem": self.ecosystem}
         return {"kind": self.kind, "sha256": self.text_digest(), "ecosystem": self.ecosystem}
 
 

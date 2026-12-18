@@ -3729,6 +3729,12 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "缺位时使用默认 claude/openclaw/trae 目录；只读扫描，不写来源",
        owner="agent/ingestion/sources.py"),
 
+    # 吞噬（ingestion）URL 来源域名白名单（S3）
+    _c("CP_INGEST_URL_ALLOWLIST", CAT_SKILLS, None,
+       "能力获取 URL 来源的域名白名单（逗号分隔）。缺省用代码内置 GitHub/ClawHub 列表；"
+       "只接受 https；SSRF 守卫仍叠加。修改即改变可下载来源面——只加可信域名",
+       owner="agent/ingestion/remote.py"),
+
     # 经验库检索与注入
     _c("CP_EXPERIENCE_DIR", CAT_SKILLS, None,
        "经验库运行期目录（samples/reviews/batches 落于此）；缺位时由代码默认 data/experience",

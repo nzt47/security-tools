@@ -99,6 +99,18 @@ def _prepare_source(raw: Any) -> IngestSource:
                 detail=f"当前 {len(source.text)} 字；请裁剪后再试（P0 不缓存超长原文）",
             )
         return source
+    if source.kind == "url":
+        try:
+            from .remote import fetch_url
+            downloaded = fetch_url(source.url)
+        except IngestionError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise InvalidSource("URL 下载失败", detail=f"{type(exc).__name__}") from exc
+        return IngestSource(
+            kind="path", path=str(downloaded),
+            label=source.label or source.display_name,
+            ecosystem=source.ecosystem, origin_url=source.url)
     expanded = os.path.expandvars(os.path.expanduser(source.path))
     path = Path(expanded)
     try:
