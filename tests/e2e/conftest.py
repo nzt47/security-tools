@@ -36,11 +36,17 @@ def server():
             "YUNSHU_FEATURE_SANDBOX": "false",
         })
 
-        proc = subprocess.Popen(
-            [sys.executable, SERVER_SCRIPT],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            env=env,
-        )
+        # 2026-12-18：stdout/stderr=PIPE 但循环从不读 → Linux 上 app_server 启动日志
+        # 很快写满 64KB 管道缓冲，子进程阻塞在写日志 ⇒ 永远不监听 5678。改写到临时日志文件
+        # （超时错误带尾部，便于诊断），不再有 pipe 死锁。
+        import tempfile
+        log_path = Path(tempfile.mkdtemp(prefix="yunshu_e2e_server_")) / "server.log"
+        with open(log_path, "wb") as log_fh:
+            proc = subprocess.Popen(
+                [sys.executable, SERVER_SCRIPT],
+                stdout=log_fh, stderr=subprocess.STDOUT,
+                env=env,
+            )
 
         # 等待服务器就绪（最多 120 秒）
         last_error = None
@@ -57,8 +63,16 @@ def server():
                 time.sleep(1)
         else:
             proc.terminate()
-            proc.wait(timeout=5)
-            raise RuntimeError(f"服务器启动超时 (120s)，最后错误: {last_error}")
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+            try:
+                tail = log_path.read_text(encoding="utf-8", errors="replace")[-2000:]
+            except OSError:
+                tail = ""
+            raise RuntimeError(f"服务器启动超时 (120s)，最后错误: {last_error}\n--- server log tail ---\n{tail}")
     else:
         print("[conftest] 使用已在运行的服务器", flush=True)
 
@@ -67,7 +81,11 @@ def server():
     # 仅清理自己启动的服务器
     if proc:
         proc.terminate()
-        proc.wait(timeout=5)
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
 
 
 @pytest.fixture
