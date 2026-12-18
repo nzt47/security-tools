@@ -98,6 +98,11 @@ class TestDecision:
         d = decide_conversion([{"kind": "existing", "id": "same", "similarity": 0.0,
                                "strong": True, "match": "id", "reason": "id exists"}], None, {})
         assert d["decision"] == "conflict_review"
+    def test_same_id_with_similarity_one_is_conflict_not_skip(self):
+        d = decide_conversion([{"kind": "existing", "id": "same", "similarity": 1.0,
+                               "strong": True, "match": "id", "reason": "id exists"}], None, {})
+        assert d["decision"] == "conflict_review"
+
     def test_same_name_manual_review(self):
         d = decide_conversion([{"kind": "existing", "id": "other", "similarity": 0.0,
                                "strong": True, "match": "name", "reason": "same name"}], None, {})

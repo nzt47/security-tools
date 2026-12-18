@@ -179,6 +179,12 @@ def decide_conversion(dedupe: Optional[List[Dict[str, Any]]] = None,
                 "target_id": "", "reason": "静态安全体检发现 critical 项（见 security.findings）",
                 "next_step": "先修安全项；不得自动启用"}
     existing = [d for d in dedupe if d.get("kind") == "existing"]
+    same_id = [d for d in existing if d.get("match") == "id"]
+    if same_id:
+        return {"decision": "conflict_review", "label": "同 id 已存在 → 人工裁决",
+                "target_id": str(same_id[0].get("id") or ""),
+                "reason": "同名技能 id 已存在；直接 commit 会覆盖原技能",
+                "next_step": "改 id 新建草稿，或明确 merge_into 目标", "duplicate": same_id[0]}
     exact = [d for d in existing if d.get("strong") and float(d.get("similarity") or 0) >= 0.999]
     if exact:
         d = exact[0]
@@ -186,12 +192,6 @@ def decide_conversion(dedupe: Optional[List[Dict[str, Any]]] = None,
                 "target_id": str(d.get("id") or ""),
                 "reason": "%s（与既有 %s 完全一致）" % (d.get("reason") or "content hash 相同", d.get("id")),
                 "next_step": "不安装；若确有差异请人工裁决", "duplicate": d}
-    same_id = [d for d in existing if d.get("match") == "id"]
-    if same_id:
-        return {"decision": "conflict_review", "label": "同 id 已存在 → 人工裁决",
-                "target_id": str(same_id[0].get("id") or ""),
-                "reason": "同名技能 id 已存在；直接 commit 会覆盖原技能",
-                "next_step": "改 id 新建草稿，或明确 merge_into 目标", "duplicate": same_id[0]}
     if merge_suggestion:
         return {"decision": "merge_candidate", "label": "互补/相似 → 建议合并",
                 "target_id": str(merge_suggestion.get("target_id") or ""),
