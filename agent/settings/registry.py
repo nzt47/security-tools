@@ -3529,6 +3529,12 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "False=旧的一句式摘要策略（可回滚）"
        " [2026-12-14；memory/summarizer.py::summary_spec_enabled]",
        owner="memory/summarizer.py"),
+    _a("CP_SUMMARY_MAX_RATIO", CAT_ORCHESTRATION, 0.5,
+       "摘要 token 长度上限比例：summary_tokens ≤ max(400, before_tokens × 该比例)；"
+       "超过则不落盘（事件 reason=summary_too_long，旧摘要不动）；0 = 关闭。"
+       " 2026-12-19 Owner 授权代裁重开 context-summary-verbosity"
+       " [2026-12-19；memory/summarizer.py::summary_max_ratio]",
+       owner="memory/summarizer.py"),
     _a("CP_L0_TOOL_BUDGET", CAT_ORCHESTRATION, False,
        "L0 工具 schema 预算化：默认关；开启后工作台按窗口 18% 预算（夹在 1536–20000 tok）"
        "传给 prune_tool_defs(budget_tokens=...)（受保护工具不裁，账目进 prune_plan）"

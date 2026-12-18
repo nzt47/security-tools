@@ -53,6 +53,29 @@ def summary_spec_enabled() -> bool:
     return raw.strip().lower() not in _FALSY_VALUES
 
 
+SUMMARY_MAX_RATIO_ENV = "CP_SUMMARY_MAX_RATIO"
+DEFAULT_SUMMARY_MAX_RATIO = 0.5
+
+
+def summary_max_ratio() -> float:
+    """摘要 token / 被压缩正文 token 的上限比例（0 = 关闭）。
+
+    2026-12-19 Owner 授权代裁（context-summary-verbosity 重开）：短历史下
+    spec v2 摘要可能比原文还长（saved_ratio 为负）。上限超了就不落盘
+    （memory_manager 记 summary_too_long），免得把好摘要冲掉。
+    """
+    raw = os.environ.get(SUMMARY_MAX_RATIO_ENV)
+    if raw is None or not str(raw).strip():
+        return DEFAULT_SUMMARY_MAX_RATIO
+    try:
+        value = float(str(raw).strip())
+    except (TypeError, ValueError):
+        return DEFAULT_SUMMARY_MAX_RATIO
+    if value <= 0:
+        return 0.0
+    return min(value, 1.0)
+
+
 def _must_keep_block(must_keep) -> str:
     """把「用户明确说记住」的句子拼成 MUST_KEEP 块（空则不加）。"""
     items = [str(x).strip() for x in (must_keep or ()) if str(x or "").strip()]

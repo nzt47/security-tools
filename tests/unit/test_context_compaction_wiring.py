@@ -88,3 +88,94 @@ def test_策略默认关_开启后可按减法阈值触发(tmp_path, monkeypatch
         assert mgr._should_compress_now(msgs, 'sess-policy') is True
     finally:
         token_meter.reset('sess-policy')
+
+
+def test_压缩结果写审计链_context_compact(tmp_path, monkeypatch):
+    """2026-12-19 代裁重开 context-audit-bridge：成功压缩也要有 context.compact 审计记录。"""
+    monkeypatch.setattr(cm, 'record_event', lambda ev, **kw: None)
+
+    class _BM:
+        def record_memory_compression(self, t, ok):
+            pass
+
+    monkeypatch.setattr(
+        'agent.monitoring.business_metrics.get_business_metrics_collector',
+        lambda: _BM())
+    from agent.audit.facade import audit as _audit
+    captured = []
+    monkeypatch.setattr(_audit, 'record', lambda action, **kw: captured.append((action, kw)))
+    mgr = _mgr(tmp_path)
+    mgr.add_message('user', '请记住我用 Vue2')
+    mgr.add_message('assistant', '好的')
+    mgr._summarizer._llm.summarize = MagicMock(return_value='有效摘要')
+    assert mgr._execute_compression() is True
+    rows = [c for c in captured if c[0] == 'context.compact']
+    assert rows, '压缩必须写 context.compact 审计记录'
+    action_kw = rows[-1][1]
+    assert action_kw.get('status') == 'ok'
+    payload = action_kw.get('payload') or {}
+    assert payload.get('ok') is True and payload.get('reason') == 'ok'
+    assert payload.get('messages') == 2
+    assert payload.get('version_after') is not None
+    assert payload.get('before_tokens') and payload.get('summary_tokens') is not None
+    assert 'saved_ratio' in payload and 'duration_ms' in payload
+
+
+def test_压缩失败审计记录_status_failed(tmp_path, monkeypatch):
+    monkeypatch.setattr(cm, 'record_event', lambda ev, **kw: None)
+
+    class _BM:
+        def record_memory_compression(self, t, ok):
+            pass
+
+    monkeypatch.setattr(
+        'agent.monitoring.business_metrics.get_business_metrics_collector',
+        lambda: _BM())
+    from agent.audit.facade import audit as _audit
+    captured = []
+    monkeypatch.setattr(_audit, 'record', lambda action, **kw: captured.append((action, kw)))
+    mgr = _mgr(tmp_path)
+    mgr.add_message('user', '一')
+    mgr._summarizer._llm.summarize = MagicMock(side_effect=['', '', ''])
+    assert mgr._execute_compression() is False
+    rows = [c for c in captured if c[0] == 'context.compact']
+    assert rows and rows[-1][1].get('status') == 'failed'
+    assert (rows[-1][1].get('payload') or {}).get('reason') == 'empty_summary'
+
+
+def test_摘要超长被拒_旧摘要不动(tmp_path, monkeypatch):
+    """2026-12-19 代裁重开 context-summary-verbosity：摘要超过原文比例上限就不落盘。"""
+    captured = []
+    monkeypatch.setattr(cm, 'record_event', lambda ev, **kw: captured.append(dict(ev)))
+
+    class _BM:
+        def record_memory_compression(self, t, ok):
+            pass
+
+    monkeypatch.setattr(
+        'agent.monitoring.business_metrics.get_business_metrics_collector',
+        lambda: _BM())
+    mgr = _mgr(tmp_path)
+    mgr.add_message('user', '请帮我检查这个文件' * 20)
+    old = mgr._storage.load_summary('')
+    mgr._summarizer._llm.summarize = MagicMock(return_value='很长' * 3000)
+    assert mgr._execute_compression() is False
+    assert captured[-1]['reason'] == 'summary_too_long'
+    assert mgr._storage.load_summary('') == old
+
+
+def test_摘要长度上限比例可置0关闭(tmp_path, monkeypatch):
+    monkeypatch.setenv('CP_SUMMARY_MAX_RATIO', '0')
+    monkeypatch.setattr(cm, 'record_event', lambda ev, **kw: None)
+
+    class _BM:
+        def record_memory_compression(self, t, ok):
+            pass
+
+    monkeypatch.setattr(
+        'agent.monitoring.business_metrics.get_business_metrics_collector',
+        lambda: _BM())
+    mgr = _mgr(tmp_path)
+    mgr.add_message('user', '请帮我检查这个文件' * 20)
+    mgr._summarizer._llm.summarize = MagicMock(return_value='很长' * 3000)
+    assert mgr._execute_compression() is True

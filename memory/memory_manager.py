@@ -521,6 +521,32 @@ class MemoryManager:
                     get_business_metrics_collector().record_memory_compression(_trigger, bool(ok))
                 except Exception:  # noqa: BLE001
                     pass
+                # 【2026-12-19 代裁重开 context-audit-bridge】压缩结果同时进审计链（action=context.compact）。
+                # 只写结构化结果字段（不含摘要正文/消息内容）；best-effort，审计失败绝不影响压缩。
+                # 原来只落 JSONL+Prometheus：审计/回放中心看不到压缩事件；审计链 0 断点不受影响（追加）。
+                try:
+                    from agent.audit.facade import audit as _audit
+                    _audit.record(
+                        "context.compact",
+                        actor="agent.context.compaction",
+                        subject=str(_ssid or sid or ""),
+                        payload={
+                            "ok": bool(ok),
+                            "reason": str(reason or ""),
+                            "trigger": _trigger,
+                            "messages": int(_msg_stat.get("messages") or 0),
+                            "version_before": old_version,
+                            "version_after": (new_version if ok else None),
+                            "before_tokens": (_before or None),
+                            "summary_tokens": (_summary_tokens if ok else None),
+                            "saved_ratio": _saved_ratio,
+                            "duration_ms": round((time.time() - total_start) * 1000, 2),
+                            "used_prefix": bool(getattr(self, "_last_compress_used_prefix", False)),
+                        },
+                        status=("ok" if ok else "failed"),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             except Exception:  # noqa: BLE001
                 pass
 
@@ -688,6 +714,25 @@ class MemoryManager:
                 _msg_stat["summary_tokens"] = self._token_counter.count(summary)
             except Exception:  # noqa: BLE001
                 _msg_stat["summary_tokens"] = 0
+            # 【2026-12-19 代裁重开 context-summary-verbosity】摘要长度上限：
+            #   summary_tokens ≤ max(400, before_tokens × CP_SUMMARY_MAX_RATIO)，超了不落盘。
+            #   短历史下 spec v2 摘要比原文还长（saved_ratio=−3.6~−3.9），直接拒绝保存（旧摘要不动）。
+            try:
+                from memory.summarizer import summary_max_ratio as _summary_max_ratio
+                _ratio = _summary_max_ratio()
+            except Exception:  # noqa: BLE001
+                _ratio = 0.0
+            try:
+                _before_n = int(_msg_stat.get("before_tokens") or 0)
+                _sum_n = int(_msg_stat.get("summary_tokens") or 0)
+                if _ratio > 0 and _before_n > 0 and _sum_n > max(400, int(_before_n * _ratio)):
+                    logger.warning(
+                        "│   └─ ✗ 摘要 %d tok 超过长度上限（原文 %d tok × %.2f = %d tok），拒绝落盘",
+                        _sum_n, _before_n, _ratio, int(_before_n * _ratio))
+                    _note_compaction(False, "summary_too_long")
+                    return False
+            except Exception:  # noqa: BLE001
+                pass
             # 【2026-11-29】版本快照的元数据（存进摘要 data_dir 的 summary_versions 索引）：
             #   界面「摘要版本历史」要能说清"这一版是哪次压缩写的、并入了几条、走没走前缀"。
             #   正文快照由 Storage.save_summary 统一落（摘要唯一写入点），这里只补事实。
