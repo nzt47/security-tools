@@ -218,15 +218,17 @@ class TestAssets:
         (d / "examples" / "e.json").write_text("{}", encoding="utf-8")
         (d / "assets").mkdir()
         (d / "assets" / "logo.bin").write_bytes(b"\x00\x01\xff")
+        (d / "README.md").write_text("# readme", encoding="utf-8")
         svc = _FakeSvc()
         result = import_claude_skills(svc, base_dir=tmp_path)
         assert result["ok"] is True
-        assert result["imported"][0]["assets_count"] == 4
+        assert result["imported"][0]["assets_count"] == 5
         names = svc.calls[0]["names"]
         assert "assets/scripts/solve.mjs" in names
         assert "assets/references/guide.md" in names
         assert "assets/examples/e.json" in names
         assert "assets/assets/logo.bin" in names
+        assert "assets/README.md" in names
         assert "scripts/run.py" in names
         assert "assets/scripts/run.py" not in names
 

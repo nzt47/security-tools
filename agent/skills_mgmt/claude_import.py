@@ -248,6 +248,20 @@ def _collect_assets(source_dir: Path) -> Dict[str, bytes]:
     """收集资产层（相对路径 -> bytes）；只存不执行。"""
     out: Dict[str, bytes] = {}
     total = 0
+    # 顶层 README 等说明文件也随资产层保存（SKILL.md 正文已进 skill.md）
+    for f in sorted(source_dir.iterdir()):
+        if not f.is_file() or f.is_symlink() or f.name.lower() == 'skill.md':
+            continue
+        try:
+            if f.stat().st_size > _ASSET_MAX_FILE_BYTES:
+                continue
+            data = f.read_bytes()
+        except OSError:
+            continue
+        if len(out) >= _ASSET_MAX_FILES or total + len(data) > _ASSET_MAX_TOTAL_BYTES:
+            continue
+        out[f.name] = data
+        total += len(data)
     for top in _ASSET_DIRS:
         d = source_dir / top
         if not d.is_dir():
