@@ -32,7 +32,7 @@ def server():
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
         env.update({
             "LLM_PROVIDER": "openai",
-            "LLM_API_KEY": "test-key",
+            "LLM_API_KEY": "test-key-e2e-1234567890",  # ≥ MIN_API_KEY_LENGTH=10；旧 test-key=8 让 app_server 启动即 LLMServiceError
             "YUNSHU_FEATURE_SANDBOX": "false",
         })
 
