@@ -21,6 +21,7 @@ afterEach(() => {
   api.hubGet.mockReset()
   api.hubPost.mockReset()
   vi.unstubAllGlobals()
+
 })
 
 function setup() {
@@ -267,4 +268,19 @@ describe('ReviewPanel', () => {
     expect((f.mock.calls[0] as unknown as [string, RequestInit])[0]).toBe('/api/skills-mgmt/ext-ok')
     expect((f.mock.calls[0] as unknown as [string, RequestInit])[1].method).toBe('DELETE')
   })
+  it('blocked 安全草稿：行内显示已阻断，登记按钮禁用', async () => {
+    api.hubGet.mockImplementation((url: string) => url === '/api/ingestion/drafts'
+      ? Promise.resolve({ data: { items: [{ draft_id: 'ing_sec', form: 'skill', skill_name: '危险技能',
+        created_at: '2026-12-18T22:00:00+08:00', warnings: [], draft_dir: 'C:/repo/data/ingestion/drafts/ing_sec',
+        security: { blocked: true, risk: 'critical', score: 0, findings: [{ severity: 'critical', code: 'SEC_PROMPT_INJECTION', message: '疑似提示词注入指令', path: 'skill.body' }] },
+        conversion: { decision: 'blocked', label: '安全阻断 → 隔离草稿', reason: 'critical' },
+        capability_card: { runtime: ['text'], assets: { count: 0, bytes: 0 } } }] } })
+      : Promise.resolve({ ok: true, total: 0, items: [] }))
+    render(<ReviewPanel />)
+    expect(await screen.findByText(/安全 critical 0 · 已阻断/)).toBeTruthy()
+    expect(screen.getByText('安全阻断 → 隔离草稿')).toBeTruthy()
+    expect((screen.getByRole('button', { name: '登记草稿 ing_sec' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: '登记并启用草稿 ing_sec' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
 })

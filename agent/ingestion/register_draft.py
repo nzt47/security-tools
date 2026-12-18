@@ -285,6 +285,9 @@ def register_draft(draft_id: str, *, enable: bool = False,
     """按 manifest.form 分派；返回登记结果（HTTP 层直接回给前端）。"""
     data = drafts_mod.load_manifest(draft_id, draft_dir=draft_dir)
     root, manifest = data["root"], data["manifest"]
+    sec = manifest.get("security") or {}
+    if isinstance(sec, dict) and sec.get("blocked"):
+        raise RegisterError("安全体检有 critical 项：先修安全项，再登记/启用（详见草稿 manifest.security）")
     form = str(manifest.get("form") or "").strip().lower()
     handler = _HANDLERS.get(form)
     if handler is None:

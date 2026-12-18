@@ -111,6 +111,9 @@ def _manifest(draft_id: str, form: str, plan: IngestPlan, skill: NormalizedSkill
         "created_at": _now_iso(),
         "files": files,
         "warnings": warnings,
+        "security": plan.security or {},
+        "conversion": plan.conversion or {},
+        "capability_card": plan.capability_card or {},
         "review": (
             ["人工审阅 SKILL.md / CARD.md（内容是否可内化）",
              "补测试并跑通",
@@ -397,6 +400,19 @@ def write_skill_draft(skill: NormalizedSkill, plan: IngestPlan, *,
             "files": files, "warnings": warnings}
 
 
+def _compact_card(card: Any) -> Any:
+    """列表返回的能力卡：assets.names 截前 30 个，避免响应过大。"""
+    if not isinstance(card, dict):
+        return None
+    out = dict(card)
+    assets = dict(out.get("assets") or {})
+    names = list(assets.get("names") or [])
+    assets["names"] = names[:30]
+    assets["names_truncated"] = len(names) > 30
+    out["assets"] = assets
+    return out
+
+
 def list_drafts(draft_dir: Any = None) -> List[Dict[str, Any]]:
     """列出隔离区里已生成的骨架草稿（只读 manifest，按 created_at 倒序）。
 
@@ -458,6 +474,9 @@ def list_drafts(draft_dir: Any = None) -> List[Dict[str, Any]]:
             "created_at": str(manifest.get("created_at") or ""),
             "warnings": [str(w) for w in (manifest.get("warnings") or []) if str(w).strip()],
             "files": [str(f) for f in (manifest.get("files") or [])],
+            "security": manifest.get("security") or None,
+            "conversion": manifest.get("conversion") or None,
+            "capability_card": _compact_card(manifest.get("capability_card")),
             "draft_dir": str(child),
         })
     out.sort(key=lambda d: d.get("created_at") or "", reverse=True)

@@ -53,6 +53,9 @@ interface DraftRow {
   skill_name?: string
   created_at?: string
   warnings?: string[]
+  security?: { blocked?: boolean; risk?: string; score?: number; findings?: { code?: string; severity?: string; message?: string; path?: string }[] } | null
+  conversion?: { decision?: string; label?: string; reason?: string; target_id?: string } | null
+  capability_card?: { runtime?: string[]; assets?: { count?: number; bytes?: number }; node_scripts?: string[] } | null
   draft_dir?: string
   source_ref?: string
   bound_steps?: number
@@ -127,6 +130,7 @@ export default function ReviewPanel() {
    * 其余放行，并在 title 里说清"没绑工具的那些步骤会按 LLM 步骤登记"。
    */
   const regBlocked = (d: DraftRow): string => {
+    if (d.security?.blocked) return '安全体检有 critical 项：先修安全项再登记（详见草稿 manifest.security）'
     if (d.form !== 'workflow') return ''
     if ((d.total_steps ?? 0) === 0) return '工作流 0 步：先补步骤（或改用技能形态）'
     return ''
@@ -438,6 +442,17 @@ export default function ReviewPanel() {
                   {(d.warnings ?? []).length > 0 && (
                     <span className="text-micro text-amber-300" title={(d.warnings ?? []).join('\n')}>
                       警告 {(d.warnings ?? []).length} 条
+                    </span>
+                  )}
+                  {d.security && (
+                    <span className={'text-micro ' + (d.security.blocked ? 'text-rose-300' : 'text-slate-500')}
+                      title={(d.security.findings ?? []).slice(0, 8).map((f) => (f.severity ?? '') + ' ' + (f.code ?? '') + ' ' + (f.message ?? '')).join('\n') || '未发现静态安全命中项'}>
+                      安全 {d.security.risk || '?'} {d.security.score ?? '—'}{d.security.blocked ? ' · 已阻断' : ''}
+                    </span>
+                  )}
+                  {d.conversion?.label && (
+                    <span className="text-micro text-slate-400" title={d.conversion.reason}>
+                      {d.conversion.label}
                     </span>
                   )}
                   <span className="ml-auto flex flex-wrap items-center gap-1.5">

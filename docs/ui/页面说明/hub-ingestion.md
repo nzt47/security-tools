@@ -35,6 +35,7 @@
 ## 边界与注意
 - 预览计划只读；**没点"登记/启用"就不算入库**。
 - 草稿与已启用技能是两种状态；启用会同时写文件轨与主轨。
+- 草稿 manifest 持久化 `security` / `conversion` / `capability_card`；草稿评审行显示安全等级与转化裁决，`security.blocked` 的草稿登记按钮禁用且后端 `register_draft` 同样拒绝（先修 critical 项）。
 - 来源脚本不会被本页执行（只做识别与摘录）。
 - 资产层里的 `.mjs` 等只是参考文件：云枢当前不执行非 `.py` 脚本（需要另期 Node 运行时+沙箱）。
 - 安全体检只做静态正则扫描，**不等于安全认证**；`critical` 的 conversion=blocked 会禁用生成草稿按钮（仍需人工先修）；`error/warn` 供人工复核。
