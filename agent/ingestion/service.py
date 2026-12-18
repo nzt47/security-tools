@@ -1077,6 +1077,11 @@ def _install_plan(plan: IngestPlan, *, installer: Any = None,
     if skill is None:
         raise RewriteRequired("计划中没有可安装的 skill（需要先重写）")
     svc = installer if installer is not None else _default_installer()
+    sec = getattr(plan, "security", None) or {}
+    if sec.get("blocked"):
+        raise IngestionError(
+            "安全体检发现 critical 项，禁止直接安装（请先修安全项或改走隔离草稿）",
+            status=409, code="security-blocked", title="安全体检阻断")
     merge_into = str(merge_into or "").strip()
     if merge_into:
         if not is_valid_skill_id(merge_into):
@@ -1213,6 +1218,23 @@ def _install_plan(plan: IngestPlan, *, installer: Any = None,
                 result.rewritten, result.queued)
     return result
 
+
+def _enrich_conversion(plan: IngestPlan) -> IngestPlan:
+    """给从存档重建的计划补上能力卡/安全体检/转化裁决（只读）。"""
+    if plan.skill is None:
+        return plan
+    try:
+        from . import converter as converter_mod
+        if plan.capability_card is None:
+            plan.capability_card = converter_mod.build_capability_card(plan.skill)
+        if plan.security is None:
+            plan.security = converter_mod.scan_security(plan.skill)
+        if plan.conversion is None:
+            plan.conversion = converter_mod.decide_conversion(
+                plan.dedupe, plan.merge_suggestion, plan.security)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[ingestion] 转化器 enrich 失败(advisory): %s", exc)
+    return plan
 
 def _plan_from_archive(prepared: IngestSource, archive: Dict[str, Any],
                        archive_id: str, skill: NormalizedSkill) -> IngestPlan:
@@ -1428,7 +1450,7 @@ def commit(source: Any, *, plan_id: str, confirm: bool = False,
                 "重写存档里没有可安装的 skill",
                 detail="请重新 preview(rewrite=true) 生成通过校验的草稿。",
             )
-        plan = _plan_from_archive(prepared, archive, aid, skill)
+        plan = _enrich_conversion(_plan_from_archive(prepared, archive, aid, skill))
         if draft_only or form != "skill":
             return _write_draft_result(plan, form=form, archive_id=aid,
                                        draft_dir=draft_dir)
