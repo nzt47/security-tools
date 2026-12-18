@@ -61,12 +61,15 @@ def _records(skill_id: str, action: str):
     return [e for e in _chain().entries(action=action) if e.subject == subject]
 
 
-def _wait_records(fn, want: int, *, timeout: float = 3.0, interval: float = 0.05):
+def _wait_records(fn, want: int, *, timeout: float = 8.0, interval: float = 0.05):
     """有界轮询到"恰好 want 条"（链式审计是 best-effort，可能晚一拍；判据不变）。
 
     2026-11-10 CI 实测：全量单进程顺序下 `skill.registry.toggle` 的落链偶发迟到，
     断言把它当成"没写"而红。分片跑/单跑恒绿 —— 与 `test_skill_update_audit` 的
     `_wait_count` 同一处置。
+
+    【2026-12-19 代裁】3.0 → 8.0s：原窗口比 chain.FLUSH_TIMEOUT=5.0 还小（第 3 次
+    CI 满载红）。只把等待窗口对齐 flush 预算，断言（len==want）不改。
     """
     import time as _t
 

@@ -70,7 +70,9 @@ def fc(tmp_path):
     for i in range(_ROWS):
         assert facade.record("act%d" % i, actor="a" if i % 2 else "b",
                              source="ui" if i % 3 == 0 else "agent") is not None
-    assert chain.flush(timeout=5.0) is True
+    # 【2026-12-19 代裁】5.0 → 30.0s：CI 满载时 flush 曾超时（第 1 次）；只放宽预算，
+    # 仍断言 True（不得把断言改宽成不判）。若 30s 仍红，转查是否真丢/阻塞。
+    assert chain.flush(timeout=30.0) is True
     try:
         yield facade, chain
     finally:
