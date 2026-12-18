@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-18T13:38:00+0800",
+ "updated_at": "2026-12-18T21:44:00+0800",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2433,7 +2433,7 @@
    "priority": "P1",
    "title": "能力获取重构：万能能力自动转化器 + 技能资产全量搬运（.mjs / references / examples / assets）",
    "criteria": "Owner 2026-12-18 13:2x 提问：Claude 导入只搬 SKILL.md + scripts/*.py，shuohao 的 scripts/*.mjs 与 references/examples/assets 全丢（可手工跑 _scratch/shuohao-skills/... 或 ~/.claude/skills/...）；能否把脚本全搬过来、并把「能力获取」重构成万能能力自动转化器（网上商店/其他途径/本机其他智能体安装的技能 → 对比自能力去重、合并、安全审核 → 重写成本身能力）。设计草案 docs/plan/2026-12-18_万能能力转化器_设计草案.md。根因不是一个 glob：claude_import._collect_scripts / skill_manager.install_from_zip / file_store.list_scripts+_validate_script_name / ingestion.adapters.base.collect_scripts 四层都只认 scripts/*.py。",
-   "next": "S1 资产层：统一 collect_skill_assets + file_store 资产 API（list_assets/read_asset，独立于 list_scripts）+ ZIP 透传 assets/<relpath> + claude_import 接入；重导 shuohao 7 技能并按相对路径+sha256 对账。S2 能力获取适配器共用；S3 URL/商店来源 → CapabilityCard → 对比自身能力（跳过/合并/新建草稿）→ 安全审核 → rewrite → 草稿（默认不启用）。待 Owner 拍板：.mjs 是否要可执行（建议先存不跑，另期接 Node 沙箱）、自动合并边界、网络白名单/许可证、大小上限。 【2026-12-18 13:3x S1 已实现并上线】03b798713+ad65f97eb：file_store assets 层+list_assets/read_asset；install_from_zip/dir 透传 assets；claude_import 收 .mjs/references/examples/assets/顶层 README。7 个 shuohao 重导：106 文件 0 缺 0 sha256 差（19 .mjs）。测试 13+52+34 passed。仍未做：S2 ingestion adapters 共用；S3 URL/商店→能力卡→对比→审核→rewrite→草稿。"
+   "next": "S1 资产层：统一 collect_skill_assets + file_store 资产 API（list_assets/read_asset，独立于 list_scripts）+ ZIP 透传 assets/<relpath> + claude_import 接入；重导 shuohao 7 技能并按相对路径+sha256 对账。S2 能力获取适配器共用；S3 URL/商店来源 → CapabilityCard → 对比自身能力（跳过/合并/新建草稿）→ 安全审核 → rewrite → 草稿（默认不启用）。待 Owner 拍板：.mjs 是否要可执行（建议先存不跑，另期接 Node 沙箱）、自动合并边界、网络白名单/许可证、大小上限。 【2026-12-18 13:3x S1 已实现并上线】03b798713+ad65f97eb：file_store assets 层+list_assets/read_asset；install_from_zip/dir 透传 assets；claude_import 收 .mjs/references/examples/assets/顶层 README。7 个 shuohao 重导：106 文件 0 缺 0 sha256 差（19 .mjs）。测试 13+52+34 passed。仍未做：S2 ingestion adapters 共用；S3 URL/商店→能力卡→对比→审核→rewrite→草稿。 【2026-12-18 21:2x–21:4x 继续：S2+S3 核心已交付】4c50f3ec6 S2 共享 asset_collect.py（claude_import+ingestion 四适配器共用、NormalizedSkill.assets、_build_zip assets、rewrite 存档 b64 保留）；e8b6b1f93 S3 converter.py（capability_card / scan_security / decide_conversion；IngestPlan 三字段）；5c87ff837 URL 来源（remote.py：https+白名单 CP_INGEST_URL_ALLOWLIST+SSRF+25MB→data/ingestion/downloads 缓存，_prepare_source 走 path 管线）；c8c1c83f5 UI URL 来源 Tab + 能力卡/安全体检/转化裁决展示、blocked 禁生成草稿；a0c64cfe9 活体预览发现同 id→duplicate_skip 优先误判，已把 conflict_review 提前；5d735ac2a 存档计划补转化器 + critical 安全项阻断直接安装。测试 ingestion 201 passed、converter 13、URL 9、UI 19、ui:check 全过。下一：等 CI 绿→deploy→线上预览验证；S4 剩把安全体检结果接入草稿/评审流程与文档收口。"
   }
  ]
 }
