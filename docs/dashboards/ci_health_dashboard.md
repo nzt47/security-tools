@@ -397,6 +397,7 @@
 | 2026-12-18 | `ad65f97` | 100.0% (12/12) | 0 | 0 | 66.17 | — | 0 | ↑ | fix(skills): Claude 导入资产层也带上顶层 README（全量搬运） |
 | 2026-12-18 | `5d735ac` | 100.0% (12/12) | 0 | 0 | 64.76 | — | 0 | ↑ | feat(ingestion): 存档计划补转化器 + critical 安全项阻断直接安装 |
 | 2026-12-18 | `2b848d7` | 100.0% (16/16) | 0 | 0 | 66.08 | — | 0 | ↑ | feat(ingestion): 草稿 manifest 持久化安全体检/能力卡/裁决；blocked 草稿禁止登记并显示 |
+| 2026-12-18 | `69588b0` | 100.0% (12/12) | 0 | 0 | 84.66 | — | 0 | ↑ | feat(ingestion): 扩展商店来源 URL 白名单（skills.sh/claudeskills.info/claudemarketplaces.c |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
