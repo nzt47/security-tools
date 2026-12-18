@@ -72,11 +72,14 @@ jobs:
       - name: 运行 ${{ matrix.area }} 回归
         run: |
           mkdir -p test-results
+          # 2026-12-18：原 --timeout=60 会先杀掉等待 120s 的 e2e server fixture（tests/e2e/conftest.py:49）
+          # 和 3 条真实仓库 visibility_report 扫描（integration）；实测该 workflow 最近 100 次全 failure。
+          # 放宽到 300s（单测仍在 40min job timeout 之内），不改任何测试断言。
           pytest tests/${{ matrix.area }} \
             -m "not slow and not skip_ci" \
             -p no:randomly \
             --tb=short \
-            --timeout=60 \
+            --timeout=300 \
             --timeout-method=signal \
             --junitxml=test-results/junit-${{ matrix.area }}.xml \
             -rA
@@ -156,5 +159,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: junit-slow-${SAFE_NAME}
+          name: junit-slow-${{ replace(matrix.file, '/', '_') }}
           path: test-results/
