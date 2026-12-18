@@ -414,7 +414,7 @@ export default function IngestionPage() {
                   </Button>
                 </div>
                 <p className="mt-1 text-micro text-slate-500">
-                  URL 来源：只接受 https 白名单域名（GitHub / ClawHub，可用 CP_INGEST_URL_ALLOWLIST 调整）；经 SSRF 守卫下载到本机缓存，再走本机路径同一管线，不执行来源脚本。
+                  URL 来源：只接受 https 白名单域名（默认 GitHub / ClawHub / skills.sh 等技能商店，可用 CP_INGEST_URL_ALLOWLIST 扩）；经 SSRF 守卫下载到本机缓存，再走本机路径同一管线，不执行来源脚本。
                 </p>
               </>
             ) : mode === 'path' ? (

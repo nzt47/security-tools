@@ -3731,7 +3731,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
 
     # 吞噬（ingestion）URL 来源域名白名单（S3）
     _c("CP_INGEST_URL_ALLOWLIST", CAT_SKILLS, None,
-       "能力获取 URL 来源的域名白名单（逗号分隔）。缺省用代码内置 GitHub/ClawHub 列表；"
+       "能力获取 URL 来源的域名白名单（逗号分隔）。缺省用代码内置 GitHub/ClawHub/skills.sh 等商店列表；"
        "只接受 https；SSRF 守卫仍叠加。修改即改变可下载来源面——只加可信域名",
        owner="agent/ingestion/remote.py"),
 

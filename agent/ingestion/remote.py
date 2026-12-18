@@ -3,7 +3,7 @@
 
 只下载到 data/ingestion/downloads/<url-hash>/；不执行任何内容；下载后走既有
 path → 适配器 → preview → … 链路。环境变量 CP_INGEST_URL_ALLOWLIST 控制域名白名单
-（逗号分隔；默认 github.com / raw.githubusercontent.com / codeload.github.com /
+（逗号分隔；默认 GitHub / ClawHub / skills.sh / claudeskills.info 等技能商店 /
 api.github.com / objects.githubusercontent.com / clawhub.ai / clawhub.com）。
 """
 from __future__ import annotations
@@ -15,9 +15,20 @@ from typing import List, Optional, Tuple
 from urllib.parse import urlparse
 
 DEFAULT_URL_HOSTS: Tuple[str, ...] = (
+    # GitHub（源码仓库/直链）
     "github.com", "raw.githubusercontent.com", "codeload.github.com",
     "api.github.com", "objects.githubusercontent.com",
+    # ClawHub / OpenClaw 技能商店
     "clawhub.ai", "clawhub.com",
+    # 常见 Agent Skills 商店/目录（2026-12-19 Owner：白名单要扩）
+    "skills.sh",
+    "claudeskills.info",
+    "claudemarketplaces.com",
+    "claudemarket.ai",
+    "skillsmp.com",
+    "smithery.ai",
+    "glama.ai",
+    "mcp.so",
 )
 MAX_URL_DOWNLOAD_BYTES = 25 * 1024 * 1024
 DEFAULT_DOWNLOAD_DIR = Path(__file__).resolve().parents[2] / "data" / "ingestion" / "downloads"

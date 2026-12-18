@@ -33,6 +33,16 @@ class TestUrlValidation:
         with pytest.raises(InvalidSource):
             remote.validate_url("https://127.0.0.1/x.zip")
 
+    def test_expanded_store_domains_allowed(self, monkeypatch):
+        _patch_ssrf_ok(monkeypatch)
+        for url in (
+            "https://skills.sh/foo", "https://claudeskills.info/foo",
+            "https://claudemarketplaces.com/foo", "https://claudemarket.ai/foo",
+            "https://skillsmp.com/foo", "https://smithery.ai/foo",
+            "https://glama.ai/foo", "https://mcp.so/foo",
+        ):
+            assert remote.validate_url(url) == url
+
     def test_env_allowlist_override(self, monkeypatch):
         _patch_ssrf_ok(monkeypatch)
         monkeypatch.setenv("CP_INGEST_URL_ALLOWLIST", "skills.example.com")

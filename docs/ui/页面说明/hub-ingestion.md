@@ -26,7 +26,7 @@
 ## 操作指南
 1. 先选来源（能自动探测就勾选，探测失败可手输路径）。
 2. 点「预览计划」，看判定、去重、能力卡、安全体检与转化裁决——**这一步不改任何东西**。
-   网上商店：下载 URL 必须是 https 且域名在 `CP_INGEST_URL_ALLOWLIST` 白名单（默认 GitHub / ClawHub；SSRF 守卫叠加；上限 25MB）。
+   网上商店：下载 URL 必须是 https 且域名在 `CP_INGEST_URL_ALLOWLIST` 白名单（默认 GitHub / ClawHub / skills.sh / claudeskills.info / claudemarketplaces.com / claudemarket.ai / skillsmp.com / smithery.ai / glama.ai / mcp.so；SSRF 守卫叠加；上限 25MB）。
 3. 按提示补材料或直接生成草稿；L2 会多一步重写 + 校验。
 4. 去草稿评审：通过 → 登记（要入库就开 PR）→ 启用。
 5. 想少点几下：批量提交 + 直通；仍建议逐条看判定，别把重复能力再吞一份。
