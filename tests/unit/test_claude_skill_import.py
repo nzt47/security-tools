@@ -203,3 +203,55 @@ class TestImport:
         assert err == "导入失败（详见服务日志）"
         assert "磁盘满了" not in err, "异常原文不得进响应侧 payload"
         assert "磁盘满了" in caplog.text, "原文必须仍可从日志诊断"
+
+
+class TestAssets:
+    """2026-12-18：资产层全量搬运（scripts/*.mjs、references、examples、assets）。"""
+
+    def test_import_carries_mjs_and_asset_dirs(self, tmp_path):
+        d = _write_skill(tmp_path, "asset-demo", FRONT_MATTER_SKILL,
+                         scripts={"run.py": "print(1)\n"})
+        (d / "scripts" / "solve.mjs").write_text("export const x = 1;\n", encoding="utf-8")
+        (d / "references").mkdir()
+        (d / "references" / "guide.md").write_text("# guide", encoding="utf-8")
+        (d / "examples").mkdir()
+        (d / "examples" / "e.json").write_text("{}", encoding="utf-8")
+        (d / "assets").mkdir()
+        (d / "assets" / "logo.bin").write_bytes(b"\x00\x01\xff")
+        svc = _FakeSvc()
+        result = import_claude_skills(svc, base_dir=tmp_path)
+        assert result["ok"] is True
+        assert result["imported"][0]["assets_count"] == 4
+        names = svc.calls[0]["names"]
+        assert "assets/scripts/solve.mjs" in names
+        assert "assets/references/guide.md" in names
+        assert "assets/examples/e.json" in names
+        assert "assets/assets/logo.bin" in names
+        assert "scripts/run.py" in names
+        assert "assets/scripts/run.py" not in names
+
+    def test_installed_skill_keeps_assets_and_py_scripts_separate(self, tmp_path):
+        from agent.skills_mgmt.skill_manager import SkillManager
+        from agent.skills_mgmt.file_store import normalize_asset_rel_path
+        assert normalize_asset_rel_path("../x") is None
+        assert normalize_asset_rel_path("/abs") is None
+        assert normalize_asset_rel_path("references\\a.md") == "references/a.md"
+        src = tmp_path / "src"
+        d = _write_skill(src, "asset-demo", FRONT_MATTER_SKILL,
+                         scripts={"run.py": "print(1)\n"})
+        (d / "scripts" / "solve.mjs").write_text("export const x = 1;\n", encoding="utf-8")
+        (d / "references").mkdir()
+        (d / "references" / "guide.md").write_text("# guide", encoding="utf-8")
+        mgr = SkillManager(repo_path=str(tmp_path / "repo"))
+        class _MgrSvc:
+            def install_from_zip(self, zip_path):
+                sid = mgr.install_from_zip(zip_path)
+                return {"skill_id": sid, "name": "PDF Toolkit",
+                        "scripts_count": len(mgr.file_store.list_scripts(sid))}
+        result = import_claude_skills(_MgrSvc(), base_dir=src)
+        assert result["ok"] is True
+        fs = mgr.file_store
+        assert fs.list_scripts("asset-demo") == ["run.py"]
+        assert "scripts/solve.mjs" in fs.list_assets("asset-demo")
+        assert fs.read_asset("asset-demo", "references/guide.md") == b"# guide"
+        assert fs.get_asset_path("asset-demo", "references/guide.md").is_file()

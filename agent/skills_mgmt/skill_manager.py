@@ -163,6 +163,14 @@ class SkillManager:
                 if f.is_file():
                     temp_files[f.name] = f.read_bytes()
 
+        # 收集资产层（scripts/*.mjs、references/、examples/、assets/ …）
+        assets = {}
+        assets_dir = skill_dir / "assets"
+        if assets_dir.is_dir():
+            for f in assets_dir.rglob("*"):
+                if f.is_file() and not f.is_symlink():
+                    assets[f.relative_to(assets_dir).as_posix()] = f.read_bytes()
+
         # 如果已存在则先删除（覆盖安装）
         try:
             self.file_store.delete(skill_id)
@@ -176,6 +184,7 @@ class SkillManager:
             instruction=instruction,
             scripts=scripts,
             temp_files=temp_files,
+            assets=assets,
         )
 
         elapsed = (time.time() - t0) * 1000
@@ -282,6 +291,14 @@ class SkillManager:
                     if f.is_file():
                         temp_files[f.name] = f.read_bytes()
 
+            # 收集资产层（scripts/*.mjs、references/、examples/、assets/ …）
+            assets = {}
+            assets_dir = skill_root / "assets"
+            if assets_dir.is_dir():
+                for f in assets_dir.rglob("*"):
+                    if f.is_file() and not f.is_symlink():
+                        assets[f.relative_to(assets_dir).as_posix()] = f.read_bytes()
+
             # 覆盖安装
             try:
                 self.file_store.delete(skill_id)
@@ -294,6 +311,7 @@ class SkillManager:
                 instruction=instruction,
                 scripts=scripts,
                 temp_files=temp_files,
+                assets=assets,
             )
 
         elapsed = (time.time() - t0) * 1000

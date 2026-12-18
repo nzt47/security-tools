@@ -69,7 +69,24 @@ _DEFAULT_REPO_PATH = Path(__file__).parent.parent.parent / "data" / "skills_repo
 _SKILL_MD = "skill.md"
 _SCRIPTS_DIR = "scripts"
 _TEMP_DIR = "temp"
+_ASSETS_DIR = "assets"
+_ASSET_MAX_FILES = 200
+_ASSET_MAX_FILE_BYTES = 5 * 1024 * 1024
+_ASSET_MAX_TOTAL_BYTES = 20 * 1024 * 1024
 _FRONT_MATTER_SEP = "---"
+
+
+def normalize_asset_rel_path(name: str) -> Optional[str]:
+    """把资产相对路径归一为 posix；绝对路径 / 空段 / '..' / 盘符一律 None。"""
+    if not isinstance(name, str) or not name or "\x00" in name:
+        return None
+    raw = name.replace("\\", "/").strip()
+    if not raw or raw.startswith("/"):
+        return None
+    parts = raw.split("/")
+    if ":" in parts[0] or any(p in ("", ".", "..") for p in parts):
+        return None
+    return "/".join(parts)
 
 
 def skill_ids_with_scripts(repo_path: Optional[Path] = None) -> set:
@@ -774,6 +791,43 @@ class SkillFileStore:
             raise SkillNotFoundError(f"{skill_id}/temp/{filename}")
         return temp_path
 
+    def list_assets(self, skill_id: str) -> List[str]:
+        """列出技能资产层（assets/ 下的相对 posix 路径；不含 scripts/*.py）。"""
+        root = self._skill_dir(skill_id) / _ASSETS_DIR
+        if not root.is_dir():
+            return []
+        out: List[str] = []
+        try:
+            for p in root.rglob("*"):
+                if p.is_file() and not p.is_symlink():
+                    out.append(p.relative_to(root).as_posix())
+        except OSError:
+            return []
+        return sorted(out)
+
+    def get_asset_path(self, skill_id: str, rel_path: str) -> Path:
+        """按相对路径取资产文件（带路径越界检查）。"""
+        norm = normalize_asset_rel_path(rel_path)
+        if norm is None:
+            from .exceptions import SkillFileError, ErrorCode
+            raise SkillFileError(f"非法资产路径: {rel_path}",
+                                 code=ErrorCode.PATH_TRAVERSAL)
+        root = (self._skill_dir(skill_id) / _ASSETS_DIR).resolve()
+        path = (root / norm).resolve()
+        try:
+            path.relative_to(root)
+        except ValueError:
+            from .exceptions import SkillFileError, ErrorCode
+            raise SkillFileError(f"资产路径越界: {rel_path}",
+                                 code=ErrorCode.PATH_TRAVERSAL)
+        if not path.is_file():
+            from .exceptions import SkillNotFoundError
+            raise SkillNotFoundError(f"{skill_id}/assets/{rel_path}")
+        return path
+
+    def read_asset(self, skill_id: str, rel_path: str) -> bytes:
+        return self.get_asset_path(skill_id, rel_path).read_bytes()
+
     @staticmethod
     def _validate_script_name(name: str) -> None:
         import re
@@ -791,7 +845,8 @@ class SkillFileStore:
     def create(self, skill_id: str, meta: Dict[str, Any],
                instruction: str = "",
                scripts: Optional[Dict[str, str]] = None,
-               temp_files: Optional[Dict[str, bytes]] = None) -> Path:
+               temp_files: Optional[Dict[str, bytes]] = None,
+               assets: Optional[Dict[str, bytes]] = None) -> Path:
         """创建技能目录结构
 
         Args:
@@ -851,6 +906,27 @@ class SkillFileStore:
                     if "/" in fname or "\\" in fname or ".." in fname:
                         continue
                     (skill_dir / _TEMP_DIR / fname).write_bytes(data)
+
+            # 资产层（2026-12-18）：scripts/*.mjs、references/、examples/、assets/ 等
+            # 随技能保存。与可执行 scripts/*.py 分开：不进入 list_scripts，不被执行。
+            if assets:
+                asset_root = skill_dir / _ASSETS_DIR
+                n = 0
+                total = 0
+                for rel, data in assets.items():
+                    norm = normalize_asset_rel_path(rel)
+                    if norm is None or n >= _ASSET_MAX_FILES:
+                        continue
+                    if not isinstance(data, (bytes, bytearray)):
+                        continue
+                    if (len(data) > _ASSET_MAX_FILE_BYTES
+                            or total + len(data) > _ASSET_MAX_TOTAL_BYTES):
+                        continue
+                    target = asset_root / norm
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(bytes(data))
+                    n += 1
+                    total += len(data)
 
             self._meta_index = None  # 失效缓存
 

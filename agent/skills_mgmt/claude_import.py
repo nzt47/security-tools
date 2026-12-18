@@ -18,7 +18,7 @@ Claude 技能包只有 `SKILL.md`，也没有 manifest —— 直接把目录丢
 · 只读 `<base>/<skill-dir>/SKILL.md`，对源目录**只读不写**（不删、不改名）；
 · HTTP 路由**不接受**目录参数（固定 ~/.claude/skills）；`base_dir` 仅供测试/内部调用，
   否则等于开一个「读本机任意路径」的入口（CodeQL py/path-injection 实测拦过）；
-· 只带 `scripts/*.py`（与 install_from_zip 的收集口径一致），其余文件不搬；
+· 带 assets 资产层：scripts/*.py 仍按可执行脚本收；scripts/*.mjs 等非 py 脚本与 references/、examples/、assets/ 全量收进 <skill>/assets/<relpath>（只存不执行）；单文件 5MB / 单技能 200 文件 / 合计 20MB 上限；符号链接不搬；
 · 逐条返回 ok/error：单个技能失败不影响其它技能。
 """
 from __future__ import annotations
@@ -178,7 +178,8 @@ def scan_claude_skills(base_dir: Optional[Path | str] = None) -> List[Dict[str, 
 
 
 def _build_zip(item: Dict[str, Any], out_path: Path, body: str,
-               scripts: Dict[str, str]) -> None:
+               scripts: Dict[str, str],
+               assets: Optional[Dict[str, bytes]] = None) -> None:
     """把一条候选技能打成 install_from_zip 认识的结构"""
     manifest = {
         "id": item["id"],
@@ -216,6 +217,8 @@ def _build_zip(item: Dict[str, Any], out_path: Path, body: str,
         zf.writestr("skill.md", skill_md)
         for fname, content in scripts.items():
             zf.writestr("scripts/" + fname, content)
+        for rel, data in (assets or {}).items():
+            zf.writestr("assets/" + rel, data)
 
 
 def _collect_scripts(source_dir: Path) -> Dict[str, str]:
@@ -230,6 +233,41 @@ def _collect_scripts(source_dir: Path) -> Dict[str, str]:
                 out[py.name] = py.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
+    return out
+
+
+
+#: 资产层：随技能全量搬运的顶级目录（scripts/*.py 另走 _collect_scripts）
+_ASSET_DIRS = ("scripts", "references", "examples", "assets")
+_ASSET_MAX_FILES = 200
+_ASSET_MAX_FILE_BYTES = 5 * 1024 * 1024
+_ASSET_MAX_TOTAL_BYTES = 20 * 1024 * 1024
+
+
+def _collect_assets(source_dir: Path) -> Dict[str, bytes]:
+    """收集资产层（相对路径 -> bytes）；只存不执行。"""
+    out: Dict[str, bytes] = {}
+    total = 0
+    for top in _ASSET_DIRS:
+        d = source_dir / top
+        if not d.is_dir():
+            continue
+        for f in sorted(d.rglob("*")):
+            if not f.is_file() or f.is_symlink():
+                continue
+            rel = f.relative_to(source_dir).as_posix()
+            if rel.startswith("scripts/") and rel.endswith(".py"):
+                continue  # 可执行脚本仍走 scripts/ 老口径
+            try:
+                if f.stat().st_size > _ASSET_MAX_FILE_BYTES:
+                    continue
+                data = f.read_bytes()
+            except OSError:
+                continue
+            if len(out) >= _ASSET_MAX_FILES or total + len(data) > _ASSET_MAX_TOTAL_BYTES:
+                continue
+            out[rel] = data
+            total += len(data)
     return out
 
 
@@ -261,14 +299,16 @@ def import_claude_skills(svc: Any, ids: Optional[List[str]] = None,
             text = Path(item["path"]).read_text(encoding="utf-8", errors="replace")
             _, body, _warnings = _split_front_matter(text)
             scripts = _collect_scripts(Path(item["source_dir"]))
+            assets = _collect_assets(Path(item["source_dir"]))
             with tempfile.TemporaryDirectory(prefix="claude_skill_import_") as tmp:
                 zip_path = Path(tmp) / f"{item['id']}.zip"
-                _build_zip(item, zip_path, body, scripts)
+                _build_zip(item, zip_path, body, scripts, assets)
                 result = svc.install_from_zip(str(zip_path))
             imported.append({
                 "id": result.get("skill_id", item["id"]),
                 "name": result.get("name", item["name"]),
                 "scripts_count": result.get("scripts_count", 0),
+                "assets_count": len(assets),
                 "source_dir": item["source_dir"],
             })
             logger.info(log_dict({'module_name': 'claude_import',
