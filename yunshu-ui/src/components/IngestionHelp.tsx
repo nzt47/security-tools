@@ -26,14 +26,16 @@ export const STATIONS: HelpStation[] = [
     no: 1, title: '入口材料', auto: false,
     where: '「能力获取」→「1. 选择来源」',
     detail:
-      '本机路径（目录 / SKILL.md / zip / 文档）或直接粘贴文本。首屏会自动探测 claude / openclaw / trae 等配置根，' +
-      '列在「能力获取源」里勾选即可，不用手敲路径；探测失败也不挡手输。',
+      '本机路径（目录 / SKILL.md / zip / 文档）、直接粘贴文本，或 URL 来源（https 白名单，经 SSRF 守卫下载到本机缓存）。' +
+      '首屏会自动探测 claude / openclaw / trae 等配置根，列在「能力获取源」里勾选即可，不用手敲路径；探测失败也不挡手输。' +
+      '资产层：.mjs 等脚本和 references/examples/assets 只存不执行。',
   },
   {
     no: 2, title: '预览计划（判定 + 去重 + 推荐形态）', auto: true,
     where: '点「预览计划」后自动跑',
     detail:
-      '识别来源类型（适配器）、判 L0/L1/L2、跟既有技能与元生功能做去重、给推荐形态（技能 / 工具 / 工作流）。' +
+      '识别来源类型（适配器）、判 L0/L1/L2、跟既有技能与元生功能做去重、给推荐形态（技能 / 工具 / 工作流）；' +
+      '同时给出能力卡、静态安全体检与转化裁决（新建草稿 / 合并 / 跳过 / 人工裁决 / 阻断）。' +
       '这一步只读：不写任何文件、不调用任何来源脚本。',
   },
   {
@@ -149,7 +151,7 @@ export default function IngestionHelp({ open, onClose, onGo }: Props) {
 
           <h3 className="mt-3 text-body font-medium text-slate-100">你要操作的步骤（照着点）</h3>
           <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-slate-300" data-cp-help-steps="true">
-            <li>贴路径或选「能力获取源」里的候选（也可切「粘贴文本」）。</li>
+            <li>贴路径或选「能力获取源」里的候选（也可切「URL 来源」或「粘贴文本」）。</li>
             <li>点「预览计划」——看 L0/L1/L2、去重结论、推荐形态与警告。</li>
             <li>如果是 L2，点「LLM 重写并预览」（批量时会自动做）。</li>
             <li>在「3. 确认落库」选形态（默认技能）→ 勾「我已核对预览计划」→ 点「生成技能草稿」。</li>

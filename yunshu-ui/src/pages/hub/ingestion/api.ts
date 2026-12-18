@@ -12,6 +12,7 @@ export type IngestForm = 'skill' | 'tool' | 'workflow'
 export interface IngestSourceInput {
   path?: string
   text?: string
+  url?: string
   label?: string
   ecosystem?: string
 }
@@ -50,6 +51,53 @@ export interface NormalizedSkill {
   body: string
 }
 
+export interface CapabilityCard {
+  schema: string
+  id: string
+  name: string
+  description: string
+  version: string
+  author: string
+  source: string
+  adapter: string
+  license: string
+  runtime: string[]
+  python_scripts: string[]
+  node_scripts: string[]
+  assets: { count: number; bytes: number; by_top: Record<string, number>; by_ext: Record<string, number>; names: string[] }
+  body_chars: number
+  requires: string[]
+}
+
+export interface SecurityFinding {
+  code: string
+  severity: string
+  message: string
+  path: string
+  offset: number
+  snippet: string
+}
+
+export interface SecurityReport {
+  schema: string
+  blocked: boolean
+  risk: string
+  score: number
+  counts: Record<string, number>
+  findings: SecurityFinding[]
+  scanned_parts: number
+  note: string
+}
+
+export interface ConversionDecision {
+  decision: string
+  label: string
+  target_id: string
+  reason: string
+  next_step: string
+  duplicate?: unknown
+}
+
 export interface IngestPlan {
   plan_id: string
   source: Record<string, unknown>
@@ -68,6 +116,9 @@ export interface IngestPlan {
   rewrite_errors: string[]
   dedupe: DedupeItem[]
   merge_suggestion: MergeSuggestion | null
+  capability_card?: CapabilityCard | null
+  security?: SecurityReport | null
+  conversion?: ConversionDecision | null
   raw: Record<string, unknown>
 }
 

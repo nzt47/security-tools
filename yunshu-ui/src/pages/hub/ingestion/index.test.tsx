@@ -337,3 +337,38 @@ describe('IngestionPage', () => {
     expect(urls.some((u) => u.includes('/api/skills-mgmt/cards'))).toBe(false)
   })
 
+
+describe('IngestionPage URL 与万能能力转化器', () => {
+  it('URL 来源 Tab：填 url 后预览传 {url}', async () => {
+    setup()
+    await waitFor(() => expect(api.fetchIngestionSources).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('tab', { name: 'URL 来源' }))
+    fireEvent.change(screen.getByLabelText('URL 来源'), { target: { value: 'https://github.com/o/r/archive.zip' } })
+    api.previewIngestion.mockResolvedValue(plan())
+    fireEvent.click(screen.getByRole('button', { name: '预览计划' }))
+    await waitFor(() => expect(api.previewIngestion).toHaveBeenCalledWith(
+      { url: 'https://github.com/o/r/archive.zip' }, false))
+  })
+
+  it('预览计划显示转化裁决 / 能力卡 / 安全体检', async () => {
+    setup()
+    const p = plan({
+      conversion: { decision: 'merge_candidate', label: '互补/相似 → 建议合并', target_id: 'alpha-old',
+        reason: 'Jaccard 0.9', next_step: '选择 merge_into 目标' },
+      capability_card: { schema: 'x', id: 'alpha', name: 'Alpha', description: 'd', version: '1.0.0',
+        author: '', source: '', adapter: 'skill_md', license: 'MIT', runtime: ['python'],
+        python_scripts: ['run.py'], node_scripts: [], assets: { count: 0, bytes: 0, by_top: {}, by_ext: {}, names: [] },
+        body_chars: 10, requires: ['Python 运行时'] },
+      security: { schema: 'x', blocked: false, risk: 'low', score: 100, counts: {},
+        findings: [], scanned_parts: 1, note: 'n' },
+    })
+    api.previewIngestion.mockResolvedValue(p)
+    fireEvent.change(screen.getByLabelText('本机路径'), { target: { value: 'C:/alpha' } })
+    fireEvent.click(screen.getByRole('button', { name: '预览计划' }))
+    expect(await screen.findByText('转化裁决')).toBeTruthy()
+    expect(screen.getByText('互补/相似 → 建议合并')).toBeTruthy()
+    expect(screen.getByText(/能力卡 · 运行时 python/)).toBeTruthy()
+    expect(screen.getByText(/安全体检 · low · 100 分/)).toBeTruthy()
+  })
+})
+

@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   AlertTriangle, ArrowRight, BookOpen, CheckCircle2, FileText, FolderOpen, GitBranch,
-  Layers, Loader2, PackagePlus, RefreshCw, Search, ShieldCheck, Wand2,
+  Layers, Link2, Loader2, PackagePlus, RefreshCw, Search, ShieldCheck, Wand2,
 } from 'lucide-react'
 import { Badge, Button, Card, Checkbox, ErrorBox, Input, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
 import GovernancePanel from './governance'
@@ -89,9 +89,10 @@ export default function IngestionPage() {
     const t = new URLSearchParams(window.location.search).get('tab')
     return (t === 'review' || t === 'queue' || t === 'governance' || t === 'distill') ? t : 'acquire'
   })
-  const [mode, setMode] = useState<'path' | 'text'>('path')
+  const [mode, setMode] = useState<'path' | 'text' | 'url'>('path')
   const [pathInput, setPathInput] = useState('')
   const [textInput, setTextInput] = useState('')
+  const [urlInput, setUrlInput] = useState('')
   const [sources, setSources] = useState<SourcesView | null>(null)
   const [discovering, setDiscovering] = useState(false)
   const [plan, setPlan] = useState<IngestPlan | null>(null)
@@ -133,7 +134,9 @@ export default function IngestionPage() {
   const currentSource = (): IngestSourceInput => (
     mode === 'text'
       ? { text: textInput, label: '粘贴内容' }
-      : { path: pathInput.trim() }
+      : mode === 'url'
+        ? { url: urlInput.trim() }
+        : { path: pathInput.trim() }
   )
 
   const resetPlan = () => {
@@ -161,6 +164,7 @@ export default function IngestionPage() {
     const source = currentSource()
     if (mode === 'path' && !source.path) { setError('请先填写本机路径'); return }
     if (mode === 'text' && !(source.text ?? '').trim()) { setError('请先粘贴文档 / 提示词'); return }
+    if (mode === 'url' && !urlInput.trim()) { setError('请先填写 URL'); return }
     setPreviewing(rewrite ? 'rewrite' : 'preview'); setError(''); setResult(null); setConfirmed(false)
     try {
       const p = await previewIngestion(source, rewrite)
@@ -386,15 +390,34 @@ export default function IngestionPage() {
                 size="sm"
                 aria-label="来源方式"
                 value={mode}
-                onChange={(v) => { setMode(v as 'path' | 'text'); resetPlan() }}
+                onChange={(v) => { setMode(v as 'path' | 'text' | 'url'); resetPlan() }}
                 items={[
                   { value: 'path', label: <><FolderOpen size={12} /> 本机路径</> },
+                  { value: 'url', label: <><Link2 size={12} /> URL 来源</> },
                   { value: 'text', label: <><FileText size={12} /> 粘贴文本</> },
                 ]}
               />
             </div>
 
-            {mode === 'path' ? (
+            {mode === 'url' ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input size="sm" className="flex-1" value={urlInput}
+                    aria-label="URL 来源"
+                    placeholder="https://github.com/…/archive.zip 或商店的 https 下载链接"
+                    onChange={(e) => { setUrlInput(e.target.value); resetPlan() }} />
+                  <Button type="button" variant="accent" size="xs"
+                    onClick={() => void doPreview(false)}
+                    disabled={previewing !== '' || !urlInput.trim()}>
+                    {previewing === 'preview' ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
+                    预览计划
+                  </Button>
+                </div>
+                <p className="mt-1 text-micro text-slate-500">
+                  URL 来源：只接受 https 白名单域名（GitHub / ClawHub，可用 CP_INGEST_URL_ALLOWLIST 调整）；经 SSRF 守卫下载到本机缓存，再走本机路径同一管线，不执行来源脚本。
+                </p>
+              </>
+            ) : mode === 'path' ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <Input size="sm" className="flex-1" value={pathInput}
@@ -698,6 +721,48 @@ export default function IngestionPage() {
                   )}
                 </div>
 
+                {plan.conversion && (
+                  <div className={`rounded-sm border p-2 text-micro ${plan.conversion.decision === 'blocked' ? 'border-rose-900/60 bg-rose-950/20 text-rose-200' : 'border-cyan-900/50 bg-cyan-950/20 text-cyan-200'}`}>
+                    <div className="flex flex-wrap items-center gap-1.5 text-caption">
+                      <ArrowRight size={12} />
+                      <span className="font-medium">转化裁决</span>
+                      <Badge color={plan.conversion.decision === 'blocked' ? 'red' : plan.conversion.decision === 'merge_candidate' ? 'amber' : 'cyan'}>{plan.conversion.label}</Badge>
+                      {plan.conversion.target_id && <span className="font-mono">{plan.conversion.target_id}</span>}
+                    </div>
+                    <p className="mt-1 text-slate-400">{plan.conversion.reason}</p>
+                    <p className="text-slate-500">{plan.conversion.next_step}</p>
+                  </div>
+                )}
+                {plan.capability_card && (
+                  <details className="text-micro text-slate-400">
+                    <summary className="cursor-pointer">
+                      能力卡 · 运行时 {plan.capability_card.runtime.join(' + ')} · 资产 {plan.capability_card.assets.count} 个 / {plan.capability_card.assets.bytes} 字节
+                    </summary>
+                    <div className="mt-1 leading-relaxed">
+                      <div>许可：{plan.capability_card.license || '未声明'} · 版本 {plan.capability_card.version} · 来源 {plan.capability_card.source}</div>
+                      <div>Python 脚本：{(plan.capability_card.python_scripts || []).join('、') || '无'}</div>
+                      <div>Node 脚本：{(plan.capability_card.node_scripts || []).join('、') || '无'}</div>
+                      <div>资产清单：{(plan.capability_card.assets.names || []).slice(0, 30).join('、') || '无'}</div>
+                    </div>
+                  </details>
+                )}
+                {plan.security && (
+                  <details className="text-micro text-slate-400">
+                    <summary className="cursor-pointer">
+                      安全体检 · {plan.security.risk} · {plan.security.score} 分{plan.security.blocked ? ' · 已阻断' : ''} · finding {plan.security.findings.length}
+                    </summary>
+                    {plan.security.findings.length === 0 ? (
+                      <p className="mt-1 text-slate-500">未发现静态安全命中项（不等于绝对安全）。</p>
+                    ) : (
+                      <ul className="mt-1 list-disc pl-4 leading-relaxed">
+                        {plan.security.findings.slice(0, 20).map((f, i) => (
+                          <li key={i}>{f.severity} · {f.code} · {f.path}：{f.message}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </details>
+                )}
+
                 {plan.actions.length > 0 && (
                   <details className="text-micro text-slate-500">
                     <summary className="cursor-pointer text-slate-400">计划动作（{plan.actions.length}）</summary>
@@ -741,7 +806,7 @@ export default function IngestionPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="accent" size="xs" onClick={() => void doCommit()}
-                    disabled={!confirmed || committing || !!previewing || plan.requires_rewrite}
+                    disabled={!confirmed || committing || !!previewing || plan.requires_rewrite || plan.conversion?.decision === 'blocked'}
                     aria-label={commitLabel}>
                     {committing ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
                     {commitLabel}
@@ -750,6 +815,9 @@ export default function IngestionPage() {
                     <span className="text-micro text-amber-400">
                       L2 来源被卡在这里：先在「2. 预览计划」点「LLM 重写并预览」，回来才能生成
                     </span>
+                  )}
+                  {plan.conversion?.decision === 'blocked' && (
+                    <span className="text-micro text-rose-400">安全体检有 critical 项，已阻断草稿生成；请先修安全项。</span>
                   )}
                   {!confirmed && !plan.requires_rewrite && (
                     <span className="text-micro text-amber-400">先勾选上方「我已核对预览计划」，按钮才会启用</span>
