@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-18T23:01:00+0800",
+ "updated_at": "2026-12-19T01:47:25+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2262,11 +2262,11 @@
   },
   {
    "id": "context-refactor-quant-targets",
-   "status": "open",
+   "status": "done",
    "priority": "P1",
    "title": "会话上下文重构的量化验收目标必须由 Owner 确认（不得自行设定）",
    "criteria": "Phase 4 需要基线/对照：超限报错下降 X%、任务完成率提升 Y%、单任务成本下降 Z%。任务完成率/重复提问率的业务定义也未拍板（目前只有完全重复率代理）。【2026-12-14 22:2x Owner 拍板】先不设三个数，先用现有代理观察 7 天（至 2026-12-21）；完成率/重复提问率用现有代理：完成率=会话末条 assistant 非错误且用户未重复追问；重复提问率=同会话用户消息完全重复占比。",
-   "next": "观察期（2026-12-14→2026-12-21）内保持 CP_CONTEXT_POLICY=shadow（只记录、行为不变）与 CP_L0_TOOL_BUDGET=0；届时带 shadow 判定分布（context_policy_shadow）+ compaction_metrics 读数 + 代理指标，再向 Owner 要三个数与观察周期。 【2026-12-15 基线】compaction_metrics（全量）：4 次（成功 2 / 失败 2：empty_summary 1、merge_empty 1），均 manual（探针会话），平均 saved_ratio −3.8832；代理：完成率 0.619（52/84 会话，新增 task_completion_proxy 实现）、重复提问率 0.3484（193/554 条用户消息）。合成用例覆盖压缩事件 / 节省率 / 失败原因 / 重复率 / 完成代理。 【2026-12-15】每日 08:40 观察项日检落每日快照/历史；12-21 起随 shadow 到期提醒复核。",
+   "next": "观察期（2026-12-14→2026-12-21）内保持 CP_CONTEXT_POLICY=shadow（只记录、行为不变）与 CP_L0_TOOL_BUDGET=0；届时带 shadow 判定分布（context_policy_shadow）+ compaction_metrics 读数 + 代理指标，再向 Owner 要三个数与观察周期。 【2026-12-15 基线】compaction_metrics（全量）：4 次（成功 2 / 失败 2：empty_summary 1、merge_empty 1），均 manual（探针会话），平均 saved_ratio −3.8832；代理：完成率 0.619（52/84 会话，新增 task_completion_proxy 实现）、重复提问率 0.3484（193/554 条用户消息）。合成用例覆盖压缩事件 / 节省率 / 失败原因 / 重复率 / 完成代理。 【2026-12-15】每日 08:40 观察项日检落每日快照/历史；12-21 起随 shadow 到期提醒复核。 【2026-12-19 01:4x Owner 授权代裁 → 目标已定】X=0 次上下文超限报错（基线 0）；Y 任务完成率代理 ≥0.68（基线 0.6235，53/85）；Y′ 重复提问率 ≤0.30（基线 0.344，193/561）；Z 单任务成本 ≤1620 tok/完成会话（基线 1799.5，−10%，53 个完成会话 95372 tok）。观察期 2026-12-19→2027-01-18，每 7 天复核（12-26/01-02/01-09/01-18）。详见 docs/context_engineering/05_2026-12-19_授权代裁_量化目标与灰度.md。",
    "owner_decision": "2026-12-14 22:2x：先不确定量化目标，先观察 7 天；任务完成率/重复提问率先用现有代理。"
   },
   {
@@ -2280,38 +2280,38 @@
   },
   {
    "id": "context-summary-verbosity",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "短历史下交接级摘要比原文长（saved_ratio 为负）",
    "criteria": "真机探针：before 274 tok → 摘要 1263 tok（spec v2），saved_ratio≈−3.6。按指南 Q3：摘要长度接近/超过原文应换会话或收紧摘要。",
-   "next": "【2026-12-14 22:2x Owner 拍板：暂不加长度上限，短会话走换会话（自动换会话也暂不做）】以后要做：给摘要规格加长度上限（或按窗口比例）；短会话（<~2K tok）直接用 Rollover；用 compaction_metrics 的 saved_ratio 做判据。",
+   "next": "【2026-12-14 22:2x Owner 拍板：暂不加长度上限，短会话走换会话（自动换会话也暂不做）】以后要做：给摘要规格加长度上限（或按窗口比例）；短会话（<~2K tok）直接用 Rollover；用 compaction_metrics 的 saved_ratio 做判据。 【2026-12-19 代裁重开并实现】CP_SUMMARY_MAX_RATIO 默认 0.5：summary_tokens ≤ max(400, before×ratio)，超限记 summary_too_long 不落盘（旧摘要不动）；0=关闭。commit 4121ff01e；新增 2 条测试。",
    "owner_decision": "2026-12-14 22:2x：暂不加摘要长度上限；短会话走换会话。"
   },
   {
    "id": "context-audit-bridge",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "压缩事件尚未进审计链（当前只落 context_compaction_events.jsonl + Prometheus）",
    "criteria": "审计链保持 0 断点未被触碰；压缩事件在黑匣子/JSONL/指标里可见，但审计链/回放中心没有压缩事件。",
-   "next": "【2026-12-14 22:2x Owner 拍板：暂不接审计链（保留 JSONL+Prometheus，审计 0 断点不动）】以后要做：确认审计写入接口与事件 schema（action=context.compact），先 shadow 写再切换；不得破坏 0 断点。",
+   "next": "【2026-12-14 22:2x Owner 拍板：暂不接审计链（保留 JSONL+Prometheus，审计 0 断点不动）】以后要做：确认审计写入接口与事件 schema（action=context.compact），先 shadow 写再切换；不得破坏 0 断点。 【2026-12-19 代裁重开并实现】_note_compaction 加 audit.record(context.compact, ...)（结构化，无正文；成功/失败都记；best-effort；原 JSONL+Prometheus 保留）。commit 4121ff01e；新增 2 条审计测试。",
    "owner_decision": "2026-12-14 22:2x：暂不接审计链。"
   },
   {
    "id": "context-flag-rollout",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "新开关灰度未做：CP_L0_TOOL_BUDGET 与 CP_CONTEXT_POLICY 仍是默认关/off",
    "criteria": "L0 预算（assistant 34%/dev 22.8%/harness 24.5%）与新阈值（shadow/on）已实现并有单测，但生产默认不生效——需按 Phase 4 灰度。",
-   "next": "2026-12-14 22:22 Owner 拍板：先只开 shadow 一周（至 2026-12-21 复核），行为不变；CP_L0_TOOL_BUDGET 保持 0、on 不设。已落地：POST /api/cp/settings/CP_CONTEXT_POLICY value=shadow（A 级 hot，覆盖层 data/ui_settings.json，审计 seq 95410/95413）；重启后仍 shadow（/api/context/status.context_policy.mode=shadow）；commit 55b5f807e 补了 shadow 判定落盘观测 data/maintenance/context_policy_shadow.jsonl + 状态字段 context_policy_shadow；真机探针会话 2 条 none/usage 9387。回滚：POST /api/cp/settings/CP_CONTEXT_POLICY/reset（或 value=off，hot）。后续按 Phase 4：shadow 一周看判定分布 → L0 预算（16K/32K 线，核对 prune_plan 受保护工具不裁）→ 按线 on。",
+   "next": "2026-12-14 22:22 Owner 拍板：先只开 shadow 一周（至 2026-12-21 复核），行为不变；CP_L0_TOOL_BUDGET 保持 0、on 不设。已落地：POST /api/cp/settings/CP_CONTEXT_POLICY value=shadow（A 级 hot，覆盖层 data/ui_settings.json，审计 seq 95410/95413）；重启后仍 shadow（/api/context/status.context_policy.mode=shadow）；commit 55b5f807e 补了 shadow 判定落盘观测 data/maintenance/context_policy_shadow.jsonl + 状态字段 context_policy_shadow；真机探针会话 2 条 none/usage 9387。回滚：POST /api/cp/settings/CP_CONTEXT_POLICY/reset（或 value=off，hot）。后续按 Phase 4：shadow 一周看判定分布 → L0 预算（16K/32K 线，核对 prune_plan 受保护工具不裁）→ 按线 on。 【2026-12-19 01:4x 代裁灰度已落地】CP_CONTEXT_POLICY shadow→on（POST /api/cp/settings 200 applied；audit seq 96483）；CP_L0_TOOL_BUDGET false→true（seq 96486）。GET /api/context/status context_policy.mode=on。回滚 POST <KEY> value=shadow / false。",
    "owner_decision": "2026-12-14 22:2x：先只开 shadow 一周；L0 与 on 暂不动。"
   },
   {
    "id": "context-shadow-review-1221",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "shadow 一周复核（2026-12-21）：读判定分布，再定 L0/on 与量化目标",
    "criteria": "CP_CONTEXT_POLICY=shadow 自 2026-12-14 22:22 生效（一周至 2026-12-21 22:22）；判定落盘 data/maintenance/context_policy_shadow.jsonl（只在旧阈值未触发的消息检查点记录，含 usage/counted/阈值/动作/原因），/api/context/status.context_policy_shadow 给 by_action/by_reason/by_day/would_trigger/sessions；真实压缩事件仍在 context_compaction_events.jsonl（当前 0 基线）。",
-   "next": "2026-12-21 复核：① would_trigger 中 l1_light/l2_heavy/l3_rollover/hard_backstop 分布与逐日趋势；② 与旧阈值 0.8 的触发差（shadow 只在旧触发未命中时记）；③ compaction_metrics 真实压缩事件；④ 再向 Owner 要量化目标以及是否开 L0/按线 on。读法：GET /api/context/status 看 context_policy_shadow，或 python 读 JSONL（agent.context.policy_shadow.summarize()）。 【2026-12-15】新增只读报告 python scripts/audit/observation_report.py（P5 / shadow / 压缩 / 完成代理 / fanout / 会话绑定 / 看护 / 交接队列一屏）；shadow 一周五档动作合成用例通过（none / l1 / l2 / l3 / hard + by_day / by_reason）。 【2026-12-15】每日 08:40「维护·观察项日检」已排程（调度 32）：每日快照 data/maintenance/observation/daily/ + history.jsonl；2026-12-21 起（仍 shadow 且本条 open）会进消息中心提醒复核。"
+   "next": "2026-12-21 复核：① would_trigger 中 l1_light/l2_heavy/l3_rollover/hard_backstop 分布与逐日趋势；② 与旧阈值 0.8 的触发差（shadow 只在旧触发未命中时记）；③ compaction_metrics 真实压缩事件；④ 再向 Owner 要量化目标以及是否开 L0/按线 on。读法：GET /api/context/status 看 context_policy_shadow，或 python 读 JSONL（agent.context.policy_shadow.summarize()）。 【2026-12-15】新增只读报告 python scripts/audit/observation_report.py（P5 / shadow / 压缩 / 完成代理 / fanout / 会话绑定 / 看护 / 交接队列一屏）；shadow 一周五档动作合成用例通过（none / l1 / l2 / l3 / hard + by_day / by_reason）。 【2026-12-15】每日 08:40「维护·观察项日检」已排程（调度 32）：每日快照 data/maintenance/observation/daily/ + history.jsonl；2026-12-21 起（仍 shadow 且本条 open）会进消息中心提醒复核。 【2026-12-19 01:4x 授权代裁提前复核】shadow 14 判定 / 4 会话 / none×14 / would_trigger 0（by_day 12-14:2, 12-15:4, 12-16:8；last 12-16 18:05）；compaction 4（ok 2 / fail 2，均 manual 探针，saved_ratio −3.8832）；完成率 0.6235、重复率 0.344。决定：CP_CONTEXT_POLICY shadow→on 等三项灰度，详见 05。"
   },
   {
    "id": "context-in-turn-tool-budget",
@@ -2331,11 +2331,11 @@
   },
   {
    "id": "in-turn-tool-budget-rollout",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "轮内工具结果累计预算已实现但默认 off（shadow/on 尚未打开）",
    "criteria": "工作台单轮工具循环的轮内累计预算默认关闭；小窗口线一轮撑爆的风险仍在；需要观察折叠是否误伤关键工具结果（保留最近 N 条/占位提示）。",
-   "next": "先在小窗口线/灰度会话把 CP_IN_TURN_TOOL_BUDGET=shadow 打开观察判定与保留条数；再决定是否 on；开关走开关中心并登记到口径。 【2026-12-16 01:2x Owner 拍板（1B）：已在开关中心开 CP_IN_TURN_TOOL_BUDGET=shadow（A 级 hot，覆盖层 data/ui_settings.json，审计 seq 95803；GET /api/cp/settings value=shadow / source=ui_override）；行为不变，先观察判定与保留条数。下一步：看 shadow 判定，12-21 与 shadow 复核一起评估是否 on；回滚：POST /api/cp/settings/CP_IN_TURN_TOOL_BUDGET/reset 或 value=off（hot）。】",
+   "next": "先在小窗口线/灰度会话把 CP_IN_TURN_TOOL_BUDGET=shadow 打开观察判定与保留条数；再决定是否 on；开关走开关中心并登记到口径。 【2026-12-16 01:2x Owner 拍板（1B）：已在开关中心开 CP_IN_TURN_TOOL_BUDGET=shadow（A 级 hot，覆盖层 data/ui_settings.json，审计 seq 95803；GET /api/cp/settings value=shadow / source=ui_override）；行为不变，先观察判定与保留条数。下一步：看 shadow 判定，12-21 与 shadow 复核一起评估是否 on；回滚：POST /api/cp/settings/CP_IN_TURN_TOOL_BUDGET/reset 或 value=off（hot）。】 【2026-12-19 01:4x 代裁】shadow 观测 45 个检查点（12-16 一个会话 round 11→40）would_fold 4→44，before 最高 58,711 → projected 34,055（L1=34079，keep 4）。决定 shadow→on（audit seq 96489；hot）。回滚 value=shadow。",
    "owner_decision": "2026-12-16：1B 先开 shadow 观察；on 待后续。"
   },
   {
@@ -2435,6 +2435,22 @@
    "criteria": "Owner 2026-12-18 13:2x 提问：Claude 导入只搬 SKILL.md + scripts/*.py，shuohao 的 scripts/*.mjs 与 references/examples/assets 全丢（可手工跑 _scratch/shuohao-skills/... 或 ~/.claude/skills/...）；能否把脚本全搬过来、并把「能力获取」重构成万能能力自动转化器（网上商店/其他途径/本机其他智能体安装的技能 → 对比自能力去重、合并、安全审核 → 重写成本身能力）。设计草案 docs/plan/2026-12-18_万能能力转化器_设计草案.md。根因不是一个 glob：claude_import._collect_scripts / skill_manager.install_from_zip / file_store.list_scripts+_validate_script_name / ingestion.adapters.base.collect_scripts 四层都只认 scripts/*.py。",
    "next": "S1 资产层：统一 collect_skill_assets + file_store 资产 API（list_assets/read_asset，独立于 list_scripts）+ ZIP 透传 assets/<relpath> + claude_import 接入；重导 shuohao 7 技能并按相对路径+sha256 对账。S2 能力获取适配器共用；S3 URL/商店来源 → CapabilityCard → 对比自身能力（跳过/合并/新建草稿）→ 安全审核 → rewrite → 草稿（默认不启用）。待 Owner 拍板：.mjs 是否要可执行（建议先存不跑，另期接 Node 沙箱）、自动合并边界、网络白名单/许可证、大小上限。 【2026-12-18 13:3x S1 已实现并上线】03b798713+ad65f97eb：file_store assets 层+list_assets/read_asset；install_from_zip/dir 透传 assets；claude_import 收 .mjs/references/examples/assets/顶层 README。7 个 shuohao 重导：106 文件 0 缺 0 sha256 差（19 .mjs）。测试 13+52+34 passed。仍未做：S2 ingestion adapters 共用；S3 URL/商店→能力卡→对比→审核→rewrite→草稿。 【2026-12-18 21:2x–21:4x 继续：S2+S3 核心已交付】4c50f3ec6 S2 共享 asset_collect.py（claude_import+ingestion 四适配器共用、NormalizedSkill.assets、_build_zip assets、rewrite 存档 b64 保留）；e8b6b1f93 S3 converter.py（capability_card / scan_security / decide_conversion；IngestPlan 三字段）；5c87ff837 URL 来源（remote.py：https+白名单 CP_INGEST_URL_ALLOWLIST+SSRF+25MB→data/ingestion/downloads 缓存，_prepare_source 走 path 管线）；c8c1c83f5 UI URL 来源 Tab + 能力卡/安全体检/转化裁决展示、blocked 禁生成草稿；a0c64cfe9 活体预览发现同 id→duplicate_skip 优先误判，已把 conflict_review 提前；5d735ac2a 存档计划补转化器 + critical 安全项阻断直接安装。测试 ingestion 201 passed、converter 13、URL 9、UI 19、ui:check 全过。下一：等 CI 绿→deploy→线上预览验证；S4 剩把安全体检结果接入草稿/评审流程与文档收口。 【2026-12-18 晚 收口 → done】S1–S4 已全部实现：资产层全链路、能力卡、静态安全体检、对比裁决、URL 来源、草稿持久化+blocked 禁止登记。CI 50314885107 success 30/0（30m48s）；部署 db23c54e2（bundle index-CjnmPVJc.js / pid 17936 / AdminWT / 200×3）；线上 preview→draft→drafts API 安全字段闭环实测通过（临时草稿已删）。open 15→14。后续如做 Node .mjs 执行沙箱另立条目。",
    "done_at": "2026-12-18T23:01:00+0800"
+  },
+  {
+   "id": "context-on-rollout-review-1226",
+   "status": "open",
+   "priority": "P2",
+   "title": "上下文 on 灰度 7 天复核（12-26）：window_policy 触发 / 摘要长度上限 / 轮内折叠读数",
+   "criteria": "2026-12-19 代裁：CP_CONTEXT_POLICY=on、CP_L0_TOOL_BUDGET=true、CP_IN_TURN_TOOL_BUDGET=on（audit seq 96483/96486/96489）；CP_SUMMARY_MAX_RATIO 默认 0.5。观察 7 天后看是否达成量化目标（X=0 超限；完成代理 ≥0.68；重复率 ≤0.30；单任务成本 ≤1620 tok/完成会话；saved_ratio ≥0.30（before≥4096 样本）；压缩失败率 ≤20%）。",
+   "next": "2026-12-26 用 python scripts/audit/observation_report.py + context_compaction_events.jsonl（看 trigger 有无 window_policy）+ logs 搜 轮内工具预算 on 折叠 + context_policy_shadow 已停（on 不再写）。达标继续到 2027-01-18 期末复核；任一目标连续两周未达 → 开关回退 shadow。"
+  },
+  {
+   "id": "context-quant-targets-review-0118",
+   "status": "open",
+   "priority": "P2",
+   "title": "上下文量化目标 30 天期末复核（2027-01-18）",
+   "criteria": "2026-12-19 Owner 授权代裁定的 30 天目标：X 上下文超限报错 0 次（基线 0）；Y 任务完成率代理 ≥0.68（基线 0.6235）；Y′ 重复提问率 ≤0.30（基线 0.344）；Z 单任务成本 ≤1620 token/完成会话（基线 1799.5）。护栏：saved_ratio mean ≥0.30（before≥4096 样本）、压缩失败率 ≤20%、审计 0 断点、CI 绿。",
+   "next": "2027-01-18 复核：重算 observation_report 的 completion/repeat 代理 + 用 TokenCounter 重算 1799.5 基线同口径的单任务成本；对照 2026-12-19 基线出验收结论。周复核：12-26/01-02/01-09/01-18。"
   }
  ]
 }
