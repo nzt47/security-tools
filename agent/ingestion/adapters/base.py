@@ -232,6 +232,15 @@ def collect_scripts(root: Path) -> Tuple[Dict[str, str], List[str]]:
     return scripts, warnings
 
 
+def collect_assets(root: Path) -> Tuple[Dict[str, bytes], List[str]]:
+    """共享资产收集器：scripts 非 .py、references/examples/assets、顶层 README（只读）。"""
+    try:
+        from agent.skills_mgmt.asset_collect import collect_skill_assets
+    except Exception as exc:  # noqa: BLE001 收集器不可用不阻断抽取
+        return {}, [f"资产收集器不可用（{type(exc).__name__}）"]
+    return collect_skill_assets(root)
+
+
 def collect_doc_files(root: Path) -> List[Path]:
     """目录根下的文档文件（不递归；只收一层，避免误把整棵仓库当技能）。"""
     out: List[Path] = []
@@ -260,6 +269,7 @@ class ExtractedAsset:
     front_matter: Dict[str, Any] = field(default_factory=dict)
     body: str = ""
     files: Dict[str, str] = field(default_factory=dict)  # 相对路径 -> 文本（只含 scripts/*.py）
+    assets: Dict[str, bytes] = field(default_factory=dict)  # 资产层：相对路径 -> bytes（只存不执行）
     warnings: List[str] = field(default_factory=list)
     canonical_layout: bool = False
     primary_file: str = ""
@@ -276,6 +286,10 @@ class ExtractedAsset:
     @property
     def has_scripts(self) -> bool:
         return bool(self.files)
+
+    @property
+    def has_assets(self) -> bool:
+        return bool(self.assets)
 
     @property
     def body_chars(self) -> int:

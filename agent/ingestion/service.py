@@ -455,6 +455,7 @@ def normalize(source: IngestSource, asset: ExtractedAsset) -> Tuple[NormalizedSk
         tags=tags,
         content_type=content_type,
         scripts=dict(asset.files or {}),
+        assets=dict(asset.assets or {}),
         extra=extra,
     )
     return skill, mapped, warnings
@@ -579,6 +580,7 @@ def _raw_summary(asset: ExtractedAsset) -> Dict[str, Any]:
     return {
         "chars": len(body),
         "files": sorted(asset.files),
+        "assets": sorted(asset.assets or {}),
         "doc_files": list(meta.get("doc_files") or []),
         "manifest_kind": asset.manifest_kind,
         "ecosystem": str(meta.get("ecosystem") or ""),
@@ -937,6 +939,16 @@ def _build_zip(skill: NormalizedSkill, tmp_dir: Path) -> Path:
             if not safe_name or safe_name.startswith("."):
                 continue
             (scripts_dir / safe_name).write_bytes(str(text).encode("utf-8"))
+    if skill.assets:
+        for rel, data in skill.assets.items():
+            rel = str(rel).replace("\\", "/")
+            parts = rel.split("/")
+            if not rel or rel.startswith("/") or any(p in ("", ".", "..") for p in parts):
+                continue
+            target = skill_dir / "assets" / Path(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(bytes(data))
+
     zip_path = tmp_dir / (skill.id + ".zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(skill_dir.rglob("*")):

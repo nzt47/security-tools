@@ -162,6 +162,28 @@ class ZipAdapter(Adapter):
                 except (OSError, KeyError) as exc:
                     warnings.append(f"zip 内脚本读取失败（{name}）：{exc}")
 
+
+            # 资产层（2026-12-18 S2）：非 .py 脚本 + references/examples/assets + 顶层说明；只存不执行
+            assets: Dict[str, bytes] = {}
+            for name in safe_names:
+                rel = name[len(prefix):] if prefix and name.startswith(prefix) else name
+                if not rel:
+                    continue
+                if "/" in rel:
+                    top = rel.split("/", 1)[0]
+                    if top in ("references", "examples", "assets"):
+                        pass
+                    elif top == "scripts" and not rel.endswith(".py"):
+                        pass
+                    else:
+                        continue
+                elif rel.lower() in ("skill.md", "manifest.json"):
+                    continue
+                try:
+                    assets[rel] = zf.read(name)
+                except (OSError, KeyError) as exc:
+                    warnings.append(f"zip 内资产读取失败（{name}）：{exc}")
+
             if not manifest and not front_matter and not body:
                 docs: List[str] = []
                 for name in safe_names:
@@ -186,6 +208,7 @@ class ZipAdapter(Adapter):
             front_matter=front_matter,
             body=body,
             files=files,
+            assets=assets,
             warnings=warnings,
             # 只有 manifest/SKILL.md 才算"目录结构合规"；纯文档 zip 不能因此升 L1
             canonical_layout=bool(manifest_name or skill_md),

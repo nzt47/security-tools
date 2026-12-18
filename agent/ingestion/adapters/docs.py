@@ -16,6 +16,7 @@ from .base import (
     Adapter,
     ExtractedAsset,
     collect_doc_files,
+    collect_assets,
     collect_scripts,
     read_text_file,
 )
@@ -94,6 +95,8 @@ class DocsAdapter(Adapter):
             chunks.append(f"## {path.name}\n\n{text.strip()}")
         files, script_warns = collect_scripts(root)
         warnings.extend(script_warns)
+        assets, asset_warns = collect_assets(root)
+        warnings.extend(asset_warns)
         if not names and files:
             warnings.append("目录只有脚本、没有说明文档（将生成脚本清单骨架，不编造能力）")
         body = "\n\n".join(chunks)
@@ -102,6 +105,7 @@ class DocsAdapter(Adapter):
             source_kind="directory",
             body=body,
             files=files,
+            assets=assets,
             warnings=warnings,
             canonical_layout=False,
             primary_file=names[0] if names else "",

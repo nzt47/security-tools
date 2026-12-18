@@ -337,11 +337,16 @@ class NormalizedSkill:
     tags: List[str] = field(default_factory=list)
     content_type: str = "markdown"
     scripts: Dict[str, str] = field(default_factory=dict)
+    assets: Dict[str, bytes] = field(default_factory=dict)
     extra: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def script_names(self) -> List[str]:
         return sorted(self.scripts)
+
+    @property
+    def asset_names(self) -> List[str]:
+        return sorted(self.assets)
 
     def to_manifest(self) -> Dict[str, Any]:
         """install_from_zip 的 manifest.json（字段取 skill_manager 白名单的子集）。"""
@@ -381,6 +386,7 @@ class NormalizedSkill:
             "tags": list(self.tags),
             "content_type": self.content_type,
             "scripts": self.script_names,
+            "assets": self.asset_names,
             "body_preview": self.body_preview(body_limit),
             "extra_keys": sorted(self.extra),
         }

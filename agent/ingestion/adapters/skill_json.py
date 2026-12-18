@@ -16,6 +16,7 @@ from typing import Any
 from .base import (
     Adapter,
     ExtractedAsset,
+    collect_assets,
     collect_scripts,
     find_skill_md,
     read_json_file,
@@ -119,6 +120,8 @@ class SkillJsonAdapter(Adapter):
         if root.is_dir():
             files, script_warns = collect_scripts(root)
             warnings.extend(script_warns)
+            assets, asset_warns = collect_assets(root)
+            warnings.extend(asset_warns)
 
         return ExtractedAsset(
             adapter=self.name,
@@ -128,6 +131,7 @@ class SkillJsonAdapter(Adapter):
             front_matter=front_matter,
             body=body,
             files=files,
+            assets=assets,
             warnings=warnings,
             canonical_layout=canonical_layout,
             primary_file=primary,

@@ -237,52 +237,11 @@ def _collect_scripts(source_dir: Path) -> Dict[str, str]:
 
 
 
-#: 资产层：随技能全量搬运的顶级目录（scripts/*.py 另走 _collect_scripts）
-_ASSET_DIRS = ("scripts", "references", "examples", "assets")
-_ASSET_MAX_FILES = 200
-_ASSET_MAX_FILE_BYTES = 5 * 1024 * 1024
-_ASSET_MAX_TOTAL_BYTES = 20 * 1024 * 1024
-
-
 def _collect_assets(source_dir: Path) -> Dict[str, bytes]:
-    """收集资产层（相对路径 -> bytes）；只存不执行。"""
-    out: Dict[str, bytes] = {}
-    total = 0
-    # 顶层 README 等说明文件也随资产层保存（SKILL.md 正文已进 skill.md）
-    for f in sorted(source_dir.iterdir()):
-        if not f.is_file() or f.is_symlink() or f.name.lower() == 'skill.md':
-            continue
-        try:
-            if f.stat().st_size > _ASSET_MAX_FILE_BYTES:
-                continue
-            data = f.read_bytes()
-        except OSError:
-            continue
-        if len(out) >= _ASSET_MAX_FILES or total + len(data) > _ASSET_MAX_TOTAL_BYTES:
-            continue
-        out[f.name] = data
-        total += len(data)
-    for top in _ASSET_DIRS:
-        d = source_dir / top
-        if not d.is_dir():
-            continue
-        for f in sorted(d.rglob("*")):
-            if not f.is_file() or f.is_symlink():
-                continue
-            rel = f.relative_to(source_dir).as_posix()
-            if rel.startswith("scripts/") and rel.endswith(".py"):
-                continue  # 可执行脚本仍走 scripts/ 老口径
-            try:
-                if f.stat().st_size > _ASSET_MAX_FILE_BYTES:
-                    continue
-                data = f.read_bytes()
-            except OSError:
-                continue
-            if len(out) >= _ASSET_MAX_FILES or total + len(data) > _ASSET_MAX_TOTAL_BYTES:
-                continue
-            out[rel] = data
-            total += len(data)
-    return out
+    """委托共享收集器（scripts/*.mjs、references、examples、assets、顶层 README）。"""
+    from .asset_collect import collect_skill_assets
+    assets, _warnings = collect_skill_assets(source_dir)
+    return assets
 
 
 def import_claude_skills(svc: Any, ids: Optional[List[str]] = None,

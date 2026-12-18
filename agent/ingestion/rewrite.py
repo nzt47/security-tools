@@ -12,6 +12,7 @@ ok=False, commit is refused. Original text is archived even on failure.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import logging
@@ -264,6 +265,7 @@ def validate_rewrite(text: str, source: Any, asset: Any, *,
         tags=tags[:10],
         content_type="markdown",
         scripts=dict(getattr(asset, "files", None) or {}),
+        assets=dict(getattr(asset, "assets", None) or {}),
         extra={
             "adapter": "rewrite",
             "prompt_version": PROMPT_VERSION,
@@ -538,6 +540,7 @@ def rewrite_asset(source: Any, asset: Any, *,
             "category": skill.category, "source": skill.source,
             "tags": list(skill.tags), "content_type": skill.content_type,
             "scripts": dict(skill.scripts), "extra": dict(skill.extra),
+            "assets_b64": {k: base64.b64encode(v).decode("ascii") for k, v in skill.assets.items()},
         }
         payload["skill_sha256"] = _sha256(
             json.dumps(payload["skill"], ensure_ascii=False,
@@ -623,6 +626,13 @@ def skill_from_archive(archive: Dict[str, Any]) -> Optional[NormalizedSkill]:
     skill_id = str(raw.get("id") or "")
     if not is_valid_skill_id(skill_id):
         return None
+    assets = {}
+    for k, v in (raw.get("assets_b64") or {}).items():
+        if isinstance(k, str) and isinstance(v, str):
+            try:
+                assets[k] = base64.b64decode(v)
+            except Exception:  # noqa: BLE001
+                pass
     return NormalizedSkill(
         id=skill_id,
         name=str(raw.get("name") or skill_id),
@@ -635,6 +645,7 @@ def skill_from_archive(archive: Dict[str, Any]) -> Optional[NormalizedSkill]:
         tags=list(raw.get("tags") or []),
         content_type=str(raw.get("content_type") or "markdown"),
         scripts=dict(raw.get("scripts") or {}),
+        assets=assets,
         extra=dict(raw.get("extra") or {}),
     )
 

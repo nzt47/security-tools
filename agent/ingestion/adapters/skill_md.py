@@ -15,6 +15,7 @@ from typing import Any
 from .base import (
     Adapter,
     ExtractedAsset,
+    collect_assets,
     collect_scripts,
     find_skill_md,
     read_text_file,
@@ -89,12 +90,15 @@ class SkillMarkdownAdapter(Adapter):
         warnings.extend(fm_warns)
         files, script_warns = collect_scripts(root)
         warnings.extend(script_warns)
+        assets, asset_warns = collect_assets(root)
+        warnings.extend(asset_warns)
         return ExtractedAsset(
             adapter=self.name,
             source_kind="directory",
             front_matter=fm,
             body=body,
             files=files,
+            assets=assets,
             warnings=warnings,
             canonical_layout=True,
             primary_file=skill_md.name,
