@@ -417,6 +417,10 @@ class IngestPlan:
     dedupe: List[Dict[str, Any]] = field(default_factory=list)
     merge_suggestion: Optional[Dict[str, Any]] = None
     raw: Dict[str, Any] = field(default_factory=dict)
+    #: S3 万能能力转化器：能力卡 / 静态安全体检 / 对比裁决（preview 生成，只读）
+    capability_card: Optional[Dict[str, Any]] = None
+    security: Optional[Dict[str, Any]] = None
+    conversion: Optional[Dict[str, Any]] = None
 
     def to_dict(self, *, body_limit: int = 4000) -> Dict[str, Any]:
         return {
@@ -438,6 +442,9 @@ class IngestPlan:
             "dedupe": list(self.dedupe),
             "merge_suggestion": dict(self.merge_suggestion) if self.merge_suggestion else None,
             "raw": dict(self.raw),
+            "capability_card": self.capability_card,
+            "security": self.security,
+            "conversion": self.conversion,
         }
 
 

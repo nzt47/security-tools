@@ -875,6 +875,20 @@ def preview(source: Any, *, registry: Optional[registry_mod.AdapterRegistry] = N
             content=use_content, skills_service=skills_service)
         warnings = list(dict.fromkeys(warnings + dedupe_warnings))
 
+    # S3 万能能力转化器：能力卡 + 静态安全体检 + 对比裁决（只读；失败不阻断预览）
+    capability_card: Optional[Dict[str, Any]] = None
+    security_result: Optional[Dict[str, Any]] = None
+    conversion: Optional[Dict[str, Any]] = None
+    if skill is not None:
+        try:
+            from . import converter as converter_mod
+            capability_card = converter_mod.build_capability_card(skill, asset=asset)
+            security_result = converter_mod.scan_security(skill)
+            conversion = converter_mod.decide_conversion(
+                dedupe_items, merge_suggestion, security_result)
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"万能能力转化器分析失败（advisory）：{type(exc).__name__}")
+
     fingerprint = {
         "source": {"identity": prepared.identity(), "fingerprint": _source_fingerprint(prepared)},
         "adapter": selection.name,
@@ -904,6 +918,9 @@ def preview(source: Any, *, registry: Optional[registry_mod.AdapterRegistry] = N
         dedupe=dedupe_items,
         merge_suggestion=merge_suggestion,
         raw=_raw_summary(asset),
+        capability_card=capability_card,
+        security=security_result,
+        conversion=conversion,
     )
     logger.info("[ingestion] preview plan=%s adapter=%s level=%s rewritten=%s id=%s",
                 plan.plan_id, plan.adapter, conformance.level, plan.rewritten,
