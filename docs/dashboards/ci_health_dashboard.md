@@ -404,6 +404,7 @@
 | 2026-12-19 | `350997d` | 100.0% (11/11) | 0 | 0 | 65.82 | — | 0 | ↑ | fix(skills): 登记后重置 skills_mgmt 单例缓存（技能中心仍显示 68）+ 40 未用吞噬候选批量转换记录 |
 | 2026-12-19 | `589daae` | 100.0% (15/15) | 0 | 0 | 60.85 | — | 0 | ↑ | fix(ingestion): 草稿评审登记后 S1 作业台账永远 candidate —— _job_step 补合法状态链 + 47 条对账 |
 | 2026-12-19 | `034accc` | 100.0% (11/11) | 0 | 0 | 63.92 | — | 0 | ↑ | feat(ingestion): 草稿评审「合并到建议目标」——merge_draft + POST /drafts/<id>/merge + 文案修正 |
+| 2026-12-19 | `3761d9f` | 100.0% (11/11) | 0 | 0 | 86.09 | — | 0 | ↑ | fix(ingestion): commit 复核 preview 要 dedupe=True——否则草稿 manifest.conversion 丢 merg |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
