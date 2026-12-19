@@ -362,7 +362,7 @@ export default function IngestionPage() {
       <div className="flex h-full min-h-0 flex-col">
         {pageHeader}
         <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-          <TransformQueueDialog embedded />
+          <TransformQueueDialog embedded onGoReview={() => setTab('review')} />
         </div>
         {helpNode}
       </div>

@@ -397,3 +397,18 @@ class Test目标是否还在:
             assert skill_target_present("demo-queue", tmp_path) is False
         finally:
             monkeypatch.undo()
+
+
+def test_安全体检_blocked_的草稿_转化队列登记也拒绝(tmp_path, monkeypatch):
+    """2026-12-19：转化队列的登记入口必须与草稿评审同口径拒 blocked（此前无此检查）。"""
+    tdir = _draft(tmp_path)
+    mp = tdir / "manifest.json"
+    m = json.loads(mp.read_text(encoding="utf-8"))
+    m["security"] = {"blocked": True, "risk": "critical", "score": 0}
+    mp.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+    job = _job(tmp_path, tdir)
+    _patch_intake(monkeypatch)
+    with pytest.raises(RegisterError) as ei:
+        register_skill_job(job["job_id"], root=tmp_path)
+    assert "安全体检" in str(ei.value)
+    assert jobs.get_job(job["job_id"], root=tmp_path)["status"] == "candidate"

@@ -115,7 +115,7 @@ const jobNote = (j: Job) => (j.note ?? '').trim()
  * 页内形态去掉遮罩/关闭键/固定高度，其余（作业行、登记、启用、回滚）完全一致 ——
  * 不允许出现两份实现（那正是「同一队列两个入口」的老问题）。
  */
-type Props = { open?: boolean; onClose?: () => void; embedded?: boolean }
+type Props = { open?: boolean; onClose?: () => void; embedded?: boolean; onGoReview?: () => void }
 
 const JOB_STATUS_STYLE: Record<string, string> = {
   candidate: 'border-slate-700 text-slate-300',
@@ -161,7 +161,7 @@ function Badge({ text, style }: { text: string; style: string }) {
   )
 }
 
-export default function TransformQueueDialog({ open, onClose, embedded = false }: Props) {
+export default function TransformQueueDialog({ open, onClose, embedded = false, onGoReview }: Props) {
   const [items, setItems] = useState<Item[]>([])
   const [broken, setBroken] = useState(0)
   const [jobs, setJobs] = useState<Job[]>([])
@@ -518,11 +518,19 @@ export default function TransformQueueDialog({ open, onClose, embedded = false }
                     {j.target?.id && (
                       <span className="text-slate-500">{j.form} → {j.target.kind}:{j.target.id}</span>
                     )}
-                    {['candidate', 'normalized', 'reviewed'].includes(j.status) && (
+                    {['candidate', 'normalized', 'reviewed'].includes(j.status) && j.source !== 'ingestion' && (
                       <Button aria-label="把这条草稿登记进仓库（只登记、不启用）" type="button"
                         onClick={() => { setJobPanel(j); setRegisterJob(j); setEnableJob(null); setNotice('') }}
                         hint="把这条草稿登记进仓库（只登记、不启用）" variant="success-outline" size="xs">
                         {j.form === 'tool' ? '登记为工具' : j.form === 'workflow' ? '登记为工作流' : '登记为技能'}
+                      </Button>
+                    )}
+                    {/* 2026-12-19：草稿评审已是 ingestion 草稿的唯一登记入口（同一份作业台账）；这里不再给第二枚登记按钮。 */}
+                    {['candidate', 'normalized', 'reviewed'].includes(j.status) && j.source === 'ingestion' && (
+                      <Button type="button" variant="default" size="xs"
+                        onClick={() => { if (onGoReview) onGoReview(); else window.location.assign(hubHref('ingestion', { tab: 'review' })) }}
+                        hint="去「草稿评审」登记（同一份草稿的唯一登记入口；含安全体检 / 步骤绑定 / 删除）">
+                        去草稿评审登记
                       </Button>
                     )}
                     {j.form === 'skill' && j.status === 'registered' && (j.target_missing ? (
@@ -685,11 +693,20 @@ export default function TransformQueueDialog({ open, onClose, embedded = false }
                   <dt>更新</dt><dd>{jobPanel.updated_at || '-'}</dd>
                 </dl>
                 <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 px-3 py-2">
-                  {['candidate', 'normalized', 'reviewed'].includes(jobPanel.status) && (
+                  {['candidate', 'normalized', 'reviewed'].includes(jobPanel.status) && jobPanel.source !== 'ingestion' && (
                     <Button type="button" onClick={() => { setRegisterJob(jobPanel); setNotice('') }}
                        variant="success-outline" size="xs">
                       {jobPanel.form === 'tool' ? '登记为工具' : jobPanel.form === 'workflow' ? '登记为工作流' : '登记为技能'}
                     </Button>
+                  )}
+                  {['candidate', 'normalized', 'reviewed'].includes(jobPanel.status) && jobPanel.source === 'ingestion' && (
+                    <>
+                      <span className="text-caption text-slate-400">这份草稿的唯一登记入口是「草稿评审」（此处只读）</span>
+                      <Button type="button" variant="default" size="xs"
+                        onClick={() => { if (onGoReview) onGoReview(); else window.location.assign(hubHref('ingestion', { tab: 'review' })) }}>
+                        去草稿评审登记
+                      </Button>
+                    </>
                   )}
                   {jobPanel.form === 'skill' && jobPanel.status === 'registered' && (
                     <Button type="button" onClick={() => { setEnableJob(jobPanel); setNotice('') }}

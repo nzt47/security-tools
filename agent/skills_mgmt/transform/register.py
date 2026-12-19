@@ -58,6 +58,26 @@ def _draft_skill_id(manifest: Dict[str, Any], skill_md: str) -> str:
     return ""
 
 
+def _raise_if_security_blocked(job) -> None:
+    """2026-12-19：转化队列这条登记路也查 manifest.security.blocked（与草稿评审同口径）。"""
+    import json
+    try:
+        draft_dir = Path(str(job.get("artifacts") or ""))
+        mp = draft_dir / "manifest.json"
+        if not mp.is_file():
+            return
+        manifest = json.loads(mp.read_text(encoding="utf-8") or "{}")
+        sec = manifest.get("security") or {}
+        if isinstance(sec, dict) and sec.get("blocked"):
+            raise RegisterError(
+                "安全体检有 critical 项：先修安全项，再登记/启用（详见草稿 manifest.security）",
+                code="security-blocked", status=409)
+    except RegisterError:
+        raise
+    except Exception:  # noqa: BLE001
+        return
+
+
 def register_skill_job(job_id: str, *, open_pr: bool = False,
                        root: Optional[Any] = None) -> Dict[str, Any]:
     """把一个 ingestion 技能草稿登记进文件轨（并可选开 PR）
@@ -74,6 +94,7 @@ def register_skill_job(job_id: str, *, open_pr: bool = False,
     job = _jobs.get_job(str(job_id), root=root)
     if job is None:
         raise RegisterError("作业不存在: %s" % job_id, code="job-not-found", status=404)
+    _raise_if_security_blocked(job)
     status = str(job.get("status") or "")
     if status not in REGISTRABLE:
         raise RegisterError("作业当前状态 %s 不能登记（允许：%s）"
@@ -341,6 +362,7 @@ def register_tool_job(job_id: str, *, root: Optional[Any] = None) -> Dict[str, A
     job = _jobs.get_job(str(job_id), root=root)
     if job is None:
         raise RegisterError("作业不存在: %s" % job_id, code="job-not-found", status=404)
+    _raise_if_security_blocked(job)
     if str(job.get("status") or "") not in REGISTRABLE:
         raise RegisterError("作业当前状态 %s 不能登记" % job.get("status"),
                             code="job-status", status=409)
@@ -389,6 +411,7 @@ def register_workflow_job(job_id: str, *, root: Optional[Any] = None) -> Dict[st
     job = _jobs.get_job(str(job_id), root=root)
     if job is None:
         raise RegisterError("作业不存在: %s" % job_id, code="job-not-found", status=404)
+    _raise_if_security_blocked(job)
     if str(job.get("status") or "") not in REGISTRABLE:
         raise RegisterError("作业当前状态 %s 不能登记" % job.get("status"),
                             code="job-status", status=409)

@@ -31,7 +31,7 @@ function renderWithJob() {
   const payload = {
     ok: true, broken: 0, items: [],
     jobs: [{
-      job_id: 'job-1', source: 'ingestion', source_ref: 'path:C:/skills/demo',
+      job_id: 'job-1', source: 'learning', source_ref: 'path:C:/skills/demo',
       form: 'tool', title: '演示工具', status: 'candidate',
       target: { kind: 'tool', id: 'demo_tool' }, artifacts: 'agent/tools/demo.py',
       updated_at: '2026-11-07T10:00:00+08:00',
@@ -106,6 +106,19 @@ it('目标技能已不存在的作业：启用按钮灰掉并说明原因（不�
     const btn = await screen.findByRole('button', { name: /目标已不存在/ })
     expect(btn).toBeDisabled()
     expect(btn.getAttribute('title')).toContain('两轨都不存在')
+  })
+  it('ingestion 来源作业不再给登记按钮，改为「去草稿评审登记」（唯一入口）', async () => {
+    const payload = { ok: true, broken: 0, items: [], jobs: [{
+      job_id: 'job-ing', source: 'ingestion', source_ref: 'ing_x', form: 'tool',
+      title: '演示工具', status: 'candidate',
+    }] }
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => payload })))
+    const go = vi.fn()
+    render(<TransformQueueDialog embedded onGoReview={go} />)
+    const link = await screen.findByText('去草稿评审登记')
+    expect(screen.queryByText('登记为工具')).toBeNull()
+    fireEvent.click(link)
+    expect(go).toHaveBeenCalled()
   })
 })
 
