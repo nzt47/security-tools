@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FileStack, Loader2, RefreshCw, Wand2 } from 'lucide-react'
 import { Button, CodeBlock, ErrorBox, hubGet, hubPost, Input, Notice, useRevealOnChange } from '../components/ui'
 import { PROCESS_DISTILL, PROCESS_DISTILL_HEALTH } from '@/api/endpoints'
+import MemoryDraftPanel from './MemoryDraftPanel'
 
 export default function DistillPanel() {
   const [busy, setBusy] = useState('')
@@ -68,6 +69,7 @@ export default function DistillPanel() {
         <strong>过程蒸馏：</strong>把内部知识主题（query）或素材文件（paths）蒸馏成
         <strong> workflow / skill</strong>。它和「能力获取」并列：一个从外部拿，一个从内部过程固化；
         产物仍需到技能中心 / 工作流验收，不等于已上线。
+        下方「从记忆生成技能草稿」同属内部来源（此前放在「能力获取」页签，2026-12-19 并入本页签）。
       </div>
 
       <div className="grid gap-2 lg:grid-cols-2">
@@ -116,6 +118,9 @@ export default function DistillPanel() {
       {msg && <Notice tone="success" size="sm" className="mt-2">{msg}</Notice>}
       <div ref={distillRef} data-testid="distill-reveal">
         {distill && <CodeBlock maxH={288} className="mt-2">{JSON.stringify(distill, null, 2)}</CodeBlock>}
+      </div>
+      <div className="mt-4" data-testid="memory-draft-slot">
+        <MemoryDraftPanel />
       </div>
     </div>
   )

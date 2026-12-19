@@ -5,7 +5,7 @@
  * 不做 pickObj 式猜测；计划/结果字段与 agent/ingestion/models.py 一一对应。
  */
 import { getEnvelope, postEnvelope } from '@/api/envelope'
-import { INGESTION_COMMIT, INGESTION_DIRECT, INGESTION_PREVIEW, INGESTION_SOURCES } from '@/api/endpoints'
+import { INGESTION_COMMIT, INGESTION_DIRECT, INGESTION_PREVIEW, INGESTION_SOURCES, ingestionDraftRegister } from '@/api/endpoints'
 
 export type IngestForm = 'skill' | 'tool' | 'workflow'
 
@@ -141,6 +141,8 @@ export interface IngestResult {
   form: IngestForm | string
   draft: boolean
   draft_dir: string
+  /** 2026-12-19：草稿句柄；有它就能在结果卡片里「登记 / 登记并启用」 */
+  draft_id?: string
   stage: string
   stage_verdict: string
 }
@@ -222,4 +224,11 @@ export async function commitIngestion(body: {
 }): Promise<IngestResult> {
   const data = await postEnvelope<{ result: IngestResult }>(INGESTION_COMMIT, body)
   return data.result
+}
+
+/** 2026-12-19：结果卡片一键盘——登记草稿（enable=true 同时启用）。参数与 ReviewPanel 同源。 */
+export async function registerIngestionDraft(draftId: string, enable: boolean): Promise<Record<string, unknown>> {
+  const data = await postEnvelope<{ result?: Record<string, unknown> }>(
+    ingestionDraftRegister(draftId), { enable, confirm: enable })
+  return (data && data.result) || {}
 }

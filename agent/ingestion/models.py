@@ -502,6 +502,8 @@ class IngestResult:
     form: str = "skill"
     draft: bool = False
     draft_dir: str = ""
+    #: 2026-12-19：草稿 id = 生成草稿后"登记/启用"的句柄（drafts.draft_id_for 算出的确定性 id）
+    draft_id: str = ""
     #: P4：borrowed 入轨结果（stage 为空 = 未入轨；verdict 取自 stage_migrate）
     stage: str = ""
     stage_verdict: str = ""
@@ -526,6 +528,7 @@ class IngestResult:
             "form": self.form,
             "draft": bool(self.draft),
             "draft_dir": self.draft_dir,
+            "draft_id": self.draft_id,
             "stage": self.stage,
             "stage_verdict": self.stage_verdict,
         }

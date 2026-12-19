@@ -183,6 +183,7 @@ class TestDraftCommit:
                                 form="workflow", draft_dir=tmp_path / "drafts",
                                 installer=FakeInstaller())
         assert result.draft is True
+        assert result.draft_id == Path(result.draft_dir).name  # 2026-12-19：结果带回草稿句柄（结果卡片一键登记用）
         root = Path(result.draft_dir)
         wf_files = list((root / "workflows").glob("*.json"))
         assert wf_files

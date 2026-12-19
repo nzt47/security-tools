@@ -1305,6 +1305,7 @@ def _write_draft_result(plan: IngestPlan, *, form: str,
         form=form,
         draft=True,
         draft_dir=str(data.get("draft_dir") or ""),
+        draft_id=str(data.get("draft_id") or ""),
         stage="",
         stage_verdict="",
     )

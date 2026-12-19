@@ -16,7 +16,7 @@ import { Badge, Button, Card, Checkbox, ErrorBox, Input, Notice, PageTabsHeader,
 import GovernancePanel from './governance'
 import DistillPanel from './DistillPanel'
 import ReviewPanel from './ReviewPanel'
-import MemoryDraftPanel from './MemoryDraftPanel'
+import ConversionFlow from './ConversionFlow'
 import TransformQueueDialog from '../../../components/TransformQueueDialog'
 import SkillCardsDialog from '../../../components/SkillCardsDialog'
 import IngestionHelp from '../../../components/IngestionHelp'
@@ -24,6 +24,7 @@ import {
   commitIngestion,
   fetchIngestionSources,
   previewIngestion,
+  registerIngestionDraft,
   type DedupeItem,
   type IngestForm,
   type IngestPlan,
@@ -101,6 +102,9 @@ export default function IngestionPage() {
   const [confirmed, setConfirmed] = useState(false)
   const [committing, setCommitting] = useState(false)
   const [result, setResult] = useState<IngestResult | null>(null)
+  // 2026-12-19：草稿生成后直接在这个结果卡片里「登记 / 登记并启用」（不用再跳去评审页）
+  const [registering, setRegistering] = useState(false)
+  const [registerMsg, setRegisterMsg] = useState('')
   const [error, setError] = useState('')
   // ── 批量获取（2026-11-05 恢复）──
   // 旧「扫描 claude → 全量导入」被 S5 收敛成单条，结果是几十条候选只能一条条点。
@@ -211,6 +215,22 @@ export default function IngestionPage() {
       setError('提交失败：' + (e instanceof Error ? e.message : String(e)))
     } finally {
       setCommitting(false)
+    }
+  }
+
+  /** 2026-12-19：草稿结果卡片的一键盘（与 ReviewPanel 的 registerDraft 同一 POST，enable=true 才确认启用）。 */
+  const doRegister = async (enable: boolean) => {
+    if (!result?.draft_id) return
+    if (enable && !window.confirm('登记并启用「' + (result.name || result.skill_id) + '」？启用后模型即可调用。')) return
+    setRegistering(true); setError(''); setRegisterMsg('')
+    try {
+      const r = await registerIngestionDraft(result.draft_id, enable)
+      const target = String(r.skill_id || r.tool_name || r.workflow_id || result.skill_id || '')
+      setRegisterMsg((enable ? '登记并启用成功：' : '登记成功：') + (target || result.draft_id) + (enable ? '（已启用）' : '（未启用）'))
+    } catch (e) {
+      setError((enable ? '登记并启用失败：' : '登记失败：') + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      setRegistering(false)
     }
   }
 
@@ -593,13 +613,15 @@ export default function IngestionPage() {
               </>
             )}
           </Card>
-          <MemoryDraftPanel />
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <Card title="2. 预览计划" actions={plan ? (
+          <Card title="2. 预览计划（只读）" actions={plan ? (
             <Badge color={levelTone(plan.conformance.level)}>{plan.conformance.level}</Badge>
           ) : undefined}>
+            <div className="mb-3">
+              <ConversionFlow plan={plan} result={result} />
+            </div>
             {!plan ? (
               <div className="flex items-center gap-2 py-6 text-xs text-slate-500">
                 <Search size={14} /> 先选来源并点「预览计划」；这里会显示 L0/L1/L2、去重、推荐形态与警告。
@@ -775,7 +797,7 @@ export default function IngestionPage() {
             )}
           </Card>
 
-          <Card title="3. 确认落库">
+          <Card title="3. 确认落库（写草稿）">
             {!plan ? (
               <p className="text-xs text-slate-500">预览后才可提交；未确认不会写任何文件。</p>
             ) : (
@@ -857,7 +879,7 @@ export default function IngestionPage() {
                 {result.draft && (
                   <div className="text-micro leading-relaxed text-slate-500">
                     它<b>只是草稿</b>：不注册、不启用。到「草稿评审」页底部的「能力获取生成的草稿」可以查看与删除；
-                    要登记/启用就在「草稿评审」里点那一行。路径就是上面这个目录。
+                    要登记/启用可在上面直接点「登记 / 登记并启用」，也可去「草稿评审」点那一行。路径就是上面这个目录。
                   </div>
                 )}
                 {result.warnings.length > 0 && (
@@ -866,6 +888,23 @@ export default function IngestionPage() {
                   </div>
                 )}
                 {/* 下一步直达：草稿 → 评审 → 登记，省掉「自己回想在哪一页」 */}
+                {result.draft && result.draft_id && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 rounded-sm border border-emerald-900/50 bg-emerald-950/20 p-2">
+                    <span className="text-micro text-slate-400">
+                      草稿已就绪 · 可直接登记（不用跳页）；启用后模型即可调用
+                    </span>
+                    <Button type="button" variant="success-outline" size="xs" onClick={() => void doRegister(true)}
+                      disabled={registering}>
+                      {registering ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                      登记并启用
+                    </Button>
+                    <Button type="button" variant="default" size="xs" onClick={() => void doRegister(false)}
+                      disabled={registering}>
+                      登记
+                    </Button>
+                    {registerMsg && <span className="text-micro text-emerald-300">{registerMsg}</span>}
+                  </div>
+                )}
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <span className="text-micro text-slate-500">下一步：</span>
                   <Button type="button" variant="default" size="xs" onClick={() => setTab('review')}>

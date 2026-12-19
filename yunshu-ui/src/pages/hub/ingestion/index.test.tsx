@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   previewIngestion: vi.fn(),
   commitIngestion: vi.fn(),
   directIngestion: vi.fn(),
+  registerIngestionDraft: vi.fn(),
 }))
 vi.mock('./api', () => api)
 
@@ -58,6 +59,7 @@ afterEach(() => {
   api.previewIngestion.mockReset()
   api.commitIngestion.mockReset()
   api.directIngestion.mockReset()
+  api.registerIngestionDraft.mockReset()
 })
 
 function setup() {
@@ -372,3 +374,34 @@ describe('IngestionPage URL 与万能能力转化器', () => {
   })
 })
 
+describe('2026-12-19 转换过程透明化 / 记忆草稿归位 / 一键启用', () => {
+  it('预览上方展示转换过程 8 步（ConversionFlow）', async () => {
+    setup()
+    await previewPlan(plan({ conversion: { decision: 'new_draft', label: '全新能力 → 新建草稿', target_id: '', reason: '无重复', next_step: '生成草稿' } }))
+    expect(screen.getByTestId('conversion-flow')).toBeTruthy()
+    expect(screen.getByText('转换过程')).toBeTruthy()
+    expect(screen.getByText('④ 对比裁决')).toBeTruthy()
+  })
+
+  it('结果卡片可一键「登记并启用」（draft_id 来自 commit 结果）', async () => {
+    setup()
+    await previewPlan()
+    fireEvent.click(screen.getByLabelText('我已核对预览计划'))
+    api.commitIngestion.mockResolvedValue(result({ draft: true, draft_id: 'draft_1', installed: false, queued: false }))
+    api.registerIngestionDraft.mockResolvedValue({ skill_id: 'alpha' })
+    fireEvent.click(screen.getByRole('button', { name: '生成技能草稿' }))
+    const btn = await screen.findByRole('button', { name: '登记并启用' })
+    const spy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(btn)
+    await waitFor(() => expect(api.registerIngestionDraft).toHaveBeenCalledWith('draft_1', true))
+    expect(await screen.findByText(/登记并启用成功/)).toBeTruthy()
+    spy.mockRestore()
+  })
+
+  it('「从记忆生成技能草稿」不在能力获取页签，已移到过程蒸馏页签', async () => {
+    setup()
+    expect(screen.queryByText('从记忆生成技能草稿')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: '过程蒸馏' }))
+    expect(await screen.findByText('从记忆生成技能草稿')).toBeTruthy()
+  })
+})

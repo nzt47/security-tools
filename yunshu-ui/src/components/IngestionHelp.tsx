@@ -31,11 +31,12 @@ export const STATIONS: HelpStation[] = [
       '资产层：.mjs 等脚本和 references/examples/assets 只存不执行。',
   },
   {
-    no: 2, title: '预览计划（判定 + 去重 + 推荐形态）', auto: true,
+    no: 2, title: '预览计划（只读：判定 + 去重 + 推荐形态）', auto: true,
     where: '点「预览计划」后自动跑',
     detail:
       '识别来源类型（适配器）、判 L0/L1/L2、跟既有技能与元生功能做去重、给推荐形态（技能 / 工具 / 工作流）；' +
       '同时给出能力卡、静态安全体检与转化裁决（新建草稿 / 合并 / 跳过 / 人工裁决 / 阻断）。' +
+      '预览上方「转换过程」8 步时间线会逐步标状态（完成 / 待进行 / 需处理 / 已阻断 / 跳过）。' +
       '这一步只读：不写任何文件、不调用任何来源脚本。',
   },
   {
@@ -47,7 +48,7 @@ export const STATIONS: HelpStation[] = [
   },
   {
     no: 4, title: '生成草稿', auto: true,
-    where: '「3. 确认落库」→「生成技能草稿 / 工具草稿 / 工作流草稿」',
+    where: '「3. 确认落库（写草稿）」→「生成技能草稿 / 工具草稿 / 工作流草稿」',
     detail:
       '写到 data/ingestion/drafts/<plan_id> 隔离区。不注册、不启用：三种形态都只是草稿，' +
       '所以这里点错也不会污染线上能力。',
@@ -59,7 +60,7 @@ export const STATIONS: HelpStation[] = [
   },
   {
     no: 6, title: '登记', auto: false,
-    where: '「草稿评审」的草稿行（登记 / 登记并启用）',
+    where: '「草稿评审」的草稿行，或「4. 结果」的「登记 / 登记并启用」一键盘',
     detail:
       '技能进文件轨（data/skills_repo + 主轨台账）、工具写 agent/tools/custom + YAML + 单测、' +
       '工作流写 data/learned_workflows.json。登记 ≠ 启用：这一步只是「存在于系统里」；' +
@@ -83,6 +84,7 @@ export const SHORTCUTS = [
 
 export const FAQ = [
   { q: '为什么这里不能直接安装/启用？', a: '获取页只负责「把外来材料变成可评审的草稿」。安装、登记、启用会改运行时台账与模型可见面，统一放在后两站，便于审计与回滚。' },
+  { q: '预览计划和确认落库还有作用吗？', a: '有，且分工不同：「2. 预览计划（只读）」只算不写（适配器 / L0-L2 / 能力卡 / 安全体检 / 裁决）；「3. 确认落库（写草稿）」是唯一写盘口，只写隔离草稿。草稿生成后「4. 结果」里的「登记并启用」再帮你一步入轨（仍要确认）。' },
   { q: '草稿存在哪？会不会污染线上？', a: 'data/ingestion/drafts/<plan_id>（隔离区，gitignored）。不注册就不进技能/工具台账，模型看不到、也调不到。' },
   { q: 'L2 为什么非要重写？', a: 'L2 是「只有正文、没有结构」的文档。重写把它变成带触发条件/步骤/参数/约束的能力卡，并逐字校验引用，防止编造。校验不过不会落草稿。' },
   { q: '去重说「建议合并」怎么办？', a: '先按提示生成草稿，再到「转化队列」里合并——合并会记住目标技能的 id，不会覆盖成两条。' },
@@ -127,7 +129,7 @@ export default function IngestionHelp({ open, onClose, onGo }: Props) {
             <strong className="text-emerald-300"> {autoCount} 站自动</strong>、
             <strong className="text-amber-300">{manualCount} 站需要你点</strong>。
             另外，「过程蒸馏」Tab 是另一条路：内部知识/素材 → workflow/skill，
-            不经过这里的草稿评审。
+            不经过这里的草稿评审；2026-12-19 起「从记忆生成技能草稿」也归这个 Tab。
           </p>
 
           <h3 className="mt-3 text-body font-medium text-slate-100">工作过程（7 站）</h3>
@@ -153,8 +155,10 @@ export default function IngestionHelp({ open, onClose, onGo }: Props) {
           <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-slate-300" data-cp-help-steps="true">
             <li>贴路径或选「能力获取源」里的候选（也可切「URL 来源」或「粘贴文本」）。</li>
             <li>点「预览计划」——看 L0/L1/L2、去重结论、推荐形态与警告。</li>
+            <li>看上方「转换过程」8 步时间线：完成了什么、卡在哪一步、下一步要做什么。</li>
             <li>如果是 L2，点「LLM 重写并预览」（批量时会自动做）。</li>
-            <li>在「3. 确认落库」选形态（默认技能）→ 勾「我已核对预览计划」→ 点「生成技能草稿」。</li>
+            <li>在「3. 确认落库（写草稿）」选形态（默认技能）→ 勾「我已核对预览计划」→ 点「生成技能草稿」。</li>
+            <li>草稿就绪后，「4. 结果」里直接点「登记」或「登记并启用」即可；不用再跳到评审页。</li>
             <li>去「草稿评审」确认风险与去重结论，转正或删除。</li>
             <li>在「草稿评审」点那一行的「登记」或「登记并启用」；需要模型马上能用就用后者。</li>
             <li>（可选）在「技能中心 / 工具页」确认启用状态与审批边界。</li>
