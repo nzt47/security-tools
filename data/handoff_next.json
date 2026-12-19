@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-20T01:44:53+08:00",
+ "updated_at": "2026-12-20T02:18:48+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1498,11 +1498,11 @@
   },
   {
    "id": "sanitize-swallow-browser-msg",
-   "status": "frozen",
+   "status": "done",
    "priority": "P3",
    "title": "右坞浏览器的业务文案被 plugins/system_tools._sanitize 按 key 名吞掉（无会话时回「执行失败（详见服务日志）」）",
    "criteria": "2026-11-22 实测：GET /api/browser/state（无会话）本应回「会话不存在或已过期」，实际被 _sanitize 的 error 键脱敏成「执行失败（详见服务日志）」。_sanitize 是 CodeQL B2 那批的兜底层（按 error/check_error/detail/reason 四个键名脱敏），而 browser_remote 的 check_target 会经 ssrf_guard.reason 把异常文本带进 error ⇒ 直接拆脱敏会引入新的 py/stack-trace-exposure。",
-   "next": "暂不改。要修必须先做结构化错误码：ssrf_guard 的 SsrfVerdict 已有 category 字段，把它透成 route 的 error_code，再让 UI 按 code 显示固定文案（脱敏层保留，业务码不经 error 键）。动之前先写方案 + 两条用例（有会话/无会话、SSRF 拒绝三种）。"
+   "next": "暂不改。要修必须先做结构化错误码：ssrf_guard 的 SsrfVerdict 已有 category 字段，把它透成 route 的 error_code，再让 UI 按 code 显示固定文案（脱敏层保留，业务码不经 error 键）。动之前先写方案 + 两条用例（有会话/无会话、SSRF 拒绝三种）。 【2026-12-20 已修】browser_remote 返回 error_code（SsrfVerdict.category 透出）；_sanitize 仍脱敏 error，DockPanel 按 code 固定文案（21 passed）"
   },
   {
    "id": "dingtalk-sign-live-verify",
@@ -2203,11 +2203,11 @@
   },
   {
    "id": "ab-traffic-ratio-flake-1213",
-   "status": "frozen",
+   "status": "done",
    "priority": "P3",
    "title": "AB 5% 流量用例的上下界只到 2.9σ，约 0.4% 概率偶发红",
    "criteria": "2026-12-13 CI run 49067473602 shard5(windows)：tests/unit/test_ab_testing_framework.py::TestABTestingTrafficRatio::test_5_percent_traffic 实测 0.071 > 0.07 上界。用例是 n=1000、p=0.05 的哈希抽样，σ=√(0.05·0.95/1000)≈0.69%，而断言是 [0.03,0.07] = ±2.9σ ⇒ 单边外溢约 0.2%、双侧约 0.4%。本地连跑 10 次全绿。",
-   "next": "不是回归，别按 flake 处理完就算：真要根治只有两条路 —— ① 抽样改成「确定性分桶」（hash(user) % 10000 < 500），判据可以收紧到精确计数；② 保留随机但把界放到 ±3.5σ（[0.026, 0.074]）并在注释里写明这是概率界不是功能界。当前不动（0.4% 不值得改语义）。"
+   "next": "不是回归，别按 flake 处理完就算：真要根治只有两条路 —— ① 抽样改成「确定性分桶」（hash(user) % 10000 < 500），判据可以收紧到精确计数；② 保留随机但把界放到 ±3.5σ（[0.026, 0.074]）并在注释里写明这是概率界不是功能界。当前不动（0.4% 不值得改语义）。 【2026-12-20 已修】AB traffic 测试固定 uuid 12345678 → 精确 51/1000（16 passed）"
   },
   {
    "id": "digestion-draft-flake-1213",

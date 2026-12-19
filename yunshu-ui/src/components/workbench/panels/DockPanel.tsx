@@ -12,6 +12,7 @@
  *   - 浏览器：同源 iframe（跨域站点常因 X-Frame-Options 拒绝嵌入，属浏览器行为）
  *   - 终端  ：POST /api/sandbox/run（Python 沙盒；features.sandbox 关闭时如实显示后端原因）
  */
+import { browserErrorText } from '@/lib/browserErrorMessages'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BookOpen, Bot, Code2, Globe, Loader2, Play, RefreshCw, Send, Terminal } from 'lucide-react'
 import { CodeEditorPanel } from './CodeEditorPanel'
@@ -406,9 +407,9 @@ function BrowserPane() {
     try {
       const r = await hubPost<{
         ok?: boolean; session_id?: string; width?: number; height?: number
-        title?: string; error?: string
+        title?: string; error?: string; error_code?: string
       }>(BROWSER_REMOTE_SESSION, { url: target })
-      if (!r?.ok || !r.session_id) throw new Error(r?.error || '会话创建失败')
+      if (!r?.ok || !r.session_id) throw new Error(browserErrorText(r, '会话创建失败'))
       const next = { id: r.session_id, width: r.width ?? 1280, height: r.height ?? 800 }
       setSession(next)
       setTitle(r.title || '')
@@ -426,9 +427,9 @@ function BrowserPane() {
     if (!sid) return
     setError('')
     try {
-      const r = await hubPost<{ ok?: boolean; url?: string; title?: string; error?: string }>(
+      const r = await hubPost<{ ok?: boolean; url?: string; title?: string; error?: string; error_code?: string }>(
         BROWSER_REMOTE_INPUT, { session_id: sid, ...payload })
-      if (!r?.ok) throw new Error(r?.error || '操作失败')
+      if (!r?.ok) throw new Error(browserErrorText(r, '操作失败'))
       if (r.title) setTitle(r.title)
       if (r.url) setUrl(r.url)
       await pullFrame(sid)

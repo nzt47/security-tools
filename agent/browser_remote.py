@@ -104,22 +104,34 @@ def _browser_allowlist_hit(url: str) -> bool:
     return False
 
 
-def check_target(url: Any) -> Tuple[bool, str]:
-    """导航目标是否允许（SSRF 判定 + 浏览器专用白名单；fail-closed）。"""
+def check_target_verdict(url: Any) -> Tuple[bool, str, str]:
+    """导航目标是否允许 -> (ok, reason, error_code)；error_code 供 UI 显示固定文案。
+
+    error_code 不进 _sanitize 的黑名单键：它是枚举业务码，不含 URL / 异常原文。
+    SSRF 拒绝的类别取 SsrfVerdict.category（scheme / ip_literal / dns_failed ...）。
+    """
     text = str(url or "").strip()
     if not text.startswith(("http://", "https://")):
-        return False, "只允许 http/https 地址"
+        return False, "只允许 http/https 地址", "browser_target_scheme"
     try:
         from agent.guardrails.ssrf_guard import check_url
 
         verdict = check_url(text)
     except Exception as exc:  # noqa: BLE001 判定不出来 ⇒ 拒绝（fail-closed）
-        return False, "SSRF 判定失败：%s" % type(exc).__name__
+        return False, "SSRF 判定失败：%s" % type(exc).__name__, "browser_ssrf_guard_error"
     if bool(getattr(verdict, "allowed", False)):
-        return True, ""
+        return True, "", ""
     if _browser_allowlist_hit(text):
-        return True, ""
-    return False, str(getattr(verdict, "reason", "") or "目标被 SSRF 守卫拒绝")
+        return True, "", ""
+    cat = str(getattr(verdict, "category", "") or "blocked").strip().lower() or "blocked"
+    reason = str(getattr(verdict, "reason", "") or "目标被 SSRF 守卫拒绝")
+    return False, reason, "browser_ssrf_blocked_" + cat
+
+
+def check_target(url: Any) -> Tuple[bool, str]:
+    """导航目标是否允许（SSRF 判定 + 浏览器专用白名单；fail-closed）。"""
+    ok, reason, _code = check_target_verdict(url)
+    return ok, reason
 
 
 def clamp_viewport(width: Any, height: Any) -> Tuple[int, int]:
@@ -287,9 +299,9 @@ class BrowserRemote:
         return bool(self._sid) and (time.time() - self._last_used) > IDLE_TIMEOUT_S
 
     def open(self, url: Any, width: Any = None, height: Any = None) -> Dict[str, Any]:
-        ok, reason = check_target(url)
+        ok, reason, code = check_target_verdict(url)
         if not ok:
-            return {"ok": False, "status": 400, "error": reason}
+            return {"ok": False, "status": 400, "error": reason, "error_code": code}
         vw, vh = clamp_viewport(width, height)
         with self._lock:
             self.close()
@@ -297,7 +309,7 @@ class BrowserRemote:
                 return self._call(self._open(str(url).strip(), vw, vh))
             except Exception as exc:  # noqa: BLE001 启动失败要如实报错，不是假装成功
                 logger.warning("[浏览器] 打开失败: %s", exc)
-                return {"ok": False, "status": 502, "error": "浏览器启动失败（详见服务日志）"}
+                return {"ok": False, "status": 502, "error": "浏览器启动失败（详见服务日志）", "error_code": "browser_open_failed"}
 
     def frame(self, session_id: Any) -> Tuple[Optional[bytes], str]:
         sid = str(session_id or "")
@@ -314,28 +326,28 @@ class BrowserRemote:
         sid = str(session_id or "")
         with self._lock:
             if not sid or sid != self._sid:
-                return {"ok": False, "status": 404, "error": "会话不存在或已过期"}
+                return {"ok": False, "status": 404, "error": "会话不存在或已过期", "error_code": "browser_session_missing"}
             try:
                 cmd = validate_input(payload, self._viewport[0], self._viewport[1])
             except ValueError as exc:
-                return {"ok": False, "status": 400, "error": "输入参数不合法（详见服务日志）"}
+                return {"ok": False, "status": 400, "error": "输入参数不合法（详见服务日志）", "error_code": "browser_input_invalid"}
             try:
                 self._last_used = time.time()
                 return self._call(self._apply_input(cmd))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[浏览器] 输入失败(%s): %s", cmd.get("kind"), exc)
-                return {"ok": False, "status": 502, "error": "操作失败（详见服务日志）"}
+                return {"ok": False, "status": 502, "error": "操作失败（详见服务日志）", "error_code": "browser_input_failed"}
 
     def state(self, session_id: Any) -> Dict[str, Any]:
         sid = str(session_id or "")
         with self._lock:
             if not sid or sid != self._sid:
-                return {"ok": False, "status": 404, "error": "会话不存在或已过期"}
+                return {"ok": False, "status": 404, "error": "会话不存在或已过期", "error_code": "browser_session_missing"}
             try:
                 self._last_used = time.time()
                 return {"ok": True, **(self._call(self._state_fields()))}
             except Exception as exc:  # noqa: BLE001
-                return {"ok": False, "status": 502, "error": "状态读取失败（详见服务日志）"}
+                return {"ok": False, "status": 502, "error": "状态读取失败（详见服务日志）", "error_code": "browser_state_failed"}
 
     def close(self) -> Dict[str, Any]:
         with self._lock:

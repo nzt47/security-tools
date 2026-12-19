@@ -24,6 +24,7 @@ from agent.browser_remote import (  # noqa: E402
     MIN_VIEWPORT,
     BrowserRemote,
     check_target,
+    check_target_verdict,
     clamp_viewport,
     validate_input,
 )
@@ -85,6 +86,7 @@ class TestSessionState:
         svc = BrowserRemote()
         result = svc.send_input("nope", {"kind": "click", "x": 1, "y": 1})
         assert result["ok"] is False and result["status"] == 404
+        assert result["error_code"] == "browser_session_missing"
 
     def test_frame_without_session_returns_error(self):
         svc = BrowserRemote()
@@ -95,6 +97,7 @@ class TestSessionState:
         svc = BrowserRemote()
         result = svc.open("http://127.0.0.1:5678/", 800, 600)
         assert result["ok"] is False and result["status"] == 400
+        assert result["error_code"].startswith("browser_ssrf_blocked_")
         # 没有真的起 loop 线程（起浏览器是重操作，不该被一次非法请求触发）
         assert svc._loop is None
 
@@ -124,3 +127,21 @@ class TestBrowserAllowlist:
         monkeypatch.delenv("CP_BROWSER_REMOTE_ALLOW_HOSTS", raising=False)
         ok, _reason = check_target("http://127.0.0.1:5678/")
         assert ok is False
+
+
+class TestStructuredErrorCodes:
+    def test_state_without_session_error_code(self):
+        r = BrowserRemote().state("nope")
+        assert r["status"] == 404 and r["error_code"] == "browser_session_missing"
+
+    def test_scheme_and_ssrf_error_codes(self):
+        ok, _reason, code = check_target_verdict("javascript:alert(1)")
+        assert ok is False and code == "browser_target_scheme"
+        ok, _reason, code = check_target_verdict("http://127.0.0.1:5678/")
+        assert ok is False and code.startswith("browser_ssrf_blocked_")
+
+    def test_sanitize_keeps_error_code_while_redacting_error(self):
+        from plugins.system_tools import _sanitize
+        out = _sanitize({"ok": False, "error": "内部地址 127.0.0.1 的原文", "error_code": "browser_ssrf_blocked_ip_literal"})
+        assert out["error_code"] == "browser_ssrf_blocked_ip_literal"
+        assert out["error"] == "执行失败（详见服务日志）"

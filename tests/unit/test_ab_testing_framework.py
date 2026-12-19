@@ -20,6 +20,7 @@ import shutil
 import time
 import json
 import uuid
+from unittest.mock import patch
 
 from agent.ab_testing import (
     ABTestManager,
@@ -123,12 +124,19 @@ class TestABTestingTrafficRatio:
                 ExperimentVariant(variant_id="control", name="对照组", weight=50, is_control=True),
                 ExperimentVariant(variant_id="treatment", name="实验组", weight=50),
             ]
-            exp = manager.create_experiment(
-                name="测试实验",
-                experiment_type=ExperimentType.PROMPT_VERSION,
-                variants=variants,
-                traffic_ratio=0.05,
-            )
+            # 【2026-12-20】固定 experiment_id：
+            # traffic 分桶 key = f"traffic:{experiment_id}:{user_id}"；create_experiment 默认
+            # 随机 uuid4 → 每次运行相当于重新抽 1000 个用户，±2.9σ 的边界会 0.4% 概率偶发红。
+            # 这里把 uuid 固定（12345678）→ 桶只由 user_id 决定，精确 51/1000；
+            # 生产行为不变（仍按 experiment_id 独立分桶）。
+            with patch('uuid.uuid4',
+                       return_value=uuid.UUID('12345678-0000-0000-0000-000000000001')):
+                exp = manager.create_experiment(
+                    name="测试实验",
+                    experiment_type=ExperimentType.PROMPT_VERSION,
+                    variants=variants,
+                    traffic_ratio=0.05,
+                )
             manager.start_experiment(exp.experiment_id)
 
             total_users = 1000
@@ -138,8 +146,10 @@ class TestABTestingTrafficRatio:
                 if variant is not None:
                     assigned_count += 1
 
+            assert exp.experiment_id == '12345678'
+            assert assigned_count == 51, f"固定 id 12345678 的确定性流量分桶应为 51/1000，实得 {assigned_count}"
             ratio = assigned_count / total_users
-            assert 0.03 <= ratio <= 0.07, f"流量比例 {ratio} 不在预期范围内 [0.03, 0.07]"
+            assert 0.03 <= ratio <= 0.07
         finally:
             cleanup_temp_dir(tmpdir)
 
