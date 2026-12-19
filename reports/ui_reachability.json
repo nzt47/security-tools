@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-17T20:01:26",
+  "generated_at": "2026-12-19T13:35:39",
   "entry": "yunshu-ui/src/main.tsx",
   "scanned": {
-    "source_modules": 369,
-    "reachable_modules": 361,
-    "page_files": 112
+    "source_modules": 370,
+    "reachable_modules": 362,
+    "page_files": 113
   },
   "unreachable": [],
   "orphan_default": [],
-  "content_hash": "96c42564025055be",
+  "content_hash": "0944b2e90d7aa07d",
   "page_files": [
     "yunshu-ui/src/pages/Export/index.tsx",
     "yunshu-ui/src/pages/Login/index.tsx",
@@ -44,6 +44,7 @@
     "yunshu-ui/src/pages/hub/governance/security.tsx",
     "yunshu-ui/src/pages/hub/governance/settings.tsx",
     "yunshu-ui/src/pages/hub/governance/ui-guard.tsx",
+    "yunshu-ui/src/pages/hub/ingestion/ConversionFlow.tsx",
     "yunshu-ui/src/pages/hub/ingestion/DistillPanel.tsx",
     "yunshu-ui/src/pages/hub/ingestion/MemoryDraftPanel.tsx",
     "yunshu-ui/src/pages/hub/ingestion/ReviewPanel.tsx",
