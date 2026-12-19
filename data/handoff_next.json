@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-19T12:35:26+08:00",
+ "updated_at": "2026-12-19T14:09:40+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2451,6 +2451,30 @@
    "title": "上下文量化目标 30 天期末复核（2027-01-18）",
    "criteria": "2026-12-19 Owner 授权代裁定的 30 天目标：X 上下文超限报错 0 次（基线 0）；Y 任务完成率代理 ≥0.68（基线 0.6235）；Y′ 重复提问率 ≤0.30（基线 0.344）；Z 单任务成本 ≤1620 token/完成会话（基线 1799.5）。护栏：saved_ratio mean ≥0.30（before≥4096 样本）、压缩失败率 ≤20%、审计 0 断点、CI 绿。",
    "next": "2027-01-18 复核：重算 observation_report 的 completion/repeat 代理 + 用 TokenCounter 重算 1799.5 基线同口径的单任务成本；对照 2026-12-19 基线出验收结论。周复核：12-26/01-02/01-09/01-18。"
+  },
+  {
+   "id": "ingestion-ui-refactor-1219",
+   "status": "done",
+   "priority": "P2",
+   "title": "能力获取前端重构：记忆草稿归过程蒸馏、ConversionFlow 8 步、结果卡片一键登记并启用",
+   "criteria": "2026-12-19 Owner 12:47 要求能力获取叶子前端重构、过程透明化、说明预览/确认落库与外来工具/工作流形态；12:57 指出草稿评审与转化队列都可登记。",
+   "next": "74ec3fc2d：MemoryDraftPanel 移入 DistillPanel；新增 ConversionFlow 8 步时间线；Card2/3 标只读/写草稿；IngestResult.draft_id + 结果卡登记/登记并启用；IngestionHelp/hub-ingestion.md 同步。UI 29 passed、ui:check 过。"
+  },
+  {
+   "id": "ingestion-register-dedupe-1219",
+   "status": "done",
+   "priority": "P2",
+   "title": "统一草稿登记入口：转化队列对 ingestion 作业只引导去草稿评审；transform register 补 blocked 门禁",
+   "criteria": "S1 统一作业台账把 source=ingestion 草稿写进 jobs ledger → 草稿评审与转化队列都能登记，两套后端实现且 transforms 路不查 blocked。",
+   "next": "669a6d503：TransformQueueDialog source=ingestion 隐藏登记按钮→「去草稿评审登记」（embedded 走 onGoReview=setTab(review)）；register_skill/tool/workflow_job 加 _raise_if_security_blocked（RegisterError security-blocked）；测试 10+18 passed。"
+  },
+  {
+   "id": "ingestion-converter-first-live-use-1219",
+   "status": "done",
+   "priority": "P2",
+   "title": "万能能力转化器首次真用：trae frontend-skill → new_draft → commit → register+enable",
+   "criteria": "Owner 12:47「转化器做出来就要启用…该执行就执行，做了就要用」",
+   "next": "14:06 实际走通：preview L1/new_draft/low100 → commit draft ing_7673752a791c4306 → POST /api/ingestion/drafts/<id>/register {enable:true,confirm:true} → enabled true；data/skills_repo/frontend-skill/skill.md enabled:true status approved。技能 63→64。"
   }
  ]
 }
