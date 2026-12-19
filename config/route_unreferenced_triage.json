@@ -146,6 +146,10 @@
     "/api/alarms/collect": {
       "verdict": "keep-ops",
       "evidence": "运维/验收用的一次性触发：POST /api/alarms/collect（需令牌），立即跑一轮报警采集；后台线程每 60s 自己跑（agent/alarms/collector.py::start_collector），前端**不调用**它 —— 所以它在静态扫描里是 unreferenced，这是如实分类，不是漏接线。"
+    },
+    "/api/context/rollover": {
+      "verdict": "keep-ops",
+      "evidence": "【2026-12-19 登记】L3 换会话手动入口 POST /api/context/rollover（plugins/memory.py，_view auth=True）。前端自动路径走 SSE rollover 事件，不调用本端点；文档 docs/context_engineering/06_2026-12-19_L3换会话接线.md §2.3 + 口径 §84，供脚本/运维调用。"
     }
   }
 }
