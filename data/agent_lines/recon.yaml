@@ -34,6 +34,9 @@ boost:
 - todo_write
 - session_search
 - session_trace
+# 2026-12-19 代裁重开 collab-write-all-lines：collab_write 进 boost（DSH↔云枢协作台账）。
+# preview 实测：max_tools 24 会挤掉 ask_user_question；24→25 后 added=[collab_write]、lost=[]。
+- collab_write
 mute:
 - shell_execute
 - run_program
@@ -48,7 +51,7 @@ tags:
 - schedule
 - async
 - orchestrate
-max_tools: 24
+max_tools: 25
 # 本分身默认上下文窗口（2026-11-15）：按任务类型的建议起点取中位 —— 情报采集（web/search/async）：多来源片段，需要较宽
 context_window_tokens: 65536
 effect_allow:

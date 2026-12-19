@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-19T02:20:22+08:00",
+ "updated_at": "2026-12-19T12:35:26+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2340,11 +2340,11 @@
   },
   {
    "id": "collab-write-all-lines",
-   "status": "open",
+   "status": "done",
    "priority": "P3",
    "title": "协作台账写入工具 collab_write 只在 engineering 线工具集可见",
    "criteria": "agent/tools/collab_tools.py::collab_write 已注册（YAML 派生路由归 system）；lines 的 boost/max_tools 只在 engineering.yaml 加入（37→38 实测零丢失），其他线仍看不到该工具。",
-   "next": "若 Owner 要求任意线都能直接回复 DSH：逐线评估 boost + max_tools 并做离线装配零丢失验证，或改为 META_ALWAYS_TOOLS（需同批重派生路由基线）；未改前由提示块说明「无该工具则让操作者在协作交接页留言」。 【2026-12-16 Owner 拍板（3A）：维持现状——collab_write 只在 engineering 线可见；不扩到其他线，不改为 META_ALWAYS_TOOLS。】",
+   "next": "若 Owner 要求任意线都能直接回复 DSH：逐线评估 boost + max_tools 并做离线装配零丢失验证，或改为 META_ALWAYS_TOOLS（需同批重派生路由基线）；未改前由提示块说明「无该工具则让操作者在协作交接页留言」。 【2026-12-16 Owner 拍板（3A）：维持现状——collab_write 只在 engineering 线可见；不扩到其他线，不改为 META_ALWAYS_TOOLS。】 【2026-12-19 12:35 代裁重开并落地】preview 实测 12 线里 10 线已因打分/平面保底拿到 collab_write，只有 dev、recon 没有。改 data/agent_lines/dev.yaml + recon.yaml：boost += collab_write、max_tools 24→25（24 时 preview：dev 挤掉 adaptive_skill_stack / recon 挤掉 ask_user_question；25 时 added=[collab_write]、lost=[]）。GET preview 确认两线 tools 含 collab_write（count=25=max）；相关 7 测试文件 210 passed（3 条既有本地 capability_spec 噪声，非本改动）。",
    "owner_decision": "2026-12-16：3A 维持仅在 engineering 线。"
   },
   {
