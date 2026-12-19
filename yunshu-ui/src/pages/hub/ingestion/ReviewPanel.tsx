@@ -13,7 +13,7 @@ import {
   CheckCircle2, Inbox, Loader2, RefreshCw, ShieldCheck, Trash2,
 } from 'lucide-react'
 import {
-  Button, Checkbox, ErrorBox, hubDelete, hubGet, hubPost, ModalBase, Notice,
+  Button, Checkbox, ErrorBox, hubDelete, hubGet, hubPost, Input, ModalBase, Notice, Select,
 } from '../components/ui'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { authHeader } from '@/lib/apiToken'
@@ -30,6 +30,7 @@ import {
   ingestionDraftImplement,
   ingestionDraftRegister,
   ingestionDraftMerge,
+  ingestionDraftText,
 } from '@/api/endpoints'
 
 type DraftRow = {
@@ -112,11 +113,17 @@ export default function ReviewPanel() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [showArchived, setShowArchived] = useState(false)
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
   const [detailId, setDetailId] = useState('')
   const [busy, setBusy] = useState('')
   const [bind, setBind] = useState<{ id: string; report: BindReport } | null>(null)
   const [impl, setImpl] = useState<{ id: string; validation: ImplReport['validation']; code: string } | null>(null)
   const [deletePreview, setDeletePreview] = useState<DeletePreview | null>(null)
+  const [draftTextFile, setDraftTextFile] = useState<'SKILL.md' | 'CARD.md'>('SKILL.md')
+  const [draftText, setDraftText] = useState<{ draft_id: string; file: string; text: string; bytes: number; truncated: boolean } | null>(null)
+  const [draftTextErr, setDraftTextErr] = useState('')
+  const [draftTextLoading, setDraftTextLoading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true); setError('')
@@ -141,6 +148,7 @@ export default function ReviewPanel() {
 
   useEffect(() => { void load() }, [load])
 
+
   const draftById = useMemo(() => {
     const m: Record<string, DraftRow> = {}
     for (const d of drafts) m[d.draft_id] = d
@@ -149,6 +157,50 @@ export default function ReviewPanel() {
 
   const detailJob = detailId ? jobs.find((j) => j.job_id === detailId) ?? null : null
   const detailDraft = detailJob ? draftById[detailJob.source_ref] : undefined
+
+  // 详情抽屉的草稿正文：按 job.source_ref join 出来的 draft_id 只读拉取（白名单 SKILL.md / CARD.md）。
+  useEffect(() => {
+    setDraftTextFile('SKILL.md')
+    setDraftText(null); setDraftTextErr('')
+  }, [detailId])
+
+  useEffect(() => {
+    const did = detailDraft?.draft_id
+    if (!did) { setDraftText(null); setDraftTextErr(''); return }
+    let alive = true
+    setDraftTextLoading(true); setDraftTextErr('')
+    hubGet<{ data?: { text?: typeof draftText }; text?: typeof draftText }>(ingestionDraftText(did, draftTextFile))
+      .then((r) => { if (alive) setDraftText(r?.data?.text ?? r?.text ?? null) })
+      .catch((e) => { if (alive) { setDraftText(null); setDraftTextErr(e instanceof Error ? e.message : String(e)) } })
+      .finally(() => { if (alive) setDraftTextLoading(false) })
+    return () => { alive = false }
+  }, [detailDraft?.draft_id, draftTextFile])
+
+  const statusCounts = useMemo(() => {
+    const m: Record<string, number> = {}
+    for (const j of jobs) m[j.status] = (m[j.status] || 0) + 1
+    return m
+  }, [jobs])
+  const statusOptions = useMemo(() => {
+    const order = ['candidate', 'normalized', 'reviewed', 'registered', 'enabled', 'archived', 'failed', 'register_failed']
+    const keys = Object.keys(statusCounts).sort((a, b) => {
+      const ai = order.indexOf(a); const bi = order.indexOf(b)
+      return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi)
+    })
+    return [{ value: 'all', label: '全部状态 (' + jobs.length + ')' },
+      ...keys.map((k) => ({ value: k, label: (STATUS_LABEL[k] || k) + ' ' + k + ' (' + statusCounts[k] + ')' }))]
+  }, [jobs.length, statusCounts])
+  const visibleJobs = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return jobs.filter((j) => {
+      if (statusFilter !== 'all' && j.status !== statusFilter) return false
+      if (!q) return true
+      const d = draftById[j.source_ref]
+      return [j.title, j.job_id, j.source_ref, j.source, j.form, d?.skill_name, d?.skill_id,
+        d?.conversion?.label, d?.conversion?.target_id]
+        .some((v) => String(v || '').toLowerCase().includes(q))
+    })
+  }, [jobs, statusFilter, query, draftById])
 
   const jobName = (j: Job) => j.title || j.source_ref || j.job_id
   const regBlocked = (d: DraftRow): string => {
@@ -334,13 +386,26 @@ export default function ReviewPanel() {
         <ShieldCheck size={14} className="text-cyan-400" />
         <span className="text-body font-semibold text-slate-100">转化评审</span>
         <span className="text-caption text-slate-500">统一作业台账 · 一行一个对象 · 状态以 jobs 为准</span>
-        <span className="text-micro text-slate-500">{jobs.length} 条</span>
+        <span className="text-micro text-slate-500">显示 {visibleJobs.length} / {jobs.length} 条</span>
         <div className="ml-auto flex items-center gap-2">
           <Checkbox checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} label="显示已归档" />
           <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新转化评审">
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-1.5">
+        <Input size="sm" className="w-64" value={query} aria-label="搜索转化作业"
+          placeholder="搜索标题 / id / 来源 / 裁决…"
+          onChange={(e) => setQuery(e.target.value)} />
+        <Select size="sm" className="w-48" value={statusFilter} aria-label="按状态筛选" hidePlaceholder
+          onChange={(v) => setStatusFilter(v)} options={statusOptions} />
+        {(query || statusFilter !== 'all') && (
+          <Button type="button" variant="default" size="xs"
+            onClick={() => { setQuery(''); setStatusFilter('all') }}>清除筛选</Button>
+        )}
+        <span className="text-micro text-slate-500">搜索 {visibleJobs.length} 条</span>
       </div>
 
       {error && <div className="px-3 pt-2"><ErrorBox message={error} /></div>}
@@ -351,9 +416,13 @@ export default function ReviewPanel() {
           <div className="flex items-center gap-1.5 px-1 py-4 text-caption text-slate-500">
             <Inbox size={12} /> 还没有转化作业。在「能力获取」生成草稿后，这里会出现待评审对象。
           </div>
+        ) : visibleJobs.length === 0 ? (
+          <div className="flex items-center gap-1.5 px-1 py-4 text-caption text-slate-500">
+            <Inbox size={12} /> 没有匹配的作业；可改搜索词或清除筛选。
+          </div>
         ) : (
           <ul className="divide-y divide-slate-800/70">
-            {jobs.map((j) => {
+            {visibleJobs.map((j) => {
               const d = draftById[j.source_ref]
               const name = jobName(j)
               const regReason = d ? regBlocked(d) : ''
@@ -589,6 +658,24 @@ export default function ReviewPanel() {
                     </ul>
                   </section>
                 )}
+
+                <section className="rounded-md border border-slate-800 bg-slate-950/40 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-body font-medium text-slate-200">草稿正文</span>
+                    {(['SKILL.md', 'CARD.md'] as const).map((file) => (
+                      <Button key={file} type="button" size="xs" variant={draftTextFile === file ? 'accent' : 'default'}
+                        aria-label={'查看正文 ' + file} onClick={() => setDraftTextFile(file)}>{file}</Button>
+                    ))}
+                    {draftText && <span className="text-micro text-slate-500">{draftText.bytes} B{draftText.truncated ? ' · 已截断' : ''}</span>}
+                  </div>
+                  {draftTextLoading ? (
+                    <div className="mt-2 flex items-center gap-1 text-micro text-slate-500"><Loader2 size={11} className="animate-spin" /> 读取正文…</div>
+                  ) : draftTextErr ? (
+                    <div className="mt-2 text-micro text-amber-300">{draftTextErr}</div>
+                  ) : draftText ? (
+                    <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded border border-slate-800 bg-slate-950/60 p-2 text-micro leading-relaxed text-slate-300">{draftText.text}</pre>
+                  ) : <div className="mt-2 text-micro text-slate-500">暂无正文。</div>}
+                </section>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
                   {canRegister && (

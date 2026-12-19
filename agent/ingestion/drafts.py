@@ -511,6 +511,41 @@ def load_manifest(draft_id: str, *, draft_dir: Any = None) -> Dict[str, Any]:
     return {"root": root, "manifest": manifest}
 
 
+#: 草稿正文预览允许读的文件（只读、固定白名单，不接受路径）
+PREVIEW_FILES = ("SKILL.md", "CARD.md", "README.md")
+#: 单次正文预览上限（字节）—— 超了截断并标 truncated，不拖垮响应
+_MAX_TEXT_PREVIEW_BYTES = 512 * 1024
+
+
+def read_draft_text(draft_id: str, filename: str = "SKILL.md", *,
+                    draft_dir: Any = None) -> Dict[str, Any]:
+    """读草稿的正文文件（2026-12-20 转化评审详情抽屉）。
+
+    只允许 PREVIEW_FILES 白名单里的顶层文件；不接受路径（防穿越）；
+    只读、不改任何状态。文件不存在 -> FileNotFoundError，非法文件名 -> ValueError。
+    """
+    name = str(filename or "SKILL.md").strip()
+    if name not in PREVIEW_FILES:
+        raise ValueError("只支持预览 " + " / ".join(PREVIEW_FILES))
+    base = Path(draft_dir) if draft_dir else DEFAULT_DRAFT_DIR
+    root = _find_draft(draft_id, base)
+    if root is None:
+        raise FileNotFoundError("草稿不存在: " + str(draft_id))
+    target = root / name
+    try:
+        if target.resolve().parent != root.resolve():
+            raise ValueError("非法草稿文件路径")
+    except OSError as exc:  # noqa: BLE001
+        raise ValueError("非法草稿文件路径") from exc
+    if not target.is_file():
+        raise FileNotFoundError("草稿没有 " + name)
+    data = target.read_bytes()
+    truncated = len(data) > _MAX_TEXT_PREVIEW_BYTES
+    text = data[:_MAX_TEXT_PREVIEW_BYTES].decode("utf-8", errors="replace")
+    return {"draft_id": str(draft_id), "file": name, "text": text,
+            "bytes": len(data), "truncated": truncated}
+
+
 def load_workflow(draft_id: str, *, draft_dir: Any = None) -> Dict[str, Any]:
     """读取草稿的 workflow JSON 与 manifest（不存在则抛 FileNotFoundError）。"""
     base = Path(draft_dir) if draft_dir else Path(DEFAULT_DRAFT_DIR)
@@ -589,6 +624,7 @@ __all__ = [
     "extract_steps",
     "list_drafts",
     "load_manifest",
+    "read_draft_text",
     "load_workflow",
     "save_workflow",
     "write_draft",

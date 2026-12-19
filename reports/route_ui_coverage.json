@@ -1,22 +1,22 @@
 {
-  "generated_at": "2026-12-19T17:51:44",
+  "generated_at": "2026-12-20T02:02:35",
   "totals": {
-    "routes": 585,
-    "live": 585,
+    "routes": 586,
+    "live": 586,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 523,
+    "ui": 524,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 36,
     "live_by_category": {
-      "ui": 523,
+      "ui": 524,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 36
     },
     "by_intent": {
-      "should_be_in_ui": 464,
+      "should_be_in_ui": 465,
       "should_not_be_in_ui": 81,
       "unclassified": 40
     },
@@ -31,13 +31,13 @@
       "管理与后台": 19,
       "调度与任务": 26,
       "业务与评估": 18,
-      "技能与工具": 137,
+      "技能与工具": 138,
       "认知与学习": 6,
       "开发与内部": 14,
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 527,
+  "frontend_endpoints": 528,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -4804,7 +4804,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:272"
+        "plugins/ingestion.py:291"
       ],
       "description": "删除一个骨架草稿目录（不可恢复；只删隔离区，按目录 listing 等值匹配）。",
       "description_source": "handler",
@@ -4829,7 +4829,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:375"
+        "plugins/ingestion.py:394"
       ],
       "description": "AI 自动绑定：把步骤描述映射到真实工具 + 参数模板（默认 dry-run）。",
       "description_source": "handler",
@@ -4854,7 +4854,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:424"
+        "plugins/ingestion.py:443"
       ],
       "description": "tool 草稿：AI 生成实现 + 静态校验（默认 dry-run，apply 需 confirm）。",
       "description_source": "handler",
@@ -4879,7 +4879,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:341"
+        "plugins/ingestion.py:360"
       ],
       "description": "草稿评审「合并到建议目标」：skill 草稿先登记 → merge_duplicate_skills → 清 file track → manifest merged。",
       "description_source": "handler",
@@ -4905,13 +4905,38 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:295"
+        "plugins/ingestion.py:314"
       ],
       "description": "把隔离草稿登记成真实能力（技能/工具/工作流）；enable=true 时一并启用。",
       "description_source": "handler",
       "intent": "should_be_in_ui",
       "intent_area": "记忆与资产/吞噬",
       "intent_note": "草稿评审 Tab 的「删除」按钮：只删 data/ingestion/drafts/ 隔离区里的骨架草稿，按目录 listing 等值匹配（不可恢复，前端先 confirm）。",
+      "ui_pending": false,
+      "domain": "技能与工具"
+    },
+    {
+      "path": "/api/ingestion/drafts/<draft_id>/text",
+      "norm": "/api/ingestion/drafts/*/text",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/pages/hub/ingestion/ReviewPanel.tsx"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "plugins/ingestion.py:272"
+      ],
+      "description": "只读预览草稿的正文文件（详情抽屉用；SKILL.md / CARD.md / README.md 白名单）。",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "记忆与资产/吞噬",
+      "intent_note": "转化评审详情抽屉的草稿正文只读预览（SKILL.md / CARD.md / README.md 白名单；防穿越、只读）。",
       "ui_pending": false,
       "domain": "技能与工具"
     },
@@ -4930,7 +4955,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:509"
+        "plugins/ingestion.py:528"
       ],
       "description": "执行一条治理动作：默认 dry-run；真执行必须 confirm=true。",
       "description_source": "handler",
@@ -4955,7 +4980,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:492"
+        "plugins/ingestion.py:511"
       ],
       "description": "生成确定性治理计划：merge / archive / split / refactor / delete_orphans。",
       "description_source": "handler",
@@ -4980,7 +5005,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:475"
+        "plugins/ingestion.py:494"
       ],
       "description": "存量资产治理盘点（只读）：技能/重复/孤儿/无用 + 结构化问题。",
       "description_source": "handler",
@@ -9332,7 +9357,6 @@
       "dead_defs": [],
       "ui_refs": [
         "yunshu-ui/src/lib/skillsApi.ts",
-        "yunshu-ui/src/pages/hub/ingestion/ReviewPanel.tsx",
         "yunshu-ui/src/pages/hub/memory/SkillAssetTable.tsx"
       ],
       "non_ui_refs": [
@@ -9666,7 +9690,6 @@
       "dead_copy": false,
       "dead_defs": [],
       "ui_refs": [
-        "yunshu-ui/src/pages/hub/ingestion/ReviewPanel.tsx",
         "yunshu-ui/src/pages/hub/memory/SkillAssetTable.tsx"
       ],
       "non_ui_refs": [
@@ -9744,8 +9767,7 @@
       "dead_copy": false,
       "dead_defs": [],
       "ui_refs": [
-        "yunshu-ui/src/lib/skillsApi.ts",
-        "yunshu-ui/src/pages/hub/ingestion/ReviewPanel.tsx"
+        "yunshu-ui/src/lib/skillsApi.ts"
       ],
       "non_ui_refs": [],
       "where": [
@@ -15008,5 +15030,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "5f3eb3cb3e3dad41"
+  "content_hash": "c92b44e330b67621"
 }

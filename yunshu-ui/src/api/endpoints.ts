@@ -185,6 +185,10 @@ export const ingestionDraftRegister = (draftId: string) =>
 export const ingestionDraftMerge = (draftId: string) =>
   `/api/ingestion/drafts/${encodeURIComponent(draftId)}/merge`;
 
+// 2026-12-20：转化评审详情抽屉的草稿正文只读预览（SKILL.md / CARD.md / README.md 白名单）。
+export const ingestionDraftText = (draftId: string, file = 'SKILL.md') =>
+  `/api/ingestion/drafts/${encodeURIComponent(draftId)}/text?file=${encodeURIComponent(file)}`;
+
 export const workflowLearnExecute = (wfId: string) => `/api/workflow-learning/execute/${encodeURIComponent(wfId)}`;
 export const workflowLearnWorkflows = (wfId: string) => `/api/workflow-learning/workflows/${encodeURIComponent(wfId)}`;
 export const workflowLearnToggle = (wfId: string) => `/api/workflow-learning/workflows/${encodeURIComponent(wfId)}/toggle`;

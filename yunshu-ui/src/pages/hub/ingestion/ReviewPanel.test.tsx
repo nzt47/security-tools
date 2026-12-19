@@ -39,8 +39,13 @@ const draft = (o: Record<string, unknown> = {}) => ({
 
 function setup(jobs: unknown[], drafts: unknown[]) {
   api.hubGet.mockImplementation((url: string) => {
-    if (String(url).startsWith('/api/skills-mgmt/transforms')) return Promise.resolve({ ok: true, jobs })
-    if (String(url).startsWith('/api/ingestion/drafts')) return Promise.resolve({ data: { items: drafts } })
+    const u = String(url)
+    if (u.includes('/text?file=')) {
+      const file = u.includes('file=CARD.md') ? 'CARD.md' : 'SKILL.md'
+      return Promise.resolve({ data: { text: { draft_id: 'ing_x', file, text: file === 'CARD.md' ? '# CARD 卡片' : '# SKILL 正文', bytes: 12, truncated: false } } })
+    }
+    if (u.startsWith('/api/skills-mgmt/transforms')) return Promise.resolve({ ok: true, jobs })
+    if (u.startsWith('/api/ingestion/drafts')) return Promise.resolve({ data: { items: drafts } })
     return Promise.reject(new Error('unexpected ' + url))
   })
   api.hubPost.mockResolvedValue({ ok: true })
@@ -230,5 +235,46 @@ describe('ReviewPanel · 转化评审统一列表', () => {
     const [url, body] = api.hubPost.mock.calls.at(-1) as [string, Record<string, unknown>]
     expect(String(url)).toContain('/api/ingestion/drafts/ing_x/register')
     expect(body).toMatchObject({ enable: true, confirm: true })
+  })
+
+
+
+  it('搜索 + 状态筛选：能缩小 85 条列表，显示计数，并可清除筛选', async () => {
+    setup([
+      job({ title: 'Alpha 技能', job_id: 'ingestion:ing_a', source_ref: 'ing_a' }),
+      job({ title: 'Beta 技能', job_id: 'ingestion:ing_b', source_ref: 'ing_b', status: 'registered' }),
+    ], [
+      draft({ draft_id: 'ing_a', skill_name: 'Alpha 技能' }),
+      draft({ draft_id: 'ing_b', skill_name: 'Beta 技能', status: 'registered' }),
+    ])
+    render(<ReviewPanel />)
+    expect(await screen.findByText('Alpha 技能')).toBeTruthy()
+    expect(screen.getByText('显示 2 / 2 条')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('搜索转化作业'), { target: { value: 'beta' } })
+    expect(screen.queryByText('Alpha 技能')).toBeNull()
+    expect(screen.getByText('Beta 技能')).toBeTruthy()
+    expect(screen.getByText('显示 1 / 2 条')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }))
+    expect(screen.getByText('Alpha 技能')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('按状态筛选'), { target: { value: 'registered' } })
+    expect(screen.queryByText('Alpha 技能')).toBeNull()
+    expect(screen.getByText('Beta 技能')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('搜索转化作业'), { target: { value: 'no-such-job' } })
+    expect(screen.getByText(/没有匹配的作业/)).toBeTruthy()
+  })
+
+
+  it('详情抽屉展示 SKILL.md 正文，并可切换 CARD.md 只读预览', async () => {
+    setup([job()], [draft()])
+    render(<ReviewPanel />)
+    fireEvent.click(await screen.findByRole('button', { name: '打开详情 演示技能' }))
+    expect(await screen.findByText('# SKILL 正文')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '查看正文 CARD.md' }))
+    expect(await screen.findByText('# CARD 卡片')).toBeTruthy()
+    expect(api.hubGet.mock.calls.some((c) => String(c[0]).includes('/api/ingestion/drafts/ing_x/text?file=CARD.md'))).toBe(true)
   })
 })

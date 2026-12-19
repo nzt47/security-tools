@@ -56,7 +56,7 @@ export const STATIONS: HelpStation[] = [
   {
     no: 5, title: '转化评审', auto: false,
     where: '「转化评审」Tab（统一作业台账 · 详情抽屉）',
-    detail: '以 jobs 为主列表：一行一个对象（来源/形态/状态/安全/裁决/更新时间）；点「打开详情」看安全体检、步骤绑定、AI 实现，并登记或删除。',
+    detail: '以 jobs 为主列表：一行一个对象（来源/形态/状态/安全/裁决/更新时间）；列表带搜索与状态筛选；点「打开详情」看安全体检、步骤绑定、AI 实现、SKILL.md / CARD.md 正文，并登记或删除。',
   },
   {
     no: 6, title: '登记', auto: false,

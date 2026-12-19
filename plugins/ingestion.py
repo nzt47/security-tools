@@ -269,6 +269,25 @@ def api_ingestion_drafts():
     return _ok({"items": items, "total": len(items)})
 
 
+@bp.route("/api/ingestion/drafts/<draft_id>/text", methods=["GET"])
+@_require_token
+def api_ingestion_draft_text(draft_id: str):
+    """只读预览草稿的正文文件（详情抽屉用；SKILL.md / CARD.md / README.md 白名单）。"""
+    from agent.ingestion import drafts
+    name = str(request.args.get("file") or "SKILL.md")
+    try:
+        result = drafts.read_draft_text(draft_id, name)
+    except FileNotFoundError as exc:
+        return _problem(404, title="草稿正文不存在", detail=str(exc), type_slug="draft-text-not-found")
+    except ValueError as exc:
+        return _problem(400, title="非法草稿文件", detail=str(exc), type_slug="draft-text-invalid")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[ingestion] 读取草稿正文失败 draft=%s: %s", draft_id, exc)
+        return _problem(500, title="读取草稿正文失败", detail=type(exc).__name__,
+                        type_slug="draft-text-failed")
+    return _ok({"text": result})
+
+
 @bp.route("/api/ingestion/drafts/<draft_id>", methods=["DELETE"])
 @_require_token
 def api_ingestion_draft_delete(draft_id: str):
