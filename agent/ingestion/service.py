@@ -1461,7 +1461,11 @@ def commit(source: Any, *, plan_id: str, confirm: bool = False,
     if rewrite:
         raise InvalidSource("commit 的 rewrite=true 必须同时带 archive_id（先 preview(rewrite=true)）")
 
-    plan = preview(source, registry=registry)
+    # 【2026-12-19】原先这里 preview 不带 dedupe（默认 False）⇒ plan.conversion 永远是 new_draft，
+    # 草稿 manifest 丢掉 preview 看到的 merge_suggestion.target_id；草稿评审的「合并到建议目标」
+    # 按钮就永不出现（实测两条 merge_candidate 落草稿后 conversion=new_draft/target_id=""）。
+    # HTTP 层 preview 一直传 dedupe=True，commit 复核也要同口径（plan_id 不受 dedupe 影响）。
+    plan = preview(source, registry=registry, dedupe=True)
     if plan.plan_id != plan_id:
         raise PlanStale(
             "来源在预览后已变化，计划已失效",
