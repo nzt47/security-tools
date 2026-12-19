@@ -78,6 +78,21 @@ def _node_exe() -> str:
     return exe
 
 
+_PERM_FLAG: Dict[str, str] = {}
+
+
+def _permission_flag(exe: str) -> str:
+    """Node 25 用 --permission；Node 20/22 旧版用 --experimental-permission（按 --help 探测）。"""
+    if exe not in _PERM_FLAG:
+        try:
+            r = subprocess.run([exe, "--help"], capture_output=True, text=True, timeout=15)
+            h = (r.stdout or "") + (r.stderr or "")
+            _PERM_FLAG[exe] = "--permission" if "--permission" in h else "--experimental-permission"
+        except Exception:  # noqa: BLE001
+            _PERM_FLAG[exe] = "--permission"
+    return _PERM_FLAG[exe]
+
+
 def _brief(text: Any) -> str:
     raw = text if isinstance(text, (str, bytes)) else ""
     if isinstance(raw, bytes):
@@ -112,7 +127,7 @@ def run_node_asset(skill_id: str, rel_path: str, *, args: Optional[List[str]] = 
         target = sandbox / rel
         env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC") if os.environ.get(k)}
         env["TEMP"] = str(sandbox); env["TMP"] = str(sandbox)
-        cmd = [exe, "--permission", "--allow-fs-read=" + str(sandbox),
+        cmd = [exe, _permission_flag(exe), "--allow-fs-read=" + str(sandbox),
                "--allow-fs-write=" + str(sandbox), "--max-old-space-size=256", str(target), *argv]
         start = time.monotonic()
         p = subprocess.Popen(cmd, cwd=str(sandbox), env=env, stdout=subprocess.PIPE,

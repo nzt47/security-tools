@@ -2,7 +2,11 @@
 """Node .mjs 资产沙箱：只读白名单 + Node 权限模型拒绝外部文件 + 超时。"""
 from __future__ import annotations
 
+import shutil
+
 import pytest
+
+pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="Node runtime not installed")
 
 
 class _Store:
