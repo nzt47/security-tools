@@ -40,17 +40,34 @@ def _job_step(draft_id: str, status: str, *, form: str = "", title: str = "",
     """S1：推进**统一转化作业台账**（best-effort —— 台账坏了不许影响登记）。
 
     新作业直接落在目标状态（导入既有草稿的路径）；已有作业按状态机前进。
+
+    【2026-12-19 修】草稿评审的「登记/登记并启用」绕过了 normalized/reviewed：
+    状态机里 candidate→registered 非法（只能 candidate→reviewed→registered→enabled），
+    旧代码的 transition 抛 JobError 被 except 吞掉 ⇒ 台账一直停在 candidate
+    （实测 53 条 candidate 里 47 条的草稿早已 registered+enabled）。现在补齐合法中间态；
+    register_failed 映射到合法终态 failed（失败后可退候选重试）。
     """
     try:
         from agent.skills_mgmt.transform import jobs as _jobs
 
         jid = _jobs.job_id("ingestion", draft_id)
+        if status == "register_failed":
+            status = "failed"
         if _jobs.get_job(jid) is None:
             _jobs.upsert_job(source="ingestion", source_ref=draft_id, form=form,
                              title=title, artifacts=artifacts, target=target,
                              status=status, note=note)
-        else:
-            _jobs.transition(jid, status, target=target, note=note)
+            return
+        cur = str((_jobs.get_job(jid) or {}).get("status") or "candidate")
+        if status in ("registered", "enabled") and cur in ("candidate", "reviewed"):
+            if cur == "candidate":
+                _jobs.transition(jid, "reviewed", note=note)
+            _jobs.transition(jid, "registered", note=note)
+            cur = "registered"
+        if status == "enabled" and cur == "registered":
+            _jobs.transition(jid, "enabled", target=target, note=note)
+            return
+        _jobs.transition(jid, status, target=target, note=note)
     except Exception as exc:  # noqa: BLE001
         logger.warning("[ingestion] 作业台账推进失败 draft=%s status=%s: %s",
                        draft_id, status, exc)
@@ -316,7 +333,7 @@ def api_ingestion_draft_register(draft_id: str):
                               "target": str(result.get("target") or "")})
     except Exception:  # noqa: BLE001 登记已生效，审计失败不回滚
         pass
-    _job_step(draft_id, "registered", form=str(result.get("form") or "skill"),
+    _job_step(draft_id, "enabled" if enable else "registered", form=str(result.get("form") or "skill"),
               title=str(result.get("skill_id") or result.get("tool_name") or result.get("workflow_id") or draft_id),
               note="已登记" + ("并启用" if enable else "（未启用）"))
     return _ok({"result": result}, message="已登记" + ("并启用" if enable else "（未启用，去技能中心/工具页启用）"))
