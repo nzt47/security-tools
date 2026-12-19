@@ -312,6 +312,7 @@ function resetStore() {
     activeStreamId: null,
     highlightMsgId: null,
     activeSessionId: null,
+    rolloverNotice: null,
   });
 }
 
@@ -822,5 +823,37 @@ describe("交接文档面板（2026-11-01 回归）", () => {
     expect(await screen.findByText(/交接文档（Markdown，含脱敏/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "关闭交接文档" }));
     await waitFor(() => expect(screen.queryByText(/交接文档（Markdown，含脱敏/)).toBeNull());
+  });
+});
+
+describe('L3 换会话：SSE rollover → 自动切到续接会话（2026-12-19）', () => {
+  beforeEach(() => {
+    const state = createFetchMock();
+    vi.stubGlobal('fetch', state.fetchMock);
+    resetStore();
+    try {
+      localStorage.removeItem('yunshu.session.last');
+    } catch {
+      /* jsdom ok */
+    }
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    resetStore();
+  });
+
+  it('rolloverNotice 到达且流结束后自动 activate 新会话', async () => {
+    render(<WorkbenchChatPage />);
+    await waitFor(() => expect(useLayoutStore.getState().activeSessionId).toBe('sess-b'));
+    useLayoutStore.setState({
+      rolloverNotice: {
+        from_session_id: 'sess-b', to_session_id: 'sess-new', title: '续 · 会话 B',
+      },
+    });
+    await waitFor(() => expect(useLayoutStore.getState().activeSessionId).toBe('sess-new'));
+    expect(useLayoutStore.getState().rolloverNotice).toBeNull();
   });
 });

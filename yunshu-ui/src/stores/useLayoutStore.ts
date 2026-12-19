@@ -27,6 +27,7 @@ import {
   type PanelId,
 } from '../lib/mosaic';
 import { createChatStream, type AskState, type GoalState, type PlanState, type PresentedFile, type ThinkingStatus } from '../lib/sse';
+import type { RolloverNotice } from '../lib/sse';
 import type { ChangesState } from '../lib/changesApi';
 import { useChatPrefsStore } from './useChatPrefsStore';
 import { authHeader } from '@/lib/apiToken';
@@ -145,6 +146,9 @@ interface LayoutStore {
   setHighlightMsg: (id: string | null) => void;
   /** 设置当前激活会话（会话切换/新建/删除后由页面调用） */
   setActiveSession: (id: string | null) => void;
+  /** L3 换会话事件（2026-12-19）：后端已建续接会话并注入交接文档；WorkbenchChatPage 消费后切过去。 */
+  rolloverNotice: RolloverNotice | null;
+  setRolloverNotice: (v: RolloverNotice | null) => void;
   /** 当前待人工审批（SSE approval 事件驱动；弹窗消费，点头即批并自动续跑） */
   pendingApproval: PendingApproval | null;
   setPendingApproval: (v: PendingApproval | null) => void;
@@ -277,6 +281,7 @@ export const useLayoutStore = create<LayoutStore>()(
       highlightMsgId: null,
   turnHistoryOpen: false,
       activeSessionId: null,
+      rolloverNotice: null,
       pendingApproval: null,
       plan: null,
       goal: null,
@@ -476,6 +481,11 @@ export const useLayoutStore = create<LayoutStore>()(
             } else if (event.type === 'present') {
               // 交付声明（E1-3a）：回复下方成卡。
               set({ presented: { files: event.files || [], note: event.note || '' } });
+            } else if (event.type === 'rollover') {
+              // L3 换会话（2026-12-19）：后端已建新会话并注入交接文档；由页面在流结束后切换。
+              // 收到它时清掉 goal 的自动续跑，避免下一轮又发回旧会话。
+              pendingGoalPrompt = null;
+              set({ rolloverNotice: event.rollover });
             } else if (event.type === 'goal') {
               // 目标状态（E1-2）：只驱动 GoalBar/driver，不进对话正文。
               set({ goal: event.goal });
@@ -571,7 +581,8 @@ export const useLayoutStore = create<LayoutStore>()(
           // （见模块级 stopRequested 的说明）。先把这条移出队列再发，避免重复投递。
           const stopped = stopRequested;
           stopRequested = false;
-          if (!stopped) {
+          if (!stopped && !get().rolloverNotice) {
+            // L3 换会话时不要把这轮排队的消息补发到旧会话（下一步会切到新会话）。
             const next = get().queued[0];
             if (next) {
               get().removeQueued(next.id);
@@ -708,6 +719,8 @@ export const useLayoutStore = create<LayoutStore>()(
       setPresented: (v) => set({ presented: v }),
       setChanges: (v) => set({ changes: v }),
       setChangeScope: (v) => set({ changeScope: v }),
+
+      setRolloverNotice: (v) => set({ rolloverNotice: v }),
 
       setActiveSession: (id) => {
         // 会话切换/新建/删除后由页面调用；只更新归属标记，不清空消息流

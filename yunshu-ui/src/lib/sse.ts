@@ -78,6 +78,16 @@ export interface PlanState {
   updated_at?: string;
 }
 
+/** L3 换会话（2026-12-19）：后端已判定 l3_rollover 并执行了 交接→新会话→注入→旧会话标记。
+ *  客户端收到后应切到 to_session_id（新会话的首条消息是渲染后的交接文档）。 */
+export interface RolloverNotice {
+  from_session_id: string
+  to_session_id: string
+  title?: string
+  handoff_version?: number | null
+  deduped?: boolean
+}
+
 export type StreamEvent =
   | {
       type: 'thinking'
@@ -129,6 +139,8 @@ export type StreamEvent =
   | { type: 'ask'; ask: AskState }
   /** 交付声明（E1-3a）：present 工具成功后下发；前端在回复下方成卡。 */
   | { type: 'present'; files: PresentedFile[]; note?: string }
+  /** L3 换会话：必须先于 done 到达；前端据此自动切到续接会话。 */
+  | { type: 'rollover'; rollover: RolloverNotice }
   | { type: 'done' };
 
 /**

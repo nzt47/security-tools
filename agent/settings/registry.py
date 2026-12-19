@@ -3524,6 +3524,12 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "会话上下文策略的工具调用信号阈值：自上次处置 ≥M 次 ⇒ 至少 L1（默认 60）"
        " [2026-12-14；agent/context/window_policy.py]",
        owner="agent/context/window_policy.py"),
+    _a("CP_CONTEXT_ROLLOVER", CAT_ORCHESTRATION, "off",
+       "L3 换会话自动执行：off(默认，只判定不建会话) / on(策略 on 判 l3_rollover 时"
+       "自动：session_handoff 结构化交接 → 建新会话 → 注入首条消息 → 旧会话标记 rollover_to)。"
+       "仅 CP_CONTEXT_POLICY=on 且 usage≥l3(或污染/任务边界) 命中；失败不影响本轮回复"
+       " [2026-12-19；agent/context/rollover.py]",
+       owner="agent/context/rollover.py"),
     _a("CP_SUMMARY_SPEC", CAT_ORCHESTRATION, True,
        "摘要规格：True(默认)=交接级六项硬清单 + 任务状态卡 + 用户必须保留内容；"
        "False=旧的一句式摘要策略（可回滚）"

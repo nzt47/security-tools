@@ -110,4 +110,16 @@ export const CONTEXT_DESIGN_DOCS: ContextDesignDoc[] = [
       '与 Pruner（>32K 字符头 70/尾 30）配合：先落盘保住全文，再把预览交给模型。',
     ],
   },
+  {
+    path: 'docs/context_engineering/06_2026-12-19_L3换会话接线.md',
+    title: 'L3 换会话接线（2026-12-19）',
+    tag: '换会话',
+    summary:
+      '把 window_policy 的 l3_rollover 判定接成可执行链路：结构化交接 → 新会话 → 注入首条消息 → 旧会话 rollover_to 标记 → SSE rollover 事件 → 前端自动切到新会话（开关 CP_CONTEXT_ROLLOVER，默认 off）。',
+    points: [
+      '谁触发：CP_CONTEXT_ROLLOVER=on 且 CP_CONTEXT_POLICY=on 判出 l3_rollover（usage ≥ L3）；失败只记日志、不影响本轮回复。',
+      '交接用 session_handoff 的确定性 schema（不调 LLM）；新会话沿用 line/agent/project/模型选择；旧会话只加标记、不删历史。',
+      '手动入口 POST /api/context/rollover；审计 context.rollover；控制台仍可用 CP_CONTEXT_ROLLOVER=off 回滚。',
+    ],
+  },
 ]

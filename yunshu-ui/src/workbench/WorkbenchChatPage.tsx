@@ -78,6 +78,8 @@ export default function WorkbenchChatPage() {
   const setActiveSession = useLayoutStore((s) => s.setActiveSession)
   const messageCount = useLayoutStore((s) => s.messages.length)
   const streaming = useLayoutStore((s) => s.streaming)
+  const rolloverNotice = useLayoutStore((s) => s.rolloverNotice)
+  const setRolloverNotice = useLayoutStore((s) => s.setRolloverNotice)
 
   const [sessions, setSessions] = useState<SessionMeta[]>([])
   const [sessionId, setSessionId] = useState('')
@@ -255,6 +257,24 @@ export default function WorkbenchChatPage() {
       cancelled = true
     }
   }, [streaming])
+
+  // L3 换会话（2026-12-19）：SSE rollover → 流结束后自动切到续接会话（后端已建会话 + 注入交接）。
+  // 必须等 streaming=false 再切：提前 clearConversation 会把正在收尾的流打断。
+  useEffect(() => {
+    if (!rolloverNotice || !rolloverNotice.to_session_id) return
+    if (streaming) return
+    const to = rolloverNotice.to_session_id
+    setRolloverNotice(null)
+    void (async () => {
+      try {
+        const resp = await sessionApi.list()
+        setSessions(Array.isArray(resp.sessions) ? resp.sessions : [])
+      } catch {
+        /* 静默：列表还会随 streaming 变化再刷一次 */
+      }
+    })()
+    activateSession(to, { reload: true })
+  }, [rolloverNotice, streaming, activateSession, setRolloverNotice])
 
   // ── 会话操作 ──────────────────────────────────────────────
 

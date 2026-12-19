@@ -1,0 +1,229 @@
+# -*- coding: utf-8 -*-
+"""L3 Rollover 编排：把窗口策略的 l3_rollover 判定接成可执行的换会话链路。
+
+链路：window_policy.decide ⇒ l3_rollover
+      → 结构化交接（session_handoff.build_handoff / validate / save / render）
+      → 新会话（SessionManager.create_session，沿用 line/agent/project 等元数据）
+      → 首条消息注入（user 角色，渲染后的交接文档）
+      → 旧会话标记 rollover_to / rollover_at（不删消息、不改历史）
+
+【为什么】2026-12-14 Phase 2/3 只交付了 session_handoff 的 schema/CLI + window_policy
+的 L3 判定；「判定 → 换会话」没人接。本模块把两者接起来（2026-12-19 授权代裁重开）。
+【边界】
+  · 不调 LLM：只做确定性提取，提取不到的字段照旧写进 unknowns，绝不编造；
+  · 失败抛 RolloverError；调用方捕获后绝不让主对话链路断掉；
+  · 幂等：旧会话已有 rollover_to 且目标仍存活 ⇒ 默认返回既有目标（不重复建会话）；
+  · 审计 action=context.rollover，只写结构化字段（无消息正文）。
+"""
+from __future__ import annotations
+
+import os
+import time
+from datetime import datetime, timezone as _tz
+from typing import Any, Dict, Optional
+
+from . import session_handoff as H
+
+ROLLOVER_ENV = "CP_CONTEXT_ROLLOVER"
+
+_TRUE = ("1", "true", "yes", "on", "enable", "enabled")
+
+_SEED_PREFIX = (
+    "【交接文档 · 续接】\n\n"
+    "以下是上一段会话的自动交接文档（L3 换会话），请据此继续；"
+    "需要时可先用工具核实现状再动手。\n\n"
+)
+_COPY_OPTIONAL_META_KEYS = ("llm_instance_id", "reasoning_effort", "workspace_root")
+
+
+class RolloverError(Exception):
+    """无法执行换会话（会话不存在 / 无消息 / 交接校验失败 …）。"""
+
+
+def rollover_mode() -> str:
+    """是否允许自动换会话：off（默认，仍只出判定）/ on。拼错一律 off。"""
+    raw = str(os.environ.get(ROLLOVER_ENV, "") or "").strip().lower()
+    return "on" if raw in _TRUE else "off"
+
+
+def _now_iso() -> str:
+    return datetime.now(_tz.utc).isoformat()
+
+
+def _get_mgr(session_mgr=None):
+    if session_mgr is not None:
+        return session_mgr
+    from app_server import _session_mgr
+    return _session_mgr
+
+
+def _default_summary(session_id: str) -> str:
+    """最近一份压缩摘要（有就带上；没有就是空串，不编造）。"""
+    try:
+        from app_server import _Yunshu
+        mem = getattr(_Yunshu, "_memory", None)
+        if mem is not None:
+            got = mem.load_summary(session_id)
+            if got and got[0]:
+                return str(got[0])
+    except Exception:  # noqa: BLE001 读不到摘要不影响交接
+        pass
+    return ""
+
+
+def _default_goal_state(session_id: str):
+    try:
+        from agent.context import goal as _goal
+        return _goal.get_state(session_id)
+    except Exception:  # noqa: BLE001 读不到目标就按未知
+        return None
+
+
+def rollover_session(
+    session_id: str,
+    *,
+    session_mgr=None,
+    root=None,
+    reason: str = "manual",
+    summary: Optional[str] = None,
+    goal_state: Any = None,
+    todos: Any = None,
+    usage_tokens: Optional[int] = None,
+    trigger_reasons: Any = None,
+    force: bool = False,
+) -> Dict[str, Any]:
+    """执行一次换会话：交接 → 新会话 → 注入首条消息 → 旧会话标记。
+
+    返回 {ok, from_session_id, to_session_id, session, handoff_version,
+          handoff_path, seeded_chars, deduped}. 失败抛 RolloverError。
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        raise RolloverError("session_id 为空")
+    mgr = _get_mgr(session_mgr)
+    old = mgr.get_session(sid)
+    if not old:
+        raise RolloverError("会话不存在: %s" % sid)
+
+    meta = mgr.get_session_metadata(sid) or {}
+    prev_to = str(meta.get("rollover_to") or "").strip()
+    if prev_to and not force:
+        prev_sess = mgr.get_session(prev_to)
+        if prev_sess:
+            return {
+                "ok": True, "deduped": True,
+                "from_session_id": sid, "to_session_id": prev_to,
+                "session": prev_sess,
+                "handoff_version": meta.get("rollover_handoff_version"),
+                "handoff_path": meta.get("rollover_handoff_path") or "",
+                "seeded_chars": int(meta.get("rollover_seeded_chars") or 0),
+            }
+
+    messages = mgr.get_messages(sid, limit=0) or []
+    if not messages:
+        raise RolloverError("会话没有消息，无法交接: %s" % sid)
+    if summary is None:
+        summary = _default_summary(sid)
+    if goal_state is None:
+        goal_state = _default_goal_state(sid)
+
+    doc = H.build_handoff(sid, messages, summary=str(summary or ""),
+                          goal_state=goal_state, todos=todos)
+    errs = H.validate_handoff(doc)
+    if errs:
+        raise RolloverError("交接校验失败: %s" % "; ".join(errs))
+    saved = H.save_handoff(doc, root=root)
+    if not saved.get("ok"):
+        raise RolloverError("交接写入失败: %s" % (saved.get("errors") or ""))
+    text = H.render_handoff_text(doc)
+
+    old_title = str(old.get("title") or "上一会话")
+    new_title = ("续 · " + old_title)[:100]
+    new_sess = mgr.create_session(
+        title=new_title,
+        timezone=meta.get("timezone"),
+        device_type=meta.get("device_type"),
+        locale=meta.get("locale"),
+        project_id=meta.get("project_id"),
+        agent=meta.get("agent"),
+        line=meta.get("line"),
+    )
+    new_id = str((new_sess or {}).get("id") or "")
+    if not new_id:
+        raise RolloverError("新会话创建失败（无 id）")
+
+    extras = {k: meta.get(k) for k in _COPY_OPTIONAL_META_KEYS if meta.get(k)}
+    try:
+        if extras:
+            mgr.update_session_metadata(new_id, **extras)
+        mgr.update_session_metadata(new_id, parent_session_id=sid, rollover_from=sid)
+    except Exception:  # noqa: BLE001 元数据复制失败不阻断交接
+        pass
+
+    mgr.add_message(new_id, "user", _SEED_PREFIX + text)
+    try:
+        mgr.update_session_metadata(
+            sid, rollover_to=new_id, rollover_at=_now_iso(),
+            rollover_handoff_version=saved.get("version"),
+            rollover_handoff_path=str(saved.get("path") or ""),
+            rollover_seeded_chars=len(text),
+        )
+    except Exception:  # noqa: BLE001 标记失败不影响新会话可用
+        pass
+
+    try:
+        from agent.audit.facade import audit as _audit
+        _audit.record(
+            "context.rollover", actor="agent.context.rollover", subject=sid,
+            payload={
+                "from_session_id": sid, "to_session_id": new_id,
+                "reason": str(reason or ""),
+                "trigger_reasons": [str(x) for x in (trigger_reasons or [])],
+                "usage_tokens": usage_tokens,
+                "handoff_version": saved.get("version"),
+                "messages": len(messages),
+                "seeded_chars": len(text),
+                "unknowns": len(doc.get("unknowns") or []),
+            },
+            status="ok",
+        )
+    except Exception:  # noqa: BLE001 审计失败不影响换会话
+        pass
+
+    return {
+        "ok": True, "deduped": False,
+        "from_session_id": sid, "to_session_id": new_id,
+        "session": mgr.get_session(new_id) or new_sess,
+        "handoff_version": saved.get("version"),
+        "handoff_path": str(saved.get("path") or ""),
+        "seeded_chars": len(text),
+    }
+
+
+def maybe_auto_rollover(session_id: str, trigger_detail: Any, *, session_mgr=None, root=None):
+    """工作台一轮收尾后调用：仅当 switch=on 且 window_policy 判 l3_rollover 才执行。
+
+    返回 rollover_session 的结果；不满足条件返回 None（绝不在非 L3 时建会话）。
+    trigger_detail 取 MemoryManager.last_compression_trigger()（_should_compress_now 写入）。
+    """
+    if rollover_mode() != "on":
+        return None
+    d = trigger_detail if isinstance(trigger_detail, dict) else {}
+    if str(d.get("source") or "") != "window_policy":
+        return None
+    if str(d.get("action") or "") != "l3_rollover":
+        return None
+    if str(d.get("mode") or "") != "on":
+        return None
+    d_sid = str(d.get("session_id") or "")
+    if d_sid and d_sid != str(session_id):
+        return None
+    return rollover_session(
+        session_id, session_mgr=session_mgr, root=root,
+        reason="l3_rollover", usage_tokens=d.get("usage_tokens"),
+        trigger_reasons=d.get("reasons") or [],
+    )
+
+
+__all__ = ["ROLLOVER_ENV", "RolloverError", "rollover_mode", "rollover_session",
+           "maybe_auto_rollover"]

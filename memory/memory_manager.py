@@ -998,6 +998,7 @@ class MemoryManager:
                 self._last_trigger_detail = {
                     "source": "window_policy",
                     "mode": _mode,
+                    "session_id": str(session_id or ""),
                     "action": _decision.get("action"),
                     "reasons": _decision.get("reasons") or [],
                     "usage_tokens": _usage,

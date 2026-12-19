@@ -726,6 +726,43 @@ def api_context_compress():
         return _fail(e)
 
 
+@bp.route("/api/context/rollover", methods=["POST"])
+@_view(auth=True, log=True)
+def api_context_rollover():
+    """手动换会话（L3 Rollover）：结构化交接 → 新会话 → 注入首条消息 → 旧会话标记。
+
+    body: {"session_id": "…", "force": false}。返回统一信封，data 含 to_session_id / session。
+    自动触发（CP_CONTEXT_ROLLOVER=on 且 window_policy 判 l3_rollover）走 SSE rollover 事件；
+    本端点是手动入口（ContextManagerBar 的「换会话」按钮 / 脚本）。
+    """
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return _problem(400, title="请求体不合法", detail="需要 JSON 对象")
+    sid = str(data.get("session_id") or "").strip()
+    if not sid:
+        return _problem(400, title="缺少会话", detail="session_id 不能为空")
+    from agent.context import rollover as _rollover
+    try:
+        r = _rollover.rollover_session(sid, reason="manual_api",
+                                       force=bool(data.get("force")))
+    except _rollover.RolloverError as e:
+        return _problem(400, title="无法换会话", detail=str(e))
+    except Exception as e:  # noqa: BLE001 未预期异常统一收口
+        return _fail(e)
+    _sess = r.get("session") or {}
+    return _ok({
+        "ok": True,
+        "from_session_id": r.get("from_session_id") or sid,
+        "to_session_id": r.get("to_session_id") or "",
+        "session": _sess,
+        "title": _sess.get("title") or "",
+        "handoff_version": r.get("handoff_version"),
+        "handoff_path": r.get("handoff_path") or "",
+        "seeded_chars": r.get("seeded_chars") or 0,
+        "deduped": bool(r.get("deduped")),
+    })
+
+
 # ── 记忆操作 API ──
 
 @bp.route("/api/memory/overview")

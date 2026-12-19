@@ -753,7 +753,7 @@ export function ContextManagerBar() {
     : policyMode === 'shadow'
       ? 'shadow：按减法阈值记录判定、不改行为；只在旧 80% 阈值未触发的检查点记录（所以它是「会比旧阈值更早 / 额外触发多少」的分布）。'
       : policyMode === 'on'
-        ? 'on：命中 L1 / L2 时按策略触发压缩；L3 换会话目前只出判定、未自动执行。'
+        ? 'on：命中 L1 / L2 时按策略触发压缩；L3 换会话在 CP_CONTEXT_ROLLOVER=on 时自动执行（结构化交接 → 新会话 → 自动切换），默认 off 只出判定。'
         : 'off：逐字旧行为 —— 压缩仍按旧 80% 阈值触发；打开 shadow 可先观察新阈值判定（不改行为）。'
 
   // 【2026-12-12 Owner】装配明细并入「上下文已用」卡：同一份 context_breakdown 不再并排显示两次。
@@ -1196,7 +1196,7 @@ export function ContextManagerBar() {
                   </span>
                   <span
                     className="ml-auto text-micro text-slate-600"
-                    title="阈值不用拍百分比：由窗口 W 减去输出预留 O、压缩预算 C、安全垫 S 推导 L1/L2/L3/hard；L3 换会话目前只出判定、未自动执行"
+                    title="阈值不用拍百分比：由窗口 W 减去输出预留 O、压缩预算 C、安全垫 S 推导 L1/L2/L3/hard；L3 换会话在 CP_CONTEXT_ROLLOVER=on 时自动执行（默认 off 只出判定）"
                   >
                     阈值 = W − O − C − S
                   </span>
@@ -1322,7 +1322,7 @@ export function ContextManagerBar() {
                     <b className="text-slate-100">off</b> = 逐字旧行为（80% 阈值）；
                     <b className="text-slate-100">shadow</b> = 只记录判定、不改行为（只在旧阈值未触发的检查点记录）；
                     <b className="text-slate-100">on</b> = 命中 L1/L2 时按策略触发压缩；
-                    <b className="text-slate-100">L3 换会话</b>目前只出判定、尚未自动执行。
+                    <b className="text-slate-100">L3 换会话</b>：CP_CONTEXT_ROLLOVER=on 时自动（结构化交接 → 新会话 → 首条消息注入 → 自动切换），默认 off 只出判定。
                     压缩结果会落盘（成功/失败/节省率，重启不丢）；<b className="text-slate-100">L0 工具预算</b>默认关（开启后工具 schema 按窗口 18% 裁剪，受保护工具不裁）；
                     <b className="text-slate-100">轮内工具结果累计预算</b>默认关（开启后超 L1 折叠较早工具结果、保留最近 4 条，不持久化历史）。
                   </div>
@@ -1332,7 +1332,7 @@ export function ContextManagerBar() {
                     代码还会确定性追加 <b className="text-slate-100">ctx-keep 保留块</b>（用户明确要求记住的内容 + 实体），不依赖模型记性。
                   </div>
                   <div className="text-micro text-slate-500">
-                    提示：水位长期 ≥80% 或摘要严重退化时，建议新建会话继续（系统不会自动替你新建会话）。
+                    提示：水位长期 ≥80% 或摘要严重退化时，建议新建会话继续（CP_CONTEXT_ROLLOVER=on 时 L3 会自动换会话）。
                   </div>
                 </div>
                 </ModalBase>

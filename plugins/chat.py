@@ -4134,6 +4134,38 @@ def api_chat_stream():
             _line_token = _bind_line(session_id, _sm_line)
         except Exception as _le:  # noqa: BLE001 绑不上就跟随全局，不阻断对话
             logger.debug("[workbench][SSE] 会话主线绑定失败（跟随全局）: %s", _le)
+        # ── 2026-12-19 L3 换会话接线：本轮收尾持久化要在 done 之前做 ──
+        # 原实现把持久化放在 finally（done 之后）⇒ 前端收到 done 就 break，rollover 事件
+        # 永远发不出去。这里把「落盘 + 记忆 + 标题」收成一个可重入的收尾函数：done 分支先调用
+        # 它（completed=True），finally 再调一次是 no-op（客户端断开/异常时仍按原语义收尾）。
+        _turn_finalized = False
+
+        def _finalize_turn_effects(_was_completed: bool) -> None:
+            nonlocal _turn_finalized
+            if _turn_finalized:
+                return
+            _turn_finalized = True
+            if session_id and (acc_parts or acc_steps):
+                try:
+                    from app_server import _session_mgr as _sm_persist
+                    _sm_persist.add_message(
+                        session_id, "assistant", "".join(acc_parts),
+                        steps=finalized_steps(acc_steps),
+                    )
+                except Exception as _e2:
+                    logger.warning("[workbench][SSE] 回复落盘失败: %s", _e2)
+                if _was_completed and "".join(acc_parts):
+                    _persist_turn_side_effects(
+                        session_id, question, "".join(acc_parts), acc_steps,
+                        write_memory=(mode != "full"),
+                        memory_answer="".join(acc_real_parts),
+                        write_turn_state=(mode != "full"))
+            if session_id and _was_completed:
+                try:
+                    from agent.context import session_title as _session_title
+                    _session_title.maybe_schedule(session_id)
+                except Exception as _tle:  # noqa: BLE001 标题是旁路
+                    logger.debug("[workbench][SSE] 会话标题排入失败: %s", _tle)
         try:
             for _evt in _workbench_real_stream(question, session_id, mode):
                 _payload = _evt[len("data:"):].strip() if _evt.startswith("data:") else ""
@@ -4157,6 +4189,36 @@ def api_chat_stream():
                             _goal_state = _record_goal_turn(session_id, _turn_id)
                             if _goal_state:
                                 yield _sse_event({"type": "goal", "goal": _goal_state})
+                            # 【2026-12-19 L3 换会话】收尾持久化（完成后才判 l3）→ 发 rollover 事件
+                            # （必须先于 done：前端收到 done 即 break）。任何失败只记日志。
+                            completed = True
+                            _finalize_turn_effects(True)
+                            _rollover_payload = None
+                            try:
+                                from agent.context import rollover as _rollover_mod
+                                _mem_obj = None
+                                try:
+                                    _app_mod = _app_server_or_none()
+                                    _ys_obj = getattr(_app_mod, "_Yunshu", None) if _app_mod else None
+                                    _mem_obj = getattr(_ys_obj, "_memory", None)
+                                except Exception:
+                                    _mem_obj = None
+                                _ltf = getattr(_mem_obj, "last_compression_trigger", None)
+                                _tdetail = _ltf() if callable(_ltf) else {}
+                                _ro = _rollover_mod.maybe_auto_rollover(session_id, _tdetail)
+                                if _ro and _ro.get("ok"):
+                                    _new_sess = _ro.get("session") or {}
+                                    _rollover_payload = {
+                                        "from_session_id": _ro.get("from_session_id") or session_id,
+                                        "to_session_id": _ro.get("to_session_id") or "",
+                                        "title": _new_sess.get("title") or "",
+                                        "handoff_version": _ro.get("handoff_version"),
+                                        "deduped": bool(_ro.get("deduped")),
+                                    }
+                            except Exception as _roe:  # noqa: BLE001 换会话失败绝不影响本轮回复
+                                logger.warning("[workbench][SSE] L3 换会话失败（不影响回复）: %s", _roe)
+                            if _rollover_payload and _rollover_payload.get("to_session_id"):
+                                yield _sse_event({"type": "rollover", "rollover": _rollover_payload})
                     except Exception:
                         pass
                 yield _evt
@@ -4180,39 +4242,7 @@ def api_chat_stream():
             except Exception:  # noqa: BLE001
                 pass
         finally:
-            if session_id and (acc_parts or acc_steps):
-                try:
-                    from app_server import _session_mgr as _sm_persist
-                    _sm_persist.add_message(
-                        session_id, "assistant", "".join(acc_parts),
-                        steps=finalized_steps(acc_steps),
-                    )
-                except Exception as _e2:
-                    logger.warning("[workbench][SSE] 回复落盘失败: %s", _e2)
-                # ── 与编排器路径（/api/chat）对齐：全局记忆 + 本轮状态（2026-10-02）──
-                # 【为什么必须补】工作台是**主 UI**，此前却既不写记忆、也不写 turn_state：
-                #   ① 记忆：编排器把 user/assistant 写进 _memory（长期记忆 / 压缩 / 召回的数据源），
-                #      而工作台只写会话存储 ⇒ "面板量到的"与"被记住的"只反映另一半对话；
-                #   ② turn_state：/api/chat 会记本轮 tool_steps / reasoning 供 /api/status 等消费，
-                #      工作台只在会话消息里留 steps ⇒ 同一个会话换个入口读到的东西不一样。
-                # 【只在正常收尾时写记忆】客户端中途断开时回复是**残缺**的，
-                #   写进长期记忆会污染后续召回；会话存储仍保留部分回复（既有行为，便于用户查看）。
-                if completed and "".join(acc_parts):
-                    # 完整模式下记忆与本轮状态都由编排器自己写（避免重复写/空值覆盖）；
-                    # 记忆内容只取"模型真实产出"，兜底文案不进记忆（审计 P1-1）。
-                    _persist_turn_side_effects(
-                        session_id, question, "".join(acc_parts), acc_steps,
-                        write_memory=(mode != "full"),
-                        memory_answer="".join(acc_real_parts),
-                        write_turn_state=(mode != "full"))
-            # E1-4a 会话标题：一轮正常收尾后**旁路**起标题（守护线程 + 8s 超时；
-            #   人工标题永不覆盖，LLM 不可用回退首条用户消息）。任何异常都不得影响本流。
-            if session_id and completed:
-                try:
-                    from agent.context import session_title as _session_title
-                    _session_title.maybe_schedule(session_id)
-                except Exception as _tle:  # noqa: BLE001 标题是旁路
-                    logger.debug("[workbench][SSE] 会话标题排入失败: %s", _tle)
+            _finalize_turn_effects(completed)
             if _perm_token is not None:
                 try:
                     from agent.tool_gate import reset_permission_mode as _reset_perm
