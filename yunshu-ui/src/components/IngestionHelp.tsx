@@ -54,17 +54,17 @@ export const STATIONS: HelpStation[] = [
       '所以这里点错也不会污染线上能力。',
   },
   {
-    no: 5, title: '草稿评审', auto: false,
-    where: '「草稿评审」Tab',
-    detail: '看风险、去重结论与正文，决定转正或删除；生成过的草稿也列在这一页底部。',
+    no: 5, title: '转化评审', auto: false,
+    where: '「转化评审」Tab（统一作业台账 · 详情抽屉）',
+    detail: '以 jobs 为主列表：一行一个对象（来源/形态/状态/安全/裁决/更新时间）；点「打开详情」看安全体检、步骤绑定、AI 实现，并登记或删除。',
   },
   {
     no: 6, title: '登记', auto: false,
-    where: '「草稿评审」的草稿行，或「4. 结果」的「登记 / 登记并启用」一键盘',
+    where: '「转化评审」的行内 / 详情抽屉，或「4. 结果」的「登记 / 登记并启用」一键盘',
     detail:
       '技能进文件轨（data/skills_repo + 主轨台账）、工具写 agent/tools/custom + YAML + 单测、' +
       '工作流写 data/learned_workflows.json。登记 ≠ 启用：这一步只是「存在于系统里」；' +
-      '技能也可以在「转化队列」批量登记（同一条链的批量入口）。',
+      '所有来源都在同一张作业台账里；登记只走「/api/ingestion/drafts/<id>/register」这一个端点。',
   },
   {
     no: 7, title: '启用（最终能力）', auto: false,
@@ -87,11 +87,11 @@ export const FAQ = [
   { q: '预览计划和确认落库还有作用吗？', a: '有，且分工不同：「2. 预览计划（只读）」只算不写（适配器 / L0-L2 / 能力卡 / 安全体检 / 裁决）；「3. 确认落库（写草稿）」是唯一写盘口，只写隔离草稿。草稿生成后「4. 结果」里的「登记并启用」再帮你一步入轨（仍要确认）。' },
   { q: '草稿存在哪？会不会污染线上？', a: 'data/ingestion/drafts/<plan_id>（隔离区，gitignored）。不注册就不进技能/工具台账，模型看不到、也调不到。' },
   { q: 'L2 为什么非要重写？', a: 'L2 是「只有正文、没有结构」的文档。重写把它变成带触发条件/步骤/参数/约束的能力卡，并逐字校验引用，防止编造。校验不过不会落草稿。' },
-  { q: '去重说「建议合并」怎么办？', a: '先按提示生成草稿，再到「草稿评审」草稿行点「合并到建议目标」——先登记再并入目标（保留目标），不会覆盖成两条。' },
-  { q: '失败了/想撤销？', a: '草稿阶段直接删草稿（「草稿评审」每行右侧）；已登记的去「技能中心 / 工具页」停用或回退；工具/工作流也可直接删掉 agent/tools/custom 与 learned_workflows 里的条目。' },
+  { q: '去重说「建议合并」怎么办？', a: '先按提示生成草稿，再到「转化评审」草稿行点「合并到建议目标」——先登记再并入目标（保留目标），不会覆盖成两条。' },
+  { q: '失败了/想撤销？', a: '草稿阶段直接删草稿（「转化评审」每行右侧）；已登记的去「技能中心 / 工具页」停用或回退；工具/工作流也可直接删掉 agent/tools/custom 与 learned_workflows 里的条目。' },
 ]
 
-type Props = { open: boolean; onClose: () => void; onGo: (tab: 'review' | 'queue') => void }
+type Props = { open: boolean; onClose: () => void; onGo: (tab: 'review') => void }
 
 export default function IngestionHelp({ open, onClose, onGo }: Props) {
   if (!open) return null
@@ -110,10 +110,7 @@ export default function IngestionHelp({ open, onClose, onGo }: Props) {
       footer={
         <>
           <Button type="button" onClick={() => { onGo('review'); onClose() }} variant="default" size="xs">
-            去草稿评审
-          </Button>
-          <Button type="button" onClick={() => { onGo('queue'); onClose() }} variant="default" size="xs">
-            去转化队列
+            去转化评审
           </Button>
           <Button type="button" onClick={onClose} variant="accent" size="xs">
             知道了
@@ -125,11 +122,11 @@ export default function IngestionHelp({ open, onClose, onGo }: Props) {
           <p className="rounded-md border border-cyan-900/50 bg-cyan-950/20 px-2.5 py-2">
             <strong className="text-cyan-200">一句话：</strong>
             这一页把「外来材料」变成<strong className="text-slate-100">可评审的草稿</strong>；
-            评审 → 登记 → 启用在后两站。全链路 {STATIONS.length} 站，其中
+            评审 → 登记 → 启用都在「转化评审」这一站。全链路 {STATIONS.length} 站，其中
             <strong className="text-emerald-300"> {autoCount} 站自动</strong>、
             <strong className="text-amber-300">{manualCount} 站需要你点</strong>。
             另外，「过程蒸馏」Tab 是另一条路：内部知识/素材 → workflow/skill，
-            不经过这里的草稿评审；2026-12-19 起「从记忆生成技能草稿」也归这个 Tab。
+            不经过这里的「转化评审」；2026-12-19 起「从记忆生成技能草稿」也归这个 Tab。
           </p>
 
           <h3 className="mt-3 text-body font-medium text-slate-100">工作过程（7 站）</h3>
@@ -159,8 +156,8 @@ export default function IngestionHelp({ open, onClose, onGo }: Props) {
             <li>如果是 L2，点「LLM 重写并预览」（批量时会自动做）。</li>
             <li>在「3. 确认落库（写草稿）」选形态（默认技能）→ 勾「我已核对预览计划」→ 点「生成技能草稿」。</li>
             <li>草稿就绪后，「4. 结果」里直接点「登记」或「登记并启用」即可；不用再跳到评审页。</li>
-            <li>去「草稿评审」确认风险与去重结论，转正或删除。</li>
-            <li>在「草稿评审」点那一行的「登记」或「登记并启用」；需要模型马上能用就用后者。</li>
+            <li>去「转化评审」确认风险与去重结论，转正或删除。</li>
+            <li>在「转化评审」点那一行的「登记」或「登记并启用」；需要模型马上能用就用后者。</li>
             <li>（可选）在「技能中心 / 工具页」确认启用状态与审批边界。</li>
           </ol>
 

@@ -288,7 +288,7 @@ export default function SkillAssessManager() {
   }
 
   // 【2026-10-19 · 队列去重；2026-10-22 维护 Tab 退役】「外部导入 · 待放行」不在本页重复实现：
-  // 队列 + 审核 + 批量放行 + 驳回 统一在「吞噬 · 草稿评审」（同一份 GET /api/skills-mgmt/queue）。
+  // 队列 + 审核 + 批量放行 + 驳回 统一在「吞噬 · 转化评审」（同一份 GET /api/skills-mgmt/queue）。
   // 本页只保留统一表（运行时 + 资产）与单技能生命周期（评估/评审/发布/删除）。
   const load = useCallback(async () => {
     setError('')
@@ -848,7 +848,7 @@ export default function SkillAssessManager() {
               「能力获取 → 直通」（文本 → 草稿 → 队列）或对话里让模型起草；
               手写只给「就要一条空白技能」的场景，所以样式从主色降到中性色。 */}
           <Button type="button" variant="default" size="xs" onClick={() => setCreateOpen(true)}
-            hint="手写一条空白技能（少用）：批量/外来内容请走「能力获取 → 直通」，登记与启用走「能力获取 → 转化队列」">
+            hint="手写一条空白技能（少用）：批量/外来内容请走「能力获取 → 直通」，登记与启用走「能力获取 → 转化评审」">
             <Plus size={12} /> 新建（手写）
           </Button>
           <Button type="button" variant="accent" size="xs" onClick={() => void runAll()} disabled={busy !== ''}>
@@ -941,7 +941,7 @@ export default function SkillAssessManager() {
 
       {/* 扩展登记：只显示「统一表里没有」的游离条目（目录已删/漏登记），
           表里已有的同 id 条目不再重复列一遍（否则同一技能在一页出现两次，用户不知道该点哪个）。
-          队列/放行不在本页：唯一入口是「吞噬 · 草稿评审」。 */}
+          队列/放行不在本页：唯一入口是「吞噬 · 转化评审」。 */}
       {!loading && (
         <div className="mt-3">
           <InstalledExtensions

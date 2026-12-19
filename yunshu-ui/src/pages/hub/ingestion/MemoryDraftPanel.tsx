@@ -57,7 +57,7 @@ export default function MemoryDraftPanel() {
       <div className="mb-2 flex items-center gap-2">
         <Sparkles size={13} className="text-cyan-400" />
         <h3 className="text-body font-medium text-slate-200">从记忆生成技能草稿</h3>
-        <span className="text-micro text-slate-500">聚类最近记忆 → 质量闸 → 草稿（进「转化队列」，不自动注册/启用）</span>
+        <span className="text-micro text-slate-500">聚类最近记忆 → 质量闸 → 草稿（进「转化评审」，不自动注册/启用）</span>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-micro text-slate-500">
@@ -78,7 +78,7 @@ export default function MemoryDraftPanel() {
           <div className="text-micro text-slate-500">
             聚类 {result.total_clusters ?? 0} · 过闸 {result.passed_clusters ?? 0}
             {' · 草稿 ' + (result.drafts ?? []).filter((d) => d.drafted).length}
-            <span className="ml-1 text-slate-600">（登记/启用去「草稿评审」）</span>
+            <span className="ml-1 text-slate-600">（登记/启用去「转化评审」）</span>
           </div>
           {(result.drafts ?? []).length === 0 ? (
             <div className="mt-1 text-slate-500">没有生成草稿。</div>
@@ -88,7 +88,7 @@ export default function MemoryDraftPanel() {
                 <span key={d.draft_skill_id || d.draft_name}>
                   {d.draft_name || d.draft_skill_id}
                   {d.duplicate_of ? '（重复：' + d.duplicate_of + '）' : ''}
-                  {d.quality_gate_passed === false ? '（质量闸未过）' : (d.drafted ? '（已进转化队列）' : '（未落草稿）')}
+                  {d.quality_gate_passed === false ? '（质量闸未过）' : (d.drafted ? '（已进转化评审）' : '（未落草稿）')}
                 </span>
               ))}
             </div>

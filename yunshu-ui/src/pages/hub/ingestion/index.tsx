@@ -17,7 +17,6 @@ import GovernancePanel from './governance'
 import DistillPanel from './DistillPanel'
 import ReviewPanel from './ReviewPanel'
 import ConversionFlow from './ConversionFlow'
-import TransformQueueDialog from '../../../components/TransformQueueDialog'
 import SkillCardsDialog from '../../../components/SkillCardsDialog'
 import IngestionHelp from '../../../components/IngestionHelp'
 import {
@@ -65,7 +64,7 @@ function dedupeTone(item: DedupeItem): 'green' | 'amber' | 'red' | 'cyan' | 'sla
   return 'slate'
 }
 
-type IngestionTab = 'acquire' | 'distill' | 'review' | 'queue' | 'governance'
+type IngestionTab = 'acquire' | 'distill' | 'review' | 'governance'
 
 /** 批量获取的单条结果（逐条预览 + 逐条生成草稿；不安装/不注册/不启用）*/
 type BatchRow = { path: string; state: string; id?: string; note?: string }
@@ -78,17 +77,17 @@ const SOURCE_PAGE = 50
 /** 每个 Tab 的「小标题」（统一 11px caption，由 PageTabsHeader 渲染；不再各页自己写 text-sm/text-xs） */
 const TAB_HINT: Record<IngestionTab, string> = {
   acquire: '外来技能 / 文档 / 提示词 / 插件包 → 读取、预览、生成草稿（不安装、不注册、不启用）',
-  review: '草稿评审：看计划、改步骤绑定、登记为能力（只在这里登记）',
-  queue: '转化队列：已归档 / 待归档 / 二次确认彻底删除',
+  review: '转化评审：统一作业台账——看安全体检 / 裁决 / 绑定，登记 / 启用 / 归档都在这一个列表',
   governance: '存量治理：重复 / 过期 / 冲突的既有能力',
   distill: '过程蒸馏：内部知识/素材 → workflow / skill（把过程固化成能力；与外来获取并列）',
 }
 
 export default function IngestionPage() {
-  // 深链：?panel=ingestion&tab=queue|review|governance（其它页的「转化队列」跳转都落到这里）
+  // 深链：?panel=ingestion&tab=review|governance；旧 tab=queue 归一为 review（2026-12-20 两 Tab 合并）
   const [tab, setTab] = useState<IngestionTab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    return (t === 'review' || t === 'queue' || t === 'governance' || t === 'distill') ? t : 'acquire'
+    if (t === 'queue') return 'review'
+    return (t === 'review' || t === 'governance' || t === 'distill') ? t : 'acquire'
   })
   const [mode, setMode] = useState<'path' | 'text' | 'url'>('path')
   const [pathInput, setPathInput] = useState('')
@@ -200,7 +199,7 @@ export default function IngestionPage() {
     setCommitting(true); setError('')
     try {
       // 【S5 2026-11-04】能力获取页只产出草稿：draft_only=true 走 drafts 隔离区，
-      // 不安装、不注册、不启用；登记/启用统一在「转化队列」。
+      // 不安装、不注册、不启用；登记/启用统一在「转化评审」。
       const next = await commitIngestion({
         source: currentSource(),
         plan_id: plan.plan_id,
@@ -324,8 +323,7 @@ export default function IngestionPage() {
           items={[
             { value: 'acquire', label: <><PackagePlus size={12} /> 能力获取</> },
             { value: 'distill', label: <><Wand2 size={12} /> 过程蒸馏</> },
-            { value: 'review', label: <><ShieldCheck size={12} /> 草稿评审</> },
-            { value: 'queue', label: <><GitBranch size={12} /> 转化队列</> },
+            { value: 'review', label: <><ShieldCheck size={12} /> 转化评审</> },
             { value: 'governance', label: <><Layers size={12} /> 存量治理</> },
           ]}
         />
@@ -351,18 +349,6 @@ export default function IngestionPage() {
         {pageHeader}
         <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
           <ReviewPanel />
-        </div>
-        {helpNode}
-      </div>
-    )
-  }
-
-  if (tab === 'queue') {
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        {pageHeader}
-        <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-          <TransformQueueDialog embedded onGoReview={() => setTab('review')} />
         </div>
         {helpNode}
       </div>
@@ -487,7 +473,7 @@ export default function IngestionPage() {
                       {' · ' + directResult.plan.level + ' · 去重提示 ' + directResult.plan.dedupe.length + ' 条'}
                     </div>
                     <div className="break-all text-emerald-300/80">{directResult.result.draft_dir}</div>
-                    <div className="text-emerald-300/60">这里只落草稿；登记与启用在「草稿评审」的草稿行上。</div>
+                    <div className="text-emerald-300/60">这里只落草稿；登记与启用在「转化评审」的草稿行上。</div>
                   </Notice>
                 )}
               </>
@@ -598,7 +584,7 @@ export default function IngestionPage() {
                 )}
                 {batchRows.length > 0 && (
                   <div className="mt-2 rounded-sm border border-slate-800 bg-slate-950/60 p-2 text-micro">
-                    <div className="text-slate-500">批量结果（{batchRows.length}）：草稿只落隔离区，登记/启用到「草稿评审」逐条点</div>
+                    <div className="text-slate-500">批量结果（{batchRows.length}）：草稿只落隔离区，登记/启用到「转化评审」逐条点</div>
                     <ul className="mt-1 space-y-0.5">
                       {batchRows.map((row) => (
                         <li key={row.path} className="flex items-center gap-2">
@@ -736,7 +722,7 @@ export default function IngestionPage() {
                         <span className="font-mono">{plan.merge_suggestion.target_id}</span>
                         <span className="text-slate-500">{plan.merge_suggestion.reason}</span>
                         <span className="ml-auto text-slate-400">
-                          草稿生成后在「草稿评审」按建议合并
+                          草稿生成后在「转化评审」按建议合并
                         </span>
                       </div>
                     </Notice>
@@ -817,7 +803,7 @@ export default function IngestionPage() {
                     options={(Object.keys(FORM_LABEL) as IngestForm[]).map((k) => ({ label: FORM_LABEL[k], value: k }))}
                   />
                   <span className="text-micro text-slate-500">
-                    三种形态都<b>只产出草稿</b>（不注册、不启用）；确认后在「草稿评审」同一行登记/启用
+                    三种形态都<b>只产出草稿</b>（不注册、不启用）；确认后在「转化评审」同一行登记/启用
                   </span>
                 </div>
 
@@ -878,8 +864,8 @@ export default function IngestionPage() {
                 )}
                 {result.draft && (
                   <div className="text-micro leading-relaxed text-slate-500">
-                    它<b>只是草稿</b>：不注册、不启用。到「草稿评审」页底部的「能力获取生成的草稿」可以查看与删除；
-                    要登记/启用可在上面直接点「登记 / 登记并启用」，也可去「草稿评审」点那一行。路径就是上面这个目录。
+                    它<b>只是草稿</b>：不注册、不启用。到「转化评审」页底部的「能力获取生成的草稿」可以查看与删除；
+                    要登记/启用可在上面直接点「登记 / 登记并启用」，也可去「转化评审」点那一行。路径就是上面这个目录。
                   </div>
                 )}
                 {result.warnings.length > 0 && (
@@ -908,10 +894,7 @@ export default function IngestionPage() {
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <span className="text-micro text-slate-500">下一步：</span>
                   <Button type="button" variant="default" size="xs" onClick={() => setTab('review')}>
-                    去草稿评审
-                  </Button>
-                  <Button type="button" variant="default" size="xs" onClick={() => setTab('queue')}>
-                    去转化队列登记
+                    去转化评审
                   </Button>
                 </div>
               </div>

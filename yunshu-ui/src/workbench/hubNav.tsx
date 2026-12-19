@@ -515,7 +515,7 @@ export function navKeyFromSearch(search: string): string {
 
  * 【为什么必须带 hash】本应用是 hash 路由（见 useNavUrlSync：读写的都是 window.location.hash）。
  * 只写 `?panel=tools` 会把 hash 冲掉、命中路径级 query —— 应用读不到 panel，回落到默认
- * 导航（session 会话任务）。2026-11-07 实测：转化队列里「去工具页启用」点下去就跳到了会话任务。
+ * 导航（session 会话任务）。2026-11-07 实测：转化评审里「去工具页启用」点下去就跳到了会话任务。
  */
 export function hubHref(key: string, extra?: Record<string, string>,
                         options?: { rawKey?: boolean }): string {

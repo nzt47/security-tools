@@ -71,7 +71,7 @@ export const SUBAGENT_TEMPLATES = '/api/subagent/templates';
 export const subagentTemplate = (id: string) => `/api/subagent/templates/${encodeURIComponent(id)}`
 /** 元生功能：内置工具 + 常驻机制，以及「技能 × 元生功能」重叠提示 */
 export const SKILLS_MGMT_NATIVE = '/api/skills-mgmt/native-functions';
-/** 转化队列（P4）：data/ingestion/transforms/ 的归档 —— 判定 / 审核 / 卡片 / 落地目标 */
+/** 转化评审（P4）：data/ingestion/transforms/ 的归档 —— 判定 / 审核 / 卡片 / 落地目标 */
 export const SKILLS_MGMT_TRANSFORMS = '/api/skills-mgmt/transforms';
 /** 单条转化详情（审核发现带行号 + 卡片正文） */
 export const skillTransform = (transformId: string) => `/api/skills-mgmt/transforms/${encodeURIComponent(transformId)}`;
@@ -115,7 +115,7 @@ export const skillOptimizeWithFeedback = (skillId: string) => `/api/skills-mgmt/
 export const skillDuplicates = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/duplicates`;
 
 // 技能治理端点（「技能中心 · 维护」Tab 已于 2026-10-22 退役：清理/合并归「吞噬 · 存量治理」，
-// 草稿队列/放行归「吞噬 · 草稿评审」；此处保留常量供上述两个入口与旧链接调用）
+// 草稿队列/放行归「吞噬 · 转化评审」；此处保留常量供上述两个入口与旧链接调用）
 export const SKILLS_MGMT_THREE_LAYER_SUMMARY = '/api/skills-mgmt/three-layer/summary';
 export const SKILLS_MGMT_CLEANUP_REPORT = '/api/skills-mgmt/cleanup/report';
 export const SKILLS_MGMT_CLEANUP_ORPHANS = '/api/skills-mgmt/cleanup/orphans';
@@ -175,13 +175,13 @@ export const ingestionDraftAutobind = (draftId: string) =>
 export const ingestionDraftImplement = (draftId: string) =>
   `/api/ingestion/drafts/${encodeURIComponent(draftId)}/implement`;
 // 【2026-11-07 恢复**一个**统一的登记口】原先的三个常量（install-skill / register-tool /
-// register）在 2026-11-06 随「合并重复入口」下线，但那次只把「技能」接到了转化队列：
+// register）在 2026-11-06 随「合并重复入口」下线，但那次只把「技能」接到了转化评审：
 // tool / workflow 骨架草稿在 /api/skills-mgmt/queue 里**根本不存在**，于是草稿页只剩一句
-// 「登记去「转化队列」Tab」的死提示。现在三种形态共用一个端点（后端按 manifest.form 分派）。
+// 「登记去「转化评审」Tab」的死提示。现在三种形态共用一个端点（后端按 manifest.form 分派）。
 export const ingestionDraftRegister = (draftId: string) =>
   `/api/ingestion/drafts/${encodeURIComponent(draftId)}/register`;
 
-// 2026-12-19：草稿评审「合并到建议目标」——先登记草稿→合并进 target→清被并方文件轨。
+// 2026-12-19：转化评审「合并到建议目标」——先登记草稿→合并进 target→清被并方文件轨。
 export const ingestionDraftMerge = (draftId: string) =>
   `/api/ingestion/drafts/${encodeURIComponent(draftId)}/merge`;
 

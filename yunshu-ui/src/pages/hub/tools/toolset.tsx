@@ -133,7 +133,7 @@ export default function ToolsToolset() {
     note: string
   } | null>(null)
   const [removeBusy, setRemoveBusy] = useState(false)
-  /** 深链定位：`?tool=<name>`（转化队列「去工具页启用」会带过来）——滚动+高亮这一行 */
+  /** 深链定位：`?tool=<name>`（转化评审「去工具页启用」会带过来）——滚动+高亮这一行 */
   const [focusTool, setFocusTool] = useState<string>(() => {
     try {
       const hash = window.location.hash || ''
@@ -223,7 +223,7 @@ export default function ToolsToolset() {
           未找到工具 <span className="font-mono">{focusTool}</span> —— 已按「连字符/下划线、大小写」归一比对过。
           三种可能：① 只在 <span className="font-mono">data/tool_definitions/</span> 有 YAML，但模块没进
           <span className="font-mono"> agent/tools/custom/</span>（注册表里没有）；② 注册了但 enabled=false；
-          ③ 注册名被改过。①→用「能力获取 → 草稿评审 → 登记为工具」重登记；②→在下方列表启用。
+          ③ 注册名被改过。①→用「能力获取 → 转化评审 → 登记为工具」重登记；②→在下方列表启用。
         </span>
         <a href={hubHref('tools', { tab: 'governance' })}
           className="rounded border border-amber-800/70 px-2 py-0.5 text-micro text-amber-200 hover:bg-amber-950/40">

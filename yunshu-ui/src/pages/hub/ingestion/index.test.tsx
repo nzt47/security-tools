@@ -128,7 +128,7 @@ describe('IngestionPage', () => {
     fireEvent.click(screen.getByLabelText('我已核对预览计划'))
     await waitFor(() => expect(commit.disabled).toBe(false))
 
-    // S5：能力获取页不再安装/合并 —— 只产出草稿，登记/启用走转化队列
+    // S5：能力获取页不再安装/合并 —— 只产出草稿，登记/启用走转化评审
     api.commitIngestion.mockResolvedValue(result({ draft: true, installed: false, queued: false, draft_dir: 'data/ingestion/drafts/ing_x' }))
     fireEvent.click(commit)
     await waitFor(() => expect(api.commitIngestion).toHaveBeenCalledWith({
@@ -308,9 +308,9 @@ describe('IngestionPage', () => {
     expect(screen.getAllByText('需要你点').length).toBe(4)
     expect(screen.getByText(/你要操作的步骤/)).toBeTruthy()
     expect(screen.getByText(/从入口材料到最终能力/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '去草稿评审' }))
+    fireEvent.click(screen.getByRole('button', { name: '去转化评审' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '能力获取使用手册' })).toBeNull())
-    expect(screen.getByRole('tab', { name: '草稿评审' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: '转化评审' }).getAttribute('aria-selected')).toBe('true')
   })
 })
 

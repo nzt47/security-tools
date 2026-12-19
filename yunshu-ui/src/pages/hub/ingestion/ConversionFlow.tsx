@@ -36,7 +36,7 @@ export function conversionSteps(plan: IngestPlan | null, result?: IngestResult |
       { key: 'form', label: '⑤ 形态', state: 'pending', detail: '技能 / 工具骨架 / 工作流骨架' },
       { key: 'rewrite', label: '⑥ 重写', state: 'pending', detail: '仅 L2 需要 LLM 重写' },
       { key: 'draft', label: '⑦ 生成草稿', state: 'pending', detail: '确认落库后写入隔离草稿' },
-      { key: 'register', label: '⑧ 登记 / 启用', state: 'pending', detail: '草稿评审或下方一键启用' },
+      { key: 'register', label: '⑧ 登记 / 启用', state: 'pending', detail: '转化评审或下方一键启用' },
     ]
   }
   const card = plan.capability_card
@@ -70,7 +70,7 @@ export function conversionSteps(plan: IngestPlan | null, result?: IngestResult |
       : { key: 'draft', label: '⑦ 生成草稿', state: 'pending', detail: '确认落库后写入隔离草稿' })
   steps.push(result?.draft
     ? { key: 'register', label: '⑧ 登记 / 启用', state: 'action', detail: '可点下方「登记」「登记并启用」' }
-    : { key: 'register', label: '⑧ 登记 / 启用', state: 'pending', detail: '草稿生成后才可登记（草稿评审）' })
+    : { key: 'register', label: '⑧ 登记 / 启用', state: 'pending', detail: '草稿生成后才可登记（转化评审）' })
   return steps
 }
 
