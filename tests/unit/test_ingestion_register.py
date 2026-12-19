@@ -101,6 +101,30 @@ class TestSkillRegister:
         assert "status: approved" in text and "enabled: true" in text
 
 
+    def test_register_resets_skills_singleton_cache(self, tmp_path, monkeypatch):
+        """登记后丢弃 skills_mgmt 单例缓存 → 下次 /api/skills-mgmt 读盘看到新技能。
+
+        2026-12-19 批量转换实测：文件轨 104 / 主轨 108，但 API 仍 68
+        （单例 SkillStore._cache 未失效）；register_skill 写盘后必须重置单例。
+        """
+        repo = tmp_path / "skills_repo"
+        monkeypatch.setattr(register_mod, "SKILLS_REPO", repo)
+
+        class _Svc:
+            def backfill_file_track(self, *, dry_run=True):
+                return {"created": 1}
+
+        import agent.skills_mgmt as sm
+        monkeypatch.setattr(sm, "SkillsMgmtService", lambda: _Svc())
+        import agent.state_manager as state_mod
+        monkeypatch.setattr(state_mod._server_state, "skills_mgmt_svc", object())
+
+        root = _skill_draft(tmp_path / "drafts")
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        register_mod.register_skill(root, manifest, enable=True)
+
+        assert state_mod._server_state.skills_mgmt_svc is None, "登记后必须丢弃技能管理单例缓存"
+
 class TestWorkflowRegister:
     def _draft(self, base: Path, *, steps, bound=True, description="d1") -> Path:
         root = base / "ing_wf"

@@ -741,6 +741,18 @@ def get_skills_mgmt_service():
     return _server_state.skills_mgmt_svc
 
 
+def reset_skills_mgmt_service() -> None:
+    """丢弃技能管理单例（下次 get_skills_mgmt_service() 会重新从磁盘构建）。
+
+    【为什么】register_draft 等写盘路径用的是 **新建 SkillsMgmtService()**（读盘最新），
+    而 GET /api/skills-mgmt 路由走 get_skills_mgmt_service() 单例 —— 单例的
+    SkillStore._cache 是进程内缓存。不重置的话，已加载过列表的进程里刚登记/启用的
+    技能在技能中心看不到（2026-12-19 批量转换后实测：文件轨 104 / 主轨 108，API 仍 68）。
+    只丢引用、不改任何数据；下一次调用会读盘重建。
+    """
+    _server_state.skills_mgmt_svc = None
+
+
 def get_workflow_learning_service():
     """获取工作流学习服务 (懒加载单例)"""
     if _server_state.workflow_learning_svc is None:

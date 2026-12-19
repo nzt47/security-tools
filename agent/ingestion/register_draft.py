@@ -115,6 +115,14 @@ def register_skill(root: Path, manifest: Dict[str, Any], *, enable: bool = False
         logger.warning("[register] 主轨补登记失败 skill=%s: %s", sid, exc)
         raise RegisterError("文件轨已写入，但主轨登记失败（" + type(exc).__name__
                             + "，详见服务日志）") from exc
+    # 【2026-12-19】写盘走新建 service（读盘最新），但 GET /api/skills-mgmt 走
+    # get_skills_mgmt_service() 单例（SkillStore._cache 是进程内缓存）⇒ 不重置的话，
+    # 已加载过列表的进程看不到刚登记/启用的技能（实测 文件轨 104/主轨 108，API 仍 68）。
+    try:
+        from agent.state_manager import reset_skills_mgmt_service
+        reset_skills_mgmt_service()
+    except Exception:  # noqa: BLE001 清缓存失败不影响登记结果（下一次读盘仍正确）
+        logger.debug("[register] 重置技能管理单例失败（忽略） skill=%s", sid)
     return {"form": "skill", "skill_id": sid, "target": str(dest),
             "enabled": bool(enable), "backfill": backfilled}
 
