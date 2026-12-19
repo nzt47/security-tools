@@ -338,6 +338,40 @@ def api_ingestion_draft_register(draft_id: str):
               note="已登记" + ("并启用" if enable else "（未启用）"))
     return _ok({"result": result}, message="已登记" + ("并启用" if enable else "（未启用，去技能中心/工具页启用）"))
 
+@bp.route("/api/ingestion/drafts/<draft_id>/merge", methods=["POST"])
+@_require_token
+def api_ingestion_draft_merge(draft_id: str):
+    """草稿评审「合并到建议目标」：skill 草稿先登记 → merge_duplicate_skills → 清 file track → manifest merged。"""
+    from agent.audit.facade import audit
+    body = _json_body()
+    if body.get("confirm") is not True:
+        return _problem(400, title="需要显式确认",
+                        detail="合并会删除被并方（并入目标）—— confirm=true",
+                        type_slug="confirm-required")
+    from agent.ingestion import register_draft as register_mod
+    try:
+        result = register_mod.merge_draft(draft_id, target_id=str(body.get("target_id") or "").strip())
+    except FileNotFoundError as exc:
+        return _problem(404, title="草稿不存在", detail=str(exc), type_slug="draft-not-found")
+    except register_mod.RegisterError as exc:
+        return _problem(400, title="合并失败", detail=exc.message, type_slug="draft-merge-failed")
+    except Exception as exc:  # noqa: BLE001
+        return _fail(exc)
+    try:
+        audit.record("ingestion.draft_merge", subject=draft_id,
+                     payload={"draft_id": draft_id, "merged_into": result.get("merged_into"),
+                              "removed_id": result.get("removed_id"),
+                              "merged_fields": result.get("merged_fields")})
+    except Exception:  # noqa: BLE001 审计失败不回滚已成功的合并
+        pass
+    try:
+        _job_step(draft_id, "archived", form="skill",
+                  title=str(result.get("merged_into") or ""),
+                  note="已合并到 %s（草稿评审）" % (result.get("merged_into") or ""))
+    except Exception:  # noqa: BLE001
+        pass
+    return _ok({"result": result}, message="已合并到 " + str(result.get("merged_into") or ""))
+
 @bp.route("/api/ingestion/drafts/<draft_id>/autobind", methods=["POST"])
 @_require_token
 def api_ingestion_draft_autobind(draft_id: str):

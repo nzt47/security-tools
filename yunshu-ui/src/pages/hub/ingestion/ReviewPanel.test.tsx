@@ -283,4 +283,24 @@ describe('ReviewPanel', () => {
     expect((screen.getByRole('button', { name: '登记并启用草稿 ing_sec' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('merge_candidate 草稿：显示「合并到建议目标」，点击 POST /merge {confirm:true,target_id}', async () => {
+    api.hubGet.mockImplementation((url: string) => url === '/api/ingestion/drafts'
+      ? Promise.resolve({ data: { items: [{
+        draft_id: 'ing_m', form: 'skill', skill_name: '同名技能', status: 'draft',
+        conversion: { decision: 'merge_candidate', label: '互补/相似 → 建议合并', target_id: 'target-skill' },
+      }] } })
+      : Promise.resolve({ ok: true, total: 0, items: [] }))
+    api.hubPost.mockResolvedValue({ data: { result: { merged_into: 'target-skill', removed_id: 'same-name' } } })
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    render(<ReviewPanel />)
+    const btn = await screen.findByRole('button', { name: '合并草稿 ing_m' })
+    fireEvent.click(btn)
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalled())
+    const [url, body] = api.hubPost.mock.calls.at(-1) as [string, Record<string, unknown>]
+    expect(String(url)).toContain('/ingestion/drafts/ing_m/merge')
+    expect(body).toMatchObject({ confirm: true, target_id: 'target-skill' })
+    expect(await screen.findByText(/已合并到 target-skill/)).toBeTruthy()
+  })
+
+
 })

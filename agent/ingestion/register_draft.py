@@ -310,4 +310,83 @@ def register_draft(draft_id: str, *, enable: bool = False,
     return result
 
 
-__all__ = ["RegisterError", "register_draft"]
+
+
+def merge_draft(draft_id: str, *, target_id: str = "", draft_dir: Optional[Any] = None) -> Dict[str, Any]:
+    """把 skill 草稿合并进既有技能（草稿评审的「合并到建议目标」）。
+
+    S5 后能力获取只出草稿 ⇒ preview 的 merge 建议必须有可执行口。做法：
+      1) 草稿还未登记 → 先 register_draft(enable=False)（register_skill 的 backfill 让主轨有 src 记录）；
+      2) SkillsMgmtService().merge_duplicate_skills(src, target, strategy="keep_dst") —— keep_dst
+         保证并入「建议目标」，不会因 auto 比较 status/usage 反过来把目标并走；
+      3) cleanup.remove_skill_everywhere(svc, src) 清掉被并方的文件轨（store.merge_skills 只改主轨）；
+      4) manifest.status = "merged"（merged_into / merged_at / merged_result）。
+    """
+    data = drafts_mod.load_manifest(draft_id, draft_dir=draft_dir)
+    root = data["root"]
+    manifest = data["manifest"]
+    if str(manifest.get("form") or "").strip().lower() != "skill":
+        raise RegisterError("只有 skill 草稿可以合并（tool / workflow 不支持合并）")
+    if str(manifest.get("status") or "") == "merged":
+        raise RegisterError("该草稿已合并到 %s" % (manifest.get("merged_into") or "?"))
+    conv = manifest.get("conversion") or {}
+    target = str(target_id or (conv.get("target_id") if isinstance(conv, dict) else "") or "").strip()
+    if not target:
+        raise RegisterError("没有合并目标：请显式给 target_id，或先看 preview 的 merge_suggestion")
+    src_id = _skill_id(manifest)
+    if target == src_id:
+        raise RegisterError("合并目标不能是草稿自己的 skill_id")
+    sec = manifest.get("security") or {}
+    if isinstance(sec, dict) and sec.get("blocked"):
+        raise RegisterError("安全体检有 critical 项：不能合并（先修安全项）")
+
+    # ① 草稿还没登记 → 登记（不启用），主轨 backfill 后才有 src 记录可合并
+    if str(manifest.get("status") or "") == "draft":
+        register_draft(draft_id, enable=False, draft_dir=draft_dir)
+        manifest = drafts_mod.load_manifest(draft_id, draft_dir=draft_dir)["manifest"]
+
+    # ② 合并（keep_dst：保留目标，把草稿并进去）
+    from agent.skills_mgmt.service import SkillsMgmtService
+    svc = SkillsMgmtService()
+    try:
+        merged = svc.merge_duplicate_skills(src_id, target, strategy="keep_dst")
+    except Exception as exc:  # noqa: BLE001 目标不存在 / 合并失败都如实说
+        raise RegisterError("合并失败：%s: %s" % (type(exc).__name__, exc)) from exc
+    if not isinstance(merged, dict):
+        merged = {}
+    merged_id = str(merged.get("merged_id") or target)
+
+    # ③ 清被并方文件轨（merge_skills 只改主轨，不清 skills_repo/<src>）
+    cleanup_error = ""
+    try:
+        from agent.skills_mgmt.cleanup import remove_skill_everywhere
+        remove_skill_everywhere(svc, src_id)
+    except Exception as exc:  # noqa: BLE001 主轨已合并成功，清文件轨失败只记不抛出
+        cleanup_error = "%s: %s" % (type(exc).__name__, exc)
+        logger.warning("[register] 合并后清 %s 文件轨失败: %s", src_id, exc)
+
+    manifest["status"] = "merged"
+    manifest["enabled"] = False
+    manifest["merged_into"] = merged_id
+    manifest["merged_at"] = drafts_mod._now_iso()  # noqa: SLF001 同包
+    manifest["merged_result"] = {
+        "removed_id": src_id, "merged_fields": list(merged.get("merged_fields") or []),
+        "version_added": merged.get("version_added"),
+        "cleanup_error": cleanup_error,
+    }
+    (root / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    try:
+        from agent.state_manager import reset_skills_mgmt_service
+        reset_skills_mgmt_service()
+    except Exception:  # noqa: BLE001 清缓存失败不影响合并结果
+        pass
+
+    return {"form": "skill", "merged": True, "merged_into": merged_id,
+            "removed_id": src_id, "merged_fields": list(merged.get("merged_fields") or []),
+            "version_added": merged.get("version_added"),
+            "cleanup_error": cleanup_error}
+
+
+__all__ = ["RegisterError", "register_draft", "merge_draft"]

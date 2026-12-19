@@ -736,7 +736,7 @@ export default function IngestionPage() {
                         <span className="font-mono">{plan.merge_suggestion.target_id}</span>
                         <span className="text-slate-500">{plan.merge_suggestion.reason}</span>
                         <span className="ml-auto text-slate-400">
-                          草稿生成后在「转化队列」里合并
+                          草稿生成后在「草稿评审」按建议合并
                         </span>
                       </div>
                     </Notice>

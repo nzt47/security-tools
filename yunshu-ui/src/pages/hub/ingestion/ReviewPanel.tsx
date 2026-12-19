@@ -14,6 +14,7 @@ import {
   ingestionDraftAutobind,
   ingestionDraftImplement,
   ingestionDraftRegister,
+  ingestionDraftMerge,
   SKILLS_MGMT_QUEUE,
   SKILLS_MGMT_QUEUE_PUBLISH_BATCH,
   skillById,
@@ -162,6 +163,24 @@ export default function ReviewPanel() {
     } finally { setBusy('') }
   }
 
+  /** 2026-12-19：执行 preview 的合并建议——草稿先登记→并入建议目标→删被并方（保留目标）。 */
+  const mergeDraft = async (d: DraftRow) => {
+    const target = d.conversion?.target_id || ''
+    if (!target) return
+    if (!window.confirm('把「' + (d.skill_name || d.skill_id || d.draft_id) + '」合并进 ' + target + '？' +
+      '会先登记此草稿，再并入目标并删除被并方（保留目标）。')) return
+    setBusy('merge:' + d.draft_id); setDraftErr(''); setMsg('')
+    try {
+      const r = await hubPost<{ data?: { result?: Record<string, unknown> }; message?: string }>(
+        ingestionDraftMerge(d.draft_id), { confirm: true, target_id: target })
+      const result = (r?.data?.result ?? {}) as Record<string, unknown>
+      setMsg('已合并到 ' + String(result.merged_into || target) +
+        '；被并方 ' + String(result.removed_id || '') + ' 已删除')
+      await loadDrafts()
+    } catch (e) {
+      setDraftErr('合并失败：' + (e instanceof Error ? e.message : String(e)))
+    } finally { setBusy('') }
+  }
   const removeDraft = async (id: string) => {
     if (!window.confirm('确定删除骨架草稿「' + id + '」？整个目录会删除，不可恢复。')) return
     setBusy('draft-del:' + id); setDraftErr(''); setMsg('')
@@ -475,6 +494,14 @@ export default function ReviewPanel() {
                     {/* 2026-11-07：这里原是一句**死提示**「登记去「转化队列」Tab」—— 转化队列只认
                         /api/skills-mgmt/queue 里的技能草稿，tool/workflow 骨架根本不在那儿，
                         按提示走过去只会看到空队列。改为真实登记（三种形态同一个端点）。 */}
+                    {d.form === 'skill' && d.conversion?.decision === 'merge_candidate' && d.conversion?.target_id && (
+                      <Button type="button" variant="default" size="xs" disabled={loading || busy === 'merge:' + d.draft_id}
+                        onClick={() => void mergeDraft(d)}
+                        title={'按 preview 的合并建议：并入 ' + d.conversion.target_id + '（先登记草稿→合并→删除被并方，保留目标）'}
+                        aria-label={'合并草稿 ' + d.draft_id}>
+                        {busy === 'merge:' + d.draft_id ? <Loader2 size={11} className="animate-spin" /> : null} 合并到建议目标
+                      </Button>
+                    )}
                     <Button type="button" variant="accent" size="xs" disabled={loading || regBlocked(d) !== ''}
                       onClick={() => void registerDraft(d, false)}
                       title={regBlocked(d) || (d.form === 'tool'

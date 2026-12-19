@@ -181,6 +181,10 @@ export const ingestionDraftImplement = (draftId: string) =>
 export const ingestionDraftRegister = (draftId: string) =>
   `/api/ingestion/drafts/${encodeURIComponent(draftId)}/register`;
 
+// 2026-12-19：草稿评审「合并到建议目标」——先登记草稿→合并进 target→清被并方文件轨。
+export const ingestionDraftMerge = (draftId: string) =>
+  `/api/ingestion/drafts/${encodeURIComponent(draftId)}/merge`;
+
 export const workflowLearnExecute = (wfId: string) => `/api/workflow-learning/execute/${encodeURIComponent(wfId)}`;
 export const workflowLearnWorkflows = (wfId: string) => `/api/workflow-learning/workflows/${encodeURIComponent(wfId)}`;
 export const workflowLearnToggle = (wfId: string) => `/api/workflow-learning/workflows/${encodeURIComponent(wfId)}/toggle`;
