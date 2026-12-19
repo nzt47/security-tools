@@ -399,6 +399,7 @@
 | 2026-12-18 | `2b848d7` | 100.0% (16/16) | 0 | 0 | 66.08 | — | 0 | ↑ | feat(ingestion): 草稿 manifest 持久化安全体检/能力卡/裁决；blocked 草稿禁止登记并显示 |
 | 2026-12-18 | `69588b0` | 100.0% (12/12) | 0 | 0 | 84.66 | — | 0 | ↑ | feat(ingestion): 扩展商店来源 URL 白名单（skills.sh/claudeskills.info/claudemarketplaces.c |
 | 2026-12-18 | `461287d` | 100.0% (12/12) | 0 | 0 | 65.66 | — | 0 | ↑ | fix(ci): full-regression slow artifact 名用 step output（修字面量 ${SAFE_NAME}） |
+| 2026-12-19 | `58a6173` | 100.0% (12/12) | 0 | 0 | 86.73 | — | 0 | ↑ | chore(audit): 重新派生 ui_reachability 产物（新增 ConversionFlow.tsx 后 content_hash 漂移）—— |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
