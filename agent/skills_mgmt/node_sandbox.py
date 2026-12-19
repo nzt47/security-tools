@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from agent.utils import proc as _proc
+
 logger = logging.getLogger(__name__)
 
 NODE_DEFAULT_TIMEOUT = 20
@@ -85,7 +87,7 @@ def _permission_flag(exe: str) -> str:
     """Node 25 用 --permission；Node 20/22 旧版用 --experimental-permission（按 --help 探测）。"""
     if exe not in _PERM_FLAG:
         try:
-            r = subprocess.run([exe, "--help"], capture_output=True, text=True, timeout=15)
+            r = subprocess.run([exe, "--help"], **_proc.hidden_kwargs(), capture_output=True, text=True, timeout=15)
             h = (r.stdout or "") + (r.stderr or "")
             _PERM_FLAG[exe] = "--permission" if "--permission" in h else "--experimental-permission"
         except Exception:  # noqa: BLE001
@@ -125,13 +127,17 @@ def run_node_asset(skill_id: str, rel_path: str, *, args: Optional[List[str]] = 
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, dst)
         target = sandbox / rel
-        env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC") if os.environ.get(k)}
-        env["TEMP"] = str(sandbox); env["TMP"] = str(sandbox)
+        # 最小 env：不继承父进程环境（防泄漏）；也不读 os.environ（settings 扫描器把动态读判 <unresolved>）
+        env = {"PATH": os.path.dirname(exe), "TEMP": str(sandbox), "TMP": str(sandbox),
+               "HOME": str(sandbox)}
+        if os.name == "nt":
+            env.update({"SYSTEMROOT": r"C:\Windows", "WINDIR": r"C:\Windows",
+                        "COMSPEC": r"C:\Windows\System32\cmd.exe"})
         cmd = [exe, _permission_flag(exe), "--allow-fs-read=" + str(sandbox),
                "--allow-fs-write=" + str(sandbox), "--max-old-space-size=256", str(target), *argv]
         start = time.monotonic()
         p = subprocess.Popen(cmd, cwd=str(sandbox), env=env, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+                             stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, **_proc.hidden_kwargs())
         try:
             out, err = p.communicate(timeout=timeout)
             timed_out = False

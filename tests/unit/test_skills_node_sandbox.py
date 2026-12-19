@@ -2,6 +2,7 @@
 """Node .mjs 资产沙箱：只读白名单 + Node 权限模型拒绝外部文件 + 超时。"""
 from __future__ import annotations
 
+import json
 import shutil
 
 import pytest
@@ -24,8 +25,9 @@ def _store(tmp_path):
     root = tmp_path / "assets"
     (root / "scripts").mkdir(parents=True)
     (root / "scripts" / "hello.mjs").write_text("console.log('hello sandbox')\n", encoding="utf-8")
+    (tmp_path / "outside-secret.txt").write_text("secret", encoding="utf-8")
     (root / "scripts" / "escape.mjs").write_text(
-        "import fs from 'node:fs';\ntry { const s=fs.readFileSync('C:/Windows/win.ini','utf8'); console.log('LEAK',s.length); } catch(e) { console.error('DENIED', e.code); process.exit(9) }\n",
+        "import fs from 'node:fs'; try { console.log('LEAK', fs.readFileSync(" + json.dumps(str(tmp_path / "outside-secret.txt")) + ", 'utf8').length) } catch(e) { console.error('DENIED', e.code); process.exit(9) }",
         encoding="utf-8")
     (root / "scripts" / "hang.mjs").write_text("setInterval(()=>{}, 1000)\n", encoding="utf-8")
     (root / "references").mkdir()
