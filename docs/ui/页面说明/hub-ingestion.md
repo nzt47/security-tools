@@ -12,6 +12,7 @@
 - **资产层（2026-12-18）**：`.mjs`、`references/`、`examples/`、`assets/`、顶层 README 也随技能入库（`assets/` 相对路径，只存不执行）；`scripts/*.py` 仍是唯一可执行脚本口径。
 - **万能能力转化器**：能力卡（运行时/资产/许可）、安全体检（静态正则，不执行）、对比裁决（新建草稿/合并/跳过/人工裁决/阻断）都是只读建议，不自动安装或启用。
  - **2026-12-19 重构**：①「从记忆生成技能草稿」从「能力获取」页签移到「过程蒸馏」页签（外部获取 vs 内部来源分家）；② 预览上方新增「转换过程」8 步时间线（读取 → 资产/能力卡 → 安全体检 → 对比裁决 → 形态 → 重写 → 草稿 → 登记/启用）；③ 结果卡片新增「登记」「登记并启用」一键盘（不用跳去转化评审）；④「2. 预览计划（只读）」「3. 确认落库（写草稿）」改名标清只读/写盘分工。
+- **2026-12-20 商店发现**：「1. 选择来源」新增「商店发现」按钮 → ClawHub / GitHub 公开搜索（只读结果）→「选为 URL 来源」把 download_url 填回 URL 来源，仍走既有 preview → 安全体检 → 草稿 → 人工登记。搜索本身不下载、不安装。
 - **2026-12-20 「转化评审」合并**：原「草稿评审」+「转化队列」两个 Tab 合为一个「转化评审」Tab。主列表改读统一作业台账 `jobs`（一行一个对象：标题 / 来源 / 形态 / 状态 / 安全 / 裁决 / 更新时间）：列表带搜索（标题 / id / 来源 / 裁决）与状态下拉（含计数）；点「打开详情」在抽屉里看安全体检、裁决、步骤绑定、AI 实现、**草稿正文预览（SKILL.md / CARD.md，只读）**并登记 / 合并 / 删除；候选行有「登记」「登记并启用」；已登记 →「启用」；归档放进「显示已归档」开关。草稿 manifest 只按 `job.source_ref` join 当详情，**状态以 job ledger 为准**（`/api/ingestion/drafts` 不再单独成 Tab 或主列表）。
 
 ## 能做什么
@@ -30,7 +31,7 @@
 
 ## 操作指南
 1. 先选来源（能自动探测就勾选，探测失败可手输路径）。
-2. 点「预览计划」，看判定、去重、能力卡、安全体检与转化裁决——**这一步不改任何东西**。
+2. 点「预览计划」，看判定、去重、能力卡、安全体检与转化裁决——**这一步不改任何东西**。不知道来源 URL 时点「商店发现」搜关键词（ClawHub / GitHub）；选中结果的 download_url 会填进「URL 来源」，再预览。
    网上商店：下载 URL 必须是 https 且域名在 `CP_INGEST_URL_ALLOWLIST` 白名单（默认 GitHub / ClawHub / skills.sh / claudeskills.info / claudemarketplaces.com / claudemarket.ai / skillsmp.com / smithery.ai / glama.ai / mcp.so；SSRF 守卫叠加；上限 25MB）。
 3. 按提示补材料或直接生成草稿；L2 会多一步重写 + 校验。
 4. 草稿生成后可在「4. 结果」直接点「登记」或「登记并启用」；也可以去「转化评审」：在统一作业列表打开详情 → 看安全体检 / 裁决 → 登记 → 启用。
@@ -47,10 +48,12 @@
 - 旧的「草稿评审」（含 /api/skills-mgmt/queue 的审核/放行）与「转化队列」两 Tab 已合为一个「转化评审」；`?tab=queue` 旧深链归一为 `tab=review`。
 - 来源脚本不会被本页执行（只做识别与摘录）。
 - 资产层里的 `.mjs` 等只是参考文件：云枢当前不执行非 `.py` 脚本（需要另期 Node 运行时+沙箱）。
+- 商店发现只做公开搜索，返回的是条目元数据与待下载 URL；不信任商店的官方/可安装标记，仍须 preview 的静态安全体检 + 人工确认（不自动安装）。
 - 安全体检只做静态正则扫描，**不等于安全认证**；`critical` 的 conversion=blocked 会禁用生成草稿按钮（仍需人工先修）；`error/warn` 供人工复核。
 - URL 下载经 http_client + SSRF 守卫，缓存在 `data/ingestion/downloads/<hash>/`；同一 URL 复用缓存。白名单可用环境变量 `CP_INGEST_URL_ALLOWLIST` 调整（逗号分隔，只加可信域名）。
 - 过程蒸馏会调用 LLM、可能耗时；paths 必须真实可读，产物固化后仍需人工验收，不等于已上线。
 
 ## 相关
-- 前端：`yunshu-ui/src/pages/hub/ingestion/index.tsx`、统一转化评审 `ReviewPanel.tsx`、过程蒸馏 `DistillPanel.tsx`、联机帮助 `components/IngestionHelp.tsx`
+- 前端：`yunshu-ui/src/pages/hub/ingestion/index.tsx`、统一转化评审 `ReviewPanel.tsx`、商店发现 `components/StoreSearchDialog.tsx`、过程蒸馏 `DistillPanel.tsx`、联机帮助 `components/IngestionHelp.tsx`
+- 后端：`agent/ingestion/store_search.py`、`agent/ingestion/remote.py`
 - 接口：`/api/skills-mgmt/*`、`/api/ingestion/*`

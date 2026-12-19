@@ -1232,6 +1232,11 @@
       "intent": "should_be_in_ui",
       "area": "记忆与资产/吞噬",
       "note": "转化评审详情抽屉的草稿正文只读预览（SKILL.md / CARD.md / README.md 白名单；防穿越、只读）。"
+    },
+    "/api/ingestion/store/search": {
+      "intent": "should_be_in_ui",
+      "area": "记忆与资产/吞噬",
+      "note": "转化器二期商店发现：能力获取 → 商店发现弹窗，ClawHub/GitHub 搜索返回只读结果（download_url 填 URL 来源后走既有 preview）。"
     }
   }
 }

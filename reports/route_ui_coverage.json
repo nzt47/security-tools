@@ -1,22 +1,22 @@
 {
-  "generated_at": "2026-12-20T02:02:35",
+  "generated_at": "2026-12-20T02:09:28",
   "totals": {
-    "routes": 586,
-    "live": 586,
+    "routes": 587,
+    "live": 587,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 524,
+    "ui": 525,
     "cli_script": 14,
     "runtime_only": 12,
     "unreferenced": 36,
     "live_by_category": {
-      "ui": 524,
+      "ui": 525,
       "cli_script": 14,
       "runtime_only": 12,
       "unreferenced": 36
     },
     "by_intent": {
-      "should_be_in_ui": 465,
+      "should_be_in_ui": 466,
       "should_not_be_in_ui": 81,
       "unclassified": 40
     },
@@ -31,13 +31,13 @@
       "管理与后台": 19,
       "调度与任务": 26,
       "业务与评估": 18,
-      "技能与工具": 138,
+      "技能与工具": 139,
       "认知与学习": 6,
       "开发与内部": 14,
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 528,
+  "frontend_endpoints": 529,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -60,6 +60,7 @@
       "dead_defs": [],
       "ui_refs": [],
       "non_ui_refs": [
+        "agent/ingestion/store_search.py",
         "agent/tools/custom/api_multi_search_engine.py",
         "agent/tools/custom/ingested/byted-bp-cdn-pagesdeploy/scripts/subscribe_cdn.py",
         "scripts/_check_page.py"
@@ -4729,7 +4730,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:186"
+        "plugins/ingestion.py:207"
       ],
       "description": "吞噬落库：按 plan_id 安装；L2 需带 preview(rewrite=true) 生成的 archive_id。",
       "description_source": "handler",
@@ -4754,7 +4755,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:213"
+        "plugins/ingestion.py:234"
       ],
       "description": "直通：一段文本 → 一份草稿（一次调用，跳过分级/确认两道闸）",
       "description_source": "handler",
@@ -4779,7 +4780,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:255"
+        "plugins/ingestion.py:276"
       ],
       "description": "列出吞噬生成的骨架草稿（隔离区）。",
       "description_source": "handler",
@@ -4804,7 +4805,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:291"
+        "plugins/ingestion.py:312"
       ],
       "description": "删除一个骨架草稿目录（不可恢复；只删隔离区，按目录 listing 等值匹配）。",
       "description_source": "handler",
@@ -4829,7 +4830,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:394"
+        "plugins/ingestion.py:415"
       ],
       "description": "AI 自动绑定：把步骤描述映射到真实工具 + 参数模板（默认 dry-run）。",
       "description_source": "handler",
@@ -4854,7 +4855,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:443"
+        "plugins/ingestion.py:464"
       ],
       "description": "tool 草稿：AI 生成实现 + 静态校验（默认 dry-run，apply 需 confirm）。",
       "description_source": "handler",
@@ -4879,7 +4880,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:360"
+        "plugins/ingestion.py:381"
       ],
       "description": "草稿评审「合并到建议目标」：skill 草稿先登记 → merge_duplicate_skills → 清 file track → manifest merged。",
       "description_source": "handler",
@@ -4905,7 +4906,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:314"
+        "plugins/ingestion.py:335"
       ],
       "description": "把隔离草稿登记成真实能力（技能/工具/工作流）；enable=true 时一并启用。",
       "description_source": "handler",
@@ -4930,7 +4931,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:272"
+        "plugins/ingestion.py:293"
       ],
       "description": "只读预览草稿的正文文件（详情抽屉用；SKILL.md / CARD.md / README.md 白名单）。",
       "description_source": "handler",
@@ -4955,7 +4956,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:528"
+        "plugins/ingestion.py:549"
       ],
       "description": "执行一条治理动作：默认 dry-run；真执行必须 confirm=true。",
       "description_source": "handler",
@@ -4980,7 +4981,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:511"
+        "plugins/ingestion.py:532"
       ],
       "description": "生成确定性治理计划：merge / archive / split / refactor / delete_orphans。",
       "description_source": "handler",
@@ -5005,7 +5006,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/ingestion.py:494"
+        "plugins/ingestion.py:515"
       ],
       "description": "存量资产治理盘点（只读）：技能/重复/孤儿/无用 + 结构化问题。",
       "description_source": "handler",
@@ -5062,6 +5063,31 @@
       "intent": "should_be_in_ui",
       "intent_area": "技能中心·吞噬",
       "intent_note": "P1 后端源探测；P5 前端 ingestion 叶子接入后从待办台账移除。列出 claude/openclaw/trae 等默认扫描根与可预览候选。",
+      "ui_pending": false,
+      "domain": "技能与工具"
+    },
+    {
+      "path": "/api/ingestion/store/search",
+      "norm": "/api/ingestion/store/search",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "plugins/ingestion.py:186"
+      ],
+      "description": "商店发现：ClawHub / GitHub 搜索 → 只读结果（每条带可进 URL 来源的 download_url）。",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "记忆与资产/吞噬",
+      "intent_note": "转化器二期商店发现：能力获取 → 商店发现弹窗，ClawHub/GitHub 搜索返回只读结果（download_url 填 URL 来源后走既有 preview）。",
       "ui_pending": false,
       "domain": "技能与工具"
     },
@@ -15030,5 +15056,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "c92b44e330b67621"
+  "content_hash": "ae22c42dc92487a6"
 }

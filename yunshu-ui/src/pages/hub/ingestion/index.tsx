@@ -18,6 +18,7 @@ import DistillPanel from './DistillPanel'
 import ReviewPanel from './ReviewPanel'
 import ConversionFlow from './ConversionFlow'
 import SkillCardsDialog from '../../../components/SkillCardsDialog'
+import StoreSearchDialog from '../../../components/StoreSearchDialog'
 import IngestionHelp from '../../../components/IngestionHelp'
 import {
   commitIngestion,
@@ -120,6 +121,7 @@ export default function IngestionPage() {
   const [batchRows, setBatchRows] = useState<BatchRow[]>([])
   // 能力卡（元生功能）：由「1. 选择来源」的次要链接打开，见下方 SkillCardsDialog
   const [cardsOpen, setCardsOpen] = useState(false)
+  const [storeOpen, setStoreOpen] = useState(false)
   // ── 联机帮助（使用手册）──
   // 首次进入给一条可关闭的提示（不自动弹窗：弹窗会挡住「预览计划」第一跳）。
   const HELP_SEEN_KEY = 'cp.ingestion.helpSeen.v1'
@@ -390,7 +392,7 @@ export default function IngestionPage() {
       <div className="grid min-h-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card title="1. 选择来源">
-            <div className="mb-2">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
               <Tabs
                 variant="pill"
                 size="sm"
@@ -403,6 +405,10 @@ export default function IngestionPage() {
                   { value: 'text', label: <><FileText size={12} /> 粘贴文本</> },
                 ]}
               />
+              <Button type="button" variant="default" size="xs" className="ml-auto"
+                onClick={() => setStoreOpen(true)} aria-label="打开商店发现">
+                <Search size={12} /> 商店发现
+              </Button>
             </div>
 
             {mode === 'url' ? (
@@ -907,6 +913,8 @@ export default function IngestionPage() {
       {/* 能力卡（元生功能页签）—— 由「1. 选择来源」的次要链接打开；**不新增导航入口**，
           主入口仍在技能中心（导航唯一）。 */}
       <SkillCardsDialog open={cardsOpen} initialTab="native" onClose={() => setCardsOpen(false)} />
+      <StoreSearchDialog open={storeOpen} onClose={() => setStoreOpen(false)}
+        onPick={(url) => { setMode('url'); setUrlInput(url); resetPlan() }} />
     </div>
   )
 }

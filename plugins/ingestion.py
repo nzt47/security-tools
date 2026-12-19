@@ -183,6 +183,27 @@ def api_ingestion_sources():
     return _ok({"sources": data}, message="已探测本机吞噬源（只读）")
 
 
+@bp.route("/api/ingestion/store/search", methods=["GET"])
+@_require_token
+def api_ingestion_store_search():
+    """商店发现：ClawHub / GitHub 搜索 → 只读结果（每条带可进 URL 来源的 download_url）。"""
+    from agent.ingestion import store_search
+    q = str(request.args.get("q") or "").strip()
+    source = str(request.args.get("source") or "all").strip().lower()
+    try:
+        limit = int(request.args.get("limit") or 8)
+    except (TypeError, ValueError):
+        return _problem(400, title="limit 非法", detail="limit 必须是整数", type_slug="store-limit-invalid")
+    try:
+        data = store_search.search_store(q, source=source, limit=limit)
+    except store_search.StoreSearchError as exc:
+        return _problem(400, title="商店搜索参数错误", detail=str(exc), type_slug="store-search-invalid")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[ingestion] 商店搜索失败: %s", exc)
+        return _problem(500, title="商店搜索失败", detail=type(exc).__name__, type_slug="store-search-failed")
+    return _ok(data, message="商店搜索结果（只读；确认后填 URL 来源 preview）")
+
+
 @bp.route("/api/ingestion/commit", methods=["POST"])
 @_require_token
 def api_ingestion_commit():
