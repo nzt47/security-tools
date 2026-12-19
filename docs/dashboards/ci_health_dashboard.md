@@ -400,6 +400,7 @@
 | 2026-12-18 | `69588b0` | 100.0% (12/12) | 0 | 0 | 84.66 | — | 0 | ↑ | feat(ingestion): 扩展商店来源 URL 白名单（skills.sh/claudeskills.info/claudemarketplaces.c |
 | 2026-12-18 | `461287d` | 100.0% (12/12) | 0 | 0 | 65.66 | — | 0 | ↑ | fix(ci): full-regression slow artifact 名用 step output（修字面量 ${SAFE_NAME}） |
 | 2026-12-19 | `58a6173` | 100.0% (12/12) | 0 | 0 | 86.73 | — | 0 | ↑ | chore(audit): 重新派生 ui_reachability 产物（新增 ConversionFlow.tsx 后 content_hash 漂移）—— |
+| 2026-12-19 | `d045c36` | 100.0% (11/11) | 0 | 0 | 84.84 | — | 0 | ↑ | fix(route-ui): 登记 /api/context/rollover 的路由意图与 unreferenced triage + 重派生 route_u |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
