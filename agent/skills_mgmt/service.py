@@ -985,16 +985,28 @@ class SkillsMgmtService:
         """全量自动分类：只为尚未归类的技能判定（人工移动不受影响）。"""
         return self._class_registry.run_auto(self._asset_dicts(), ns="asset")
 
-    def move_class(self, skill_id: str, class_name: str) -> Dict[str, Any]:
-        """人工移动技能到指定类（种子类/已建自动类/未分类 均可）。"""
+    def move_class(self, skill_id: str, class_name: str, *,
+                   allow_new: bool = False) -> Dict[str, Any]:
+        """人工移动技能到指定类（种子类/已建自动类/未分类 均可）。
+
+        2026-12-20 Owner：「想要新建自定义分类名」⇒ `allow_new=True` 时允许一个
+        全新的分类名：先登记进注册表 manual_classes（之后不用再带 allow_new 也能选它），
+        再按普通人工移动把技能钉住。默认仍拒绝未知类（原标题/调用方语义不变）。
+        """
         from .categorizer import SEED_NAMES, UNCLASSIFIED
         skill = self._require(skill_id)
         target = str(class_name or "").strip()
         known = set(SEED_NAMES) | {UNCLASSIFIED}
-        known |= set(self._class_registry.snapshot().get("auto_classes", {}))
+        snap = self._class_registry.snapshot()
+        known |= set(snap.get("auto_classes", {}))
+        known |= set(snap.get("manual_classes", {}))
+        created_new = False
         if target not in known:
-            raise SkillMgmtError(
-                f"未知分类: {target}（可用: {sorted(known)[:12]}…）")
+            if not allow_new:
+                raise SkillMgmtError(
+                    f"未知分类: {target}（可用: {sorted(known)[:12]}…）")
+            self._class_registry.add_manual_class(target)
+            created_new = True
         self._class_registry.assign(f"asset:{skill_id}", target)
         # 【不易】必须**同时钉住运行时键** `rt:<id>`，不能只 mirror 过去。
         #   根因（2026-09-19 实测）：`SkillClassRegistry.resolve()` 对**非 manual** 的既有
@@ -1007,8 +1019,10 @@ class SkillsMgmtService:
             self._class_registry.assign(f"rt:{skill_id}", target)
         except Exception:  # noqa: BLE001 运行时键写失败不阻断资产侧已生效的人工移动
             pass
-        logger.info("[Service] 技能 %s 人工移动至分类 %s", skill_id, target)
-        return {"ok": True, "skill_id": skill_id, "class_name": target}
+        logger.info("[Service] 技能 %s 人工移动至分类 %s%s", skill_id, target,
+                    "（新建自定义分类）" if created_new else "")
+        return {"ok": True, "skill_id": skill_id, "class_name": target,
+                "created_new": created_new}
 
     def review_skill(self, skill_id: str) -> ReviewResult:
         """对单个技能执行权威「评审」= 完整审核链（三审 + 扩展评估）。

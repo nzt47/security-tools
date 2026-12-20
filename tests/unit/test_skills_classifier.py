@@ -522,6 +522,21 @@ class TestServiceIntegration:
         with pytest.raises(SkillMgmtError):
             svc.move_class("m1", "不存在之分类")
 
+    def test_move_class_allow_new_creates_manual_class(self, svc):
+        """2026-12-20 Owner「想要新建自定义分类名」：allow_new=True 登记 manual_classes 并移入。"""
+        svc.create_manual(_data("m2", "自制技能", content="自定义类别技能"))
+        out = svc.move_class("m2", "我的分类", allow_new=True)
+        assert out["class_name"] == "我的分类" and out.get("created_new") is True
+        assert svc._class_registry.assignment("asset:m2") == "我的分类"
+        assert "我的分类" in svc._class_registry.snapshot().get("manual_classes", {})
+        # 之后无需再带 allow_new 也认这个名字；未知类默认仍拒绝（原契约不变）
+        svc.move_class("m2", "我的分类")
+        with pytest.raises(SkillMgmtError):
+            svc.move_class("m2", "另一个未登记类")
+        groups = {g["name"]: g for g in svc.skill_classes()["groups"]}
+        assert groups["我的分类"]["manual"] is True
+        assert groups["我的分类"]["auto"] is False
+
     def test_move_class_pins_runtime_view_too(self, svc):
         """回归：人工移动必须**同时钉住 rt 键**，否则运行时视图会把类名静默回滚
 

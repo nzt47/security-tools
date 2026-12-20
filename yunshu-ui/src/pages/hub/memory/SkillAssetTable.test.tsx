@@ -289,4 +289,27 @@ describe('SkillAssetTable（LLM 统一表）', () => {
     await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith(
       '/api/skills-mgmt/classes/move', { skill_id: 'alpha', class_name: '交流与人格' }))
   })
+
+  it('新建自定义分类：下拉选「＋ 新建自定义分类…」→ prompt 新名 → move 带 create:true', async () => {
+    setup()
+    await screen.findByText('Alpha')
+    const sel = await screen.findByLabelText('移动到其它分类')
+    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('我的自定义分类')
+    fireEvent.change(sel, { target: { value: '__new_class__' } })
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith(
+      '/api/skills-mgmt/classes/move', { skill_id: 'alpha', class_name: '我的自定义分类', create: true }))
+    promptSpy.mockRestore()
+  })
+
+  it('新建自定义分类：prompt 取消（空）→ 不发 move 请求', async () => {
+    setup()
+    await screen.findByText('Alpha')
+    const sel = await screen.findByLabelText('移动到其它分类')
+    api.hubPost.mockClear()
+    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('   ')
+    fireEvent.change(sel, { target: { value: '__new_class__' } })
+    await waitFor(() => expect(promptSpy).toHaveBeenCalled())
+    expect(api.hubPost).not.toHaveBeenCalledWith('/api/skills-mgmt/classes/move', expect.anything())
+    promptSpy.mockRestore()
+  })
 })

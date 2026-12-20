@@ -367,7 +367,7 @@ class SkillClassRegistry:
         except Exception as e:  # noqa: BLE001 坏文件降级为空状态
             logger.warning("[Categorizer] 注册表读取失败 %s: %s", self.path, e)
         return {"version": _VERSION, "updated_at": "", "assignments": {},
-                "auto_classes": {}}
+                "auto_classes": {}, "manual_classes": {}}
 
     def _save(self, state: Dict[str, Any]) -> None:
         state["version"] = _VERSION
@@ -390,6 +390,19 @@ class SkillClassRegistry:
         with _REG_LOCK:
             st = self._load()
             return st.get("assignments", {}).get(key)
+
+    def add_manual_class(self, cls_name: str) -> str:
+        """登记一个人工新建的分类名（之后 move_class 的已知类集合包括它）。"""
+        name = str(cls_name or "").strip()
+        if not name:
+            raise ValueError("分类名不能为空")
+        with _REG_LOCK:
+            st = self._load()
+            mc = st.setdefault("manual_classes", {})
+            if name not in mc:
+                mc[name] = {"created_at": datetime.now().isoformat(timespec="seconds")}
+                self._save(st)
+        return name
 
     def assign(self, key: str, cls_name: str) -> str:
         """人工移动：把技能归入指定类并标记 manual（后续自动重判不再覆盖）。
@@ -649,6 +662,7 @@ class SkillClassRegistry:
             st = self._load()
             assignments = st.get("assignments", {})
             auto_classes = st.get("auto_classes", {})
+            manual_classes = st.get("manual_classes", {})
         buckets: Dict[str, List[Dict[str, Any]]] = {}
         for s in skills:
             sid = str(s.get("id", ""))
@@ -664,9 +678,11 @@ class SkillClassRegistry:
                 "name": cls_name,
                 "count": len(members),
                 "auto": cls_name in auto_classes,
+                "manual": cls_name in manual_classes,
                 "created_at": (auto_classes.get(cls_name) or {})
                 .get("created_at", ""),
                 "skills": members,
             })
         return {"total": len(skills), "groups": groups,
-                "auto_classes": sorted(auto_classes.keys())}
+                "auto_classes": sorted(auto_classes.keys()),
+                "manual_classes": sorted(manual_classes.keys())}

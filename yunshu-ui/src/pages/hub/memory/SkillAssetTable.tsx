@@ -426,7 +426,9 @@ export default function SkillAssessManager() {
   }
 
   // ── 技能自动分类（同类折叠浏览：新技能自动归类/自动新建类）──
-  interface ClassGroup { name: string; count?: number; auto?: boolean; skills?: { id?: string }[] }
+  interface ClassGroup { name: string; count?: number; auto?: boolean; manual?: boolean; skills?: { id?: string }[] }
+  /** 「移动到其它分类」下拉里的哨兵值：选它 → prompt 新类名 → classes/move 带 create:true。 */
+  const NEW_CLASS_OPTION = '__new_class__'
   const [grouped, setGrouped] = useState(false)
   const [collapsedCls, setCollapsedCls] = useState<Record<string, boolean>>({})
   const [classView, setClassView] = useState<ClassGroup[] | null>(null)
@@ -502,12 +504,28 @@ export default function SkillAssessManager() {
       setBackfill((p) => (p ? { ...p, loading: false, error: `登记失败：${e instanceof Error ? e.message : String(e)}` } : p))
     }
   }
-  /** 行内移动技能到其它分类（人工选择；后续自动重判不再覆盖） */
+  /** 行内移动技能到其它分类（人工选择；后续自动重判不再覆盖）。
+   *  选「＋ 新建自定义分类…」→ prompt 输入新类名 → 调 classes/move 带 create:true。*/
   const moveClass = async (it: SkillItem, cls: string) => {
+    let target = cls
+    let create = false
+    if (cls === NEW_CLASS_OPTION) {
+      const name = (window.prompt('新建自定义分类名称（创建后会把该技能移入这个新分类）') || '').trim()
+      if (!name) return
+      target = name
+      create = true
+    }
     try {
-      const r = await hubPost<{ ok?: boolean; error?: string }>(SKILLS_MGMT_CLASSES_MOVE, { skill_id: it.id, class_name: cls })
+      const r = await hubPost<{ ok?: boolean; error?: string; created_new?: boolean }>(
+        SKILLS_MGMT_CLASSES_MOVE,
+        create ? { skill_id: it.id, class_name: target, create: true } : { skill_id: it.id, class_name: target })
       if (r && r.ok === false) setMsg(`移动失败：${r.error}`)
-      else { setMsg(`已将「${it.name || it.id}」移至「${cls}」`); await Promise.all([load(), loadClasses()]) }
+      else {
+        setMsg(create
+          ? `已新建分类「${target}」并把「${it.name || it.id}」移入`
+          : `已将「${it.name || it.id}」移至「${target}」`)
+        await Promise.all([load(), loadClasses()])
+      }
     } catch (e) { setMsg(`移动失败：${e instanceof Error ? e.message : String(e)}`) }
   }
   /** 可移动到的分类候选：分类视图 + 未分类 */
@@ -700,7 +718,7 @@ export default function SkillAssessManager() {
                     title="人工移动到其它分类（之后自动重判不再覆盖人工选择）"
                     aria-label="移动到其它分类"
                     hidePlaceholder
-                    options={classOptions.map((o) => ({ label: o, value: o }))}
+                    options={[...classOptions.map((o) => ({ label: o, value: o })), { label: '＋ 新建自定义分类…', value: NEW_CLASS_OPTION }]}
                   />
                 )}
                 <Button type="button" variant="default" size="xs" onClick={() => setDetailTarget(it)} disabled={busy !== ''} title="详情：使用说明 / 脚本与沙箱执行 / 参数统计 / 反馈 / 重复技能">
@@ -793,6 +811,7 @@ export default function SkillAssessManager() {
               <span className="text-caption font-medium text-slate-100">{name}</span>
               <span className="ml-2 rounded-full bg-slate-800 px-1.5 text-micro text-slate-400">{members.length}</span>
               {g?.auto && chip('自动建类', 'bg-violet-500/10 text-violet-300 border-violet-800/60')}
+              {g?.manual && chip('手动建类', 'bg-cyan-500/10 text-cyan-300 border-cyan-800/60')}
             </RowButton>
           </td>
         </tr>

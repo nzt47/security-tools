@@ -1110,6 +1110,7 @@ def register_routes(app, state):
         """人工移动技能到指定分类（后续自动重判不再覆盖人工选择）。
 
         Body: `{skill_id, class_name}` —— 移动到指定类（写入 manual，钉住）；
+              `{skill_id, class_name, create: true}` —— 允许 class_name 是新名字（登记 manual_classes 后钉住）；
               `{skill_id, auto: true}` —— **恢复自动分类**：解除钉住但保留当前归类
               （之后仅在"内容域变化、置信命中不同"时才自动跟随；这是撤销人工干预
                最不意外的语义，见 `SkillClassRegistry.unset_manual` 的说明）。
@@ -1136,7 +1137,9 @@ def register_routes(app, state):
             if not class_name:
                 return jsonify({"ok": False,
                                 "error": "缺少 skill_id/class_name"}), 400
-            result = _svc().move_class(skill_id, class_name)
+            # 2026-12-20：`create: true` = 允许手输的新分类名（首次登记到 manual_classes）。
+            create_new = bool(data.get("create"))
+            result = _svc().move_class(skill_id, class_name, allow_new=create_new)
             return jsonify(result)
         except Exception as e:  # noqa: BLE001
             return _fail(e, status=400)
