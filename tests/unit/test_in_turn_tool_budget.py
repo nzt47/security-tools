@@ -240,10 +240,16 @@ def _events(monkeypatch, mode: str, *, keep_recent: int = 4, window: int = 16384
     return _MultiToolLLM.instances[0], out
 
 
+def _pin_budget_lines(monkeypatch, *, target: int, trigger: int):
+    """把触发/目标线钉成确定值，避免用例依赖系统提示词/工具集大小（单进程全量跑时会漂）。"""
+    monkeypatch.setattr(itb, "threshold_for", lambda *a, **k: target)
+    monkeypatch.setattr(itb, "trigger_threshold_for", lambda *a, **k: trigger)
+
+
 class TestWorkbenchLoopWiring:
-    def test_on_超L2触发线_旧工具结果在下一轮前被折叠(self, monkeypatch):
-        # W=8192 时 L2≈4097：6 轮工具结果足以越过触发线（W=65536 实测 L2≈43909，更不易频繁改写）
-        llm, events = _events(monkeypatch, "on", keep_recent=4, window=8192)
+    def test_on_超触发线_旧工具结果在下一轮前被折叠(self, monkeypatch):
+        _pin_budget_lines(monkeypatch, target=1000, trigger=1)
+        llm, events = _events(monkeypatch, "on", keep_recent=4)
         assert len(llm.seen_calls) == TOOL_ROUNDS + 1
         last = llm.seen_calls[-1]
         tool_contents = [m.get("content", "") for m in last if m.get("role") == "tool"]
@@ -256,16 +262,18 @@ class TestWorkbenchLoopWiring:
         evt = [e for e in events if e.get("id") == "in-turn-budget"]
         assert evt and "折叠" in evt[0]["title"]
 
-    def test_L2以下保持原样_不为L1轻压力改写前缀(self, monkeypatch):
-        """cache-friendly：W=16384 下 6 轮工具结果 >L1(6144) 但 <L2(10240) ⇒ 不折叠、不改写入参。"""
-        llm, events = _events(monkeypatch, "on", keep_recent=4, window=16384)
+    def test_未到触发线保持原样_不为轻压力改写前缀(self, monkeypatch):
+        """cache-friendly：估算高于目标线但未到触发线 ⇒ 不折叠、不改写入参。"""
+        _pin_budget_lines(monkeypatch, target=1000, trigger=10 ** 9)
+        llm, events = _events(monkeypatch, "on", keep_recent=4)
         last = llm.seen_calls[-1]
         tool_contents = [m.get("content", "") for m in last if m.get("role") == "tool"]
         assert all(c.startswith("结果") for c in tool_contents)
         assert not [e for e in events if e.get("id") == "in-turn-budget"]
 
     def test_shadow_不折叠但外发判定事件(self, monkeypatch):
-        llm, events = _events(monkeypatch, "shadow", keep_recent=4, window=8192)
+        _pin_budget_lines(monkeypatch, target=1000, trigger=1)
+        llm, events = _events(monkeypatch, "shadow", keep_recent=4)
         last = llm.seen_calls[-1]
         tool_contents = [m.get("content", "") for m in last if m.get("role") == "tool"]
         assert all(c.startswith("结果") for c in tool_contents), "shadow 不应改消息"
