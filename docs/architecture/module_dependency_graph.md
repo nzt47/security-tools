@@ -14,7 +14,7 @@ flowchart LR
         agent_alarms_rules["agent.alarms.rules"]:::crosslayer
         agent_alarms_samples["agent.alarms.samples"]
         agent_alarms_sources["agent.alarms.sources"]
-        agent_alarms_store["agent.alarms.store"]
+        agent_alarms_store["agent.alarms.store"]:::crosslayer
     end
     subgraph audit [audit]
         agent_audit["agent.audit"]:::crosslayer
@@ -55,6 +55,11 @@ flowchart LR
         agent_cognitive_prompt_optimizer["agent.cognitive.prompt_optimizer"]:::crosslayer
         agent_cognitive_reflection["agent.cognitive.reflection"]:::crosslayer
     end
+    subgraph collab [collab]
+        agent_collab["agent.collab"]:::crosslayer
+        agent_collab_context_block["agent.collab.context_block"]:::crosslayer
+        agent_collab_git_activity["agent.collab.git_activity"]
+    end
     subgraph common [common]
         agent_common_stop_mixin["agent.common.stop_mixin"]:::crosslayer
     end
@@ -70,12 +75,15 @@ flowchart LR
         agent_context_cot_translate["agent.context.cot_translate"]
         agent_context_goal["agent.context.goal"]:::crosslayer
         agent_context_image_offload["agent.context.image_offload"]:::crosslayer
+        agent_context_in_turn_budget["agent.context.in_turn_budget"]
         agent_context_plan_mode["agent.context.plan_mode"]:::crosslayer
+        agent_context_rollover["agent.context.rollover"]
         agent_context_session_bind["agent.context.session_bind"]
         agent_context_session_insight["agent.context.session_insight"]
         agent_context_session_title["agent.context.session_title"]
         agent_context_spill["agent.context.spill"]:::crosslayer
         agent_context_tool_result_pruner["agent.context.tool_result_pruner"]:::crosslayer
+        agent_context_window_policy["agent.context.window_policy"]:::crosslayer
     end
     subgraph core [core]
         agent_ab_testing["agent.ab_testing"]
@@ -146,6 +154,7 @@ flowchart LR
         agent_server_auth["agent.server_auth"]:::crosslayer
         agent_server_port_guard["agent.server_port_guard"]
         agent_session_manager["agent.session_manager"]:::crosslayer
+        agent_session_usage["agent.session_usage"]
         agent_state_manager["agent.state_manager"]:::crosslayer
         agent_system_prompt_config["agent.system_prompt_config"]:::crosslayer
         agent_system_prompt_manager["agent.system_prompt_manager"]:::crosslayer
@@ -279,14 +288,23 @@ flowchart LR
         agent_human_in_the_loop_observability["agent.human_in_the_loop.observability"]
         agent_human_in_the_loop_takeover_queue["agent.human_in_the_loop.takeover_queue"]:::crosslayer
     end
+    subgraph inbound [inbound]
+        agent_inbound_readonly["agent.inbound.readonly"]:::crosslayer
+        agent_inbound_readonly_guard["agent.inbound.readonly_guard"]:::crosslayer
+        agent_inbound_telegram["agent.inbound.telegram"]
+    end
     subgraph ingestion [ingestion]
+        agent_ingestion["agent.ingestion"]:::crosslayer
         agent_ingestion_adapters_base["agent.ingestion.adapters.base"]
         agent_ingestion_autobind["agent.ingestion.autobind"]
+        agent_ingestion_converter["agent.ingestion.converter"]
         agent_ingestion_drafts["agent.ingestion.drafts"]
         agent_ingestion_governance["agent.ingestion.governance"]
         agent_ingestion_register_draft["agent.ingestion.register_draft"]
+        agent_ingestion_remote["agent.ingestion.remote"]
         agent_ingestion_rewrite["agent.ingestion.rewrite"]:::crosslayer
         agent_ingestion_service["agent.ingestion.service"]
+        agent_ingestion_store_search["agent.ingestion.store_search"]
         agent_ingestion_toolbuild["agent.ingestion.toolbuild"]
     end
     subgraph knowledge [knowledge]
@@ -353,6 +371,8 @@ flowchart LR
         agent_log_system_storage["agent.log_system.storage"]:::crosslayer
     end
     subgraph maintenance [maintenance]
+        agent_maintenance["agent.maintenance"]:::crosslayer
+        agent_maintenance_observation_watch["agent.maintenance.observation_watch"]
         agent_maintenance_zero_token_jobs["agent.maintenance.zero_token_jobs"]:::crosslayer
     end
     subgraph memory [memory]
@@ -416,6 +436,7 @@ flowchart LR
         agent_monitoring_decorators["agent.monitoring.decorators"]
         agent_monitoring_dependency_probe["agent.monitoring.dependency_probe"]:::crosslayer
         agent_monitoring_error_reporter["agent.monitoring.error_reporter"]
+        agent_monitoring_insights["agent.monitoring.insights"]:::crosslayer
         agent_monitoring_llm_monitor["agent.monitoring.llm_monitor"]:::crosslayer
         agent_monitoring_log_anomaly["agent.monitoring.log_anomaly"]
         agent_monitoring_loki["agent.monitoring.loki"]:::crosslayer
@@ -651,11 +672,12 @@ flowchart LR
         agent_skills_mgmt["agent.skills_mgmt"]:::crosslayer
         agent_skills_mgmt_approval["agent.skills_mgmt.approval"]:::crosslayer
         agent_skills_mgmt_assessor["agent.skills_mgmt.assessor"]:::crosslayer
+        agent_skills_mgmt_asset_collect["agent.skills_mgmt.asset_collect"]:::crosslayer
         agent_skills_mgmt_bm25_searcher["agent.skills_mgmt.bm25_searcher"]
         agent_skills_mgmt_capability_cards["agent.skills_mgmt.capability_cards"]:::crosslayer
         agent_skills_mgmt_categorizer["agent.skills_mgmt.categorizer"]:::crosslayer
         agent_skills_mgmt_claude_import["agent.skills_mgmt.claude_import"]:::crosslayer
-        agent_skills_mgmt_cleanup["agent.skills_mgmt.cleanup"]
+        agent_skills_mgmt_cleanup["agent.skills_mgmt.cleanup"]:::crosslayer
         agent_skills_mgmt_cleanup_scheduler["agent.skills_mgmt.cleanup_scheduler"]
         agent_skills_mgmt_conflict_auto["agent.skills_mgmt.conflict_auto"]
         agent_skills_mgmt_context_injector["agent.skills_mgmt.context_injector"]
@@ -683,6 +705,7 @@ flowchart LR
         agent_skills_mgmt_models["agent.skills_mgmt.models"]:::crosslayer
         agent_skills_mgmt_native_functions["agent.skills_mgmt.native_functions"]:::crosslayer
         agent_skills_mgmt_negative_intent_detector["agent.skills_mgmt.negative_intent_detector"]
+        agent_skills_mgmt_node_sandbox["agent.skills_mgmt.node_sandbox"]
         agent_skills_mgmt_observability["agent.skills_mgmt.observability"]:::crosslayer
         agent_skills_mgmt_offline_evolver["agent.skills_mgmt.offline_evolver"]:::crosslayer
         agent_skills_mgmt_overlap_vector["agent.skills_mgmt.overlap_vector"]
@@ -703,6 +726,7 @@ flowchart LR
         agent_skills_mgmt_transform_jobs["agent.skills_mgmt.transform.jobs"]:::crosslayer
         agent_skills_mgmt_transform_learning["agent.skills_mgmt.transform.learning"]
         agent_skills_mgmt_transform_queue["agent.skills_mgmt.transform.queue"]:::crosslayer
+        agent_skills_mgmt_transform_reconcile["agent.skills_mgmt.transform.reconcile"]
         agent_skills_mgmt_transform_register["agent.skills_mgmt.transform.register"]:::crosslayer
         agent_skills_mgmt_transform_rewrite["agent.skills_mgmt.transform.rewrite"]:::crosslayer
         agent_skills_mgmt_vector_adapter["agent.skills_mgmt.vector_adapter"]
@@ -723,6 +747,7 @@ flowchart LR
         agent_subagent_container["agent.subagent.container"]:::crosslayer
         agent_subagent_container_backend["agent.subagent.container_backend"]
         agent_subagent_credentials["agent.subagent.credentials"]:::crosslayer
+        agent_subagent_default_tools["agent.subagent.default_tools"]:::crosslayer
         agent_subagent_delegation["agent.subagent.delegation"]:::crosslayer
         agent_subagent_delegation_history["agent.subagent.delegation_history"]:::crosslayer
         agent_subagent_dependencies["agent.subagent.dependencies"]:::crosslayer
@@ -769,6 +794,7 @@ flowchart LR
         agent_tools_ask_tools["agent.tools.ask_tools"]:::crosslayer
         agent_tools_browser_tools["agent.tools.browser_tools"]:::crosslayer
         agent_tools_code_tools["agent.tools.code_tools"]:::crosslayer
+        agent_tools_collab_tools["agent.tools.collab_tools"]:::crosslayer
         agent_tools_core_tools["agent.tools.core_tools"]:::crosslayer
         agent_tools_db_tools["agent.tools.db_tools"]:::crosslayer
         agent_tools_discovery_service["agent.tools.discovery_service"]:::crosslayer
@@ -893,6 +919,7 @@ flowchart LR
     agent_alarms_collector --> agent_alarms
     agent_alarms_collector --> agent_alarms_sources
     agent_alarms_collector --> agent_alarms_store
+    agent_alarms_collector -.-> agent_maintenance
     agent_alarms_collector -.-> agent_monitoring_dependency_probe
     agent_alarms_collector -.-> agent_extensions_channel_health
     agent_alarms_collector -.-> agent_health_storage
@@ -917,6 +944,7 @@ flowchart LR
     agent_alarms_rules --> agent_alarms_samples
     agent_alarms_samples -.-> agent_monitoring_business_metrics
     agent_alarms_samples --> agent_alarms_prometheus_source
+    agent_alarms_sources -.-> agent_skills_mgmt_approval
     agent_alarms_sources -.-> agent_context
     agent_api_gateway --> agent_rate_limiter
     agent_api_gateway -.-> agent_monitoring_tracing
@@ -1015,6 +1043,7 @@ flowchart LR
     agent_cognitive_prompt_optimizer -.-> agent_skills_mgmt_observability
     agent_cognitive_reflection -.-> agent_logging_utils
     agent_cognitive_reflection -.-> agent_monitoring_observability_config
+    agent_collab_git_activity -.-> agent_utils
     agent_compression_tools --> agent_logging_utils
     agent_compression_tools -.-> agent_sandbox_fs_fence
     agent_compression_tools --> agent_system_tools
@@ -1035,6 +1064,10 @@ flowchart LR
     agent_context_goal --> agent_context
     agent_context_goal --> agent_context
     agent_context_goal --> agent_context
+    agent_context_in_turn_budget --> agent_context_window_policy
+    agent_context_in_turn_budget --> agent_context_window_policy
+    agent_context_rollover --> agent_context
+    agent_context_rollover -.-> agent_audit_facade
     agent_context_session_bind -.-> agent_observability_trace_v2
     agent_context_session_insight -.-> agent_llm_monitor
     agent_context_session_title -.-> agent_env_config_manager
@@ -1119,6 +1152,7 @@ flowchart LR
     agent_digital_life --> agent_logging_utils
     agent_digital_life -.-> agent_orchestrator
     agent_digital_life -.-> agent_monitoring
+    agent_digital_life --> agent_system_prompt_manager
     agent_digital_life --> agent_system_prompt_manager
     agent_digital_life_persona --> agent_logging_utils
     agent_digital_life_persona --> agent_behavior_controller
@@ -1350,8 +1384,14 @@ flowchart LR
     agent_human_in_the_loop_hitl -.-> agent_lines
     agent_human_in_the_loop_observability -.-> agent_logging_utils
     agent_human_in_the_loop_observability -.-> agent_monitoring_business_metrics
+    agent_inbound_readonly --> agent_inbound_readonly_guard
+    agent_inbound_readonly -.-> agent_tools
+    agent_inbound_readonly_guard -.-> agent_response_workflows
+    agent_inbound_telegram -.-> agent_audit
     agent_ingestion_adapters_base -.-> agent_skills_mgmt_claude_import
+    agent_ingestion_adapters_base -.-> agent_skills_mgmt_asset_collect
     agent_ingestion_autobind -.-> agent_workflow_learning_models
+    agent_ingestion_converter -.-> agent_skills_mgmt_reviewer
     agent_ingestion_drafts -.-> agent_skills_mgmt_transform_facets
     agent_ingestion_governance -.-> agent_state_manager
     agent_ingestion_governance -.-> agent_audit_facade
@@ -1359,8 +1399,14 @@ flowchart LR
     agent_ingestion_register_draft -.-> agent_tools
     agent_ingestion_register_draft -.-> agent_workflow_learning_models
     agent_ingestion_register_draft -.-> agent_workflow_learning_repository
+    agent_ingestion_register_draft -.-> agent_skills_mgmt_service
     agent_ingestion_register_draft -.-> agent_skills_mgmt
+    agent_ingestion_register_draft -.-> agent_state_manager
     agent_ingestion_register_draft --> agent
+    agent_ingestion_register_draft -.-> agent_skills_mgmt_cleanup
+    agent_ingestion_register_draft -.-> agent_state_manager
+    agent_ingestion_remote -.-> agent_web_http_client
+    agent_ingestion_remote -.-> agent_guardrails_ssrf_guard
     agent_ingestion_rewrite -.-> agent_state_manager
     agent_ingestion_service -.-> agent_state_manager
     agent_ingestion_service -.-> agent_skills_mgmt_file_store
@@ -1372,6 +1418,7 @@ flowchart LR
     agent_ingestion_service -.-> agent_digestion_stage
     agent_ingestion_service -.-> agent_skills_mgmt_transform
     agent_ingestion_service -.-> agent_skills_mgmt_models
+    agent_ingestion_store_search -.-> agent_web_http_client
     agent_ingestion_toolbuild -.-> agent_tools_persistence
     agent_ingestion_toolbuild -.-> agent_tools_persistence
     agent_ingestion_toolbuild -.-> agent_tools_persistence
@@ -1520,13 +1567,18 @@ flowchart LR
     agent_llm_monitor --> agent_logging_utils
     agent_llm_monitor -.-> agent_utils_singleton_manager
     agent_llm_monitor -.-> agent_observability_events
+    agent_llm_monitor -.-> agent_context
+    agent_llm_monitor -.-> agent_context
     agent_llm_monitor -.-> agent_monitoring_observability_config
+    agent_llm_monitor --> agent
     agent_llm_monitor -.-> agent_monitoring
     agent_llm_monitor -.-> agent_observability
     agent_llm_monitor -.-> agent_observability
+    agent_llm_monitor --> agent
     agent_llm_monitor -.-> agent_utils_singleton_manager
     agent_llm_monitor -.-> agent_monitoring_observability_config
     agent_llm_monitor -.-> agent_observability
+    agent_llm_monitor --> agent
     agent_llm_monitor --> agent_llm_idle_gate
     agent_llm_response_cache -.-> agent_caching_multi_level_cache
     agent_llm_response_cache --> agent_logging_utils
@@ -1551,6 +1603,10 @@ flowchart LR
     agent_log_system_storage -.-> agent_logging_utils
     agent_logging_utils -.-> agent_utils_singleton_manager
     agent_logging_utils -.-> agent_utils
+    agent_maintenance_observation_watch -.-> agent_context_window_policy
+    agent_maintenance_observation_watch --> agent
+    agent_maintenance_observation_watch -.-> agent_alarms_store
+    agent_maintenance_observation_watch -.-> agent_task_scheduler
     agent_maintenance_zero_token_jobs -.-> agent_utils
     agent_maintenance_zero_token_jobs --> agent
     agent_maintenance_zero_token_jobs -.-> agent_memory_consolidation
@@ -1739,6 +1795,9 @@ flowchart LR
     agent_monitoring_error_reporter -.-> agent_error_handler
     agent_monitoring_error_reporter -.-> agent_utils_singleton_manager
     agent_monitoring_error_reporter -.-> agent_error_reporting_config
+    agent_monitoring_insights --> agent_monitoring_cost_brake
+    agent_monitoring_insights -.-> agent_observability
+    agent_monitoring_insights -.-> agent_capregistry_pruning
     agent_monitoring_log_anomaly -.-> agent_task_scheduler
     agent_monitoring_log_anomaly -.-> agent_task_scheduler
     agent_monitoring_loki -.-> agent_logging_utils
@@ -1857,6 +1916,7 @@ flowchart LR
     agent_observability_utc --> agent_observability_events
     agent_observability_utc --> agent_observability
     agent_observability_utc -.-> agent_model_router_cost_tracker
+    agent_observability_utc -.-> agent_model_router_cost_tracker
     agent_observability_utc -.-> agent_eval_baseline
     agent_observability_utc -.-> agent_utils_atomic_write
     agent_orchestration --> agent_orchestration_runtime
@@ -1914,6 +1974,7 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_orchestration_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_mcp_resource_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_skill_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_collab_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_core_tools
     agent_orchestrator_lifecycle_manager -.-> agent_utils_compatibility
     agent_orchestrator_lifecycle_manager -.-> agent_system_prompt_config
@@ -1962,6 +2023,8 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_system_prompt_manager
     agent_orchestrator_orchestrator --> agent_orchestrator_turn_state
     agent_orchestrator_orchestrator -.-> agent_digital_life
+    agent_orchestrator_orchestrator -.-> agent_system_prompt_config
+    agent_orchestrator_orchestrator -.-> agent_system_prompt_config
     agent_orchestrator_orchestrator -.-> agent_tools_plan_tools
     agent_orchestrator_orchestrator -.-> agent_observability_trace_v2
     agent_orchestrator_orchestrator -.-> agent_observability_trace_v2
@@ -1970,6 +2033,7 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_monitoring_prometheus
     agent_orchestrator_orchestrator -.-> agent_chat_limits
     agent_orchestrator_orchestrator -.-> agent_verification_output_validator
+    agent_orchestrator_orchestrator -.-> agent_lines
     agent_orchestrator_orchestrator --> agent_orchestrator_dialog_state
     agent_orchestrator_orchestrator -.-> agent_response_workflows
     agent_orchestrator_orchestrator --> agent_orchestrator_dialog_state
@@ -1977,6 +2041,7 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_state_manager
     agent_orchestrator_orchestrator -.-> agent_workflow_learning_models
     agent_orchestrator_orchestrator -.-> agent_state_manager
+    agent_orchestrator_orchestrator -.-> agent_collab_context_block
     agent_orchestrator_orchestrator -.-> agent_guardrails_injection_defense
     agent_orchestrator_orchestrator -.-> agent_skills_mgmt_experience_index
     agent_orchestrator_orchestrator -.-> agent_memory_topic_policy
@@ -1984,6 +2049,7 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_context_assembler
     agent_orchestrator_orchestrator -.-> agent_context_plan_mode
     agent_orchestrator_orchestrator -.-> agent_context_goal
+    agent_orchestrator_orchestrator -.-> agent_collab_context_block
     agent_orchestrator_orchestrator -.-> agent_system_prompt_manager
     agent_orchestrator_orchestrator -.-> agent_state_manager
     agent_orchestrator_orchestrator -.-> agent_cognitive_reflection
@@ -1991,6 +2057,7 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_autonomy
     agent_orchestrator_orchestrator -.-> agent_autonomy
     agent_orchestrator_orchestrator -.-> agent_session_manager
+    agent_orchestrator_orchestrator -.-> agent_lines
     agent_orchestrator_orchestrator -.-> agent_state_manager
     agent_orchestrator_orchestrator --> agent_orchestrator_dialog_state
     agent_orchestrator_orchestrator -.-> agent_memory_topic_policy
@@ -2000,15 +2067,19 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_lines
     agent_orchestrator_orchestrator --> agent
     agent_orchestrator_orchestrator -.-> agent_capregistry_invoke
+    agent_orchestrator_orchestrator -.-> agent_inbound_readonly
     agent_orchestrator_orchestrator -.-> agent_lines
     agent_orchestrator_orchestrator -.-> agent_tool_schema_pruner
     agent_orchestrator_orchestrator -.-> agent_tool_fewshot_store
     agent_orchestrator_orchestrator --> agent_orchestrator_prompt_builder
+    agent_orchestrator_orchestrator -.-> agent_inbound_readonly
     agent_orchestrator_orchestrator -.-> agent_lines
     agent_orchestrator_orchestrator -.-> agent_monitoring_llm_monitor
     agent_orchestrator_orchestrator -.-> agent_tools_prompt_guard
     agent_orchestrator_orchestrator -.-> agent_system_prompt_manager
+    agent_orchestrator_orchestrator -.-> agent_capregistry_pruning
     agent_orchestrator_orchestrator --> agent
+    agent_orchestrator_orchestrator -.-> agent_capregistry_pruning
     agent_orchestrator_orchestrator --> agent
     agent_orchestrator_prompt_builder -.-> agent_logging_utils
     agent_orchestrator_prompt_builder -.-> agent_prompt_manager_roles
@@ -2023,11 +2094,8 @@ flowchart LR
     agent_orchestrator_subagent_manager -.-> agent_subagent_container
     agent_orchestrator_subagent_manager -.-> agent_subagent
     agent_orchestrator_subagent_manager -.-> agent_subagent
-    agent_orchestrator_task_dispatcher --> agent
     agent_orchestrator_task_dispatcher -.-> agent_system_prompt_config
     agent_orchestrator_task_dispatcher -.-> agent_system_prompt_config
-    agent_orchestrator_task_dispatcher -.-> agent_tool_router
-    agent_orchestrator_task_dispatcher -.-> agent_tool_router_hybrid
     agent_p6 --> agent_p6_snapshot
     agent_p6 --> agent_p6_performance
     agent_p6 --> agent_p6_frequency
@@ -2302,6 +2370,7 @@ flowchart LR
     agent_server_routes_routes_agent_lines --> agent_server_routes__errors
     agent_server_routes_routes_agent_lines -.-> agent_subagent_assembly
     agent_server_routes_routes_agent_lines -.-> agent_subagent_assembly
+    agent_server_routes_routes_agent_lines -.-> agent_tools_subagent_tools
     agent_server_routes_routes_agent_lines --> agent
     agent_server_routes_routes_agent_lines -.-> agent_lines_callability
     agent_server_routes_routes_agent_lines --> agent
@@ -2560,6 +2629,7 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_subagent_role_prompt_library
     agent_server_routes_routes_subagent -.-> agent_subagent_role_templates
     agent_server_routes_routes_subagent -.-> agent_tools_subagent_tools
+    agent_server_routes_routes_subagent -.-> agent_lines
     agent_server_routes_routes_subagent -.-> agent_subagent_fork_context
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack_build
@@ -2626,6 +2696,8 @@ flowchart LR
     agent_server_routes_routes_ui_panels -.-> agent_ui_panels
     agent_server_routes_routes_ui_panels -.-> agent_self_healing
     agent_server_routes_routes_ui_panels -.-> agent_self_healing_levels
+    agent_server_routes_routes_ui_panels -.-> agent_monitoring_insights
+    agent_server_routes_routes_ui_panels -.-> agent_monitoring_insights
     agent_server_routes_routes_ui_panels -.-> agent_ui_panels_schema
     agent_server_routes_routes_ui_panels -.-> agent_guardrails
     agent_server_routes_routes_ui_panels -.-> agent_guardrails_boundary_words
@@ -2670,6 +2742,7 @@ flowchart LR
     agent_session_manager --> agent
     agent_session_manager -.-> agent_observability_trace_v2
     agent_session_manager --> agent
+    agent_session_usage -.-> agent_observability
     agent_settings --> agent_settings_masking
     agent_settings --> agent_settings_overrides
     agent_settings --> agent_settings_registry
@@ -2784,6 +2857,8 @@ flowchart LR
     agent_skills_mgmt_native_functions --> agent_skills_mgmt_transform_compare
     agent_skills_mgmt_native_functions --> agent_skills_mgmt_overlap_vector
     agent_skills_mgmt_negative_intent_detector -.-> agent_logging_utils
+    agent_skills_mgmt_node_sandbox -.-> agent_utils
+    agent_skills_mgmt_node_sandbox -.-> agent_state_manager
     agent_skills_mgmt_observability -.-> agent_monitoring_business_metrics
     agent_skills_mgmt_observability -.-> agent_monitoring_tracing
     agent_skills_mgmt_offline_evolver -.-> agent_logging_utils
@@ -2825,6 +2900,8 @@ flowchart LR
     agent_skills_mgmt_transform_facets --> agent_skills_mgmt_capability_cards
     agent_skills_mgmt_transform_jobs -.-> agent_ingestion_rewrite
     agent_skills_mgmt_transform_learning --> agent_skills_mgmt_transform
+    agent_skills_mgmt_transform_reconcile -.-> agent_ingestion
+    agent_skills_mgmt_transform_reconcile --> agent_skills_mgmt_transform
     agent_skills_mgmt_transform_register --> agent_skills_mgmt_file_store
     agent_skills_mgmt_transform_register -.-> agent_state_manager
     agent_skills_mgmt_transform_register -.-> agent_workflow_learning_models
@@ -2856,7 +2933,9 @@ flowchart LR
     agent_subagent_assembly -.-> agent_lines
     agent_subagent_assembly -.-> agent_skills_mgmt_loader
     agent_subagent_assembly -.-> agent_prompt_manager_roles
-    agent_subagent_assembly -.-> agent_tools_subagent_tools
+    agent_subagent_assembly --> agent_subagent_default_tools
+    agent_subagent_assembly -.-> agent_lines
+    agent_subagent_assembly -.-> agent_lines
     agent_subagent_autonomy_gate -.-> agent_autonomy
     agent_subagent_bundle --> agent_subagent_channel
     agent_subagent_bundle --> agent_subagent_container
@@ -2866,6 +2945,10 @@ flowchart LR
     agent_subagent_bundle --> agent_subagent_container_backend
     agent_subagent_callback_channel --> agent_subagent_credentials
     agent_subagent_callback_channel --> agent_subagent_delegation_history
+    agent_subagent_capabilities --> agent_subagent_cognitive_loop
+    agent_subagent_capabilities --> agent_subagent_local_inference
+    agent_subagent_capabilities --> agent_subagent_llm_factory
+    agent_subagent_capabilities -.-> agent_settings_registry
     agent_subagent_cognitive_loop --> agent_subagent_channel
     agent_subagent_cognitive_loop --> agent_subagent_cognitive_lessons
     agent_subagent_collection -.-> agent_security_actor_matrix
@@ -2873,6 +2956,7 @@ flowchart LR
     agent_subagent_container --> agent_subagent_sandbox
     agent_subagent_container --> agent_subagent_delegation
     agent_subagent_container --> agent_subagent_executor
+    agent_subagent_container --> agent_subagent_assembly
     agent_subagent_container --> agent_subagent_executor
     agent_subagent_container --> agent_subagent_memory_broker
     agent_subagent_container --> agent_subagent_autonomy_gate
@@ -2977,6 +3061,7 @@ flowchart LR
     agent_subagent_takeaway_build -.-> agent_utils
     agent_subagent_takeaway_catalog -.-> agent_utils
     agent_subagent_task_board -.-> agent_jsonl_history
+    agent_subagent_templates -.-> agent_lines
     agent_subagent_templates --> agent_subagent_role_templates
     agent_subagent_templates -.-> agent_audit_facade
     agent_subagent_templates -.-> agent_audit_facade
@@ -2987,6 +3072,7 @@ flowchart LR
     agent_subagent_toolset --> agent_subagent_sandbox
     agent_system_prompt_config --> agent_logging_utils
     agent_system_prompt_config -.-> agent_utils_singleton_manager
+    agent_system_prompt_manager --> agent_system_prompt_config
     agent_system_tools -.-> agent_tools_file_tools
     agent_system_tools -.-> agent_tools_workspace_tools
     agent_system_tools -.-> agent_tools_browser_tools
@@ -3109,6 +3195,7 @@ flowchart LR
     agent_tools -.-> agent_audit_facade
     agent_tools -.-> agent_lines_models
     agent_tools -.-> agent_self_healing_saga
+    agent_tools -.-> agent_inbound_readonly_guard
     agent_tools -.-> agent_tool_gate
     agent_tools -.-> agent_lines_models
     agent_tools -.-> agent_lines
@@ -3141,6 +3228,8 @@ flowchart LR
     agent_tools_code_tools -.-> agent_scheduling
     agent_tools_code_tools -.-> agent_tool_gate
     agent_tools_code_tools -.-> agent_tool_gate
+    agent_tools_collab_tools --> agent_tools
+    agent_tools_collab_tools -.-> agent_collab
     agent_tools_core_tools --> agent
     agent_tools_core_tools -.-> agent_system_tools
     agent_tools_core_tools -.-> agent_memory_topic_policy
@@ -3182,6 +3271,7 @@ flowchart LR
     agent_tools_fan_out_tools -.-> agent_subagent_assembly
     agent_tools_fan_out_tools -.-> agent_subagent_container
     agent_tools_fan_out_tools -.-> agent_subagent_lifecycle
+    agent_tools_fan_out_tools -.-> agent_lines
     agent_tools_fan_out_tools -.-> agent_observability_trace_v2
     agent_tools_fan_out_tools -.-> agent_subagent_local_inference
     agent_tools_fan_out_tools -.-> agent_monitoring_tracing
@@ -3256,6 +3346,7 @@ flowchart LR
     agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_tools --> agent
+    agent_tools_subagent_tools -.-> agent_subagent_default_tools
     agent_tools_subagent_tools -.-> agent_subagent_delegation
     agent_tools_subagent_tools -.-> agent_subagent_delegation
     agent_tools_subagent_tools -.-> agent_subagent_container
@@ -3388,9 +3479,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 857
-- 模块节点数: 740
-- 依赖边数: 2510
-- 跨层调用数: 1594
+- 扫描文件数: 885
+- 模块节点数: 762
+- 依赖边数: 2575
+- 跨层调用数: 1642
 - 违规调用数: 0
 - 动态 import 数: 1
