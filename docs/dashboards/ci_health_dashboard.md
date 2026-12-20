@@ -410,6 +410,7 @@
 | 2026-12-20 | `d44ac3b` | 100.0% (15/15) | 0 | 0 | 60.46 | — | 0 | ↑ | feat(ingestion): 批量多来源转化——URL 多行 / 商店多选 → 逐条预览 → 只落草稿 |
 | 2026-12-20 | `fc6ef90` | 100.0% (15/15) | 0 | 0 | 59.31 | — | 0 | ↑ | fix(test): 默认根测试别用带盘符的 C:/only——ubuntu 的 os.pathsep=':' 会把它拆开 |
 | 2026-12-20 | `d196271` | 100.0% (10/10) | 0 | 0 | 89.06 | — | 0 | ↑ | fix(ingestion): ClawHub 下载 URL 带 ownerHandle + 结果 id 带 owner——修真机批量里两条 URL 都 HTT |
+| 2026-12-20 | `c29dffa` | 100.0% (10/10) | 0 | 0 | 85.52 | — | 0 | ↑ | fix(ingestion): URL 预览 HTTP 500——display_name 局部 import os 遮蔽 + ClawHub 无后缀 zip  |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
