@@ -321,6 +321,53 @@ BEIJING_TZ = timezone(timedelta(hours=8))
 #: 高峰窗口（北京时间，左闭右开）：周一至周五 9:00-12:00 / 14:00-18:00
 PEAK_WINDOWS = ((9.0, 12.0), (14.0, 18.0))
 
+#: 中国法定节假日闭市表（2025–2027，国务院公布安排；与 DSH 插件 dsh-window-cost 内置表一致）
+#: 每项为闭区间 (起, 止)，按 YYYY-MM-DD 逐日展开。调休补班日不加入：DeepSeek 规则把周末
+#: 一律算空闲，与 DSH 同口径（见 dsh-window-cost/index.js：Adjusted weekend workdays are
+#: intentionally not added）。
+STATUTORY_HOLIDAY_RANGES = (
+    ("2025-01-01", "2025-01-01"), ("2025-01-28", "2025-02-04"),
+    ("2025-04-04", "2025-04-06"), ("2025-05-01", "2025-05-05"),
+    ("2025-05-31", "2025-06-02"), ("2025-10-01", "2025-10-08"),
+    ("2026-01-01", "2026-01-03"), ("2026-02-15", "2026-02-23"),
+    ("2026-04-04", "2026-04-06"), ("2026-05-01", "2026-05-05"),
+    ("2026-06-19", "2026-06-21"), ("2026-09-25", "2026-09-27"),
+    ("2026-10-01", "2026-10-07"),
+    ("2027-01-01", "2027-01-03"), ("2027-02-05", "2027-02-13"),
+    ("2027-04-03", "2027-04-05"), ("2027-05-01", "2027-05-05"),
+    ("2027-06-09", "2027-06-09"), ("2027-09-15", "2027-09-15"),
+    ("2027-10-01", "2027-10-07"),
+)
+
+
+def _expand_holiday_ranges(ranges: Sequence[Tuple[str, str]]) -> frozenset:
+    """把闭区间节假日表展开为 YYYY-MM-DD 集合（坏日期跳过，不阻断计价）。"""
+    days = set()
+    for start, end in ranges:
+        try:
+            cur = date.fromisoformat(str(start))
+            last = date.fromisoformat(str(end))
+        except (TypeError, ValueError):
+            continue
+        while cur <= last:
+            days.add(cur.isoformat())
+            cur += timedelta(days=1)
+    return frozenset(days)
+
+
+STATUTORY_HOLIDAYS = _expand_holiday_ranges(STATUTORY_HOLIDAY_RANGES)
+
+
+def is_statutory_holiday(day: Any) -> bool:
+    """该日（date/datetime/YYYY-MM-DD）是否在中国法定节假日闭市表内。"""
+    if isinstance(day, datetime):
+        day = day.date()
+    if isinstance(day, date):
+        key = day.isoformat()
+    else:
+        key = str(day or "").strip()[:10]
+    return key in STATUTORY_HOLIDAYS
+
 
 def cny_pricing_enabled() -> bool:
     """人民币计费是否启用（默认 True；非法值回落 True，口径不允许被坏配置静默改掉）"""
@@ -340,7 +387,9 @@ def pricing_period(ts: Any = None) -> Dict[str, Any]:
 
     ts 支持 epoch 秒、ISO 字符串（带/不带时区）、None=当前时刻。
     无法解析的时间戳**按高峰计**并标 basis="unparsed_peak" —— 宁可高估不低估；
-    **法定节假日离线不可知，一律按工作日计**（同样偏保守）。
+    周一至周五 9:00-12:00 / 14:00-18:00 为高峰；周末与 2025–2027 中国法定节假日
+    （STATUTORY_HOLIDAY_RANGES，与 DSH 插件 dsh-window-cost 内置表同源）全天空闲价。
+    表覆盖之外的日期按工作日窗口判定（与 DSH 的 isPeakAt 相同，不把节假日保守按高峰算）。
     """
     local: Optional[datetime] = None
     basis = "now"
@@ -367,9 +416,11 @@ def pricing_period(ts: Any = None) -> Dict[str, Any]:
     if local is None:
         return {"period": "peak", "basis": "unparsed_peak", "local": ""}
     hour = local.hour + local.minute / 60.0
-    is_peak = local.weekday() < 5 and any(a <= hour < b for a, b in PEAK_WINDOWS)
+    holiday = local.date().isoformat() in STATUTORY_HOLIDAYS
+    is_peak = (local.weekday() < 5 and not holiday
+               and any(a <= hour < b for a, b in PEAK_WINDOWS))
     return {"period": "peak" if is_peak else "offpeak", "basis": basis,
-            "local": local.isoformat(timespec="seconds")}
+            "local": local.isoformat(timespec="seconds"), "holiday": holiday}
 
 
 def _cny_price_table(model: str) -> Dict[str, Any]:

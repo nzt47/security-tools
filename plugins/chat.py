@@ -3058,16 +3058,20 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     #   每轮工具结果回传后检查一次：超阈值就把较早的 tool 结果折叠成占位，保留最近几 条。
     _in_turn_mode = "off"
     _in_turn_threshold = 0
+    _in_turn_trigger = 0
     try:
         from agent.context import in_turn_budget as _in_turn_budget
         _in_turn_mode = _in_turn_budget.mode()
         if _in_turn_mode != "off":
             _in_turn_threshold = _in_turn_budget.threshold_for(
-                _window_tokens, _stream_max_tokens)
+                _window_tokens, _stream_max_tokens)      # 折叠目标（L1）
+            _in_turn_trigger = _in_turn_budget.trigger_threshold_for(
+                _window_tokens, _stream_max_tokens)      # 触发线（L2，缓存友好）
     except Exception as _itb_setup_e:  # noqa: BLE001 预算不可用 ⇒ 保持旧行为
         logger.debug("[workbench][SSE] 轮内预算初始化跳过: %s", _itb_setup_e)
         _in_turn_mode = "off"
         _in_turn_threshold = 0
+        _in_turn_trigger = 0
     try:
         for round_idx in range(max_tool_rounds + 1):
             # 墙钟预算到点：不再开新一轮工具，直接转入收束（_last_round_had_tools=True）
@@ -3323,6 +3327,7 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
                         _folded_msgs, _itb_info = _in_turn_budget.fold_tool_results(
                             loop_messages, base_tokens=_overhead,
                             threshold_tokens=_in_turn_threshold,
+                            trigger_tokens=_in_turn_trigger,
                             keep_recent_n=_in_turn_budget.keep_recent(),
                             mode=_in_turn_mode)
                         _itb_n = int(_itb_info.get("folded") or 0)
@@ -3332,22 +3337,24 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
                         if _itb_n or (_in_turn_mode == "shadow" and _itb_would):
                             logger.info(
                                 "[workbench][SSE] 轮内工具预算 %s: 第 %d 轮折叠 %d 条"
-                                "（would=%d），估算 %d -> %d token（L1=%d，保留最近 %d 条）",
+                                "（would=%d），估算 %d -> %d token（触发 L2=%d，目标 L1=%d，保留最近 %d 条）",
                                 _in_turn_mode, round_idx, _itb_n, _itb_would,
                                 int(_itb_info.get("estimated_before") or 0),
                                 int(_itb_info.get("estimated_after") or 0),
+                                int(_itb_info.get("trigger_tokens") or _in_turn_trigger),
                                 _in_turn_threshold, int(_itb_info.get("keep_recent") or 0))
                             yield _sse({
                                 "type": "thinking", "id": "in-turn-budget",
                                 "title": ("轮内工具结果折叠" if _in_turn_mode == "on"
                                           else "轮内工具结果预算（shadow）"),
-                                "detail": ("第 %d 轮：估算 %d token 超 L1=%d，%s %d 条较早工具结果"
-                                           "（保留最近 %d 条）" % (
+                                "detail": ("第 %d 轮：估算 %d token 超 L2 触发线=%d，%s %d 条较早工具结果"
+                                           "（折到 ≤ L1=%d，保留最近 %d 条）" % (
                                                round_idx,
                                                int(_itb_info.get("estimated_before") or 0),
-                                               _in_turn_threshold,
+                                               int(_itb_info.get("trigger_tokens") or _in_turn_trigger),
                                                "折叠" if _in_turn_mode == "on" else "计划折叠",
                                                (_itb_n if _in_turn_mode == "on" else _itb_would),
+                                               _in_turn_threshold,
                                                int(_itb_info.get("keep_recent") or 0))),
                                 "status": "done"})
                     except Exception as _itb_e:  # noqa: BLE001 预算失败不得打断对话

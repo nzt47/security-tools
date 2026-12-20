@@ -796,7 +796,7 @@ export function ContextManagerBar() {
   const costTooltip = [
     costWindow?.reason === 'compaction' && costWindow?.since_at
       ? `本窗口 = 自 ${String(costWindow.since_at).replace('T', ' ')} 那次压缩以来`
-      : '本窗口 = 本会话开始（进程内还没有压缩记录；重启后压缩记录会清空）',
+      : '本窗口 = 本会话开始（还没有压缩记录）',
     costWindow?.calls != null ? `窗口内 LLM 调用 ${costWindow.calls} 次` : '',
     costKnown ? `口径：${costBasisText}` : '口径：还没有可用的费用读数',
     llmHasData && llm?.cost_cents != null
@@ -1036,7 +1036,7 @@ export function ContextManagerBar() {
               {/* ── DeepSeek Harness 同构读数（2026-10-14）──────────────────────
                   三组：会话统计 / Token 用量 / 上下文已用。取数口径：
                     · 会话统计   ← status.session_stats（后端流式主循环每轮实测累计）
-                    · Token 用量 ← /api/llm-monitor/stats（前缀缓存命中/未命中/输出）
+                    · Token 用量 ← /api/llm-monitor/stats（持久会话日志投影：前缀缓存命中/未命中/输出；重开/重启可重算）
                     · 上下文已用 ← status.context_breakdown（最近一轮装配明细）
                   任一项取不到就显示 —，**不拿占位数字冒充**（本仓纪律）。 */}
 

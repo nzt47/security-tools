@@ -229,6 +229,13 @@ class LLMMonitor:
             self.restored_from_disk = restored > 0
             if restored:
                 logger.info("LLM 监控：已回填上次会话最近 %d 条通信记录", restored)
+                # 2026-12-21：把回填到的历史交互补写进会话 usage 日志（幂等），
+                # 升级后旧会话的上下文监视器读数也能由日志投影重算。
+                try:
+                    from agent import session_usage as _session_usage
+                    _session_usage.import_interactions(self._records)
+                except Exception as _su_err:  # noqa: BLE001 回填旁路失败不影响启动
+                    logger.debug("历史 usage 回填会话日志失败: %s", _su_err)
             return self.restored_from_disk
         except Exception as e:  # noqa: BLE001 回填失败不影响监控主流程
             logger.debug("LLM 监控记录回填失败: %s", e)
@@ -325,6 +332,13 @@ class LLMMonitor:
             self._records.append(interaction)
             if len(self._records) > self._max:
                 self._records.pop(0)
+
+        # 会话级 usage 日志（2026-12-21）：完整 append-only 投影源（重开/历史/重启可重算）
+        try:
+            from agent import session_usage as _session_usage
+            _session_usage.append_interaction(interaction)
+        except Exception as _su_err:  # noqa: BLE001 usage 落盘失败不得阻断 LLM 主链路
+            logger.debug("会话 usage 落盘失败: %s", _su_err)
 
         # 会话持久化：每条通信即写盘（服务被关闭/崩溃后重开仍能回看最后一条）
         # 节流：两次写盘间隔不足 PERSIST_MIN_INTERVAL_S 时跳过（避免每次调用都
@@ -449,156 +463,35 @@ class LLMMonitor:
     def get_stats(self, session_id: str = "", since_ts: float = 0.0) -> dict:
         """汇总统计（含 tok/s 与前缀缓存命中）；session_id 非空时**只算该会话**。
 
-        since_ts > 0 ⇒ 再按时间过滤（2026-12-13：上下文监视器要显示"本窗口花了多少钱"，
-        窗口 = 自上次压缩以来；调用方传入压缩时刻，这里只做过滤与同一套成本重算）。
-
-        【2026-10-13 新增】会话上下文面板要对齐 DeepSeek Harness 的读数
-        （tok/s、缓存命中、总 tokens），故在既有键之上**只增不改**。
-        【2026-11-29】加会话维度：面板的「Token 用量 / 输出速度」原先读的是**全局**监控，
-          切到别的会话后数字不动 —— 与「上下文已用」摆在一起会被误读成本会话的。
-          记录本身带 session_id（见 LlmRecord），这里只做过滤；不传 = 保持全局（旧行为）。
+        【2026-12-21 · 对齐 DSH session projection】会话维度优先从**持久 usage 日志投影**
+        （data/sessions/<sid>/llm_usage.jsonl，完整事件折叠，重开旧会话/翻历史/重启后仍可
+        重算）；日志不存在/无有效事件时才回退进程内环形缓冲（旧行为，测试/兼容）。
+        since_ts > 0 ⇒ 再按时间过滤（上下文监视器「本窗口花了多少钱」= 自上次压缩以来）。
+        统计口径（token/缓存/速度/费用）只有一份实现：agent.session_usage.compute_usage_stats。
         """
+        sid = str(session_id or "").strip()
+        try:
+            from agent import session_usage as _session_usage
+        except Exception:  # noqa: BLE001 投影模块不可用 ⇒ 保持旧的内存环路径
+            _session_usage = None
+        if sid and _session_usage is not None:
+            try:
+                projected = _session_usage.session_stats(sid, since_ts=since_ts)
+                if projected is not None:
+                    return projected
+            except Exception as e:  # noqa: BLE001 投影失败回落内存环（不阻断面板）
+                logger.debug("会话 usage 日志投影失败，回落内存环: %s", e)
         with self._lock:
             records = list(self._records)
-            if session_id:
-                records = [r for r in records if getattr(r, "session_id", "") == session_id]
-            if since_ts and float(since_ts) > 0:
-                # 窗口口径：只算这个时刻之后的调用（含边界）。取不到时间戳的记录按 0 处理 ⇒ 不计入窗口。
-                records = [r for r in records
-                           if float(getattr(r, "timestamp", 0.0) or 0.0) >= float(since_ts)]
-            total = len(records)
-            if total == 0:
-                # 【2026-11-29】零样本分支补齐 total_tokens / estimated_cost_usd：
-                #   与有样本时的键集一致，否则"切到没有记录的会话"会缺键而不是 0。
-                return {"total": 0, "total_request_tokens": 0,
-                        "total_response_tokens": 0, "total_tokens": 0,
-                        "total_cost_estimate": 0, "estimated_cost_usd": 0.0,
-                        "estimated_cost": 0.0, "cost_cents": 0.0,
-                        "cost_by_currency": {},
-                        "cost_basis": "none", "cost_currency": "",
-                        "avg_duration_ms": 0, "total_duration_ms": 0, "by_source": {},
-                        "tok_per_s": 0.0, "cache_hit_tokens": 0,
-                        "cache_miss_tokens": 0, "cache_reported_calls": 0,
-                        "cache_hit_ratio": None}
-
-            # 【2026-12-12】token 与费用必须同源：有 usage 真值就一律用真值。
-            #   此前这里只吃本地估算（request_tokens），与台账/usage 各说一套；
-            #   面板数字还会随环形缓冲轮转而变化（同一会话 0.62 USD → 0.088 USD）。
-            usage_records = [r for r in records if getattr(r, "usage_available", False)]
-            has_usage = bool(usage_records)
-            if has_usage:
-                total_req_tok = sum(int(getattr(r, "usage_prompt_tokens", 0) or 0) for r in records)
-                total_res_tok = sum(int(getattr(r, "usage_completion_tokens", 0) or 0) for r in records)
-            else:
-                total_req_tok = sum(r.request_tokens for r in records)
-                total_res_tok = sum(r.response_tokens for r in records)
-            total_dur_ms = sum(r.duration_ms for r in records)
-            avg_dur = total_dur_ms / total
-
-            # 生成吞吐：输出 token / 总耗时（records 的 duration_ms 是每次调用耗时）
-            tok_per_s = (round(total_res_tok / (total_dur_ms / 1000), 1)
-                         if total_dur_ms > 0 else 0.0)
-            # 前缀缓存命中：只统计 API **明确上报过**缓存字段的调用（cache_reported），
-            # 否则"没上报"会被错算成"未命中"而拉低命中率（口径见 extract_usage）。
-            cache_hit_tokens = sum(int(getattr(r, "prompt_cache_hit_tokens", 0) or 0)
-                                   for r in records)
-            cache_miss_tokens = sum(int(getattr(r, "prompt_cache_miss_tokens", 0) or 0)
-                                    for r in records)
-            cache_reported_calls = sum(
-                1 for r in records if getattr(r, "cache_reported", False))
-            cache_total = cache_hit_tokens + cache_miss_tokens
-            cache_hit_ratio = (round(cache_hit_tokens / cache_total, 4)
-                               if cache_total > 0 else None)
-
-            by_source = {}
-            for r in records:
-                s = r.source or "unknown"
-                by_source.setdefault(s, {"count": 0, "req_tokens": 0, "res_tokens": 0})
-                by_source[s]["count"] += 1
-                by_source[s]["req_tokens"] += r.request_tokens
-                by_source[s]["res_tokens"] += r.response_tokens
-
-            # 费用：有 usage 时按**实际模型价目**逐条重算（agent.observability.utc.normalize_cost，
-            #   缓存命中/未命中分档，与事件台账同一套价目与算法）；无 usage 的记录才回落
-            #   "估算 token × 占位价"。此前这里用 usage_cost_usd，而它来自 prometheus 的
-            #   全局占位价（0.15/0.60 每 M，不区分模型）⇒ 面板与台账又是两个价。
-            #   【2026-12-12 二修】DeepSeek 改用**官方人民币价目**（高峰/空闲两档），
-            #   费用按币种分桶累计：USD 与 CNY 的「分」不是同一种分，**不混加**；
-            #   主币种只作展示默认值（取金额最大者）。
-            cost_by_currency: Dict[str, Dict[str, float]] = {}
-            cost_basis = "usage" if has_usage else "estimate"
-            try:
-                from agent.observability import utc as _utc_cost
-            except Exception:  # noqa: BLE001 成本层不可用 → 走估算
-                _utc_cost = None
-            for _r in records:
-                _usage = bool(getattr(_r, "usage_available", False))
-                _req = int((getattr(_r, "usage_prompt_tokens", 0) if _usage
-                            else getattr(_r, "request_tokens", 0)) or 0)
-                _res = int((getattr(_r, "usage_completion_tokens", 0) if _usage
-                            else getattr(_r, "response_tokens", 0)) or 0)
-                _hit = int(getattr(_r, "prompt_cache_hit_tokens", 0) or 0) if _usage else 0
-                _miss = int(getattr(_r, "prompt_cache_miss_tokens", 0) or 0) if _usage else 0
-                _model = str(getattr(_r, "model", "") or "")
-                _ts = float(getattr(_r, "timestamp", 0.0) or 0.0)
-                _cur, _cents = "", None
-                if _utc_cost is not None:
-                    try:
-                        _bill = _utc_cost.bill_cost(
-                            _model, tokens_in=_req, tokens_out=_res,
-                            cache_hit=bool(getattr(_r, "cache_hit", False)),
-                            prompt_cache_hit_tokens=_hit,
-                            prompt_cache_miss_tokens=_miss,
-                            ts=_ts if _ts > 0 else None)
-                        _cur = str(_bill.get("currency") or "USD")
-                        _cents = float(_bill.get("cost_cents") or 0.0)
-                    except Exception:  # noqa: BLE001 单条重算失败 → 该条走估算
-                        _cents = None
-                if _cents is None:
-                    # 兜底占位价（仅当成本层不可用时；不冒充模型真实价）
-                    _cur = "USD"
-                    _cents = (_req * 0.15 + _res * 0.60) / 1_000_000 * 100.0
-                    if _usage:
-                        cost_basis = "usage+estimate"
-                _bucket = cost_by_currency.setdefault(
-                    _cur, {"cost_cents": 0.0, "calls": 0})
-                _bucket["cost_cents"] += _cents
-                _bucket["calls"] += 1
-
-            primary_currency = ""
-            if cost_by_currency:
-                primary_currency = max(
-                    cost_by_currency.items(),
-                    key=lambda _kv: _kv[1]["cost_cents"])[0]
-            primary_cents = (cost_by_currency.get(primary_currency, {})
-                             .get("cost_cents", 0.0)) if primary_currency else 0.0
-            return {
-                "total": total,
-                "total_request_tokens": total_req_tok,
-                "total_response_tokens": total_res_tok,
-                "total_tokens": total_req_tok + total_res_tok,
-                "avg_duration_ms": round(avg_dur, 1),
-                # 【2026-10-14 对齐 DSH】会话统计的「模型用时」= 全部 LLM 调用耗时之和
-                # （此前只有 avg，面板拿不到总量）。
-                "total_duration_ms": round(total_dur_ms, 1),
-                # 兼容旧键：USD 账单（人民币计费下为 0，仅 USD 模型才有值）
-                "estimated_cost_usd": round(
-                    cost_by_currency.get("USD", {}).get("cost_cents", 0.0) / 100.0, 6),
-                "estimated_cost": round(primary_cents / 100.0, 6),
-                "cost_cents": round(primary_cents, 6),
-                "cost_currency": primary_currency or "",
-                "cost_by_currency": {
-                    _k: {"cost_cents": round(_v["cost_cents"], 6),
-                         "calls": int(_v["calls"])}
-                    for _k, _v in sorted(cost_by_currency.items())},
-                "cost_basis": cost_basis,
-                "by_source": by_source,
-                "tok_per_s": tok_per_s,
-                "cache_hit_tokens": cache_hit_tokens,
-                "cache_miss_tokens": cache_miss_tokens,
-                "cache_reported_calls": cache_reported_calls,
-                "cache_hit_ratio": cache_hit_ratio,
-            }
+        if sid:
+            records = [r for r in records if getattr(r, "session_id", "") == sid]
+        if _session_usage is not None:
+            return _session_usage.compute_usage_stats(records, since_ts=since_ts)
+        # 投影模块缺失时的极简兜底（字段与零样本分支一致；不应在正常部署走到）
+        return {"total": len(records), "total_tokens": 0, "cost_basis": "none",
+                "cost_cents": 0.0, "cost_currency": "", "tok_per_s": 0.0,
+                "cache_hit_ratio": None, "by_source": {},
+                "total_duration_ms": 0, "avg_duration_ms": 0}
 
     # ── Token 估算 ──
 
@@ -1404,19 +1297,30 @@ atexit.register(persist_session_last)
 def last_compaction_ts(session_id: str) -> float:
     """本会话最近一次**成功**压缩的时刻；没有记录 ⇒ 0.0（= 窗口从会话开始算）。
 
-    【为什么要单独一个函数】"本窗口花了多少钱"的窗口起点就是这个时刻；
-    它来自进程内事件环（agent/context/compaction_log，重启即空）——
-    重启后返回 0，调用方据此退回"整个会话"口径，**不冒充压缩后的窗口**。
+    2026-12-21：进程内事件环（agent/context/compaction_log）重启即空 ⇒ 先查它，取不到再读
+    持久事件 data/maintenance/context_compaction_events.jsonl（按会话 + ok=True + 取最新 at）。
+    两处都没有才返回 0（不冒充压缩后的窗口）。
     """
     sid = str(session_id or "").strip()
     if not sid:
         return 0.0
+    latest = 0.0
     try:
         from agent.context import compaction_log
-        latest = 0.0
         for ev in compaction_log.recent(sid, limit=100):
             if ev.get("ok"):
                 latest = max(latest, float(ev.get("ts") or 0.0))
+    except Exception:  # noqa: BLE001 事件环不可用继续看持久事件
+        latest = 0.0
+    if latest > 0:
         return latest
-    except Exception:  # noqa: BLE001 取不到压缩记录 ⇒ 按"没有窗口基线"处理
+    try:
+        from agent.context import compaction_metrics
+        for ev in compaction_metrics.read_events():
+            if str(ev.get("session_id") or "") != sid:
+                continue
+            if ev.get("ok"):
+                latest = max(latest, float(ev.get("at") or 0.0))
+    except Exception:  # noqa: BLE001 持久事件读不到 ⇒ 按"没有窗口基线"处理
         return 0.0
+    return latest

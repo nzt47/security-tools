@@ -88,12 +88,29 @@ def estimate_request_tokens(messages: Sequence[Any], base_tokens: Any = 0) -> in
 
 
 def threshold_for(window_tokens: Any, max_output_tokens: Any = 16384) -> int:
-    """轮内阈值 = window_policy 的 L1（静态推导，与上下文策略同一套减法阈值）。"""
+    """折叠**目标**线 = window_policy 的 L1（静态推导，与上下文策略同一套减法阈值）。"""
     try:
         from agent.context.window_policy import derive_policy
         policy = derive_policy(window_tokens, max_output_tokens)
         return int(policy.get("l1") or 0) if policy.get("valid") else 0
     except Exception:  # noqa: BLE001 策略不可用 ⇒ 不启用（保持旧行为）
+        return 0
+
+
+def trigger_threshold_for(window_tokens: Any, max_output_tokens: Any = 16384) -> int:
+    """折叠**触发**线 = window_policy 的 L2（2026-12-21，cache-friendly，对齐 DSH 修剪器）。
+
+    【为什么不再到 L1 就折】折叠会把较早 tool 结果原地改写为占位文本 ⇒ 从第一个被改写的
+    token 起前缀缓存全部失效（DSH 的 tool-result-pruner 同样承认这一点，所以它只在压缩
+    **压力**触发时修剪，而不是每次轻压力都改）。云枢旧实现每轮都按 L1 触发、且"折到刚回
+    L1 内"，一个长工具轮里会连续多次改写前缀 → 实测缓存命中从 ~99% 掉到 ~35%。
+    现在：到 L2（重压缩压力线）才触发，一次折到 L1 以下（留出 L2−L1 的缓存稳定余量）。
+    """
+    try:
+        from agent.context.window_policy import derive_policy
+        policy = derive_policy(window_tokens, max_output_tokens)
+        return int(policy.get("l2") or 0) if policy.get("valid") else 0
+    except Exception:  # noqa: BLE001 策略不可用 ⇒ 不启用
         return 0
 
 
@@ -109,15 +126,18 @@ def fold_tool_results(
     threshold_tokens: Any = 0,
     keep_recent_n: Optional[int] = None,
     mode: str = "on",
+    trigger_tokens: Optional[Any] = None,
 ) -> Tuple[List[Any], Dict[str, Any]]:
-    """超阈值时把较早的 tool 结果折叠为占位（纯函数，不修改入参）。
+    """超触发线时把较早的 tool 结果折叠为占位（纯函数，不修改入参）。
 
     Args:
         messages: loop_messages（assistant(tool_calls) + tool 结果等）。
         base_tokens: 固定开销估算（系统提示 + 工具 schema）。
-        threshold_tokens: 触发阈值（L1）。<=0 视为不启用。
+        threshold_tokens: 折叠**目标**线（L1）；折到估算 ≤ 此值即停。<=0 视为不启用。
         keep_recent_n: 保留最近 N 条工具结果；缺省读 env / 默认 4。
         mode: on = 返回折叠后的列表；shadow = 返回原列表但 info 给出投影。
+        trigger_tokens: 折叠**触发**线（L2）；缺省等于 threshold_tokens（旧行为）。
+            估算 ≤ 触发线时原样返回，即使已高于目标线。
 
     Returns:
         (新列表, info)。info 字段：mode / threshold_tokens / keep_recent /
@@ -127,6 +147,7 @@ def fold_tool_results(
     info: Dict[str, Any] = {
         "mode": mode,
         "threshold_tokens": 0,
+        "trigger_tokens": 0,
         "keep_recent": DEFAULT_KEEP_RECENT,
         "estimated_before": estimate_request_tokens(src, base_tokens),
         "estimated_after": estimate_request_tokens(src, base_tokens),
@@ -140,6 +161,11 @@ def fold_tool_results(
         threshold = 0
     info["threshold_tokens"] = threshold
     try:
+        trigger = int(trigger_tokens) if trigger_tokens is not None else threshold
+    except (TypeError, ValueError):
+        trigger = threshold
+    info["trigger_tokens"] = trigger
+    try:
         k = int(keep_recent_n) if keep_recent_n is not None else keep_recent()
     except (TypeError, ValueError):
         k = DEFAULT_KEEP_RECENT
@@ -151,7 +177,7 @@ def fold_tool_results(
     if threshold <= 0 or mode == "off":
         return src, info
     before = info["estimated_before"]
-    if before <= threshold:
+    if before <= trigger:
         return src, info
     # 候选：除最近 k 条之外的所有 tool 消息，从最早开始折叠，直到回到阈值内。
     candidates = tool_indexes[:-k] if k else tool_indexes
@@ -195,6 +221,7 @@ def describe(window_tokens: Any, max_output_tokens: Any = 16384) -> Dict[str, An
         "mode": mode(),
         "keep_recent": keep_recent(),
         "threshold_l1": threshold_for(window_tokens, max_output_tokens),
+        "trigger_l2": trigger_threshold_for(window_tokens, max_output_tokens),
     }
 
 

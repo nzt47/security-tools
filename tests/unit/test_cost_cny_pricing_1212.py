@@ -57,6 +57,25 @@ class TestPricingPeriod:
     def test_周末全天空闲(self):
         assert U.pricing_period("2026-12-19T10:00:00+08:00")["period"] == "offpeak"
 
+    def test_法定节假日按DSH表全天空闲(self):
+        """2025–2027 中国法定节假日表（与 DSH dsh-window-cost 内置表一致）⇒ 全天空闲。"""
+        for ts in ("2026-01-01T10:00:00+08:00",
+                   "2026-02-17T10:00:00+08:00",   # 春节 2026-02-15..02-23
+                   "2026-04-06T15:00:00+08:00",
+                   "2026-05-04T10:00:00+08:00",
+                   "2026-06-19T10:00:00+08:00",
+                   "2026-09-25T10:00:00+08:00",
+                   "2026-10-01T10:00:00+08:00"):
+            p = U.pricing_period(ts)
+            assert p["period"] == "offpeak", ts
+            assert p["holiday"] is True, ts
+        # 表覆盖 2025 与 2027 两端
+        assert U.pricing_period("2025-01-28T09:00:00+08:00")["period"] == "offpeak"
+        assert U.pricing_period("2027-10-07T17:59:00+08:00")["period"] == "offpeak"
+        # 普通工作日仍高峰，节后第一天恢复高峰，非节假日 holiday=False
+        assert U.pricing_period("2026-10-08T10:00:00+08:00")["period"] == "peak"
+        assert U.pricing_period("2026-12-14T10:00:00+08:00")["holiday"] is False
+
     def test_UTC时间戳先换算到北京时间(self):
         # 02:00Z = 10:00 北京（周一）⇒ 高峰；10:00Z = 18:00 北京 ⇒ 空闲
         assert U.pricing_period("2026-12-14T02:00:00Z")["period"] == "peak"
@@ -85,6 +104,13 @@ class TestBillCost:
         p = U.bill_cost("deepseek-flash", tokens_in=1000, tokens_out=100, ts=PEAK)
         o = U.bill_cost("deepseek-flash", tokens_in=1000, tokens_out=100, ts=OFFPEAK)
         assert p["cost_cents"] == pytest.approx(o["cost_cents"] * 2)
+
+    def test_节假日高峰时段按空闲价计费(self):
+        b = U.bill_cost("deepseek-flash", tokens_in=1000, tokens_out=100,
+                        ts="2026-10-01T10:00:00+08:00")
+        o = U.bill_cost("deepseek-flash", tokens_in=1000, tokens_out=100, ts=OFFPEAK)
+        assert b["pricing_period"] == "offpeak"
+        assert b["cost_cents"] == pytest.approx(o["cost_cents"])
 
     def test_命中按官方命中价而不是十分之一近似(self):
         b = U.bill_cost("deepseek-flash", tokens_in=10000, tokens_out=0,

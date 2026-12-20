@@ -60,6 +60,13 @@ class TestModeAndSetting:
         assert itb.threshold_for(65536, 16384) == policy["l1"]
         assert itb.threshold_for(0, 16384) == 0
 
+    def test_触发线复用_window_policy_的_l2(self):
+        """2026-12-21 cache-friendly：折叠触发线抬到 L2（压力触发），目标仍是 L1。"""
+        policy = derive_policy(65536, 16384)
+        assert itb.trigger_threshold_for(65536, 16384) == policy["l2"]
+        assert itb.trigger_threshold_for(0, 16384) == 0
+        assert itb.trigger_threshold_for(16384, 4096) > itb.threshold_for(16384, 4096)
+
 
 class TestFold:
     def test_未超阈值不改任何消息(self):
@@ -110,6 +117,28 @@ class TestFold:
         threshold = before - saved  # 折 1 条即可回到阈值内
         out, info = itb.fold_tool_results(
             msgs, base_tokens=0, threshold_tokens=threshold, keep_recent_n=0)
+        assert info["folded"] == 1
+        assert info["estimated_after"] <= threshold
+
+    def test_未到触发线_即使高于目标线也不折(self):
+        """触发线（L2）与目标线（L1）分离：介于两者之间不改前缀（缓存不失效）。"""
+        msgs = _messages(6, size=3000)
+        before = itb.estimate_request_tokens(msgs, 0)
+        out, info = itb.fold_tool_results(
+            msgs, base_tokens=0, threshold_tokens=1, trigger_tokens=before + 1,
+            keep_recent_n=1)
+        assert out == msgs and info["folded"] == 0
+        assert info["trigger_tokens"] == before + 1
+
+    def test_超触发线才折到目标线(self):
+        msgs = _messages(6, size=3000)
+        before = itb.estimate_request_tokens(msgs, 0)
+        folded_once = itb.placeholder_for(3000)
+        saved = itb.estimate_tokens("数据0-" + "x" * 3000) - itb.estimate_tokens(folded_once)
+        threshold = before - saved
+        out, info = itb.fold_tool_results(
+            msgs, base_tokens=0, threshold_tokens=threshold, trigger_tokens=before - 1,
+            keep_recent_n=0)
         assert info["folded"] == 1
         assert info["estimated_after"] <= threshold
 
@@ -190,7 +219,7 @@ class _MultiToolLLM:
             yield "收束完成"
 
 
-def _events(monkeypatch, mode: str, *, keep_recent: int = 4):
+def _events(monkeypatch, mode: str, *, keep_recent: int = 4, window: int = 16384):
     import memory.llm_service as llm_module
     import plugins.chat as chat_module
     _MultiToolLLM.instances = []
@@ -202,7 +231,7 @@ def _events(monkeypatch, mode: str, *, keep_recent: int = 4):
     monkeypatch.setenv("LLM_MODEL", "deepseek-v4-flash")
     monkeypatch.setenv(itb.MODE_ENV, mode)
     monkeypatch.setenv(itb.KEEP_RECENT_ENV, str(keep_recent))
-    _install_app_server(monkeypatch, window=16384)
+    _install_app_server(monkeypatch, window=window)
     out = []
     for block in chat_module._workbench_real_stream("帮我查一下", "sess-itb"):
         payload = block[len("data:"):].strip()
@@ -212,22 +241,31 @@ def _events(monkeypatch, mode: str, *, keep_recent: int = 4):
 
 
 class TestWorkbenchLoopWiring:
-    def test_on_超阈值_旧工具结果在下一轮前被折叠(self, monkeypatch):
-        llm, events = _events(monkeypatch, "on", keep_recent=4)
+    def test_on_超L2触发线_旧工具结果在下一轮前被折叠(self, monkeypatch):
+        # W=8192 时 L2≈4097：6 轮工具结果足以越过触发线（W=65536 实测 L2≈43909，更不易频繁改写）
+        llm, events = _events(monkeypatch, "on", keep_recent=4, window=8192)
         assert len(llm.seen_calls) == TOOL_ROUNDS + 1
         last = llm.seen_calls[-1]
         tool_contents = [m.get("content", "") for m in last if m.get("role") == "tool"]
         assert len(tool_contents) == TOOL_ROUNDS
         folded = [c for c in tool_contents if c.startswith(itb.PLACEHOLDER_PREFIX)]
         raw = [c for c in tool_contents if c.startswith("结果")]
-        assert len(folded) >= 1, "超过 L1 后旧工具结果必须被折叠"
+        assert len(folded) >= 1, "超过 L2 后旧工具结果必须被折叠"
         assert len(raw) == 4, "最近 4 条工具结果必须保持原样"
         assert validate_tool_pairs(last) == []
         evt = [e for e in events if e.get("id") == "in-turn-budget"]
         assert evt and "折叠" in evt[0]["title"]
 
+    def test_L2以下保持原样_不为L1轻压力改写前缀(self, monkeypatch):
+        """cache-friendly：W=16384 下 6 轮工具结果 >L1(6144) 但 <L2(10240) ⇒ 不折叠、不改写入参。"""
+        llm, events = _events(monkeypatch, "on", keep_recent=4, window=16384)
+        last = llm.seen_calls[-1]
+        tool_contents = [m.get("content", "") for m in last if m.get("role") == "tool"]
+        assert all(c.startswith("结果") for c in tool_contents)
+        assert not [e for e in events if e.get("id") == "in-turn-budget"]
+
     def test_shadow_不折叠但外发判定事件(self, monkeypatch):
-        llm, events = _events(monkeypatch, "shadow", keep_recent=4)
+        llm, events = _events(monkeypatch, "shadow", keep_recent=4, window=8192)
         last = llm.seen_calls[-1]
         tool_contents = [m.get("content", "") for m in last if m.get("role") == "tool"]
         assert all(c.startswith("结果") for c in tool_contents), "shadow 不应改消息"
