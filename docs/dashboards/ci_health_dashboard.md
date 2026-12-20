@@ -409,6 +409,7 @@
 | 2026-12-19 | `a302f99` | 100.0% (15/15) | 0 | 0 | 85.06 | — | 0 | ↑ | fix(node-sandbox): CI—hidden_kwargs / 删动态 env 读（settings zero-gap）/ escape 用例改用真 |
 | 2026-12-20 | `d44ac3b` | 100.0% (15/15) | 0 | 0 | 60.46 | — | 0 | ↑ | feat(ingestion): 批量多来源转化——URL 多行 / 商店多选 → 逐条预览 → 只落草稿 |
 | 2026-12-20 | `fc6ef90` | 100.0% (15/15) | 0 | 0 | 59.31 | — | 0 | ↑ | fix(test): 默认根测试别用带盘符的 C:/only——ubuntu 的 os.pathsep=':' 会把它拆开 |
+| 2026-12-20 | `d196271` | 100.0% (10/10) | 0 | 0 | 89.06 | — | 0 | ↑ | fix(ingestion): ClawHub 下载 URL 带 ownerHandle + 结果 id 带 owner——修真机批量里两条 URL 都 HTT |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
