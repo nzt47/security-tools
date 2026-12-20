@@ -413,6 +413,7 @@
 | 2026-12-20 | `c29dffa` | 100.0% (10/10) | 0 | 0 | 85.52 | — | 0 | ↑ | fix(ingestion): URL 预览 HTTP 500——display_name 局部 import os 遮蔽 + ClawHub 无后缀 zip  |
 | 2026-12-20 | `23d7c6b` | 100.0% (10/10) | 0 | 0 | 74.29 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2026-12-20 | `313a0f7` | 100.0% (10/10) | 0 | 0 | 87.33 | — | 0 | ↑ | ui(skill-center): 取消「新建（手写）」（统一走能力获取）；低频维护收进「维护」菜单；手动分类下拉常显 |
+| 2026-12-20 | `58cd7f8` | 100.0% (10/10) | 0 | 0 | 59.18 | — | 0 | ↑ | feat(skills): 手动新建自定义分类名——分类下拉「＋ 新建自定义分类…」→ classes/move create:true |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
