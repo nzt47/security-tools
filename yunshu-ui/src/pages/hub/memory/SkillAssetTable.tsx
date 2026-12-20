@@ -5,15 +5,15 @@
  *   - 新建 / 外来安装 / 修改后，后端自动执行扩展评估（权限/攻击面/数据合规 +
  *     兼容性：原生冲突/操作重叠/资源竞争/交互冲突/重复建议）；本组件直接呈现
  *     评估结论（review verdict + 安全/质量/兼容分数 + findings）。
- *   - 动作：新建(手写)、外来安装(source)、评审-评估(assess)、批量审核、
- *     全量自动评审-评估(run-all)、启停、发布（发布门禁=PASSED）、删除。
+ *   - 动作：外来安装(source)、评审-评估(assess)、批量审核、全量自动评审-评估(run-all)、
+ *     启停、发布（发布门禁=PASSED）、删除。新建统一走「能力获取 → 粘贴文本」。
  * 说明：与上方「运行时注入启停」表互补——这里是资产库（skills-mgmt 数据），
  * 通过（发布+启用）的资产会进入运行时能力集（上下文注入层消费）。
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ChevronDown, ChevronRight, Copy, Download, FilePlus, Filter, Folder, Lightbulb, Loader2, Layers, Plus,
-  RefreshCw, Rocket, ScrollText, ShieldCheck, Trash2, X, Zap,
+  ChevronDown, ChevronRight, Copy, Download, FilePlus, Filter, Folder, Lightbulb, Loader2, Layers,
+  RefreshCw, Rocket, ScrollText, ShieldCheck, Trash2, Wrench, X, Zap,
 } from 'lucide-react'
 import { Button, CallabilityBadge, Checkbox, hubGet, hubPost, Input, Notice, RowButton, Select, Switch, Textarea } from '../components/ui'
 import { authHeader, getApiToken } from '../../../lib/apiToken'
@@ -46,7 +46,6 @@ import {
   SKILLS_MGMT_CLASSES,
   SKILLS_MGMT_CLASSES_MOVE,
   SKILLS_MGMT_CLASSES_RUN_AUTO,
-  SKILLS_MGMT_CREATE_MANUAL,
   SKILLS_MGMT_REVIEW_AUDIT,
   SKILLS_MGMT_REVIEW_BATCH,
   SKILLS_MGMT_USAGE_STATS,
@@ -163,7 +162,6 @@ export default function SkillAssessManager() {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
-  const [createOpen, setCreateOpen] = useState(false)
   const [publishTarget, setPublishTarget] = useState<SkillItem | null>(null)
   const [adviceTarget, setAdviceTarget] = useState<SkillItem | null>(null)
   const [versionsTarget, setVersionsTarget] = useState<SkillItem | null>(null)
@@ -441,6 +439,8 @@ export default function SkillAssessManager() {
       setMsg(`分类视图加载失败：${e instanceof Error ? e.message : String(e)}`)
     }
   }, [])
+  // 2026-12-20：手动分类要随时可用（原先只有点「按分类折叠」才加载 classView → 行内分类下拉看不见）。
+  useEffect(() => { void loadClasses() }, [loadClasses])
   const toggleGrouped = () => {
     const next = !grouped
     setGrouped(next)
@@ -553,12 +553,10 @@ export default function SkillAssessManager() {
   const renderAssetRow = (it: SkillItem) => {
     const rv = it.review
     const open = !!expanded[it.id]
-    let cur = ''
-    if (grouped) {
-      cur = '未分类'
-      for (const g of classView ?? []) {
-        if ((g.skills ?? []).some((s) => s?.id === it.id)) { cur = g.name; break }
-      }
+    // 2026-12-20：手动分类下拉不分视图 —— 不用先点「按分类折叠」也能改分类。
+    let cur = '未分类'
+    for (const g of classView ?? []) {
+      if ((g.skills ?? []).some((s) => s?.id === it.id)) { cur = g.name; break }
     }
     return (
       <Fragment key={it.id}>
@@ -693,7 +691,7 @@ export default function SkillAssessManager() {
               <></>
             ) : (
               <>
-                {grouped && classOptions.length > 0 && (
+                {classOptions.length > 0 && (
                   <Select
                     size="xs"
                     className="max-w-30"
@@ -843,33 +841,10 @@ export default function SkillAssessManager() {
           title="运行时条数来自 /api/skills，资产条数来自 /api/skills-mgmt；两者差集即「仅运行时·无资产记录」">
           运行时 {counts.runtime} · 资产 {counts.assets} · 仅运行时 {runtimeOnlyCount}
         </span>
-        <div className="ml-auto flex flex-wrap gap-1.5">
-          {/* 【2026-11-05 IA】「新建技能（手写）」降级为次要入口：常规路径是
-              「能力获取 → 直通」（文本 → 草稿 → 队列）或对话里让模型起草；
-              手写只给「就要一条空白技能」的场景，所以样式从主色降到中性色。 */}
-          <Button type="button" variant="default" size="xs" onClick={() => setCreateOpen(true)}
-            hint="手写一条空白技能（少用）：批量/外来内容请走「能力获取 → 直通」，登记与启用走「能力获取 → 转化评审」">
-            <Plus size={12} /> 新建（手写）
-          </Button>
-          <Button type="button" variant="accent" size="xs" onClick={() => void runAll()} disabled={busy !== ''}>
-            {busy === '全量自动评审-评估' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
-            全量自动评审-评估
-          </Button>
-          <Button type="button" variant="default" size="xs" onClick={() => setConflictOpen(true)} disabled={busy !== ''}
-            title="把「交互抢占冲突 / 原生重叠无增量」两句提示变成可预览、可回滚的停用动作（只停用，不删除；有使用记录的一律保持）">
-            <ShieldCheck size={12} /> 自动处置冲突
-          </Button>
-          <Button type="button" variant="default" size="xs" onClick={() => void batchReview()} disabled={busy !== ''}>
-            批量审核
-          </Button>
-          {runtimeOnlyCount > 0 && (
-            // 【2026-11-17】原 violet 描边（第 6 种强调色）→ 收口到 accent（主色描边）
-            <Button type="button" variant="accent" size="xs"
-              onClick={() => void openBackfill()} disabled={busy !== ''}
-              title="把只存在于文件轨（data/skills_repo/<id>/skill.md）的技能补登记为资产行：只补主轨登记、不写文件、不发布；登记后自动做咨询性评估">
-              <Layers size={12} /> 登记仅运行时技能({runtimeOnlyCount})
-            </Button>
-          )}
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {/* 2026-12-20 Owner：能力获取 → 粘贴文本（直通生成草稿）已覆盖「从文本新建」，
+              且那条路有 preview / 安全体检 / 去重 / 转化评审 / 作业台账；
+              技能中心不再设第二个新建入口（手写新建按钮与 CreateModal 已删）。 */}
           <Button type="button" size="xs" variant={grouped ? 'accent' : 'default'} onClick={toggleGrouped} disabled={busy !== ''}
             title="按自动分类分组，同类可折叠；新技能自动归类（不匹配时自动新建类）">
             <Layers size={12} /> {grouped ? '按分类折叠中' : '按分类折叠'}
@@ -886,6 +861,37 @@ export default function SkillAssessManager() {
             {busy === '自动分类' ? <Loader2 size={12} className="animate-spin" /> : <Folder size={12} />}
             {uncCount > 0 ? `一键归类未分类(${uncCount})` : '重新自动分类'}
           </Button>
+          {/* 低频维护动作收进「维护」：全量评审 / 批量审核 / 冲突处置 / 补登记。
+              它们仍可点，但日常只留「分类」「动态中心」「刷新」在台面上，少一排按钮抢视线。 */}
+          <details className="relative inline-block">
+            <summary className={`${BTN} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
+              title="低频维护动作：全量自动评审-评估 / 批量审核 / 自动处置冲突 / 登记仅运行时技能">
+              <Wrench size={12} /> 维护 <ChevronDown size={11} />
+            </summary>
+            <div className="absolute right-0 z-20 mt-1 flex w-60 flex-col gap-1 rounded-md border border-slate-700 bg-slate-950/95 p-1 shadow-lg">
+              <Button type="button" variant="default" size="xs" className="justify-start"
+                onClick={(e) => { closeRowMenu(e); void runAll() }} disabled={busy !== ''}>
+                {busy === '全量自动评审-评估' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
+                全量自动评审-评估
+              </Button>
+              <Button type="button" variant="default" size="xs" className="justify-start"
+                onClick={(e) => { closeRowMenu(e); setConflictOpen(true) }} disabled={busy !== ''}
+                title="把「交互抢占冲突 / 原生重叠无增量」两句提示变成可预览、可回滚的停用动作（只停用，不删除；有使用记录的一律保持）">
+                <ShieldCheck size={12} /> 自动处置冲突
+              </Button>
+              <Button type="button" variant="default" size="xs" className="justify-start"
+                onClick={(e) => { closeRowMenu(e); void batchReview() }} disabled={busy !== ''}>
+                批量审核
+              </Button>
+              {runtimeOnlyCount > 0 && (
+                <Button type="button" variant="accent" size="xs" className="justify-start"
+                  onClick={(e) => { closeRowMenu(e); void openBackfill() }} disabled={busy !== ''}
+                  title="把只存在于文件轨（data/skills_repo/<id>/skill.md）的技能补登记为资产行：只补主轨登记、不写文件、不发布；登记后自动做咨询性评估">
+                  <Layers size={12} /> 登记仅运行时技能({runtimeOnlyCount})
+                </Button>
+              )}
+            </div>
+          </details>
           <Button type="button" variant="default" size="xs" onClick={() => setFeedOpen(true)} hint="动态中心：评估事件 + 人工复核/发布审计（按数据源分 TAB，不再有第二个同名入口）">
             动态中心
           </Button>
@@ -906,8 +912,8 @@ export default function SkillAssessManager() {
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-800 px-4 py-8 text-center text-xs leading-relaxed text-slate-500">
-          统一表暂无技能。用「新建技能」沉淀新生能力，或到「能力获取」把外来技能/文档/插件包带进来——
-          二者都会自动进入评审-评估，通过后发布即为自身能力。
+          统一表暂无技能。到「能力获取」把外来技能 / 文档 / 插件包带进来（粘贴文本 → 直通生成草稿）——
+          草稿经转化评审登记后才进这张表，通过后发布即为自身能力。
         </div>
       ) : (
         // 窄屏不压扁 6 列（会挤成不可读的一团）：给表一个最小宽度，横向滚动看全列
@@ -955,9 +961,6 @@ export default function SkillAssessManager() {
         </div>
       )}
 
-      {createOpen && (
-        <CreateModal onClose={() => setCreateOpen(false)} onDone={() => { setCreateOpen(false); void load() }} />
-      )}
       {publishTarget && (
         <PublishModal
           item={publishTarget}
@@ -1373,55 +1376,6 @@ function ReportPanel({ item, onClose, onMerge }: { item: SkillItem; onClose: () 
         </ul>
       )}
     </div>
-  )
-}
-
-// ── 新建（手写）模态 ─────────────────────────────────────────────
-function CreateModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [form, setForm] = useState({ name: '', description: '', content_type: 'markdown', content: '', tags: '' })
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const slug = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'skill'
-  const submit = async () => {
-    if (!form.name.trim() || !form.content.trim()) return
-    setBusy(true); setErr('')
-    try {
-      await hubPost(SKILLS_MGMT_CREATE_MANUAL, {
-        id: slug(form.name), name: form.name.trim(), description: form.description.trim(),
-        content: form.content, content_type: form.content_type,
-        tags: form.tags.split(/[,，\s]+/).filter(Boolean), author: 'workbench', category: 'custom',
-      })
-      onDone()
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e))
-    } finally { setBusy(false) }
-  }
-  return (
-    <ModalShell title="新建技能（手写，创建即自动评审-评估）" onClose={onClose}>
-      <Field label="技能名称 *">
-        <Input size="sm" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="如 PDF 解析器" />
-      </Field>
-      <Field label="说明">
-        <Input size="sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="用途与场景（影响兼容性/重叠评估）" />
-      </Field>
-      <Field label="类型">
-        <Select value={form.content_type} onChange={(v) => setForm({ ...form, content_type: v})} size="sm" hidePlaceholder options={[{ label: 'markdown（指令/说明）', value: 'markdown' }, { label: 'python（脚本）', value: 'python' }, { label: 'javascript', value: 'javascript' }, { label: 'shell', value: 'shell' }, { label: 'yaml', value: 'yaml' }]} />
-      </Field>
-      <Field label="标签（逗号分隔）">
-        <Input size="sm" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="pdf, extract" />
-      </Field>
-      <Field label="内容 *">
-        <Textarea rows={7} size="sm" className="font-mono" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })}
-          placeholder="技能主体（Markdown 指令或代码）——保存后自动进入安全+兼容评估" />
-      </Field>
-      {err && <p className="mt-1 text-caption text-red-400">{err}</p>}
-      <div className="mt-3 flex justify-end gap-2">
-        <Button type="button" variant="default" size="xs" onClick={onClose}>取消</Button>
-        <Button type="button" variant="accent" size="xs" onClick={() => void submit()} disabled={busy || !form.name.trim() || !form.content.trim()}>
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} 创建
-        </Button>
-      </div>
-    </ModalShell>
   )
 }
 

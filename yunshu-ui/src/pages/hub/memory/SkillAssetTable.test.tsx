@@ -264,4 +264,29 @@ describe('SkillAssetTable（LLM 统一表）', () => {
     expect(screen.getAllByText('交流与人格').length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: '全部展开' })).toBeTruthy()
   })
+
+  it('新建（手写）已取消：统一走能力获取；低频维护动作收进「维护」菜单', async () => {
+    setup()
+    await screen.findByText('Alpha')
+    expect(screen.queryByRole('button', { name: /新建（手写）|新建\(手写\)/ })).toBeNull()
+    const maint = screen.getByText('维护').closest('details')
+    expect(maint).toBeTruthy()
+    for (const label of ['全量自动评审-评估', '批量审核', '自动处置冲突']) {
+      expect(maint?.textContent).toContain(label)
+    }
+    // 台面上保留日常动作
+    expect(screen.getByRole('button', { name: '按分类折叠' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /一键归类未分类/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '动态中心' })).toBeTruthy()
+  })
+
+  it('手动分类：不用先点「按分类折叠」，挂载后行内就有「移动到其它分类」下拉', async () => {
+    setup()
+    await screen.findByText('Alpha')
+    const sel = await screen.findByLabelText('移动到其它分类')
+    expect(api.hubGet).toHaveBeenCalledWith('/api/skills-mgmt/classes')
+    fireEvent.change(sel, { target: { value: '交流与人格' } })
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith(
+      '/api/skills-mgmt/classes/move', { skill_id: 'alpha', class_name: '交流与人格' }))
+  })
 })
