@@ -237,7 +237,15 @@ def grep_content(pattern, path=".", include=None, max_results=_DEFAULT_MAX_RESUL
             dirnames[:] = sorted(d for d in dirnames if d not in ignore_dirs)
             for name in sorted(filenames):
                 full = os.path.join(dirpath, name)
-                rel = os.path.relpath(full, root)
+                # 【2026-12-21】Windows 设备名条目（如工作区根目录被误创建的 `nul`）会让
+                # ntpath.relpath 抛 ValueError: path is on mount '\\\\.\\nul', start on mount 'C:'
+                # —— 旧实现未捕获它，整次 grep 直接失败（工具台账 12-16 40/9、12-20 29/10）。
+                # 这类条目本身不是可检索的普通文件，跳过即可；不能因单个异常路径让全量检索失败。
+                try:
+                    rel = os.path.relpath(full, root)
+                except (ValueError, OSError) as exc:
+                    logger.debug("grep 跳过无法计算相对路径的条目: %s (%s)", full, exc)
+                    continue
                 if not _match_include(rel, name, patterns):
                     continue
                 if not _scan_file(full, rel):

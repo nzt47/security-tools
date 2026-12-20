@@ -9,6 +9,8 @@
 
 测试直接取注册表里的 handler 调用（与模型实际调用路径一致）。
 """
+import os
+
 import pytest
 from unittest.mock import MagicMock
 
@@ -193,6 +195,28 @@ class TestGrep:
         result = grep_tool(pattern="TOKEN", path=str(tmp_path))
         assert result["ok"] is True
         assert result["count"] == 0
+
+    def test_grep_skips_unrelativizable_device_entry(self, grep_tool, tmp_path, monkeypatch):
+        """设备名条目（如误创建的 `nul`）令 relpath 抛 ValueError 时只跳过该项，不让整次 grep 失败
+
+        2026-12-21：工作区根目录的 `nul` 设备入口触发 `ntpath.relpath` ValueError，
+        云枢工具台账 12-16 的 grep 40 次失败 9 次、12-20 29 次失败 10 次即此因。
+        """
+        import agent.tools.search_tools as st
+
+        (tmp_path / "a.txt").write_text("TOKEN\n", encoding="utf-8")
+        real_relpath = os.path.relpath
+
+        def fake_relpath(path, start=None):
+            if os.path.basename(str(path)).lower() == "nul":
+                raise ValueError("simulated mount error for nul")
+            return real_relpath(path, start)
+
+        monkeypatch.setattr(st.os.path, "relpath", fake_relpath)
+        monkeypatch.setattr(st.os, "walk", lambda root: iter([(str(tmp_path), [], ["a.txt", "nul"])]))
+        result = grep_tool(pattern="TOKEN", path=str(tmp_path))
+        assert result["ok"] is True
+        assert [m["path"] for m in result["matches"]] == ["a.txt"]
 
     def test_grep_missing_path_returns_error(self, grep_tool, tmp_path):
         """搜索路径不存在 → ok=False"""
