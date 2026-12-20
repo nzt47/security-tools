@@ -576,8 +576,9 @@ class TestServiceIntegration:
     def test_delete_manual_class_only_when_empty(self, svc):
         svc.create_manual(_data("m5", "自制技能", content="自定义类别技能"))
         svc.move_class("m5", "待删分类", allow_new=True)
-        with pytest.raises(SkillMgmtError):
+        with pytest.raises(SkillMgmtError) as ei:
             svc.delete_class("待删分类")                    # 仍有技能引用
+        assert "1 个技能" in str(ei.value)                 # 按技能数（不是 asset/rt 键数）提示
         assert "待删分类" in svc._class_registry.snapshot()["manual_classes"]
         svc.move_class("m5", "未分类")
         out = svc.delete_class("待删分类")

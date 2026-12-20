@@ -455,7 +455,9 @@ class SkillClassRegistry:
                 raise ValueError(f"不是手动新建的分类: {name}")
             in_use = [k for k, v in st.get("assignments", {}).items() if v == name]
             if in_use:
-                raise ValueError(f"分类仍有 {len(in_use)} 个技能，请先移走")
+                # 同一技能通常同时有 asset:/rt: 两条归类键；提示按「技能数」而不是键数
+                skills = {k.partition(":")[2] or k for k in in_use}
+                raise ValueError(f"分类仍有 {len(skills)} 个技能，请先移走")
             del mc[name]
             self._save(st)
         return {"class_name": name}
