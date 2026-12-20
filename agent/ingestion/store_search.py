@@ -51,12 +51,17 @@ def _clawhub_item(r: Dict[str, Any]) -> Dict[str, Any]:
     v = r.get("version")
     version = str((v or {}).get("version") if isinstance(v, dict) else (v or ""))
     q = {"slug": slug}
+    # 【2026-12-20 真机实测】同名 slug 多个发布者时 ClawHub 下载接口回 409
+    # （Ambiguous skill slug … Retry with ownerHandle）⇒ 必须带 ownerHandle。
+    if owner:
+        q["ownerHandle"] = owner
     if version:
         q["version"] = version
     canonical = "https://clawhub.ai/" + quote(owner) + "/skills/" + quote(slug) if owner else str(r.get("canonicalUrl") or "")
     trust = r.get("trust") if isinstance(r.get("trust"), dict) else {}
     return {
-        "store": "clawhub", "id": "clawhub:" + slug,
+        # id 要带发布者：同名 slug 多家发布时仅 slug 会重复（前端多选会一选全选）
+        "store": "clawhub", "id": "clawhub:" + ((owner + "/" + slug) if owner else slug),
         "name": str(r.get("displayName") or slug), "slug": slug, "author": owner,
         "description": str(r.get("summary") or "")[:500],
         "url": canonical, "download_url": "https://clawhub.ai/api/v1/download?" + urlencode(q),
