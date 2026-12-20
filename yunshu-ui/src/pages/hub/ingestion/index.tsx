@@ -72,6 +72,16 @@ type BatchRow = { path: string; state: string; id?: string; note?: string }
 
 const BATCH_MAX = 20
 
+/** URL 来源多行文本 → 去重后的 URL 列表（每行一个，空行忽略）。批量 URL 共用这一份解析。 */
+export function parseUrlLines(text: string): string[] {
+  const out: string[] = []
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const u = raw.trim()
+    if (u && !out.includes(u)) out.push(u)
+  }
+  return out
+}
+
 /** 候选列表每页条数（惰加载） */
 const SOURCE_PAGE = 50
 
@@ -119,6 +129,8 @@ export default function IngestionPage() {
   const [sourceShown, setSourceShown] = useState(SOURCE_PAGE)
   const [batchBusy, setBatchBusy] = useState('')
   const [batchRows, setBatchRows] = useState<BatchRow[]>([])
+  // 批量结果属于哪一本（本机候选 / URL 来源）——各自的结果渲染回各自的卡片
+  const [batchKind, setBatchKind] = useState<'local' | 'url' | null>(null)
   // 能力卡（元生功能）：由「1. 选择来源」的次要链接打开，见下方 SkillCardsDialog
   const [cardsOpen, setCardsOpen] = useState(false)
   const [storeOpen, setStoreOpen] = useState(false)
@@ -136,11 +148,14 @@ export default function IngestionPage() {
     try { window.localStorage.setItem(HELP_SEEN_KEY, '1') } catch { /* 隐私模式：不记也不影响使用 */ }
   }
 
+  // URL 来源支持多行（每行一个，含商店发现多选回填）；单条预览 / 落库默认取第 1 条。
+  const urlList = mode === 'url' ? parseUrlLines(urlInput) : []
+
   const currentSource = (): IngestSourceInput => (
     mode === 'text'
       ? { text: textInput, label: '粘贴内容' }
       : mode === 'url'
-        ? { url: urlInput.trim() }
+        ? { url: urlList[0] || '' }
         : { path: pathInput.trim() }
   )
 
@@ -250,33 +265,32 @@ export default function IngestionPage() {
     }
   }
 
-  const runBatch = async () => {
-    const paths = batchSel.slice(0, BATCH_MAX)
-    if (paths.length === 0) return
-    if (!window.confirm('批量生成 ' + paths.length + ' 条草稿？逐条预览后只写草稿（不安装/不注册/不启用）；遇到 L2 会自动做一次 LLM 重写（较慢），重写不过的才跳过。')) return
-    setBatchRows([]); setError('')
+  const runBatchSources = async (items: { key: string; source: IngestSourceInput }[], kind: 'local' | 'url') => {
+    if (items.length === 0) return
+    if (!window.confirm('批量生成 ' + items.length + ' 条草稿？逐条预览后只写草稿（不安装/不注册/不启用）；遇到 L2 会自动做一次 LLM 重写（较慢），重写不过的才跳过。')) return
+    setBatchKind(kind); setBatchRows([]); setError('')
     const rows: BatchRow[] = []
-    for (let i = 0; i < paths.length; i += 1) {
-      const path = paths[i]
-      setBatchBusy((i + 1) + '/' + paths.length)
+    for (let i = 0; i < items.length; i += 1) {
+      const { key, source } = items[i]
+      setBatchBusy((i + 1) + '/' + items.length)
       try {
         // 【2026-11-06 自动化】L2 不再让用户回头单条处理：批量里直接代跑一次重写，
         // 重写不过才跳过（并如实写明原因）—— 把「逐条补跑」这类繁复操作消掉。
-        let p = await previewIngestion({ path })
+        let p = await previewIngestion(source)
         let rewritten = false
         if (p.requires_rewrite) {
-          p = await previewIngestion({ path }, true)
+          p = await previewIngestion(source, true)
           rewritten = true
           const blocked = p.requires_rewrite || (p.rewrite_errors || []).length > 0
           if (blocked) {
             const why = (p.rewrite_errors || []).join('；') || '重写后仍需人工处理'
-            rows.push({ path, state: '跳过', note: 'L2 自动重写未通过：' + why.slice(0, 140) })
+            rows.push({ path: key, state: '跳过', note: 'L2 自动重写未通过：' + why.slice(0, 140) })
             setBatchRows([...rows])
             continue
           }
         }
         const res = await commitIngestion({
-          source: { path },
+          source,
           plan_id: p.plan_id,
           confirm: true,
           form: 'skill',
@@ -284,21 +298,47 @@ export default function IngestionPage() {
           ...(p.archive_id ? { archive_id: p.archive_id } : {}),
         })
         rows.push({
-          path,
+          path: key,
           state: res.draft ? (rewritten ? '草稿（自动重写）' : '草稿') : (res.queued ? '入队' : '未落库'),
           id: res.skill_id,
         })
       } catch (e) {
-        rows.push({ path, state: '失败', note: (e instanceof Error ? e.message : String(e)).slice(0, 160) })
+        rows.push({ path: key, state: '失败', note: (e instanceof Error ? e.message : String(e)).slice(0, 160) })
       }
       setBatchRows([...rows])
     }
     setBatchBusy('')
   }
 
+  const runBatch = async () => {
+    const paths = batchSel.slice(0, BATCH_MAX)
+    await runBatchSources(paths.map((path) => ({ key: path, source: { path } })), 'local')
+  }
+
+  /** 2026-12-20 批量多来源：URL 来源可填多行（含商店发现多选回填）→ 逐条预览 → 只落草稿。 */
+  const runUrlBatch = async () => {
+    const urls = urlList.slice(0, BATCH_MAX)
+    await runBatchSources(urls.map((url) => ({ key: url, source: { url } })), 'url')
+  }
+
   const commitLabel = form === 'skill'
     ? '生成技能草稿'
     : (form === 'tool' ? '生成工具草稿' : '生成工作流草稿')
+
+  const batchRowsNode = batchRows.length > 0 ? (
+    <div className="mt-2 rounded-sm border border-slate-800 bg-slate-950/60 p-2 text-micro">
+      <div className="text-slate-500">批量结果（{batchRows.length}）：草稿只落隔离区，登记/启用到「转化评审」逐条点</div>
+      <ul className="mt-1 space-y-0.5">
+        {batchRows.map((row) => (
+          <li key={row.path} className="flex items-center gap-2">
+            <span className={row.state === '失败' ? 'text-rose-300' : (row.state === '跳过' ? 'text-amber-300' : 'text-emerald-300')}>{row.state}</span>
+            <code className="truncate text-slate-400">{row.id || row.path}</code>
+            {row.note && <span className="truncate text-slate-500">{row.note}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : null
 
   const helpNode = <IngestionHelp open={helpOpen} onClose={() => setHelpOpen(false)} onGo={setTab} />
 
@@ -413,21 +453,40 @@ export default function IngestionPage() {
 
             {mode === 'url' ? (
               <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input size="sm" className="flex-1" value={urlInput}
-                    aria-label="URL 来源"
-                    placeholder="https://github.com/…/archive.zip 或商店的 https 下载链接"
-                    onChange={(e) => { setUrlInput(e.target.value); resetPlan() }} />
+                <Textarea size="sm" className="min-h-[68px] font-mono" value={urlInput}
+                  aria-label="URL 来源"
+                  placeholder={"每行一个 https 链接，例如 https://github.com/…/archive.zip\n或商店发现里多选得到的下载链接"}
+                  onChange={(e) => { setUrlInput(e.target.value); resetPlan() }} />
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <p className="min-w-[240px] flex-1 text-micro text-slate-500">
+                    URL 来源：每行一个（最多 {BATCH_MAX} 条）；只接受 https 白名单域名（默认 GitHub / ClawHub / skills.sh 等技能商店，可用 CP_INGEST_URL_ALLOWLIST 扩）；经 SSRF 守卫下载到本机缓存，再走本机路径同一管线，不执行来源脚本。
+                  </p>
                   <Button type="button" variant="accent" size="xs"
                     onClick={() => void doPreview(false)}
-                    disabled={previewing !== '' || !urlInput.trim()}>
+                    disabled={previewing !== '' || urlList.length === 0}>
                     {previewing === 'preview' ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
-                    预览计划
+                    {urlList.length > 1 ? '预览第 1 条' : '预览计划'}
+                  </Button>
+                  <Button type="button" variant="default" size="xs"
+                    onClick={() => void runUrlBatch()}
+                    disabled={batchBusy !== '' || urlList.length < 2}
+                    aria-label="批量生成 URL 草稿"
+                    hint="逐条预览后各生成一份草稿：只落隔离区，不安装/不注册/不启用；L2 会自动重写">
+                    {batchBusy !== '' && batchKind === 'url' ? <Loader2 size={12} className="animate-spin" /> : <PackagePlus size={12} />}
+                    批量生成草稿（{Math.min(urlList.length, BATCH_MAX)}）{batchBusy !== '' && batchKind === 'url' ? ' ' + batchBusy : ''}
                   </Button>
                 </div>
-                <p className="mt-1 text-micro text-slate-500">
-                  URL 来源：只接受 https 白名单域名（默认 GitHub / ClawHub / skills.sh 等技能商店，可用 CP_INGEST_URL_ALLOWLIST 扩）；经 SSRF 守卫下载到本机缓存，再走本机路径同一管线，不执行来源脚本。
-                </p>
+                {urlList.length > 1 && (
+                  <p className="mt-1 text-micro text-slate-500">
+                    已填 {urlList.length} 条 URL：单条「预览第 1 条」只看第一条；「批量生成草稿」按顺序逐条预览 → 只落草稿（不安装 / 不注册 / 不启用）。
+                  </p>
+                )}
+                {urlList.length > BATCH_MAX && (
+                  <Notice tone="warning" size="sm" className="mt-1">
+                    去重后 {urlList.length} 条，超过单批上限 {BATCH_MAX} 条：本次只处理前 {BATCH_MAX} 条。
+                  </Notice>
+                )}
+                {batchKind === 'url' && batchRowsNode}
               </>
             ) : mode === 'path' ? (
               <>
@@ -588,20 +647,7 @@ export default function IngestionPage() {
                     <span className="text-slate-600">· 也可直接粘贴完整路径</span>
                   </div>
                 )}
-                {batchRows.length > 0 && (
-                  <div className="mt-2 rounded-sm border border-slate-800 bg-slate-950/60 p-2 text-micro">
-                    <div className="text-slate-500">批量结果（{batchRows.length}）：草稿只落隔离区，登记/启用到「转化评审」逐条点</div>
-                    <ul className="mt-1 space-y-0.5">
-                      {batchRows.map((row) => (
-                        <li key={row.path} className="flex items-center gap-2">
-                          <span className={row.state === '失败' ? 'text-rose-300' : (row.state === '跳过' ? 'text-amber-300' : 'text-emerald-300')}>{row.state}</span>
-                          <code className="truncate text-slate-400">{row.id || row.path}</code>
-                          {row.note && <span className="truncate text-slate-500">{row.note}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                {batchKind === 'local' && batchRowsNode}
               </>
             )}
           </Card>
@@ -914,7 +960,8 @@ export default function IngestionPage() {
           主入口仍在技能中心（导航唯一）。 */}
       <SkillCardsDialog open={cardsOpen} initialTab="native" onClose={() => setCardsOpen(false)} />
       <StoreSearchDialog open={storeOpen} onClose={() => setStoreOpen(false)}
-        onPick={(url) => { setMode('url'); setUrlInput(url); resetPlan() }} />
+        onPick={(url) => { setMode('url'); setUrlInput(url); resetPlan() }}
+        onPickMany={(urls) => { setMode('url'); setUrlInput(urls.join('\n')); resetPlan() }} />
     </div>
   )
 }

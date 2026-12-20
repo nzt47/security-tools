@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('./api', () => api)
 
-import IngestionPage from './index'
+import IngestionPage, { parseUrlLines } from './index'
 
 const SKILL = {
   id: 'alpha', name: 'Alpha', description: '处理 Alpha', version: '1.0.0',
@@ -403,5 +403,98 @@ describe('2026-12-19 转换过程透明化 / 记忆草稿归位 / 一键启用',
     expect(screen.queryByText('从记忆生成技能草稿')).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: '过程蒸馏' }))
     expect(await screen.findByText('从记忆生成技能草稿')).toBeTruthy()
+  })
+})
+describe('2026-12-20 批量多来源转化（URL 多行 / 商店多选）', () => {
+  it('parseUrlLines：按行去重、去空白', () => {
+    expect(parseUrlLines(' https://a/x.zip \n\nhttps://b/y.zip\nhttps://a/x.zip\n')).toEqual([
+      'https://a/x.zip', 'https://b/y.zip',
+    ])
+  })
+
+  it('URL 多行 → 批量生成草稿：逐条 preview + commit（draft_only）', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    setup()
+    await waitFor(() => expect(api.fetchIngestionSources).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('tab', { name: 'URL 来源' }))
+    fireEvent.change(screen.getByLabelText('URL 来源'), {
+      target: { value: 'https://a.example/x.zip\nhttps://b.example/y.zip' },
+    })
+    expect((screen.getByRole('button', { name: '批量生成 URL 草稿' }) as HTMLButtonElement).textContent).toContain('（2）')
+    api.previewIngestion.mockResolvedValue(plan())
+    api.commitIngestion.mockResolvedValue(result({ draft: true, installed: false, queued: false, draft_dir: 'data/ingestion/drafts/x' }))
+    fireEvent.click(screen.getByRole('button', { name: '批量生成 URL 草稿' }))
+    await waitFor(() => expect(api.commitIngestion).toHaveBeenCalledTimes(2))
+    expect(api.previewIngestion).toHaveBeenNthCalledWith(1, { url: 'https://a.example/x.zip' })
+    expect(api.previewIngestion).toHaveBeenNthCalledWith(2, { url: 'https://b.example/y.zip' })
+    expect(api.commitIngestion).toHaveBeenCalledWith(expect.objectContaining({
+      source: { url: 'https://a.example/x.zip' }, draft_only: true, confirm: true, form: 'skill',
+    }))
+    expect(api.commitIngestion).toHaveBeenCalledWith(expect.objectContaining({
+      source: { url: 'https://b.example/y.zip' }, draft_only: true,
+    }))
+    expect(screen.getByText(/批量结果（2）/)).toBeTruthy()
+    expect(screen.getAllByText('草稿').length).toBeGreaterThan(0)
+    confirmSpy.mockRestore()
+  })
+
+  it('URL 多行 → 批量里 L2 自动重写（第二次 preview 带 rewrite=true）', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    setup()
+    await waitFor(() => expect(api.fetchIngestionSources).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('tab', { name: 'URL 来源' }))
+    fireEvent.change(screen.getByLabelText('URL 来源'), { target: { value: 'https://a.example/doc.md\nhttps://b.example/doc.md' } })
+    api.previewIngestion
+      .mockResolvedValueOnce(plan({ requires_rewrite: true, skill: null }))
+      .mockResolvedValueOnce(plan({ rewritten: true, archive_id: 'ir_u1' }))
+      .mockResolvedValueOnce(plan())
+    api.commitIngestion.mockResolvedValue(result({ draft: true, rewritten: true, installed: false, queued: false }))
+    fireEvent.click(screen.getByRole('button', { name: '批量生成 URL 草稿' }))
+    await waitFor(() => expect(api.commitIngestion).toHaveBeenCalledTimes(2))
+    expect(api.previewIngestion).toHaveBeenNthCalledWith(2, { url: 'https://a.example/doc.md' }, true)
+    expect(api.commitIngestion).toHaveBeenNthCalledWith(1, expect.objectContaining({ archive_id: 'ir_u1', draft_only: true }))
+    confirmSpy.mockRestore()
+  })
+
+  it('多行时单条「预览第 1 条」只用第 1 条 URL；只有 1 条时按钮仍叫「预览计划」', async () => {
+    setup()
+    await waitFor(() => expect(api.fetchIngestionSources).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('tab', { name: 'URL 来源' }))
+    fireEvent.change(screen.getByLabelText('URL 来源'), { target: { value: 'https://a.example/x.zip\nhttps://b.example/y.zip' } })
+    api.previewIngestion.mockResolvedValue(plan())
+    fireEvent.click(screen.getByRole('button', { name: '预览第 1 条' }))
+    await waitFor(() => expect(api.previewIngestion).toHaveBeenCalledWith({ url: 'https://a.example/x.zip' }, false))
+    expect(screen.getByRole('button', { name: '批量生成 URL 草稿' })).toBeTruthy()
+  })
+
+  it('商店发现多选 → 批量回填 URL 来源 → 批量生成草稿（每行一个）', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    setup()
+    await waitFor(() => expect(api.fetchIngestionSources).toHaveBeenCalled())
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true, status: 200,
+      json: async () => (String(url).includes('/api/ingestion/store/search')
+        ? { data: { count: 2, results: [
+            { store: 'clawhub', id: 'clawhub:a', name: 'Pdf', download_url: 'https://clawhub.ai/api/v1/download?slug=pdf' },
+            { store: 'github', id: 'github:o/r', name: 'Repo', download_url: 'https://codeload.github.com/o/r/zip/refs/heads/main' },
+          ], errors: [] } }
+        : {}),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    fireEvent.click(screen.getByRole('button', { name: '打开商店发现' }))
+    fireEvent.change(await screen.findByLabelText('搜索技能商店'), { target: { value: 'pdf' } })
+    fireEvent.click(screen.getByRole('button', { name: '搜索商店' }))
+    await screen.findByText('Pdf')
+    fireEvent.click(screen.getByLabelText('批量选择商店结果 Pdf'))
+    fireEvent.click(screen.getByLabelText('批量选择商店结果 Repo'))
+    fireEvent.click(screen.getByRole('button', { name: '批量选为 URL 来源' }))
+    const ta = screen.getByLabelText('URL 来源') as HTMLTextAreaElement
+    expect(ta.value).toContain('https://clawhub.ai/api/v1/download?slug=pdf')
+    expect(ta.value).toContain('https://codeload.github.com/o/r/zip/refs/heads/main')
+    api.previewIngestion.mockResolvedValue(plan())
+    api.commitIngestion.mockResolvedValue(result({ draft: true, installed: false, queued: false }))
+    fireEvent.click(screen.getByRole('button', { name: '批量生成 URL 草稿' }))
+    await waitFor(() => expect(api.commitIngestion).toHaveBeenCalledTimes(2))
+    confirmSpy.mockRestore()
   })
 })

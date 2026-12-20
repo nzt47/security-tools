@@ -36,6 +36,29 @@ describe('StoreSearchDialog 商店发现', () => {
     expect(close).toHaveBeenCalled()
   })
 
+  it('多选：勾选多条 → 批量选为 URL 来源 回传全部 download_url 并关闭', async () => {
+    hub.hubGet.mockResolvedValue({ data: { count: 2, results: [
+      { store: 'clawhub', id: 'clawhub:pdf', name: 'Pdf', download_url: 'https://clawhub.ai/api/v1/download?slug=pdf' },
+      { store: 'github', id: 'github:o/r', name: 'Repo', download_url: 'https://codeload.github.com/o/r/zip/refs/heads/main' },
+    ], errors: [] } })
+    const many = vi.fn(); const close = vi.fn()
+    render(<StoreSearchDialog open onClose={close} onPick={vi.fn()} onPickMany={many} />)
+    fireEvent.change(screen.getByLabelText('搜索技能商店'), { target: { value: 'pdf' } })
+    fireEvent.click(screen.getByRole('button', { name: '搜索商店' }))
+    await screen.findByText('Pdf')
+    const batchBtn = screen.getByRole('button', { name: '批量选为 URL 来源' }) as HTMLButtonElement
+    expect(batchBtn.disabled).toBe(true)
+    fireEvent.click(screen.getByLabelText('批量选择商店结果 Pdf'))
+    fireEvent.click(screen.getByLabelText('批量选择商店结果 Repo'))
+    await waitFor(() => expect(batchBtn.disabled).toBe(false))
+    fireEvent.click(batchBtn)
+    expect(many).toHaveBeenCalledWith([
+      'https://clawhub.ai/api/v1/download?slug=pdf',
+      'https://codeload.github.com/o/r/zip/refs/heads/main',
+    ])
+    expect(close).toHaveBeenCalled()
+  })
+
   it('搜索词为空不发请求；来源可选 GitHub，遇错误仍有错误提示', async () => {
     hub.hubGet.mockResolvedValue({ data: { count: 0, results: [], errors: [{ source: 'github', error: 'rate limited' }] } })
     render(<StoreSearchDialog open onClose={() => {}} onPick={() => {}} />)
