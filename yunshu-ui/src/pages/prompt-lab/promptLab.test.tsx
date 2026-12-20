@@ -15,7 +15,9 @@ import {
   allFactors,
   buildPrompt,
   exportJson,
+  factorHighlightText,
   personalityStyleText,
+  requestSummaryOf,
 } from '../../lib/promptFactors'
 import type { FactorValue, PromptFactorDef } from '../../lib/promptFactorTypes'
 
@@ -144,5 +146,30 @@ describe('提示词影响因素：只保留真实作用于试跑的因素', () =
     expect(out.scope).toContain('仅本页试跑')
     expect(out.prompt).toContain('- 输出语言：英文')
     expect(out.scope).not.toBe('线上生效')
+  })
+
+  it('因素 → 预览高亮片段：每段都真实出现在 buildPrompt / 请求参数里；关闭/空值不高亮', () => {
+    const prompt = buildPrompt(DEFAULT_VALUES)
+    for (const def of DEFAULT_FACTORS.filter((f) => f.category !== 'model')) {
+      const snippet = factorHighlightText(def.id, DEFAULT_VALUES)
+      expect(snippet, '默认值下应有高亮片段：' + def.id).toBeTruthy()
+      expect(prompt, '高亮片段必须是试跑提示词原文的子串：' + def.id).toContain(snippet)
+    }
+    expect(factorHighlightText('role_setting', DEFAULT_VALUES)).toBe('## 角色\n你是一位资深技术顾问')
+    expect(factorHighlightText('personality.tone', DEFAULT_VALUES)).toBe('- 语气（0 = 正式，1 = 随意）：0.60')
+    expect(factorHighlightText('background_inject', { ...DEFAULT_VALUES, background_inject: false })).toBe('')
+    expect(factorHighlightText('task_instruction', { ...DEFAULT_VALUES, task_instruction: '' })).toBe('')
+    expect(factorHighlightText('temperature', DEFAULT_VALUES)).toBe('temperature=0.7')
+    expect(factorHighlightText('top_p', DEFAULT_VALUES)).toBe('top_p=0.90')
+    expect(factorHighlightText('max_tokens', DEFAULT_VALUES)).toBe('max_tokens=2048')
+    expect(requestSummaryOf(DEFAULT_VALUES)).toBe('temperature=0.7 · top_p=0.90 · max_tokens=2048')
+
+    const cf: PromptFactorDef = {
+      id: 'custom-cite', category: 'prompt', name: '引用约束', desc: '测试', control: 'text',
+      defaultValue: '不编造来源', custom: true,
+    }
+    const values = { ...DEFAULT_VALUES, 'custom-cite': '必须标注来源' }
+    expect(factorHighlightText('custom-cite', values, [cf])).toBe('- 引用约束：必须标注来源')
+    expect(buildPrompt(values, [cf])).toContain('- 引用约束：必须标注来源')
   })
 })

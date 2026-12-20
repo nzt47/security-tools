@@ -342,7 +342,7 @@ describe('拆 Tab（Owner 2026-11-15）：身份提示词 + 它的实时预览�
     localStorage.setItem('yunshu.prompt-lab.tab', 'system-prompt')
     render(<PromptLab />)
 
-    const factorsTab = await screen.findByRole('tab', { name: '提示词影响因素' })
+    const factorsTab = await screen.findByRole('tab', { name: '提示词实验室' })
     expect(factorsTab.getAttribute('aria-selected'), '系统提示词 Tab 已取消，存量值必须归一').toBe('true')
     // 归一后的值要写回去，否则每次刷新都要再归一一次
     expect(localStorage.getItem('yunshu.prompt-lab.tab')).toBe('factors')
@@ -350,7 +350,7 @@ describe('拆 Tab（Owner 2026-11-15）：身份提示词 + 它的实时预览�
 })
 
 describe('需求③：LLM 通信监控位于主内容区并以 TAB 并列', () => {
-  it('主内容区 Tab 条含「提示词影响因素」与「LLM 通信监控」，切换后渲染监控', async () => {
+  it('主内容区 Tab 条含「提示词实验室」与「LLM 通信监控」，切换后渲染监控', async () => {
     render(<PromptLab />)
     const tablist = await screen.findByRole('tablist', { name: '提示词实验室模块' })
     const labels = within(tablist)
@@ -360,7 +360,7 @@ describe('需求③：LLM 通信监控位于主内容区并以 TAB 并列', () =
     //   · 系统提示词 Tab 取消（其后基础模板编辑器也整块删除）；
     //   · 人格不再两份：6 维 + 预设 + 重置全在影响因素的「人格」分类里；
     //   · 「身份提示词」独立成 Tab（分节配置 + 它组装出来的最终注入文本）。
-    expect(labels).toEqual(['提示词影响因素', '身份提示词', 'LLM 通信监控'])
+    expect(labels).toEqual(['提示词实验室', '身份提示词', 'LLM 通信监控'])
 
     // 默认在影响因素实验室：监控面板未挂载（不在页面最底部）
     expect(screen.queryByText('发送 Tokens')).toBeNull()
@@ -422,5 +422,42 @@ describe('2026-12-17 重构：只留真正作用于试跑的因素', () => {
     expect(String(body.prompt)).toContain('## 表达风格')
     expect(screen.getByText('unit-model · deepseek')).toBeTruthy()
     expect(screen.getByText('客户端端到端耗时')).toBeTruthy()
+  })
+})
+
+describe('2026-12-21：页头/Tab 改名 + 悬停因素卡片联动右侧预览高亮', () => {
+  it('页头标题为「提示词」，首个 Tab 为「提示词实验室」', async () => {
+    render(<PromptLab />)
+    await screen.findByText('试跑提示词（仅本次试跑 · 左侧因素实时生成）')
+    expect(screen.getByRole('heading', { level: 1, name: '提示词' })).toBeTruthy()
+    const tablist = screen.getByRole('tablist', { name: '提示词实验室模块' })
+    expect(within(tablist).getByRole('tab', { name: '提示词实验室' })).toBeTruthy()
+  })
+
+  it('悬停/离开因素卡片：右侧高亮对应内容（提示词段 / 请求参数 / 人格行）', async () => {
+    const { container } = render(<PromptLab />)
+    await screen.findByText('试跑提示词（仅本次试跑 · 左侧因素实时生成）')
+    const preview = () => container.querySelector('.pl-preview') as HTMLElement
+    expect(preview().querySelector('mark.pl-hl')).toBeNull()
+
+    const roleCard = cardFor('角色设定') as HTMLElement
+    fireEvent.mouseEnter(roleCard)
+    expect(roleCard.className).toContain('focused')
+    const roleMark = preview().querySelector('mark.pl-hl') as HTMLElement
+    expect(roleMark.textContent).toContain('## 角色')
+    expect(roleMark.textContent).toContain('你是一位资深技术顾问')
+    fireEvent.mouseLeave(roleCard)
+    expect(preview().querySelector('mark.pl-hl')).toBeNull()
+    expect(roleCard.className).not.toContain('focused')
+
+    const tempCard = cardFor('温度系数') as HTMLElement
+    fireEvent.mouseEnter(tempCard)
+    expect(preview().querySelector('mark.pl-hl')?.textContent).toBe('temperature=0.7')
+    fireEvent.mouseLeave(tempCard)
+
+    const toneCard = cardFor('语气') as HTMLElement
+    fireEvent.mouseEnter(toneCard)
+    expect(preview().querySelector('mark.pl-hl')?.textContent).toContain('语气（0 = 正式，1 = 随意）：0.60')
+    fireEvent.mouseLeave(toneCard)
   })
 })

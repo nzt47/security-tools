@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { Loader2, Settings2, Download, Wrench } from 'lucide-react';
-import { Button, Checkbox, Input, Textarea } from '@/components/ui'
+import { Button, Checkbox, Input } from '@/components/ui'
 import { usePromptLabStore } from '../../stores/usePromptLabStore';
 
 /** 最近一次试跑的真实读数；只描述这是哪次请求/返回多大，不是回答质量评分 */
@@ -52,7 +52,11 @@ interface PreviewPanelProps {
   offTemplateSections?: { key: string; label: string; stageLabel: string; stage: string }[];
   /** 注入 system message：后端身份提示词配置生成的模板（可含运行时占位符） */
   systemPrompt: string;
-  /** 聚焦面板项的发出内容：命中则在该段高亮（启用状态 ↔ 内容显示联动） */
+  /**
+   * 聚焦面板项的发出内容：命中则在该段高亮。
+   *  · identity：左侧身份提示词节的原文；
+   *  · factors：左侧因素的对应内容（试跑提示词里的段落/行，或「本次请求参数」里的一项）。
+   */
   highlightSnippet?: string | null;
   prompt: string;
   /** 本次试跑将发送的取样/长度参数（只用于展示，真实值随请求发送） */
@@ -114,12 +118,17 @@ export default function PreviewPanel({
 }: PreviewPanelProps) {
   const llm = usePromptLabStore((s) => s.llm);
   const setLlm = usePromptLabStore((s) => s.setLlm);
-  const hl = splitHighlight(systemPrompt, highlightSnippet);
+  const hl = part === 'identity' ? splitHighlight(systemPrompt, highlightSnippet) : null;
+  // 因素 Tab：先在试跑提示词里找，找不到（模型参数不在提示词里）再去「本次请求参数」里找
+  const promptHl = part === 'factors' ? splitHighlight(prompt, highlightSnippet) : null;
+  const summaryHl = part === 'factors' && !promptHl
+    ? splitHighlight(requestSummary ?? '', highlightSnippet)
+    : null;
   const highlightRef = useRef<HTMLElement | null>(null);
 
-  // 左侧某节的关联预览要“跟着走”：高亮段已被渲染但落在预览滚动视口外时，只滚预览盒子到它。
+  // 左侧某节/因素的关联预览要“跟着走”：高亮段已被渲染但落在预览滚动视口外时，只滚预览盒子到它。
   useEffect(() => {
-    if (part !== 'identity' || !highlightSnippet) return;
+    if (!highlightSnippet) return;
     const mark = highlightRef.current;
     const scroller = mark?.closest('.pl-preview') as HTMLElement | null;
     if (!mark || !scroller) return;
@@ -135,7 +144,7 @@ export default function PreviewPanel({
     if (top === null) return;
     if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top, behavior: 'smooth' });
     else scroller.scrollTop = top;
-  }, [part, highlightSnippet, systemPrompt]);
+  }, [part, highlightSnippet, systemPrompt, prompt, requestSummary]);
 
   if (part === 'identity') {
     // 身份提示词 Tab：这里只有「身份提示词变化产生的实时预览」这一块
@@ -217,10 +226,38 @@ export default function PreviewPanel({
         </p>
         {requestSummary && (
           <p className="pl-export-hint">
-            <b>本次请求参数：</b><code>{requestSummary}</code>（随试跑请求发送，不写进提示词文本）。
+            <b>本次请求参数：</b>
+            <code>
+              {summaryHl ? (
+                <>
+                  {summaryHl[0]}
+                  <mark ref={highlightRef} className="pl-hl" title="左侧当前聚焦的模型参数在本次请求中的值">
+                    {summaryHl[1]}
+                  </mark>
+                  {summaryHl[2]}
+                </>
+              ) : requestSummary}
+            </code>
+            （随试跑请求发送，不写进提示词文本）。
           </p>
         )}
-        <Textarea variant="bare" className="pl-prompt-out" readOnly value={prompt} rows={9} spellCheck={false} />
+        {/* 用 <pre> 而不是只读 Textarea：左侧悬停/聚焦某个因素时要在原文里插 <mark> 高亮
+            （与身份提示词 Tab 同一形态）；文本仍可选中复制。 */}
+        <pre className="pl-prompt-out">
+          {prompt ? (
+            promptHl ? (
+              <>
+                {promptHl[0]}
+                <mark ref={highlightRef} className="pl-hl" title="左侧当前聚焦的因素在这份试跑提示词中的内容">
+                  {promptHl[1]}
+                </mark>
+                {promptHl[2]}
+              </>
+            ) : prompt
+          ) : (
+            '（试跑提示词为空）'
+          )}
+        </pre>
       </div>
 
       {/* 唯一的"输出"入口：真跑一次。默认走云枢已配置的模型，不需要填任何 Key。 */}

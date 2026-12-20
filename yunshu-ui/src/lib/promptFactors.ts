@@ -215,6 +215,43 @@ export function personalityStyleText(values: Record<string, FactorValue>): strin
   }).join('\n');
 }
 
+/** 单个自定义因素在「自定义补充」段里的那一行（buildPrompt 与预览高亮共用） */
+function customFactorLine(def: PromptFactorDef, value: FactorValue): string {
+  const shown = displayFactorValue(def, value).replace(/\s*\n+\s*/g, ' ');
+  return '- ' + def.name + '：' + shown;
+}
+
+/** 试跑提示词的分段（固定顺序；buildPrompt 与因素高亮共用，避免两处口径漂移） */
+function promptSectionSpecs(
+  values: Record<string, FactorValue>,
+  customFactors: PromptFactorDef[],
+): { key: string; text: string }[] {
+  const specs: { key: string; text: string }[] = [];
+  const role = strOf(values, 'role_setting').trim();
+  if (role) specs.push({ key: 'role_setting', text: '## 角色\n' + role });
+
+  if (boolOf(values, 'background_inject')) {
+    specs.push({ key: 'background_inject', text: '## 背景\n' + BACKGROUND_INJECTION_TEXT });
+  }
+
+  const task = strOf(values, 'task_instruction').trim();
+  if (task) specs.push({ key: 'task_instruction', text: '## 任务\n' + task });
+
+  const terminology = TERMINOLOGY_INSTRUCTIONS[strOf(values, 'terminology')];
+  if (terminology) specs.push({ key: 'terminology', text: '## 术语要求\n- ' + terminology });
+
+  specs.push({ key: 'personality', text: '## 表达风格\n' + personalityStyleText(values) });
+
+  if (customFactors.length > 0) {
+    specs.push({
+      key: 'custom',
+      text: '## 自定义补充\n' + customFactors.map((def) =>
+        customFactorLine(def, values[def.id] ?? def.defaultValue)).join('\n'),
+    });
+  }
+  return specs;
+}
+
 /**
  * 由当前因素值构建一份可复制/试跑用的 user 消息文本。
  * customFactors 必须传入：自定义因素会以「名称：值」追加，真正参与本次试跑。
@@ -223,33 +260,44 @@ export function buildPrompt(
   values: Record<string, FactorValue>,
   customFactors: PromptFactorDef[] = [],
 ): string {
-  const lines: string[] = ['# 试跑提示词（仅本页使用）'];
+  return ['# 试跑提示词（仅本页使用）',
+    ...promptSectionSpecs(values, customFactors).map((s) => s.text)].join('\n\n');
+}
 
-  const role = strOf(values, 'role_setting').trim();
-  if (role) lines.push('## 角色\n' + role);
+/** 本次试跑请求参数摘要（右侧预览「本次请求参数」与模型参数因素高亮共用） */
+export function requestSummaryOf(values: Record<string, FactorValue>): string {
+  return `temperature=${numOf(values, 'temperature').toFixed(1)} · top_p=${numOf(values, 'top_p').toFixed(2)} · max_tokens=${numOf(values, 'max_tokens')}`;
+}
 
-  if (boolOf(values, 'background_inject')) {
-    lines.push('## 背景\n' + BACKGROUND_INJECTION_TEXT);
+/**
+ * 左侧某个因素在右侧预览里对应的原文片段（悬停/聚焦高亮用）。
+ *
+ *  · 提示词内容类因素 → 试跑提示词里该段的完整原文（含 `##` 标题）；
+ *  · 人格 6 维 → 「表达风格」里属于该维的那一行；
+ *  · 自定义因素 → 「自定义补充」里属于它的那一行；
+ *  · 模型参数 → 「本次请求参数」里的那一项（不在提示词文本中）；
+ *  · 该因素当前没有产出（如角色设为空、背景关闭）→ 空串（不高亮）。
+ */
+export function factorHighlightText(
+  factorId: string,
+  values: Record<string, FactorValue>,
+  customFactors: PromptFactorDef[] = [],
+): string {
+  const id = String(factorId || '');
+  if (!id) return '';
+
+  const section = promptSectionSpecs(values, customFactors).find((s) => s.key === id);
+  if (section) return section.text;
+
+  const dim = PERSONALITY_DIMENSIONS.find((d) => 'personality.' + d.key === id);
+  if (dim) {
+    return personalityStyleText(values).split('\n').find((line) => line.startsWith('- ' + dim.label + '（')) ?? '';
   }
 
-  const task = strOf(values, 'task_instruction').trim();
-  if (task) lines.push('## 任务\n' + task);
+  const custom = customFactors.find((f) => f.id === id);
+  if (custom) return customFactorLine(custom, values[custom.id] ?? custom.defaultValue);
 
-  const terminology = TERMINOLOGY_INSTRUCTIONS[strOf(values, 'terminology')];
-  if (terminology) lines.push('## 术语要求\n- ' + terminology);
-
-  lines.push('## 表达风格\n' + personalityStyleText(values));
-
-  if (customFactors.length > 0) {
-    const customLines = customFactors.map((def) => {
-      const value = values[def.id] ?? def.defaultValue;
-      const shown = displayFactorValue(def, value).replace(/\s*\n+\s*/g, ' ');
-      return '- ' + def.name + '：' + shown;
-    });
-    lines.push('## 自定义补充\n' + customLines.join('\n'));
-  }
-
-  return lines.join('\n\n');
+  return requestSummaryOf(values).split(' · ').find((part) => part.startsWith(id + '=')) ?? '';
 }
 
 /** Token 估算（近似，非精确）：CJK 约 0.7 token/字，其余按 4 字符/token。 */

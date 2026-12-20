@@ -46,8 +46,10 @@ import {
   estimateTokens,
   exportCsv,
   exportJson,
+  factorHighlightText,
   factorsOfCategory,
   numOf,
+  requestSummaryOf,
   requestLlmPreview,
   requestBackendLlmPreview,
   usageReport,
@@ -81,7 +83,7 @@ type Filter = 'all' | FactorCategory;
 type LabTab = 'factors' | 'identity' | 'llm-monitor';
 
 const LAB_TABS: { id: LabTab; label: string; icon: typeof FlaskConical; hint: string }[] = [
-  { id: 'factors', label: '提示词影响因素', icon: FlaskConical, hint: '只影响本页试跑：调提示词内容、模型参数与人格风格 → 看生成的 user 消息、真实试跑读数、Token 估算、导出' },
+  { id: 'factors', label: '提示词实验室', icon: FlaskConical, hint: '只影响本页试跑：调提示词内容、模型参数与人格风格 → 看生成的 user 消息、真实试跑读数、Token 估算、导出' },
   // 【2026-11-15 Owner】「把 身份提示词 及身份提示词变化产生的 实时预览拆成一个 TAB」
   { id: 'identity', label: '身份提示词', icon: FileText, hint: '分节配置（开关决定该节是否发出）→ 右侧实时预览；悬停或聚焦左侧节会自动高亮并滚动到对应段落' },
   { id: 'llm-monitor', label: 'LLM 通信监控', icon: Radio, hint: '每次 LLM 调用的完整收发内容（折叠展开）+ Token 统计' },
@@ -149,6 +151,8 @@ export default function PromptLab() {
   const [showForm, setShowForm] = useState(false);
   // 身份提示词面板聚焦项：悬停某面板项 → 右侧提示词区域高亮该节的发出内容
   const [focusRowKey, setFocusRowKey] = useState<string | null>(null);
+  // 因素卡片聚焦项：悬停/聚焦某因素 → 右侧预览高亮它对应的内容
+  const [focusFactorId, setFocusFactorId] = useState<string | null>(null);
   const [llmOutput, setLlmOutput] = useState<string | null>(null);
   const [llmError, setLlmError] = useState<string | null>(null);
   const [llmLoading, setLlmLoading] = useState(false);
@@ -289,7 +293,7 @@ export default function PromptLab() {
       <PageTabsHeader
         className="pl-page-header"
         icon={<ActiveTabIcon size={14} className="text-muted-foreground" aria-hidden />}
-        title="提示词实验室"
+        title="提示词"
         hint={activeTab.hint}
         actions={
           tab === 'factors' ? (
@@ -420,6 +424,8 @@ export default function PromptLab() {
                         value={values[def.id] ?? def.defaultValue}
                         onChange={(v) => onValueChange(def.id, v)}
                         onRemove={removeCustomFactor}
+                        focused={focusFactorId === def.id}
+                        onFocusChange={(focused) => setFocusFactorId(focused ? def.id : null)}
                       />
                     ))}
                   </div>
@@ -444,7 +450,8 @@ export default function PromptLab() {
               part="factors"
               systemPrompt={systemPrompt}
               prompt={prompt}
-              requestSummary={`temperature=${numOf(values, 'temperature').toFixed(1)} · top_p=${numOf(values, 'top_p').toFixed(2)} · max_tokens=${numOf(values, 'max_tokens')}`}
+              requestSummary={requestSummaryOf(values)}
+              highlightSnippet={focusFactorId ? factorHighlightText(focusFactorId, values, customFactors) : null}
               trialMeta={trialMeta}
               token={token}
               llmOutput={llmOutput}

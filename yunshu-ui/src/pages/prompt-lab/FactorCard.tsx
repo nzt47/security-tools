@@ -13,12 +13,21 @@ interface FactorCardProps {
   value: FactorValue;
   onChange: (v: FactorValue) => void;
   onRemove?: (id: string) => void;
+  /** 悬停/聚焦时由页面持有，用于在右侧预览里高亮对应内容 */
+  focused?: boolean;
+  onFocusChange?: (focused: boolean) => void;
 }
 
-export default function FactorCard({ def, value, onChange, onRemove }: FactorCardProps) {
+export default function FactorCard({ def, value, onChange, onRemove, focused, onFocusChange }: FactorCardProps) {
   const color = CATEGORIES.find((c) => c.id === def.category)?.color ?? '#22d3ee';
   return (
-    <div className="pl-factor-card">
+    <div
+      className={`pl-factor-card${focused ? ' focused' : ''}`}
+      onMouseEnter={() => onFocusChange?.(true)}
+      onMouseLeave={() => onFocusChange?.(false)}
+      onFocus={() => onFocusChange?.(true)}
+      onBlur={() => onFocusChange?.(false)}
+    >
       <div className="pl-factor-head">
         <span className="pl-factor-name">{def.name}</span>
         {def.custom && (

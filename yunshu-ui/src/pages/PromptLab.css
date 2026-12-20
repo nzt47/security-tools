@@ -782,8 +782,9 @@
   font-size: var(--text-micro);
   font-style: normal;
 }
-/* 面板项聚焦：与右侧提示词区域的高亮片段呼应 */
-.pl-syspart.focused {
+/* 面板项聚焦：与右侧提示词区域的高亮片段呼应（身份提示词节 / 试跑因素卡片同形） */
+.pl-syspart.focused,
+.pl-factor-card.focused {
   border-color: color-mix(in srgb, var(--pl-accent) 60%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--pl-accent) 25%, transparent);
 }
