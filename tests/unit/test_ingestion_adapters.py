@@ -279,7 +279,7 @@ class TestSources:
         plan = service.preview({"path": candidate["path"],
                                 "ecosystem": candidate["ecosystem"]})
         assert plan.adapter == "claude"
-    def test_默认根覆盖本机所有智能体(self, monkeypatch):
+    def test_默认根覆盖本机所有智能体(self, monkeypatch, tmp_path):
         monkeypatch.delenv("INGEST_SCAN_ROOTS", raising=False)
         specs = parse_scan_roots()
         ecos = {s.ecosystem for s in specs}
@@ -292,8 +292,10 @@ class TestSources:
         data = discover()
         assert data["stats"]["roots"] == len(specs)
         # 环境变量仍然是整体覆盖（不混默认）
-        monkeypatch.setenv("INGEST_SCAN_ROOTS", "claude=C:/only")
+        only = tmp_path / "only"
+        monkeypatch.setenv("INGEST_SCAN_ROOTS", "claude=" + str(only))
         assert [s.ecosystem for s in parse_scan_roots()] == ["claude"]
+        assert [s.path for s in parse_scan_roots()] == [str(only.resolve())]
 
 
 @pytest.fixture()
