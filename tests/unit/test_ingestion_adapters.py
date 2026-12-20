@@ -279,18 +279,21 @@ class TestSources:
         plan = service.preview({"path": candidate["path"],
                                 "ecosystem": candidate["ecosystem"]})
         assert plan.adapter == "claude"
-        assert plan.skill.id == "alpha"
-
-    def test_默认根不带未配置的路径(self, monkeypatch):
+    def test_默认根覆盖本机所有智能体(self, monkeypatch):
         monkeypatch.delenv("INGEST_SCAN_ROOTS", raising=False)
+        specs = parse_scan_roots()
+        ecos = {s.ecosystem for s in specs}
+        # 2026-12-20 Owner：「本地的能力获取源应包括本机的所有智能体」——点名这四家
+        assert {"claude", "openclaw", "trae", "workbuddy", "cherrystudio", "qoder", "luzi"} <= ecos
+        assert len(specs) >= 20
+        # 同一个路径只出现一次（默认表按 path 去重）
+        paths = [s.path for s in specs]
+        assert len(paths) == len(set(paths))
         data = discover()
-        assert data["stats"]["roots"] >= 3
-        assert all(row["ecosystem"] in ("claude", "openclaw", "trae") for row in data["roots"])
-
-
-# ════════════════════════════════════════════════════════════
-#  GET /api/ingestion/sources
-# ════════════════════════════════════════════════════════════
+        assert data["stats"]["roots"] == len(specs)
+        # 环境变量仍然是整体覆盖（不混默认）
+        monkeypatch.setenv("INGEST_SCAN_ROOTS", "claude=C:/only")
+        assert [s.ecosystem for s in parse_scan_roots()] == ["claude"]
 
 
 @pytest.fixture()

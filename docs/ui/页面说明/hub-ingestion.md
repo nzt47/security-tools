@@ -18,7 +18,7 @@
 ## 能做什么
 | 动作 | 入口 | 结果 / 副作用 |
 |---|---|---|
-| 选来源 | 「1. 选择来源」 | 只读扫描；自动探测 claude/openclaw/trae 配置根；「URL 来源」支持多行（每行一个）https 白名单链接下载后走同一 path 管线 |
+| 选来源 | 「1. 选择来源」 | 只读扫描；自动探测**本机所有智能体**的用户级技能目录（claude / openclaw / trae / WorkBuddy / Cherry Studio / Qoder / 炉子 / CodeBuddy / Codex / Hermes / Doubao …，默认表 51 根，`INGEST_SCAN_ROOTS` 可覆盖）；「URL 来源」支持多行（每行一个）https 白名单链接下载后走同一 path 管线 |
 | 批量多来源转化 | 商店发现勾多条 →「批量选为 URL 来源」；或「URL 来源」每行一个 →「批量生成草稿（N）」 | 逐条 preview（L2 自动重写）→ 每条约生成一份隔离草稿；不安装 / 不注册 / 不启用；单批 ≤20 条 |
 | 预览计划 | 「预览计划」 | **只读**：判定 / 去重 / 推荐形态 + 能力卡 / 安全体检 / 转化裁决 |
 | 重写 + 校验 | 仅 L2 需要，自动 | 产出可评审的草稿 |
@@ -50,6 +50,7 @@
 - 来源脚本不会被本页执行（只做识别与摘录）。
 - 资产层里的 `.mjs` 等只是参考文件：云枢当前不执行非 `.py` 脚本（需要另期 Node 运行时+沙箱）。
 - 商店发现只做公开搜索，返回的是条目元数据与待下载 URL；不信任商店的官方/可安装标记，仍须 preview 的静态安全体检 + 人工确认（不自动安装）。
+- **2026-12-20 本机来源=所有智能体**：默认扫描根覆盖本机所有智能体的**用户级**技能目录 —— 除 claude / openclaw / trae，还包括 WorkBuddy（`~/.workbuddy/skills`）、Cherry Studio（`%APPDATA%/CherryStudio/Data/Skills`）、Qoder（`~/.qoder/skills`）、炉子（`~/.luzi/staging/imports`）、CodeBuddy / Codex / Windsurf / Hermes / Doubao / LobsterAI 等（全表见 `agent/ingestion/sources.py::_DEFAULT_SPECS`）。只扫直接子项；marketplace / 备份 / 项目级目录不扫；`INGEST_SCAN_ROOTS` 可整体覆盖。候选必须能看到 SKILL.md 等可预览标记才 `previewable`；缺失根如实标「不存在」。
 - **2026-12-20 批量多来源**：商店发现可勾选多条 →「批量选为 URL 来源」一次填进 URL 来源（每行一个）；URL 来源是多行文本框 →「批量生成草稿（N）」逐条 preview（L2 自动重写）→ 只落草稿（不安装 / 不注册 / 不启用）。单批最多 20 条（去重后），超出只处理前 20 条并有提示。
 - 安全体检只做静态正则扫描，**不等于安全认证**；`critical` 的 conversion=blocked 会禁用生成草稿按钮（仍需人工先修）；`error/warn` 供人工复核。
 - URL 下载经 http_client + SSRF 守卫，缓存在 `data/ingestion/downloads/<hash>/`；同一 URL 复用缓存。白名单可用环境变量 `CP_INGEST_URL_ALLOWLIST` 调整（逗号分隔，只加可信域名）。

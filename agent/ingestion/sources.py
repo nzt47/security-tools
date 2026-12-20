@@ -1,26 +1,22 @@
 """本机「吞噬源」探测（P1）
 
 用途：`GET /api/ingestion/sources` 把**已配置的默认扫描位置**摊开给前端，
-让用户从 claude / openclaw / trae 等真实目录里挑一个技能去预览，而不是让
-用户猜路径。设计边界：
+让用户从本机所有智能体的**用户级技能目录**（claude / openclaw / trae /
+WorkBuddy / Cherry Studio / Qoder / 炉子 …，全表见 `_DEFAULT_SPECS`）里
+挑一个技能去预览，而不是让用户猜路径。设计边界：
 
 - **只读**：只列出目录与标记文件，不读正文、不执行、不写任何文件；
-- **只扫配置根**：默认几个已知目录，可用 `INGEST_SCAN_ROOTS` 覆盖
+- **只扫配置根**：默认表见 `_DEFAULT_SPECS`（2026-12-20 起扩为本机所有
+  智能体的用户级 skill 根；marketplace / 备份 / 项目级目录不扫），
+  可用 `INGEST_SCAN_ROOTS` 整体覆盖
   （`os.pathsep` 分隔；每项可写 `label=path`，label 用于生态归属）；
 - **不做递归搜索**：只扫根的**直接子项**（技能目录），避免把整个 home 拖进来；
 - **缺失根如实报**：`exists=false` + `error=not-found`，不静默当成 0 个；
 - **单一候选口径**：候选必须能看到可预览标记（SKILL.md / skill.json /
   manifest.json / zip / JS 插件标记 / 文档），否则 `previewable=false`。
 
-实测默认根（2026-10-21 本机）：
-
-| 生态 | 路径 | 实测 |
-|---|---|---|
-| claude | `~/.claude/skills` | 存在，`<id>/SKILL.md`（name/description） |
-| openclaw | `~/.openclaw/workspace/skills` | 存在，SKILL.md + `_meta.json` + `skill-card.md` |
-| openclaw | `~/.openclaw/skills` | 存在，多为符号链接（lark-*） |
-| trae | `~/.trae-cn/skills` | 存在，ClawHub 形态 |
-| trae | `~/.trae/skills` | 存在（多为链接/少量） |
+2026-12-20 实测（本机）：默认 51 个根 → 495 个候选（previewable 495），0.65s；
+点名覆盖 workbuddy / cherrystudio / qoder / luzi 等（见 `_DEFAULT_SPECS` 注释）。
 """
 
 from __future__ import annotations
@@ -38,13 +34,69 @@ MAX_CANDIDATES_PER_ROOT = 200
 #: 目录扫描时跳过的名字
 _SKIP_NAMES = {"node_modules", "__pycache__", ".git", ".svn", ".hg"}
 
-#: 默认扫描根（生态, 相对 home 的路径）
+#: 默认扫描根（生态, 相对 home 的路径；支持 %APPDATA% / %LOCALAPPDATA% 环境变量）。
+#:
+#: 2026-12-20 Owner：「本地的能力获取源应包括本机的所有智能体」。于是把
+#: 这台机器上各智能体客户端的**用户级技能目录**都收进来（最早的 claude /
+#: openclaw / trae 保留）。只收用户级 skill 根：marketplace / 备份 / 项目级
+#: 目录不扫。`INGEST_SCAN_ROOTS` 环境变量仍可整体覆盖这份默认表。
+#: 新增智能体只要在表里加一行（生态名仅作适配器提示，不替代内容判定）。
 _DEFAULT_SPECS: Tuple[Tuple[str, str], ...] = (
+    # ── 2026-10 最早一批 ──
     ("claude", "~/.claude/skills"),
     ("openclaw", "~/.openclaw/workspace/skills"),
     ("openclaw", "~/.openclaw/skills"),
     ("trae", "~/.trae-cn/skills"),
     ("trae", "~/.trae/skills"),
+    # ── 2026-12-20 本机智能体补齐：通用目录 ──
+    ("agents", "~/.agents/skills"),
+    # ── WorkBuddy / Cherry Studio / Qoder / 炉子（Owner 点名）──
+    ("workbuddy", "~/.workbuddy/skills"),
+    ("workbuddy", "~/.workbuddy/connectors/skills"),
+    ("cherrystudio", "%APPDATA%/CherryStudio/Data/Skills"),
+    ("qoder", "~/.qoder/skills"),
+    ("luzi", "~/.luzi/staging/imports"),
+    # ── 其它本机可发现的智能体（用户级技能目录）──
+    ("codebuddy", "~/.codebuddy/skills"),
+    ("codex", "~/.codex/skills"),
+    ("codex", "~/.codex/vendor_imports/skills"),
+    ("windsurf", "~/.codeium/windsurf/skills"),
+    ("cursor", "~/.cursor/skills"),
+    ("hermes", "~/.hermes/skills"),
+    ("hermes", "~/.hermes/hermes-agent/skills"),
+    ("clawdbot", "~/Clawdbot/moltbot/skills"),
+    ("clawdbot", "~/Clawdbot/package/skills"),
+    ("doubao", "~/Doubao/skills"),
+    ("doubao-work", "%LOCALAPPDATA%/DoubaoWork/User Data/Default/.doubaowork/agent_mode/workspace/.user_skills"),
+    ("doubao-work", "%LOCALAPPDATA%/DoubaoWork/User Data/Default/.doubaowork/agent_mode/workspace/.skills"),
+    ("doubao-work", "~/DoubaoWork/skills"),
+    ("lobsterai", "%APPDATA%/LobsterAI/SKILLs"),
+    ("lobsterai", "%LOCALAPPDATA%/Programs/LobsterAI/resources/SKILLs"),
+    ("adal", "~/.adal/skills"),
+    ("augment", "~/.augment/skills"),
+    ("bob", "~/.bob/skills"),
+    ("continue", "~/.continue/skills"),
+    ("commandcode", "~/.commandcode/skills"),
+    ("crush", "~/.config/crush/skills"),
+    ("goose", "~/.config/goose/skills"),
+    ("factory", "~/.factory/skills"),
+    ("iflow", "~/.iflow/skills"),
+    ("junie", "~/.junie/skills"),
+    ("kilocode", "~/.kilocode/skills"),
+    ("kiro", "~/.kiro/skills"),
+    ("kode", "~/.kode/skills"),
+    ("mcpjam", "~/.mcpjam/skills"),
+    ("mux", "~/.mux/skills"),
+    ("neovate", "~/.neovate/skills"),
+    ("openhands", "~/.openhands/skills"),
+    ("pi", "~/.pi/agent/skills"),
+    ("pochi", "~/.pochi/skills"),
+    ("qwen", "~/.qwen/skills"),
+    ("reasonix", "~/.reasonix/skills"),
+    ("roo", "~/.roo/skills"),
+    ("snowflake", "~/.snowflake/cortex/skills"),
+    ("vibe", "~/.vibe/skills"),
+    ("zencoder", "~/.zencoder/skills"),
 )
 
 #: 技能目录里出现即视为"可预览标记"的文件名

@@ -497,4 +497,23 @@ describe('2026-12-20 批量多来源转化（URL 多行 / 商店多选）', () =
     await waitFor(() => expect(api.commitIngestion).toHaveBeenCalledTimes(2))
     confirmSpy.mockRestore()
   })
+
+  it('本机源显示全部智能体：WorkBuddy / Cherry Studio / Qoder / 炉子 都有可读名字', async () => {
+    api.fetchIngestionSources.mockResolvedValue({
+      roots: [
+        { ecosystem: 'claude', path: 'C:/u/.claude/skills', source: 'default', exists: true, error: '', candidates: 1 },
+        { ecosystem: 'workbuddy', path: 'C:/u/.workbuddy/skills', source: 'default', exists: true, error: '', candidates: 7 },
+        { ecosystem: 'cherrystudio', path: 'C:/app/CherryStudio/Data/Skills', source: 'default', exists: true, error: '', candidates: 18 },
+        { ecosystem: 'qoder', path: 'C:/u/.qoder/skills', source: 'default', exists: true, error: '', candidates: 1 },
+        { ecosystem: 'luzi', path: 'C:/u/.luzi/staging/imports', source: 'default', exists: true, error: '', candidates: 0 },
+      ],
+      stats: { roots: 5, candidates: 27, previewable: 27 },
+      candidates: [],
+    })
+    render(<IngestionPage />)
+    expect(await screen.findByText(/WorkBuddy · 7 项/)).toBeTruthy()
+    expect(screen.getByText(/Cherry Studio · 18 项/)).toBeTruthy()
+    expect(screen.getByText(/Qoder · 1 项/)).toBeTruthy()
+    expect(screen.getByText(/炉子 · 0 项/)).toBeTruthy()
+  })
 })

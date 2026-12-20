@@ -27,7 +27,7 @@ export const STATIONS: HelpStation[] = [
     where: '「能力获取」→「1. 选择来源」',
     detail:
       '本机路径（目录 / SKILL.md / zip / 文档）、直接粘贴文本，或 URL 来源（https 白名单，经 SSRF 守卫下载到本机缓存）。不知道 URL 可以点「商店发现」搜 ClawHub / GitHub（只读结果，选为 URL 来源后仍走 preview）；也可勾多条 → 批量选为 URL 来源（每行一个，最多 20 条）。' +
-      '首屏会自动探测 claude / openclaw / trae 等配置根，列在「能力获取源」里勾选即可，不用手敲路径；探测失败也不挡手输。' +
+      '首屏会自动探测本机所有智能体的用户级技能目录（claude / openclaw / trae / WorkBuddy / Cherry Studio / Qoder / 炉子 等），列在「能力获取源」里勾选即可，不用手敲路径；探测失败也不挡手输。' +
       '资产层：.mjs 等脚本和 references/examples/assets 只存不执行。',
   },
   {

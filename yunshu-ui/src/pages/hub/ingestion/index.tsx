@@ -72,6 +72,15 @@ type BatchRow = { path: string; state: string; id?: string; note?: string }
 
 const BATCH_MAX = 20
 
+/** 生态显示名（只在 UI 层）：后端 ecosystem 仍用小写 id；点名智能体给可读写法。 */
+const ECO_NAME: Record<string, string> = {
+  workbuddy: 'WorkBuddy', cherrystudio: 'Cherry Studio', qoder: 'Qoder', luzi: '炉子',
+  codebuddy: 'CodeBuddy', codex: 'Codex', windsurf: 'Windsurf', hermes: 'Hermes',
+  clawdbot: 'Clawdbot', 'doubao-work': '豆包工作', doubao: '豆包', lobsterai: 'LobsterAI',
+  agents: '通用 AGENTS',
+}
+function ecoName(eco: string): string { return ECO_NAME[eco] || eco }
+
 /** URL 来源多行文本 → 去重后的 URL 列表（每行一个，空行忽略）。批量 URL 共用这一份解析。 */
 export function parseUrlLines(text: string): string[] {
   const out: string[] = []
@@ -503,7 +512,7 @@ export default function IngestionPage() {
                   </Button>
                 </div>
                 <p className="mt-1 text-micro text-slate-500">
-                  只读取来源，不执行来源脚本；路径可指向 claude / openclaw / trae 技能目录或任意文档。
+                  只读取来源，不执行来源脚本；路径可指向本机任一智能体的技能目录（Claude Code / OpenClaw / Trae / WorkBuddy / Cherry Studio / Qoder / 炉子 …）或任意文档。
                 </p>
               </>
             ) : (
@@ -589,7 +598,7 @@ export default function IngestionPage() {
                         ? 'border-slate-700 text-slate-400'
                         : 'border-amber-900/60 text-amber-400')}
                       title={r.path}>
-                      {r.ecosystem} · {r.exists ? (r.candidates ?? 0) + ' 项' : (r.error || '不存在')}
+                      {ecoName(r.ecosystem)} · {r.exists ? (r.candidates ?? 0) + ' 项' : (r.error || '不存在')}
                     </span>
                   ))}
                 </div>
@@ -609,7 +618,7 @@ export default function IngestionPage() {
                             if (c.previewable) void previewPath(c.path)
                           }}>
                           <Badge color={c.previewable ? 'cyan' : 'amber'}>{c.kind}</Badge>
-                          <span className="font-mono text-micro text-cyan-300">{c.ecosystem}</span>
+                          <span className="font-mono text-micro text-cyan-300">{ecoName(c.ecosystem)}</span>
                           <span className="truncate">{c.name}</span>
                           {/* 2026-11-07：这条用过没有 —— 100 个候选名字都差不多，
                               没有标记只能靠记性（实测同一批里 brainstorming / byted-* 早已用过）。 */}
