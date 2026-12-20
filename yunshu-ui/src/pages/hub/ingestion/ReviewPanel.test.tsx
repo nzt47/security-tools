@@ -30,6 +30,14 @@ const job = (o: Record<string, unknown> = {}) => ({
   title: '演示技能', status: 'candidate', updated_at: '2026-12-20T01:00:00+08:00',
   ...o,
 })
+/** 与组件同一展示口径（本地时间 YYYY-MM-DD HH:mm），按运行环境的本地时区换算期望值。
+ *  不能写死 '2026-12-20 01:00'：CI 的 ubuntu runner 是 UTC，+08:00 会被显示成 12-19 17:00，
+ *  这条测试曾因此在「yunshu-ui 前端测试」里长期红（本机中国时区则通过）。 */
+const localStamp = (iso: string) => {
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 const draft = (o: Record<string, unknown> = {}) => ({
   draft_id: 'ing_x', form: 'skill', status: 'draft', skill_name: '演示技能',
   security: { blocked: false, risk: 'low', score: 100, findings: [] },
@@ -63,7 +71,7 @@ describe('ReviewPanel · 转化评审统一列表', () => {
     expect(screen.getByText('待评审')).toBeTruthy()
     expect(screen.getByText('安全 low 100')).toBeTruthy()
     expect(screen.getByText('全新能力 → 新建草稿')).toBeTruthy()
-    expect(screen.getByText('2026-12-20 01:00')).toBeTruthy()
+    expect(screen.getByText(localStamp('2026-12-20T01:00:00+08:00'))).toBeTruthy()
     expect(screen.getByRole('button', { name: '打开详情 演示技能' })).toBeTruthy()
   })
 
