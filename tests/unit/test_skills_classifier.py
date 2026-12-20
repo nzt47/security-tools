@@ -537,6 +537,57 @@ class TestServiceIntegration:
         assert groups["我的分类"]["manual"] is True
         assert groups["我的分类"]["auto"] is False
 
+    def test_rename_manual_class_moves_assignments(self, svc):
+        """2026-12-20 后续：手动分类可改名，归类（asset+rt 两侧）一并迁移。"""
+        svc.create_manual(_data("m3", "自制技能", content="自定义类别技能"))
+        svc.move_class("m3", "旧分类", allow_new=True)
+        out = svc.rename_class("旧分类", "新分类")
+        assert out == {"ok": True, "old_name": "旧分类",
+                       "new_name": "新分类", "moved": 2}
+        assert svc._class_registry.assignment("asset:m3") == "新分类"
+        assert svc._class_registry.assignment("rt:m3") == "新分类"
+        snap = svc._class_registry.snapshot()
+        assert "旧分类" not in snap["manual_classes"]
+        assert snap["manual_classes"]["新分类"]["renamed_from"] == "旧分类"
+        # 分类视图里仍标「手动建类」，成员不丢
+        groups = {g["name"]: g for g in svc.skill_classes()["groups"]}
+        assert groups["新分类"]["manual"] is True
+        assert groups["新分类"]["count"] == 1
+
+    def test_rename_manual_class_rejects_bad_inputs(self, svc):
+        svc.create_manual(_data("m4", "自制技能", content="自定义类别技能"))
+        svc.move_class("m4", "旧分类", allow_new=True)
+        svc.create_manual(_data("m6", "另一个技能", content="自定义类别技能"))
+        svc.move_class("m6", "另一个手动类", allow_new=True)
+        with pytest.raises(SkillMgmtError):
+            svc.rename_class("不存在", "新分类")          # 不是手动类
+        with pytest.raises(SkillMgmtError):
+            svc.rename_class("旧分类", "代码与工程")        # 与种子类冲突
+        with pytest.raises(SkillMgmtError):
+            svc.rename_class("旧分类", "另一个手动类")      # 与手动类冲突
+        with pytest.raises(SkillMgmtError):
+            svc.rename_class("旧分类", "旧分类")            # 同名
+        with pytest.raises(SkillMgmtError):
+            svc.rename_class("旧分类", "  ")                # 空名
+        # 失败的改名都不落盘
+        assert svc._class_registry.assignment("asset:m4") == "旧分类"
+        assert "旧分类" in svc._class_registry.snapshot()["manual_classes"]
+
+    def test_delete_manual_class_only_when_empty(self, svc):
+        svc.create_manual(_data("m5", "自制技能", content="自定义类别技能"))
+        svc.move_class("m5", "待删分类", allow_new=True)
+        with pytest.raises(SkillMgmtError):
+            svc.delete_class("待删分类")                    # 仍有技能引用
+        assert "待删分类" in svc._class_registry.snapshot()["manual_classes"]
+        svc.move_class("m5", "未分类")
+        out = svc.delete_class("待删分类")
+        assert out == {"ok": True, "class_name": "待删分类"}
+        assert "待删分类" not in svc._class_registry.snapshot()["manual_classes"]
+        # 种子/自动类/未知类都不可删（只认 manual_classes）
+        for name in ("代码与工程", "不存在"):
+            with pytest.raises(SkillMgmtError):
+                svc.delete_class(name)
+
     def test_move_class_pins_runtime_view_too(self, svc):
         """回归：人工移动必须**同时钉住 rt 键**，否则运行时视图会把类名静默回滚
 
@@ -602,7 +653,9 @@ class TestClassMoveRest:
     def client(self):
         import app_server
         rules = {str(r.rule) for r in app_server.app.url_map.iter_rules()}
-        for path in ("/api/skills-mgmt/classes", "/api/skills-mgmt/classes/move"):
+        for path in ("/api/skills-mgmt/classes", "/api/skills-mgmt/classes/move",
+                     "/api/skills-mgmt/classes/rename",
+                     "/api/skills-mgmt/classes/delete"):
             assert path in rules, f"{path} 未注册（技能分类的 REST 权威）"
         return app_server.app.test_client()
 
@@ -616,7 +669,6 @@ class TestClassMoveRest:
         import app_server
         import agent.server_auth as sa
         monkeypatch.setattr(sa, "_AUTH_DISABLED_FOR_TEST", True)
-        monkeypatch.setattr(app_server, "_AUTH_DISABLED_FOR_TEST", True)
 
     def test_classes_view_returns_groups(self, client, monkeypatch):
         self._auth_bypass(monkeypatch)
@@ -639,6 +691,25 @@ class TestClassMoveRest:
         r = client.post("/api/skills-mgmt/classes/move",
                         json={"skill_id": "whatever", "class_name": "不存在之分类"})
         assert r.status_code == 400                          # move_class 校验未知分类
+
+    def test_rename_requires_names_and_manual_class(self, client, monkeypatch):
+        self._auth_bypass(monkeypatch)
+        r = client.post("/api/skills-mgmt/classes/rename",
+                        json={"class_name": "我的分类"})
+        assert r.status_code == 400 and "class_name/new_name" in r.get_json()["error"]
+        r = client.post("/api/skills-mgmt/classes/rename",
+                        json={"class_name": "不存在之分类", "new_name": "新名"})
+        assert r.status_code == 400                          # 只能改 manual_classes
+        assert "手动新建的分类" in r.get_json()["error"]
+
+    def test_delete_requires_manual_class(self, client, monkeypatch):
+        self._auth_bypass(monkeypatch)
+        r = client.post("/api/skills-mgmt/classes/delete", json={})
+        assert r.status_code == 400 and "class_name" in r.get_json()["error"]
+        r = client.post("/api/skills-mgmt/classes/delete",
+                        json={"class_name": "不存在之分类"})
+        assert r.status_code == 400                          # 只认 manual_classes
+        assert "手动新建的分类" in r.get_json()["error"]
 
     def test_auto_mode_on_unpinned_skill_is_rejected(self, client, monkeypatch):
         """未钉住的技能调 auto=true ⇒ 400（幂等语义显式化，且这条路径不写盘）"""

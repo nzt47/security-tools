@@ -15,7 +15,7 @@ import {
   ChevronDown, ChevronRight, Copy, Download, FilePlus, Filter, Folder, Lightbulb, Loader2, Layers,
   RefreshCw, Rocket, ScrollText, ShieldCheck, Trash2, Wrench, X, Zap,
 } from 'lucide-react'
-import { Button, CallabilityBadge, Checkbox, hubGet, hubPost, Input, Notice, RowButton, Select, Switch, Textarea } from '../components/ui'
+import { Button, CallabilityBadge, Checkbox, hubGet, hubPost, Input, ModalBase, Notice, RowButton, Select, Switch, Textarea } from '../components/ui'
 import { authHeader, getApiToken } from '../../../lib/apiToken'
 import ClassIcon from './class-icon'
 import SkillDetailDrawer from './skill-detail-drawer'
@@ -44,7 +44,9 @@ import {
   SKILLS_MGMT_CONFLICTS_UNDO,
   SKILLS_MGMT_ASSESS_STREAM,
   SKILLS_MGMT_CLASSES,
+  SKILLS_MGMT_CLASSES_DELETE,
   SKILLS_MGMT_CLASSES_MOVE,
+  SKILLS_MGMT_CLASSES_RENAME,
   SKILLS_MGMT_CLASSES_RUN_AUTO,
   SKILLS_MGMT_REVIEW_AUDIT,
   SKILLS_MGMT_REVIEW_BATCH,
@@ -432,10 +434,13 @@ export default function SkillAssessManager() {
   const [grouped, setGrouped] = useState(false)
   const [collapsedCls, setCollapsedCls] = useState<Record<string, boolean>>({})
   const [classView, setClassView] = useState<ClassGroup[] | null>(null)
+  const [manualClasses, setManualClasses] = useState<string[]>([])
+  const [manualMgrOpen, setManualMgrOpen] = useState(false)
   const loadClasses = useCallback(async () => {
     try {
-      const r = await hubGet<{ groups?: ClassGroup[] }>(SKILLS_MGMT_CLASSES)
+      const r = await hubGet<{ groups?: ClassGroup[]; manual_classes?: string[] }>(SKILLS_MGMT_CLASSES)
       setClassView(Array.isArray(r.groups) ? r.groups : [])
+      setManualClasses(Array.isArray(r.manual_classes) ? r.manual_classes : [])
       setError('')
     } catch (e) {
       setMsg(`分类视图加载失败：${e instanceof Error ? e.message : String(e)}`)
@@ -528,11 +533,45 @@ export default function SkillAssessManager() {
       }
     } catch (e) { setMsg(`移动失败：${e instanceof Error ? e.message : String(e)}`) }
   }
+  /** 重命名手动新建的分类（归类迁移由后端一并完成）。 */
+  const renameManualClass = async (oldName: string) => {
+    const name = (window.prompt('重命名手动分类「' + oldName + '」为：', oldName) || '').trim()
+    if (!name || name === oldName) return
+    try {
+      const r = await hubPost<{ ok?: boolean; error?: string; moved?: number }>(
+        SKILLS_MGMT_CLASSES_RENAME, { class_name: oldName, new_name: name })
+      if (r && r.ok === false) setMsg('重命名失败：' + (r.error ?? ''))
+      else {
+        setMsg('已将分类「' + oldName + '」重命名为「' + name + '」'
+          + (r?.moved ? '（迁移 ' + r.moved + ' 条归类）' : ''))
+        await Promise.all([load(), loadClasses()])
+      }
+    } catch (e) { setMsg('重命名失败：' + (e instanceof Error ? e.message : String(e))) }
+  }
+  /** 删除手动新建的空分类（有技能引用时后端拒绝）。 */
+  const deleteManualClass = async (name: string) => {
+    if (!window.confirm('删除手动分类「' + name + '」？该分类下必须没有技能。')) return
+    try {
+      const r = await hubPost<{ ok?: boolean; error?: string }>(
+        SKILLS_MGMT_CLASSES_DELETE, { class_name: name })
+      if (r && r.ok === false) setMsg('删除失败：' + (r.error ?? ''))
+      else {
+        setMsg('已删除手动分类「' + name + '」')
+        await Promise.all([load(), loadClasses()])
+      }
+    } catch (e) { setMsg('删除失败：' + (e instanceof Error ? e.message : String(e))) }
+  }
   /** 可移动到的分类候选：分类视图 + 未分类 */
   const classOptions = useMemo(() => {
     const names = [...(classView ?? []).map((g) => g.name)]
     if (!names.includes('未分类')) names.push('未分类')
     return names
+  }, [classView])
+  /** 每个分类当前有多少技能（分类视图口径；手动分类管理弹窗据此判断能否删除）。 */
+  const classCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const g of classView ?? []) m.set(g.name, g.count ?? (g.skills?.length ?? 0))
+    return m
   }, [classView])
   const toggleCls = (name: string) => setCollapsedCls((p) => ({ ...p, [name]: !p[name] }))
   /** 技能 id → 分类名（分类视图为准；视图里没有 = 未分类） */
@@ -909,6 +948,13 @@ export default function SkillAssessManager() {
                   <Layers size={12} /> 登记仅运行时技能({runtimeOnlyCount})
                 </Button>
               )}
+              {manualClasses.length > 0 && (
+                <Button type="button" variant="default" size="xs" className="justify-start"
+                  onClick={(e) => { closeRowMenu(e); setManualMgrOpen(true) }} disabled={busy !== ''}
+                  title="重命名或删除手动新建的分类（有技能的分类需先把技能移走才能删除）">
+                  <Folder size={12} /> 管理手动分类({manualClasses.length})
+                </Button>
+              )}
             </div>
           </details>
           <Button type="button" variant="default" size="xs" onClick={() => setFeedOpen(true)} hint="动态中心：评估事件 + 人工复核/发布审计（按数据源分 TAB，不再有第二个同名入口）">
@@ -1030,6 +1076,15 @@ export default function SkillAssessManager() {
       )}
       {conflictOpen && (
         <ConflictModal onClose={() => setConflictOpen(false)} onDone={() => void load()} />
+      )}
+      {manualMgrOpen && (
+        <ManualClassesModal
+          names={manualClasses}
+          countOf={(name) => classCounts.get(name) ?? 0}
+          onClose={() => setManualMgrOpen(false)}
+          onRename={(oldName) => void renameManualClass(oldName)}
+          onDelete={(name) => void deleteManualClass(name)}
+        />
       )}
       {detailTarget && (
         <SkillDetailDrawer skill={detailTarget} onClose={() => setDetailTarget(null)} />
@@ -1860,6 +1915,46 @@ function CommandModal({ item, onClose, onDone }: { item: SkillItem; onClose: () 
   )
 }
 
+// ── 手动分类管理（重命名 / 删除；2026-12-20 后续）──────────────────────
+function ManualClassesModal({ names, countOf, onClose, onRename, onDelete }: {
+  names: string[]; countOf: (name: string) => number
+  onClose: () => void; onRename: (oldName: string) => void; onDelete: (name: string) => void
+}) {
+  return (
+    <ModalBase open onClose={onClose} title="管理手动分类" width="max-w-lg" scrollable closeButton>
+      <p className="mb-2 text-caption leading-relaxed text-slate-400">
+        只列手动新建的分类（种子类与自动建类归分类引擎，不在此改名/删除）。
+        删除前须先把分类下的技能移到其它分类；重命名会连同技能归类一并迁移。
+      </p>
+      {names.length === 0 ? (
+        <p className="py-3 text-caption text-slate-500">暂无手动新建的分类。</p>
+      ) : (
+        <ul className="space-y-1">
+          {names.map((name) => {
+            const n = countOf(name)
+            return (
+              <li key={name} className="flex flex-wrap items-center gap-2 rounded-md border border-slate-800 bg-slate-950/40 px-2 py-1.5">
+                <span className="min-w-0 flex-1 truncate text-body text-slate-200">{name}</span>
+                {chip(n > 0 ? n + ' 个技能' : '空分类',
+                  n > 0 ? 'bg-cyan-500/10 text-cyan-300 border-cyan-800/60' : 'bg-slate-500/10 text-slate-400 border-slate-700')}
+                <Button type="button" variant="default" size="xs" onClick={() => onRename(name)}>重命名</Button>
+                <Button type="button" variant="danger-outline" size="xs" onClick={() => onDelete(name)}
+                  disabled={n > 0}
+                  hint={n === 0 ? '删除这个空分类（不可撤销）' : undefined}
+                  title={n > 0 ? '该分类仍有 ' + n + ' 个技能：先在行内把它们移到其它分类，再回来删除' : undefined}>
+                  <Trash2 size={11} /> 删除
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="mt-3 flex justify-end gap-2">
+        <Button type="button" variant="default" size="xs" onClick={onClose}>关闭</Button>
+      </div>
+    </ModalBase>
+  )
+}
 function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onClick={onClose}>

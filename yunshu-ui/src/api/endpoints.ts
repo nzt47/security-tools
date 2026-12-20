@@ -393,6 +393,8 @@ export const skillAssess = (id: string) => `/api/skills-mgmt/assess/${encodeURIC
 export const SKILLS_MGMT_CLASSES = '/api/skills-mgmt/classes';
 export const SKILLS_MGMT_CLASSES_RUN_AUTO = '/api/skills-mgmt/classes/run-auto';
 export const SKILLS_MGMT_CLASSES_MOVE = '/api/skills-mgmt/classes/move';
+export const SKILLS_MGMT_CLASSES_RENAME = '/api/skills-mgmt/classes/rename';
+export const SKILLS_MGMT_CLASSES_DELETE = '/api/skills-mgmt/classes/delete';
 export const SKILLS_MGMT_QUEUE = '/api/skills-mgmt/queue';
 // 批量放行（显式 ids；force 豁免必须带原因 —— 服务端二次校验，见 publish_batch）
 export const SKILLS_MGMT_QUEUE_PUBLISH_BATCH = '/api/skills-mgmt/queue/publish-batch';

@@ -1024,6 +1024,49 @@ class SkillsMgmtService:
         return {"ok": True, "skill_id": skill_id, "class_name": target,
                 "created_new": created_new}
 
+    def rename_class(self, class_name: str, new_name: str) -> Dict[str, Any]:
+        """重命名手动新建的分类（技能归类一并迁移；种子类/自动类不可改名）。"""
+        from .categorizer import SEED_NAMES, UNCLASSIFIED
+        old = str(class_name or "").strip()
+        new = str(new_name or "").strip()
+        if not old:
+            raise SkillMgmtError("缺少 class_name")
+        if not new:
+            raise SkillMgmtError("新分类名不能为空")
+        snap = self._class_registry.snapshot()
+        manual = set(snap.get("manual_classes", {}))
+        if old not in manual:
+            raise SkillMgmtError(f"只能重命名手动新建的分类: {old}")
+        if new == old:
+            raise SkillMgmtError("新旧分类名相同")
+        known = (set(SEED_NAMES) | {UNCLASSIFIED}
+                 | set(snap.get("auto_classes", {})) | manual)
+        if new in known:
+            raise SkillMgmtError(f"分类名已存在: {new}")
+        try:
+            out = self._class_registry.rename_manual_class(old, new)
+        except ValueError as e:
+            raise SkillMgmtError(str(e)) from e
+        logger.info("[Service] 手动分类重命名 %s → %s（迁移 %s 条归类）",
+                    old, new, out.get("moved", 0))
+        return {"ok": True, "old_name": old, "new_name": new,
+                "moved": out.get("moved", 0)}
+
+    def delete_class(self, class_name: str) -> Dict[str, Any]:
+        """删除一个手动新建的空分类（仍有技能引用时拒绝，需先移走技能）。"""
+        name = str(class_name or "").strip()
+        if not name:
+            raise SkillMgmtError("缺少 class_name")
+        snap = self._class_registry.snapshot()
+        if name not in set(snap.get("manual_classes", {})):
+            raise SkillMgmtError(f"只能删除手动新建的分类: {name}")
+        try:
+            self._class_registry.remove_manual_class(name)
+        except ValueError as e:
+            raise SkillMgmtError(str(e)) from e
+        logger.info("[Service] 手动分类已删除 %s", name)
+        return {"ok": True, "class_name": name}
+
     def review_skill(self, skill_id: str) -> ReviewResult:
         """对单个技能执行权威「评审」= 完整审核链（三审 + 扩展评估）。
 

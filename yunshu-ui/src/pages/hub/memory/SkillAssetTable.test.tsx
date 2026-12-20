@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPost: vi.fn(), getEnvelope: vi.fn() }))
 vi.mock('../components/ui', async (importOriginal) => ({
@@ -311,5 +311,44 @@ describe('SkillAssetTable（LLM 统一表）', () => {
     await waitFor(() => expect(promptSpy).toHaveBeenCalled())
     expect(api.hubPost).not.toHaveBeenCalledWith('/api/skills-mgmt/classes/move', expect.anything())
     promptSpy.mockRestore()
+  })
+
+  it('手动分类管理：维护菜单可重命名 / 删除空分类，有技能的删除按钮禁用', async () => {
+    api.getEnvelope.mockResolvedValue({ installed: [], available: [] })
+    api.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/skills-mgmt') {
+        return { items: [{ id: 'alpha', name: 'Alpha', status: 'published', enabled: true }] }
+      }
+      if (url === '/api/skills-mgmt/classes') {
+        return {
+          groups: [{ name: '我的分类', count: 1, manual: true, skills: [{ id: 'alpha' }] }],
+          manual_classes: ['我的分类', '空分类旧名'],
+        }
+      }
+      if (url.includes('/assess/events')) return { records: [] }
+      if (url.includes('/review/audit')) return { records: [] }
+      return { ok: true }
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ records: [] }) })))
+    api.hubPost.mockResolvedValue({ ok: true, moved: 1 })
+    render(<SkillAssetTable />)
+    expect(await screen.findByText('Alpha')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: /管理手动分类\(2\)/ }))
+    const dialog = await screen.findByRole('dialog', { name: '管理手动分类' })
+    expect(within(dialog).getByText('我的分类')).toBeTruthy()
+    expect(within(dialog).getByText('空分类旧名')).toBeTruthy()
+    const dels = within(dialog).getAllByRole('button', { name: '删除' })
+    expect(dels[0]).toBeDisabled()
+    expect(dels[1]).not.toBeDisabled()
+    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('改名后的分类')
+    fireEvent.click(within(dialog).getAllByRole('button', { name: '重命名' })[0])
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith(
+      '/api/skills-mgmt/classes/rename', { class_name: '我的分类', new_name: '改名后的分类' }))
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(within(dialog).getAllByRole('button', { name: '删除' })[1])
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith(
+      '/api/skills-mgmt/classes/delete', { class_name: '空分类旧名' }))
+    promptSpy.mockRestore()
+    confirmSpy.mockRestore()
   })
 })

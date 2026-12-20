@@ -1144,6 +1144,51 @@ def register_routes(app, state):
         except Exception as e:  # noqa: BLE001
             return _fail(e, status=400)
 
+    @app.route("/api/skills-mgmt/classes/rename", methods=["POST"])
+    @trace_route("SkillsMgmt")
+    @require_token
+    @log_request()
+    def api_skills_mgmt_classes_rename():
+        """重命名手动新建的分类（Body: {class_name, new_name}）。
+
+        只有 manual_classes 里的名字可改；归类到旧名的技能（asset/rt 两侧）一并迁移。
+        种子类与自动建类不可在此改名；新名与任何已知类冲突 → 400。
+        """
+        try:
+            data = request.get_json(silent=True) or {}
+            class_name = str(data.get("class_name", "") or "").strip()
+            new_name = str(data.get("new_name", "") or "").strip()
+            if not class_name or not new_name:
+                return jsonify({"ok": False,
+                                "error": "缺少 class_name/new_name"}), 400
+            result = _svc().rename_class(class_name, new_name)
+            return jsonify(result)
+        except SkillMgmtError as e:
+            return _err(e)
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, status=400)
+
+    @app.route("/api/skills-mgmt/classes/delete", methods=["POST"])
+    @trace_route("SkillsMgmt")
+    @require_token
+    @log_request()
+    def api_skills_mgmt_classes_delete():
+        """删除手动新建的空分类（Body: {class_name}）。
+
+        仍有技能引用 → 400（先把技能移到其它分类）；种子类/自动类不可删。
+        """
+        try:
+            data = request.get_json(silent=True) or {}
+            class_name = str(data.get("class_name", "") or "").strip()
+            if not class_name:
+                return jsonify({"ok": False, "error": "缺少 class_name"}), 400
+            result = _svc().delete_class(class_name)
+            return jsonify(result)
+        except SkillMgmtError as e:
+            return _err(e)
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, status=400)
+
     @app.route("/api/skills-mgmt/assess/merge-undo", methods=["POST"])
     @trace_route("SkillsMgmt")
     @require_token

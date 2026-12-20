@@ -404,6 +404,62 @@ class SkillClassRegistry:
                 self._save(st)
         return name
 
+    def rename_manual_class(self, old_name: str, new_name: str) -> Dict[str, Any]:
+        """重命名一个人工新建的分类名：注册表登记与已有归类一并迁移。
+
+        2026-12-20 后续：此前只有新建没有改名/删除。种子类与自动建类不在这里改名
+        （它们由分类引擎拥有；本方法只认 manual_classes，非手动类直接拒绝）。
+        调用方（service）负责校验新名不与已知类冲突；这里只做注册表内的兜底校验。
+        """
+        old = str(old_name or "").strip()
+        new = str(new_name or "").strip()
+        if not old or not new:
+            raise ValueError("分类名不能为空")
+        if old == new:
+            raise ValueError("新旧分类名相同")
+        with _REG_LOCK:
+            st = self._load()
+            mc = st.setdefault("manual_classes", {})
+            if old not in mc:
+                raise ValueError(f"不是手动新建的分类: {old}")
+            if new in mc or new in st.get("auto_classes", {}):
+                raise ValueError(f"分类名已存在: {new}")
+            entry = dict(mc.pop(old))
+            entry["renamed_from"] = old
+            entry["renamed_at"] = datetime.now().isoformat(timespec="seconds")
+            mc[new] = entry
+            assignments = st.setdefault("assignments", {})
+            moved = 0
+            for key, val in list(assignments.items()):
+                if val == old:
+                    assignments[key] = new
+                    moved += 1
+            self._save(st)
+        return {"old_name": old, "new_name": new, "moved": moved}
+
+    def remove_manual_class(self, cls_name: str) -> Dict[str, Any]:
+        """删除一个人工新建的分类名（**只有没有技能引用时**才允许）。
+
+        仍然挂在某技能上的类名如果直接删掉，该技能的归类会指向一个不在注册表里的
+        名字 —— 要么悄悄落回"未分类"，要么在下次自动归类时被重判，两种都不符合
+        "人工钉住"的语义。所以要求先把技能移走，再把空分类删掉；空分类既可来自
+        验证残留，也可来自改名后的旧名。
+        """
+        name = str(cls_name or "").strip()
+        if not name:
+            raise ValueError("分类名不能为空")
+        with _REG_LOCK:
+            st = self._load()
+            mc = st.setdefault("manual_classes", {})
+            if name not in mc:
+                raise ValueError(f"不是手动新建的分类: {name}")
+            in_use = [k for k, v in st.get("assignments", {}).items() if v == name]
+            if in_use:
+                raise ValueError(f"分类仍有 {len(in_use)} 个技能，请先移走")
+            del mc[name]
+            self._save(st)
+        return {"class_name": name}
+
     def assign(self, key: str, cls_name: str) -> str:
         """人工移动：把技能归入指定类并标记 manual（后续自动重判不再覆盖）。
 
