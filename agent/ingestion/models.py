@@ -236,7 +236,6 @@ class IngestSource:
         if self.label:
             return self.label
         if self.kind == SOURCE_KIND_PATH:
-            import os
             return os.path.basename(self.path.rstrip("\\/")) or self.path
         if self.kind == SOURCE_KIND_URL:
             from urllib.parse import urlparse

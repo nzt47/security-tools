@@ -172,6 +172,15 @@ class TestZipAdapter:
         assert plan.conformance.level == LEVEL_L1
         assert "补写 manifest.json" in " ".join(plan.actions)
 
+    def test_zip_无后缀下载文件也按魔数识别(self, tmp_path):
+        # 2026-12-20 真机：ClawHub 下载 URL 的 basename 是 /api/v1/download（无 .zip 后缀）
+        # → ZipAdapter.sniff 原先因 suffix != .zip 给 0 分，preview 报「没有适配器能识别该来源」。
+        z = tmp_path / "download"
+        _make_zip(z, {"SKILL.md": _skill_md("gamma", "Gamma")})
+        plan = service.preview(z)
+        assert plan.adapter == "zip"
+        assert plan.conformance.level == LEVEL_L1
+
     def test_zip_任意文档为_L2_且不可提交(self, tmp_path):
         z = tmp_path / "docs.zip"
         _make_zip(z, {"README.md": "# 普通文档\n\n不是技能。"})
@@ -237,6 +246,13 @@ class TestJsPluginAdapter:
 # ════════════════════════════════════════════════════════════
 #  本机源探测
 # ════════════════════════════════════════════════════════════
+
+
+def test_url_source_display_name_without_label_does_not_shadow_os():
+    """2026-12-20 真机：URL 源无 label 时 display_name 因函数内 import os 抛 UnboundLocalError → preview 500。"""
+    from agent.ingestion.models import IngestSource
+    s = IngestSource.from_mapping({"url": "https://clawhub.ai/api/v1/download?slug=pdf&ownerHandle=awspace"})
+    assert s.display_name == "download"
 
 
 class TestSources:

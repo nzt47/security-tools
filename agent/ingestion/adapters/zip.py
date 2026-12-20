@@ -84,7 +84,13 @@ class ZipAdapter(Adapter):
         if getattr(source, "kind", "") != "path":
             return 0
         path = Path(source.path)
-        if not path.is_file() or path.suffix.lower() != ".zip":
+        if not path.is_file():
+            return 0
+        # 2026-12-20 真机：ClawHub 的下载 URL basename 是 /api/v1/download（无后缀）但内容是 zip
+        # （URL 下载落盘走 remote._safe_name）。后缀不是 zip 但有版本（.md 等）仍拒绝；
+        # 无后缀时交给 zipfile 魔数判定（is_zipfile）。
+        suffix = path.suffix.lower()
+        if suffix and suffix != ".zip":
             return 0
         try:
             return 92 if zipfile.is_zipfile(path) else 0
