@@ -53,8 +53,12 @@
 
 【依赖纪律】
     全程**函数内惰性导入** `agent.lines` / `agent.subagent.toolset` /
-    `agent.tools.subagent_tools`：本模块被工具注册链路间接引用，模块级重依赖会把
+    `agent.subagent.default_tools` 等：本模块被工具注册链路间接引用，模块级重依赖会把
     注册期的导入顺序变成隐式契约（既有代码同款处理，见 `fan_out_tools` 的惰性导入）。
+    【2026-12-21 架构环修复】默认只读工具子集已下沉到叶子
+    `agent/subagent/default_tools.py`（只依赖标准库）；本模块不再 import
+    `agent.tools.subagent_tools`，断开
+    `assembly → tools.subagent_tools → container → assembly` 环（`no_circular_dependency`）。
 """
 
 from __future__ import annotations
@@ -401,7 +405,7 @@ def resolve_subagent_assembly(
     meta = augment_meta(meta, available)
 
     if not line_id:
-        from agent.tools.subagent_tools import _default_subagent_tools
+        from agent.subagent.default_tools import _default_subagent_tools
 
         base = [t for t in _default_subagent_tools() if t in meta]
         granted = [t for t in base if meta[t].plane != "govern"]

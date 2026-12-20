@@ -578,8 +578,10 @@ def call(*args, **params) -> Any:
     #   都必经此处。只读上下文（外部 IM 回合）下拒绝 effect != read 的工具，
     #   连"审批"类工具也一并拒绝；不在只读上下文时**零开销放行**（首行判断即返回 None）。
     #   与编排器的"只下发只读工具"是双保险：那条只是"看不见"，这条才是"做不了"。
+    # 【2026-12-21 架构环修复】只 import 叶子契约 `readonly_guard`（不 import agent.tools）；
+    #   `agent.inbound.readonly` 仍可 import `agent.tools` 取全量清单（单向），不再成环。
     try:
-        from agent.inbound.readonly import guard_call as _inbound_guard
+        from agent.inbound.readonly_guard import guard_call as _inbound_guard
         _inbound_denied = _inbound_guard(name)
     except Exception:  # noqa: BLE001 闸门模块故障 ⇒ 按旧路径执行，绝不因此拒绝全部工具
         _inbound_denied = None

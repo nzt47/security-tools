@@ -44,48 +44,19 @@
 from __future__ import annotations
 
 import logging
-import os
 import uuid
 from typing import Any, Dict, Mapping
 
 from agent import tools as _tools
-
-logger = logging.getLogger(__name__)
-
-#: 委派默认工具子集的覆盖入口（逗号分隔工具名；空串 = 不授予任何工具）
-_ENV_DEFAULT_TOOLS = "CP_SUBAGENT_DEFAULT_TOOLS"
-
-#: 委派默认授予子代理的**只读**工具子集（最小权限）
-#:
-#: 为什么必须有默认值：``SubAgentToolset.build(requested, authorized_capabilities)``
-#: 是「申请 ∩ 授权 − 矩阵拒绝」的三重交集（``agent/subagent/toolset.py:314-356``），
-#: 两者都为空 ⇒ 裁剪集为空；而 ``DelegationExecutor`` 一旦发现子代理声称调用了裁剪集
-#: 外的工具，就判**整次委派失败**（``agent/subagent/executor.py:555-562``，
-#: ``E_TOOL_NOT_AUTHORIZED``）。即：不传 ``tools``/``authorized_capabilities`` 时，
-#: 子代理只要报告任何工具调用，委派就整体失败 ⇒ 本工具只能做纯推理，等于不可用。
-#:
-#: 这里给**只读**子集：读文件 / 按名找文件 / 列目录 / 文件信息 / 内容检索（grep）。
-#: 写入（``write_file``/``edit``）与 Shell（``shell_execute``）**刻意不在默认内**——
-#: 子代理声称写文件或执行命令仍会让本次委派失败。放宽用 ``CP_SUBAGENT_DEFAULT_TOOLS``。
-_DEFAULT_SUBAGENT_TOOLS: tuple = (
-    "read_file",
-    "search_files",
-    "list_directory",
-    "get_file_info",
-    "grep",
+from agent.subagent.default_tools import (  # noqa: F401
+    # _DEFAULT_SUBAGENT_TOOLS / _ENV_DEFAULT_TOOLS 仅 re-export（既有调用方/测试按
+    # subagent_tools.* 读取）；函数本体在本模块内使用。
+    _DEFAULT_SUBAGENT_TOOLS,
+    _ENV_DEFAULT_TOOLS,
+    _default_subagent_tools,
 )
 
-
-def _default_subagent_tools() -> tuple:
-    """解析委派默认工具子集（``CP_SUBAGENT_DEFAULT_TOOLS`` 覆盖内置默认）
-
-    未设置该环境变量 ⇒ 用 ``_DEFAULT_SUBAGENT_TOOLS``；
-    设置为空串 ⇒ 返回空元组（显式选择"纯推理委派"，不授予任何工具）。
-    """
-    raw = os.environ.get(_ENV_DEFAULT_TOOLS)
-    if raw is None:
-        return _DEFAULT_SUBAGENT_TOOLS
-    return tuple(item.strip() for item in raw.split(",") if item.strip())
+logger = logging.getLogger(__name__)
 
 #: 八要素键名（顺序 = §3.9 文档顺序，须与 ``delegation.EIGHT_ELEMENTS`` 一致）
 _ELEMENT_NAMES = (
