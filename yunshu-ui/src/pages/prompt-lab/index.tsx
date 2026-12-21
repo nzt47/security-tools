@@ -121,15 +121,25 @@ export default function PromptLab() {
   // 分身角色方案（按角色类型多套身份提示词；取不到就不渲染那块，不影响本页）
   const roleSets = useRolePromptSets();
   /**
-   * 「不进最终注入文本」的启用节（emit_stage ≠ system_prompt）：tools 参数 / 用户消息前置 /
-   * 运行期注入。2026-11-15 Owner 问「为什么到 ## 记忆线索 {memory_context} 就没有下文了」——
-   * 预览只到模板最后一行，这些节按别的通道走，界面上要把它们列出来（见 PreviewPanel）。
+   * 「不在 system message 模板里」的节（emit_stage ≠ system_prompt）：tools 参数 /
+   * 独立 system 消息 / 用户消息前置 / 运行期注入。2026-11-15 Owner 问「为什么到
+   * ## 记忆线索 {memory_context} 就没有下文了」——预览只到模板最后一行，这些节按别的
+   * 通道走，界面上要把它们列出来（见 PreviewPanel）。
+   * 2026-12-21：启用/未启用都列出（未启用标「不发出」）；`emitText` 取后端 emit_text
+   * 说明，未启用时回退 emitHint/description，供左侧卡片悬停/聚焦时在右侧高亮对应说明。
    */
   const offTemplateSections = useMemo(
     () =>
       identity.rows
-        .filter((r) => r.enabled && r.emitStage && r.emitStage !== 'system_prompt')
-        .map((r) => ({ key: r.key, label: r.label, stageLabel: r.emitStageLabel, stage: r.emitStage })),
+        .filter((r) => r.emitStage && r.emitStage !== 'system_prompt')
+        .map((r) => ({
+          key: r.key,
+          label: r.label,
+          stageLabel: r.emitStageLabel,
+          stage: r.emitStage,
+          enabled: r.enabled,
+          emitText: r.emitText || r.emitHint || r.description,
+        })),
     [identity.rows],
   );
   // 人格 6 维：首屏 GET 覆盖默认值，拖动后防抖 400ms 写回 /api/personality
@@ -283,6 +293,14 @@ export default function PromptLab() {
 
   const activeTab = LAB_TABS.find((t) => t.id === tab) ?? LAB_TABS[0];
   const ActiveTabIcon = activeTab.icon;
+  // 身份提示词左侧当前聚焦行：模板节取发出原文；非模板节取后端给出的通道路由说明
+  // （未启用时 emitText 为空，用 emitHint/description 回退，右侧清单同样能高亮）。
+  const focusedIdentityRow = focusRowKey ? identity.rows.find((r) => r.key === focusRowKey) ?? null : null;
+  const identityHighlightSnippet = focusedIdentityRow
+    ? (focusedIdentityRow.emitStage !== 'system_prompt'
+        ? (focusedIdentityRow.emitText || focusedIdentityRow.emitHint || focusedIdentityRow.description)
+        : focusedIdentityRow.emitText)
+    : null;
 
   return (
     <div className="pl-root">
@@ -499,7 +517,7 @@ export default function PromptLab() {
             part="identity"
             offTemplateSections={offTemplateSections}
             systemPrompt={systemPrompt}
-            highlightSnippet={focusRowKey ? identity.rows.find((r) => r.key === focusRowKey)?.emitText : null}
+            highlightSnippet={identityHighlightSnippet}
             prompt={prompt}
             token={token}
             llmOutput={llmOutput}

@@ -98,7 +98,7 @@ export default function IdentityPromptPanel(props: IdentityPromptPanelProps) {
         <b>面板顺序 = 发出顺序</b>（该节拼进线上 system message 的先后；稳定节前置、易变节后置，
         也影响前缀缓存命中）。进入 system message 模板的启用节，会按顺序出现在右侧「实时预览」中；
         <b>悬停或键盘聚焦</b>左侧卡片时，右侧会自动高亮并滚动到对应段落。
-        不在模板里的启用节，右侧会单列它们实际走的通道。
+        不在模板里的节（含未启用的，右侧会标注「未启用（不发出）」）也在右侧单列，写明各自实际走的通道/发出说明，悬停或聚焦同样高亮对应说明。
         <b>保存配置</b>只写配置库；<b>应用到运行时</b>才按 registry 顺序组装并写入
         <code>data/system_prompt.txt</code>，后续每次 LLM 调用立即生效。
       </p>

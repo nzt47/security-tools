@@ -104,6 +104,16 @@ vi.mock('../hub/components/ui', async (importOriginal) => {
       emit_stage: 'runtime',
       emitted: lt,
     }
+    // 非模板节（额外组件）：与后端 EXTRA_EMIT_INFO 同口径的通道说明；未启用也给出说明
+    const extras: Array<[string, string, string]> = [
+      ['tool_definitions', 'tools', '随请求 tools 字段下发的工具 JSON Schema（始终启用；本行开关为展示项，不改变行为）'],
+      ['smart_tool_selection', 'tools', '仅在无激活主线时按输入筛选 tools 字段（只影响工具定义数量，不改变 system message 文本）；有主线时不生效'],
+      ['tool_urge', 'system_message', '编排器 V1 工具调用路径在 messages[0] 注入一条固定 system 消息（⚡ 立即检查…）；不在用户消息前追加，工作台不注入'],
+      ['working_memory', 'runtime', '编排器 V1 在 system prompt 末尾追加当前任务状态/交互计数（约 200 tokens）；工作台不注入；关闭即不追加'],
+    ]
+    extras.forEach(([k, stage, hint], i) => {
+      info[k] = { emit_text: hint, emit_order: 10000 + keys.length + 2 + i, emit_stage: stage, emitted: on(s, k) }
+    })
     return info
   }
 
@@ -121,10 +131,15 @@ vi.mock('../hub/components/ui', async (importOriginal) => {
         { key: 'skill_instructions', label: '技能指令', description: '已启用技能的提示词片段。', tokens: 500 },
         { key: 'tool_status', label: '工具与技能状态', description: '文本形式列出已启用/禁用的工具和技能。', tokens: 350 },
         { key: 'memory_context', label: '记忆上下文', description: '对话历史摘要 + 最近消息。', tokens: 5000 },
+        // 非模板节（额外组件）—— 用来锁 2026-12-21 的右侧清单展示/悬停高亮
+        { key: 'tool_definitions', label: '工具定义（tools 参数）', description: '由 tools 字段实际下发的工具 JSON Schema。', tokens: 4000 },
+        { key: 'smart_tool_selection', label: '智能工具选择', description: '仅在无激活主线时按用户输入筛选工具定义。', tokens: 0 },
+        { key: 'tool_urge', label: '工具催促消息', description: '编排器 V1 注入的固定 system 消息。', tokens: 50 },
+        { key: 'working_memory', label: '工作记忆', description: '编排器 V1 追加的当前任务状态/交互计数。', tokens: 200 },
       ],
       stats: {},
       emit_info: emitInfo(sections, tpl),
-      emit_stage_labels: { system_prompt: 'system message 注入', tools: 'tools 参数', user_message: '用户消息前置', runtime: '运行期注入' },
+      emit_stage_labels: { system_prompt: 'system message 注入', tools: 'tools 参数', user_message: '用户消息前置', system_message: '独立 system 消息', runtime: '运行期注入' },
       summary: { total_enabled_tokens: 1200, total_disabled_count: 0, grand_total: 4200, base_template_tokens: 150 },
       has_custom_template: false,
     }
@@ -157,6 +172,11 @@ const baseSections = (): Sections => ({
   tool_status: { enabled: true, custom_content: '', label: '工具与技能状态', token_limit: 0 },
   memory_context: { enabled: true, custom_content: '', label: '记忆上下文', token_limit: 8192 },
   lifetrace: { enabled: true, custom_content: '', label: 'LifeTrace 语义检索', token_limit: 0 },
+  // 非模板节：工具定义 / 工具催促消息 / 工作记忆默认启用；智能工具选择默认停用
+  tool_definitions: { enabled: true, custom_content: '', label: '工具定义（tools 参数）', token_limit: 4000 },
+  smart_tool_selection: { enabled: false, custom_content: '', label: '智能工具选择', token_limit: 0 },
+  tool_urge: { enabled: true, custom_content: '', label: '工具催促消息', token_limit: 0 },
+  working_memory: { enabled: true, custom_content: '', label: '工作记忆', token_limit: 200 },
 })
 
 /** 右侧「系统提示词（身份提示词 · 注入）」区域（PreviewPanel.tsx:121，页面内首个 .pl-sim-out） */
@@ -459,5 +479,53 @@ describe('2026-12-21：页头/Tab 改名 + 悬停因素卡片联动右侧预览�
     fireEvent.mouseEnter(toneCard)
     expect(preview().querySelector('mark.pl-hl')?.textContent).toContain('语气（0 = 正式，1 = 随意）：0.60')
     fireEvent.mouseLeave(toneCard)
+  })
+})
+
+describe('2026-12-21：身份提示词左侧非模板节悬停/聚焦 → 右侧通道说明高亮', () => {
+  it('工具定义/智能工具选择/工具催促消息/工作记忆 悬停高亮对应说明；未启用节也在清单中', async () => {
+    render(<PromptLab />)
+    await openIdentityTab()
+    await vi.waitFor(() => {
+      const off = document.querySelector('.pl-off-template')?.textContent ?? ''
+      expect(off).toContain('工具定义（tools 参数）')
+      expect(off).toContain('智能工具选择')
+      expect(off).toContain('工具催促消息')
+      expect(off).toContain('工作记忆')
+    })
+    const cases: [string, RegExp][] = [
+      ['工具定义（tools 参数）', /随请求 tools 字段下发的工具 JSON Schema/],
+      ['智能工具选择', /仅在无激活主线时按输入筛选 tools 字段/],
+      ['工具催促消息', /messages\[0\] 注入一条固定 system 消息/],
+      ['工作记忆', /system prompt 末尾追加当前任务状态/],
+    ]
+    for (const [label, re] of cases) {
+      const card = cardFor(label) as HTMLElement
+      expect(card, '缺少卡片: ' + label).toBeTruthy()
+      fireEvent.mouseEnter(card)
+      const mark = document.querySelector('.pl-preview mark.pl-hl') as HTMLElement | null
+      expect(mark, '悬停后右侧应高亮对应说明: ' + label).toBeTruthy()
+      expect(mark?.textContent ?? '').toMatch(re)
+      expect(card.className).toContain('focused')
+      fireEvent.mouseLeave(card)
+      expect(document.querySelector('.pl-preview mark.pl-hl')).toBeNull()
+    }
+    // 智能工具选择默认未启用：仍在右侧清单中，并标注不发出
+    const offText = document.querySelector('.pl-off-template')?.textContent ?? ''
+    expect(offText).toContain('未启用（不发出）')
+  })
+
+  it('键盘聚焦左侧卡片同样触发右侧高亮（onFocus/onBlur）', async () => {
+    render(<PromptLab />)
+    await openIdentityTab()
+    await vi.waitFor(() => {
+      expect(document.querySelector('.pl-off-template')?.textContent ?? '').toContain('工具催促消息')
+    })
+    const card = cardFor('工具催促消息') as HTMLElement
+    fireEvent.focus(card)
+    const mark = document.querySelector('.pl-preview mark.pl-hl') as HTMLElement | null
+    expect(mark?.textContent ?? '').toContain('messages[0] 注入一条固定 system 消息')
+    fireEvent.blur(card)
+    expect(document.querySelector('.pl-preview mark.pl-hl')).toBeNull()
   })
 })

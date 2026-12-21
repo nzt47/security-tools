@@ -44,12 +44,14 @@ interface PreviewPanelProps {
    */
   part: 'identity' | 'factors';
   /**
-   * 「不进这段模板」的启用节（emit_stage ≠ system_prompt 的那几条：tools 参数 / 用户消息前置 /
-   * 运行期注入）。2026-11-15 Owner 问「为什么到 ## 记忆线索 {memory_context} 就没有下文了」——
-   * 就是因为 LifeTrace / Persona / 工作记忆 / 工具定义这些**本来就不在模板里**，它们按发出阶段
-   * 走别的通道；这段文本只到模板的最后一行。列表由界面按后端 emit_stage 现算，不写死。
+   * 「不在 system message 模板里」的节（emit_stage ≠ system_prompt：tools 参数 / 独立 system
+   * 消息 / 用户消息前置 / 运行期注入）。2026-11-15 Owner 问「为什么到 ## 记忆线索 {memory_context}
+   * 就没有下文了」——就是因为 LifeTrace / 工作记忆 / 工具定义这些**本来就不在模板里**，
+   * 它们按发出阶段走别的通道；这段文本只到模板的最后一行。列表由界面按后端 emit_stage 现算，
+   * 不写死。2026-12-21：启用与未启用都列（未启用标「不发出」）；emitText 是后端给出的
+   * 通道/发出说明，供左侧卡片悬停/聚焦时在右侧高亮对应项。
    */
-  offTemplateSections?: { key: string; label: string; stageLabel: string; stage: string }[];
+  offTemplateSections?: { key: string; label: string; stageLabel: string; stage: string; enabled: boolean; emitText: string }[];
   /** 注入 system message：后端身份提示词配置生成的模板（可含运行时占位符） */
   systemPrompt: string;
   /**
@@ -119,6 +121,13 @@ export default function PreviewPanel({
   const llm = usePromptLabStore((s) => s.llm);
   const setLlm = usePromptLabStore((s) => s.setLlm);
   const hl = part === 'identity' ? splitHighlight(systemPrompt, highlightSnippet) : null;
+  // 非模板节不在 systemPrompt 里：从右侧清单的「通道/发出说明」里找同一片段高亮
+  // （2026-12-21：工具定义 / 智能工具选择 / 工具催促消息 / 工作记忆 等卡片悬停时）。
+  const offHl = part === 'identity' && !hl && highlightSnippet
+    ? (offTemplateSections ?? [])
+        .map((s) => ({ key: s.key, parts: splitHighlight(s.emitText, highlightSnippet) }))
+        .find((x) => x.parts) ?? null
+    : null;
   // 因素 Tab：先在试跑提示词里找，找不到（模型参数不在提示词里）再去「本次请求参数」里找
   const promptHl = part === 'factors' ? splitHighlight(prompt, highlightSnippet) : null;
   const summaryHl = part === 'factors' && !promptHl
@@ -144,7 +153,7 @@ export default function PreviewPanel({
     if (top === null) return;
     if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top, behavior: 'smooth' });
     else scroller.scrollTop = top;
-  }, [part, highlightSnippet, systemPrompt, prompt, requestSummary]);
+  }, [part, highlightSnippet, systemPrompt, prompt, requestSummary, offTemplateSections]);
 
   if (part === 'identity') {
     // 身份提示词 Tab：这里只有「身份提示词变化产生的实时预览」这一块
@@ -187,15 +196,34 @@ export default function PreviewPanel({
               ② LifeTrace / 工作记忆 / 工具定义 走的是别的通道，不在这一段文本里。
               列表按后端 emit_stage 现算，B 级不写死名字（新增运行期节自动出现）。 */}
           <div className="pl-off-template">
-            <div className="pl-off-template-head">这段文本只是 system message 模板 —— 下面这些启用节不在其中</div>
+            <div className="pl-off-template-head">这段文本只是 system message 模板 —— 下面这些节不在其中</div>
             <ul>
-              {(offTemplateSections ?? []).map((s) => (
-                <li key={s.key}>
-                  <span className="pl-off-template-name">{s.label}</span>
-                  <span className="pl-off-template-stage">{s.stageLabel || s.stage}</span>
-                </li>
-              ))}
-              {(offTemplateSections ?? []).length === 0 && <li className="pl-off-template-none">（没有：所有启用节都在模板里）</li>}
+              {(offTemplateSections ?? []).map((s) => {
+                const oh = offHl?.key === s.key ? offHl.parts : null
+                return (
+                  <li key={s.key} className={s.enabled ? undefined : 'is-off'}>
+                    <div className="pl-off-template-row">
+                      <span className="pl-off-template-name">{s.label}</span>
+                      <span className="pl-off-template-stage">{s.stageLabel || s.stage}</span>
+                    </div>
+                    {!s.enabled && <span className="pl-off-template-off">未启用（不发出）</span>}
+                    {s.emitText && (
+                      <p className="pl-off-template-desc">
+                        {oh ? (
+                          <>
+                            {oh[0]}
+                            <mark ref={highlightRef} className="pl-hl" title="左侧当前聚焦的节实际走的通道与发出内容">
+                              {oh[1]}
+                            </mark>
+                            {oh[2]}
+                          </>
+                        ) : s.emitText}
+                      </p>
+                    )}
+                  </li>
+                )
+              })}
+              {(offTemplateSections ?? []).length === 0 && <li className="pl-off-template-none">（没有：所有节都在模板里）</li>}
             </ul>
             <p>
               它们按上面的阶段标签走各自通道：标「tools 参数」的走请求体的 <code>tools</code> 字段；

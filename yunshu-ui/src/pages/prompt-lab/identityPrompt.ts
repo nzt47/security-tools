@@ -109,6 +109,14 @@ export interface IdentityRow {
   moduleBadge: boolean
   /** 发出内容（启用时显示在提示词区域；如 {skill_instructions}） */
   emitText: string
+  /**
+   * 发出内容说明（后端 emit_info.emit_text 原文；启用与否都保留）。
+   * 用于右侧「不在 system message 模板里的节」清单展示与悬停/聚焦联动高亮：
+   * 这些额外组件（工具定义 / 智能工具选择 / 工具催促消息 / 工作记忆 等）不在
+   * system_prompt 模板里，但后端仍给出「实际走哪条通道/发出什么」的说明；
+   * 未启用时 emitText 为空（未发出），右侧清单用本字段说明它若启用会走哪条通道。
+   */
+  emitHint: string
   /** 发出顺序（面板排序依据：拼进 system message 的先后顺序） */
   emitOrder: number
   /** 发出阶段标签（system message 注入 / tools 参数 / …） */
@@ -215,6 +223,7 @@ export function buildRows(
       moduleBadge: Boolean(m?.badge_key),
       // 启用时显示发出内容（联动「提示词区域」）；未启用不显示（未发出）
       emitText: enabled ? emitText : '',
+      emitHint: emitText,
       emitOrder: pos >= 0 ? pos : serverOrder,
       emitStageLabel: String(emitStageLabels?.[stage] ?? ''),
       emitStage: String(stage || ''),
