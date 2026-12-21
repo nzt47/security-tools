@@ -60,6 +60,17 @@ describe('DevConsole 组件', () => {
     expect(screen.queryByText('网络')).toBeNull();
   });
 
+  it('面板右下角有大小手柄，拖动后记住尺寸', () => {
+    render(<DevConsole defaultOpen />);
+    const grip = screen.getByRole('separator', { name: '拖动调整调试台面板大小' });
+    fireEvent.mouseDown(grip, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(window, { clientX: 180, clientY: 160 });
+    fireEvent.mouseUp(window);
+    const saved = JSON.parse(window.localStorage.getItem('yunshu.devconsole.panelSize.v1') || '{}');
+    expect(saved).toEqual({ w: 800, h: 420 });
+    window.localStorage.clear();
+  });
+
   it('切换 Tab 到错误', () => {
     const err: ErrorRecord = {
       id: 'e1', type: 'onerror', message: 'test-err', stack: '', traceId: null, timestamp: Date.now(),

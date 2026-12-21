@@ -23,9 +23,12 @@ import ErrorPanel from './ErrorPanel';
 import PerformancePanel from './PerformancePanel';
 import './DevConsole.css';
 import { Button } from '@/components/ui';
-import { placePanelNearFab, clampFabPosition } from '@/lib/floatingPanel';
+import { placePanelNearFab, clampFabPosition, loadPanelSize, savePanelSize, clampPanelSize } from '@/lib/floatingPanel';
+import FloatingPanelResize from '@/components/FloatingPanelResize';
 
 const FAB_SIZE = 40;
+const SIZE_KEY = 'yunshu.devconsole.panelSize.v1';
+const MIN_PANEL = { w: 420, h: 240 };
 
 /** Tab 描述符（支持外部注入额外 Tab，如 StateInspector） */
 export interface TabDescriptor {
@@ -63,7 +66,10 @@ const DevConsole: React.FC<DevConsoleProps> = ({
   // 面板位置（跟随 FAB：按钮拖动后已打开的面板一起走）；null = 还没量到尺寸，先隐藏
   const [panelPos, setPanelPos] = useState<{ left: number; top: number } | null>(null);
   const [winSize, setWinSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const [panelSize, setPanelSize] = useState<{ w: number; h: number } | null>(() => loadPanelSize(SIZE_KEY));
   const panelRef = useRef<HTMLDivElement | null>(null);
+  // 用户拖过右下角手柄后记住尺寸（默认仍 720 宽、最高 70vh）
+  const effectiveSize = panelSize ? clampPanelSize(panelSize, winSize, MIN_PANEL) : null;
   const dragState = useRef<{
     dragging: boolean;
     moved: boolean;
@@ -213,6 +219,10 @@ const DevConsole: React.FC<DevConsoleProps> = ({
               left: panelPos?.left,
               top: panelPos?.top,
               right: 'auto',
+              width: effectiveSize?.w,
+              height: effectiveSize?.h,
+              maxWidth: effectiveSize ? 'none' : undefined,
+              maxHeight: effectiveSize ? 'none' : undefined,
               visibility: panelPos ? 'visible' : 'hidden',
             }}
           >
@@ -311,6 +321,24 @@ const DevConsole: React.FC<DevConsoleProps> = ({
                   )
               )}
             </ErrorBoundary>
+            <FloatingPanelResize
+              getStartSize={() => ({
+                w: panelRef.current?.offsetWidth || effectiveSize?.w || 720,
+                h: panelRef.current?.offsetHeight || effectiveSize?.h || 360,
+              })}
+              minW={MIN_PANEL.w}
+              minH={MIN_PANEL.h}
+              getMaxSize={() => {
+                const r = panelRef.current?.getBoundingClientRect();
+                return {
+                  w: Math.max(MIN_PANEL.w, window.innerWidth - 8 - (r?.left ?? 8)),
+                  h: Math.max(MIN_PANEL.h, window.innerHeight - 8 - (r?.top ?? 8)),
+                };
+              }}
+              onResize={(s) => setPanelSize(s)}
+              onResizeEnd={(s) => { setPanelSize(s); savePanelSize(SIZE_KEY, s); }}
+              ariaLabel="拖动调整调试台面板大小"
+            />
           </div>
         )}
       </div>

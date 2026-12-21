@@ -21,7 +21,8 @@ import { Button, Notice, Textarea } from '@/components/ui'
 import { hubGet, hubPost } from '@/pages/hub/components/ui'
 import { FEEDBACK_LIST, FEEDBACK_SUBMIT, feedbackResolve } from '@/api/endpoints'
 import { copyText } from '@/utils/clipboard'
-import { placePanelNearFab } from '@/lib/floatingPanel'
+import { placePanelNearFab, loadPanelSize, savePanelSize, clampPanelSize } from '@/lib/floatingPanel'
+import FloatingPanelResize from '@/components/FloatingPanelResize'
 
 interface NoteRow {
   feedback_id?: string
@@ -37,7 +38,9 @@ const failureText = (e: unknown): string => (e instanceof Error ? e.message : St
 
 /** 悬浮按钮位置持久化：拖动后记住（旧 DevConsole 只在本会话内可拖） */
 const POS_KEY = 'yunshu.quicknotes.fabPos.v1'
+const SIZE_KEY = 'yunshu.quicknotes.panelSize.v1'
 const FAB_SIZE = 40
+const MIN_PANEL = { w: 300, h: 220 }
 const clampPos = (x: number, y: number) => ({
   x: Math.max(8, Math.min(window.innerWidth - FAB_SIZE - 8, x)),
   y: Math.max(8, Math.min(window.innerHeight - FAB_SIZE - 8, y)),
@@ -67,7 +70,10 @@ export default function QuickNotes() {
   const [fabPos, setFabPos] = useState<{ x: number; y: number }>(() => loadPos())
   const [panelPos, setPanelPos] = useState<{ left: number; top: number } | null>(null)
   const [winSize, setWinSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
+  const [panelSize, setPanelSize] = useState<{ w: number; h: number } | null>(() => loadPanelSize(SIZE_KEY))
   const panelRef = useRef<HTMLDivElement | null>(null)
+  // 用户拖过右下角手柄后记住尺寸（默认仍按内容自适应、最高 70vh）
+  const effectiveSize = panelSize ? clampPanelSize(panelSize, winSize, MIN_PANEL) : null
   const dragState = useRef({
     dragging: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, lastX: 0, lastY: 0,
   })
@@ -255,11 +261,14 @@ export default function QuickNotes() {
         <div
           ref={panelRef}
           role="dialog" aria-label="随手记"
-          className="pointer-events-auto fixed flex w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+          className="pointer-events-auto fixed flex w-[420px] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
           style={{
             left: panelPos?.left,
             top: panelPos?.top,
-            maxHeight: '70vh',
+            width: effectiveSize?.w,
+            height: effectiveSize?.h,
+            maxWidth: effectiveSize ? undefined : 'calc(100vw - 32px)',
+            maxHeight: effectiveSize ? undefined : '70vh',
             visibility: panelPos ? 'visible' : 'hidden',
           }}
         >
@@ -329,6 +338,24 @@ export default function QuickNotes() {
               </div>
             )}
           </div>
+          <FloatingPanelResize
+            getStartSize={() => ({
+              w: panelRef.current?.offsetWidth || effectiveSize?.w || 420,
+              h: panelRef.current?.offsetHeight || effectiveSize?.h || 320,
+            })}
+            minW={MIN_PANEL.w}
+            minH={MIN_PANEL.h}
+            getMaxSize={() => {
+              const r = panelRef.current?.getBoundingClientRect()
+              return {
+                w: Math.max(MIN_PANEL.w, window.innerWidth - 8 - (r?.left ?? 8)),
+                h: Math.max(MIN_PANEL.h, window.innerHeight - 8 - (r?.top ?? 8)),
+              }
+            }}
+            onResize={(s) => setPanelSize(s)}
+            onResizeEnd={(s) => { setPanelSize(s); savePanelSize(SIZE_KEY, s) }}
+            ariaLabel="拖动调整随手记面板大小"
+          />
         </div>
       )}
     </div>,

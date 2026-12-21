@@ -105,4 +105,17 @@ describe('QuickNotes', () => {
     fireEvent.mouseUp(window)
     expect(await screen.findByRole('dialog', { name: '随手记' })).toBeTruthy()
   })
+
+  it('拖右下角手柄改面板大小并写入 localStorage', async () => {
+    api.hubGet.mockResolvedValue(LIST)
+    render(<QuickNotes />)
+    fireEvent.click(await screen.findByRole('button', { name: '打开随手记' }))
+    await screen.findByText('顺手记的问题一')
+    const grip = screen.getByRole('separator', { name: '拖动调整随手记面板大小' })
+    fireEvent.mouseDown(grip, { button: 0, clientX: 100, clientY: 100 })
+    fireEvent.mouseMove(window, { clientX: 200, clientY: 180 })
+    fireEvent.mouseUp(window)
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem('yunshu.quicknotes.panelSize.v1') || '{}')).toEqual({ w: 520, h: 400 }))
+    expect((screen.getByRole('dialog', { name: '随手记' }) as HTMLElement).style.width).toBe('520px')
+  })
 })

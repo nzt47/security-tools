@@ -40,3 +40,33 @@ export function clampFabPosition(x: number, y: number, fabSize: number, viewport
     y: Math.max(8, Math.min(viewport.h - fabSize - 8, y)),
   }
 }
+
+/** 读取面板尺寸（localStorage；坏数据/隐私模式返回 null → 用默认尺寸） */
+export function loadPanelSize(key: string): FloatingSize | null {
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return null
+    const p = JSON.parse(raw) as { w?: unknown; h?: unknown }
+    if (typeof p?.w === 'number' && typeof p?.h === 'number' && Number.isFinite(p.w) && Number.isFinite(p.h) && p.w > 0 && p.h > 0) {
+      return { w: Math.round(p.w), h: Math.round(p.h) }
+    }
+  } catch { /* ignore */ }
+  return null
+}
+
+/** 保存面板尺寸（松手时调用） */
+export function savePanelSize(key: string, size: FloatingSize): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify({ w: Math.round(size.w), h: Math.round(size.h) }))
+  } catch { /* 隐私模式：只在本次会话生效 */ }
+}
+
+/** 把面板尺寸夹在 [min, 视口 - 2*margin] 之间（窗口缩小时用） */
+export function clampPanelSize(size: FloatingSize, viewport: FloatingSize, min: FloatingSize, margin = 8): FloatingSize {
+  const maxW = Math.max(min.w, viewport.w - margin * 2)
+  const maxH = Math.max(min.h, viewport.h - margin * 2)
+  return {
+    w: Math.max(min.w, Math.min(size.w, maxW)),
+    h: Math.max(min.h, Math.min(size.h, maxH)),
+  }
+}
