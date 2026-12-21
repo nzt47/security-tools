@@ -559,46 +559,8 @@ export function ChatPanel() {
             ))}
           </div>
         )}
-        {/* 输入区工具栏：附件 / 语音 / 繁忙时 / 计划 —— 与输入框同一块，不再占顶部工具条一行。
-            【2026-12-13 Owner】「繁忙时」与「计划」从顶部工具条移到「语音输入」同一行：
-            这三个都是"发这条消息时的行为"，跟输入框一起看才连得上；顶部只留显示开关与档位。 */}
-        <div className="flex flex-wrap items-center gap-2" data-testid="input-tools">
-          <AttachmentPicker
-            sessionId={activeSessionId ?? undefined}
-            value={attachments}
-            onChange={setAttachments}
-            disabled={streaming}
-          />
-          {/* E3-4：语音输入（录音 → 转写 → 回填输入框；未启用时只给提示） */}
-          <VoiceInputButton
-            disabled={streaming}
-            onText={(text) => setInput((prev) => (prev ? prev + ' ' + text : text))}
-          />
-          {/* 计划模式（E1-1）：管"先规划还是直接做"；与权限档位正交，不改变审批边界 */}
-          <Button
-            data-testid="plan-mode-toggle"
-            onClick={togglePlanMode}
-            aria-pressed={!!plan?.plan_mode}
-            disabled={!activeSessionId || planBusy}
-            title={
-              plan?.plan_mode
-                ? '退出计划模式（计划文件与历史保留）'
-                : '进入计划模式：只做只读调研并产出一份计划，批准后才执行'
-            }
-            size="toolbar"
-            variant="default"
-            active={!!plan?.plan_mode}
-          >
-            🧭 计划
-            {plan?.plan_mode && plan.status === 'pending_approval' && (
-              <Badge tone="warning" size="sm" data-testid="plan-pending-badge">待批</Badge>
-            )}
-          </Button>
-          {/* 模型选择 + 推理等级（2026-12-15 Owner：取代页头「LLM 自检」；与「计划」同一行靠右，DSH 同款） */}
-          <div className="ml-auto flex items-center gap-2">
-            <SessionLlmMenus sessionId={activeSessionId ?? null} />
-          </div>
-        </div>
+        {/* 【2026-12-22 Owner】DSH 同款：输入区工具条（附件/语音/计划/模型/推理等级）收进输入框**框内底行**，
+            由 MessageInput 的 toolbar 槽渲染；不再单独占输入框上面一行。 */}
         <MessageInput
           value={input}
           onChange={setInput}
@@ -606,6 +568,45 @@ export function ChatPanel() {
           busy={streaming}
           quoted={quoted}
           onClearQuote={() => setQuoted('')}
+          toolbar={(
+            <div className="flex flex-wrap items-center gap-2" data-testid="input-tools">
+              <AttachmentPicker
+                sessionId={activeSessionId ?? undefined}
+                value={attachments}
+                onChange={setAttachments}
+                disabled={streaming}
+              />
+              {/* E3-4：语音输入（录音 → 转写 → 回填输入框；未启用时只给提示） */}
+              <VoiceInputButton
+                disabled={streaming}
+                onText={(text) => setInput((prev) => (prev ? prev + ' ' + text : text))}
+              />
+              {/* 计划模式（E1-1）：管"先规划还是直接做"；与权限档位正交，不改变审批边界 */}
+              <Button
+                data-testid="plan-mode-toggle"
+                onClick={togglePlanMode}
+                aria-pressed={!!plan?.plan_mode}
+                disabled={!activeSessionId || planBusy}
+                title={
+                  plan?.plan_mode
+                    ? '退出计划模式（计划文件与历史保留）'
+                    : '进入计划模式：只做只读调研并产出一份计划，批准后才执行'
+                }
+                size="toolbar"
+                variant="default"
+                active={!!plan?.plan_mode}
+              >
+                🧭 计划
+                {plan?.plan_mode && plan.status === 'pending_approval' && (
+                  <Badge tone="warning" size="sm" data-testid="plan-pending-badge">待批</Badge>
+                )}
+              </Button>
+              {/* 模型选择 + 推理等级（2026-12-15 Owner：取代页头「LLM 自检」；与「计划」同一行靠右，DSH 同款） */}
+              <div className="ml-auto flex items-center gap-2">
+                <SessionLlmMenus sessionId={activeSessionId ?? null} />
+              </div>
+            </div>
+          )}
         />
       </div>
     </div>

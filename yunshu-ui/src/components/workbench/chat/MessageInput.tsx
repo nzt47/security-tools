@@ -11,7 +11,7 @@
  * 为什么把安全的那一个当默认：繁忙时最常做的是"补一句说明"，而"打断"不可逆
  * （丢掉半截回答）—— 破坏性动作必须由人主动按，不能是顺手一回车。
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CornerDownLeft, ListOrdered, X } from 'lucide-react';
 import { Button, Textarea } from '@/components/ui';
 import { BUSY_SEND_MODES } from '../../../stores/useChatPrefsStore';
@@ -31,10 +31,13 @@ interface Props {
   /** 待引用的消息原文（空 = 无引用） */
   quoted?: string;
   onClearQuote?: () => void;
+  /** 【2026-12-22 Owner】DSH 同款：输入区工具条（附件/语音/计划/模型/推理等级）在输入框**框内底行**渲染，
+   *  由 ChatPanel 传进来（工具条按钮仍归 ChatPanel 管状态），本组件只负责把它放进框内。 */
+  toolbar?: ReactNode;
 }
 
 export function MessageInput({
-  value, onChange, onSend, busy, disabled, quoted, onClearQuote,
+  value, onChange, onSend, busy, disabled, quoted, onClearQuote, toolbar,
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // 【E3-3】@ 文件引用：只认「末尾正在输入的 @片段」；关掉后同一片段不再弹（改字再弹）
@@ -72,8 +75,7 @@ export function MessageInput({
 
   return (
     <div className="wb-input-col">
-      {/* 引用条放在 .wb-input-wrap **外面**：那一层是 flex row（textarea + 发送键），
-          塞进去会变成第三个行内元素，把输入框挤窄。 */}
+      {/* 引用条放在 .wb-composer **外面**（引用的是消息，不是输入框的一部分）。 */}
       {quoted ? (
         <div className="wb-quote-bar">
           <span className="min-w-0 flex-1 truncate text-caption text-slate-400">
@@ -119,7 +121,10 @@ export function MessageInput({
           Enter：{current.label} · ⌘/Ctrl+Enter：{alternate.label}
         </div>
       ) : null}
-      <div className="wb-input-wrap">
+      {/* 【2026-12-22 Owner】输入框改为 DSH 同款的**一体化容器**：
+          上方 textarea、下方一行是工具条（附件/语音/计划/模型/推理等级）+ 发送键。
+          工具条不再浮在输入框上面单独占一行；边框/焦点环由 .wb-composer 统一画。 */}
+      <div className="wb-composer" data-testid="input-composer">
         {/* 【2026-11-19】外观/自动长高仍由 .wb-input + 本组件的 useEffect 决定；原语只提供 ref 转发与一致性 */}
         <Textarea
           variant="bare"
@@ -136,34 +141,37 @@ export function MessageInput({
               : '输入消息，Enter 发送，Shift+Enter 换行…'
           }
         />
-        {showBusySend ? (
-          <Button
-            type="button"
-            variant="default"
-            size="toolbar"
-            onClick={() => onSend('primary')}
-            disabled={disabled}
-            hint={`${current.label}：${current.hint}`}
-            className="mb-1.5 shrink-0 self-end"
-            data-testid="busy-send-button"
-          >
-            <ListOrdered size={11} />
-            {current.label}
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="primary"
-            size="icon-toolbar"
-            onClick={() => onSend('primary')}
-            disabled={disabled || !value.trim()}
-            aria-label="发送"
-            hint="发送消息"
-            className="mb-1.5 shrink-0 self-end"
-          >
-            <CornerDownLeft size={11} />
-          </Button>
-        )}
+        <div className="wb-composer-bar">
+          {toolbar ? <div className="min-w-0 flex-1">{toolbar}</div> : null}
+          {showBusySend ? (
+            <Button
+              type="button"
+              variant="default"
+              size="toolbar"
+              onClick={() => onSend('primary')}
+              disabled={disabled}
+              hint={`${current.label}：${current.hint}`}
+              className="shrink-0"
+              data-testid="busy-send-button"
+            >
+              <ListOrdered size={11} />
+              {current.label}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              size="icon-toolbar"
+              onClick={() => onSend('primary')}
+              disabled={disabled || !value.trim()}
+              aria-label="发送"
+              hint="发送消息"
+              className="shrink-0"
+            >
+              <CornerDownLeft size={11} />
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

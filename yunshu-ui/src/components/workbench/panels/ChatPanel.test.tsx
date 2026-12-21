@@ -220,3 +220,22 @@ describe('ChatPanel 历史载入（刷新 / 切会话）', () => {
     expect(scrollSpy.mock.calls.at(-1)?.[0]).toMatchObject({ behavior: 'smooth' });
   });
 });
+
+describe('ChatPanel · DSH 同款一体式输入框（2026-12-22）', () => {
+  beforeEach(() => {
+    useLayoutStore.setState({ messages: [], thinking: [], streaming: false, activeStreamId: null });
+  });
+
+  afterEach(cleanup);
+
+  it('输入区工具条（计划/模型）在输入框容器内，与 textarea 同一框', () => {
+    const { container } = render(<ChatPanel />);
+    const composer = container.querySelector('.wb-composer');
+    expect(composer).toBeTruthy();
+    const tools = composer?.querySelector('[data-testid="input-tools"]');
+    expect(tools).toBeTruthy();
+    expect(tools?.textContent).toContain('计划');
+    expect(composer?.querySelector('textarea.wb-input')).toBeTruthy();
+    expect(container.querySelector('.wb-composer-bar')).toBeTruthy();
+  });
+});
