@@ -2,7 +2,8 @@
  * DevConsole 浮层容器
  *
  * 功能：
- * - 右上角可拖动 FAB 图标，点击唤起/收起浮层
+* - 右上角可拖动 FAB 图标，点击唤起/收起浮层
+ * - 面板贴着 FAB 出现并随 FAB 拖动一起移动（定位规则见 @/lib/floatingPanel）
  * - Tab 切换：网络 / 错误 / 性能
  * - 通过 React Portal 挂载到 body，不侵入业务布局
  * - FAB badge 显示错误数（红色高亮）
@@ -13,7 +14,7 @@
  * 保证 UI 与数据状态绝对同步。
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useDevConsoleStore } from './store';
 import { isObservabilityEnabled, trackEvent, TrackEventName } from '@/config/observability';
@@ -22,6 +23,9 @@ import ErrorPanel from './ErrorPanel';
 import PerformancePanel from './PerformancePanel';
 import './DevConsole.css';
 import { Button } from '@/components/ui';
+import { placePanelNearFab, clampFabPosition } from '@/lib/floatingPanel';
+
+const FAB_SIZE = 40;
 
 /** Tab 描述符（支持外部注入额外 Tab，如 StateInspector） */
 export interface TabDescriptor {
@@ -56,6 +60,10 @@ const DevConsole: React.FC<DevConsoleProps> = ({
     x: -1, // -1 表示未拖动过，使用默认 right 定位
     y: -1,
   });
+  // 面板位置（跟随 FAB：按钮拖动后已打开的面板一起走）；null = 还没量到尺寸，先隐藏
+  const [panelPos, setPanelPos] = useState<{ left: number; top: number } | null>(null);
+  const [winSize, setWinSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const dragState = useRef<{
     dragging: boolean;
     moved: boolean;
@@ -139,6 +147,36 @@ const DevConsole: React.FC<DevConsoleProps> = ({
     };
   }, []);
 
+  // 窗口尺寸变化：按钮夹回视口 + 面板重新贴按钮
+  useEffect(() => {
+    const onResize = () => {
+      const size = { w: window.innerWidth, h: window.innerHeight };
+      setWinSize(size);
+      setFabPos((p) => (p.x < 0 ? p : clampFabPosition(p.x, p.y, FAB_SIZE, size)));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // 面板贴着按钮（顶栏按钮默认在右上角 → 面板在下方、右缘对齐，与原 top 64 / right 16 等价）
+  useLayoutEffect(() => {
+    if (!open) return;
+    const el = panelRef.current;
+    if (!el) return;
+    const fab = fabPos.x < 0
+      ? { x: window.innerWidth - 16 - FAB_SIZE, y: 16, w: FAB_SIZE, h: FAB_SIZE }
+      : { x: fabPos.x, y: fabPos.y, w: FAB_SIZE, h: FAB_SIZE };
+    const pos = placePanelNearFab({
+      fab,
+      panel: {
+        w: el.offsetWidth || Math.min(720, window.innerWidth - 32),
+        h: el.offsetHeight || 360,
+      },
+      viewport: { w: window.innerWidth, h: window.innerHeight },
+    });
+    setPanelPos(pos);
+  }, [open, fabPos, activeTab, networkCount, errorCount, perfCount, winSize]);
+
   // ─── 错误边界：捕获子组件渲染异常，避免白屏 ───
   if (!isObservabilityEnabled()) return null;
 
@@ -167,7 +205,17 @@ const DevConsole: React.FC<DevConsoleProps> = ({
 
         {/* 浮层面板 */}
         {open && (
-          <div className="devconsole-panel" role="dialog" aria-label="DevConsole">
+          <div
+            ref={panelRef}
+            className="devconsole-panel"
+            role="dialog" aria-label="DevConsole"
+            style={{
+              left: panelPos?.left,
+              top: panelPos?.top,
+              right: 'auto',
+              visibility: panelPos ? 'visible' : 'hidden',
+            }}
+          >
             {/* 头部 Tab 栏 */}
             <div className="devconsole-header">
               <div className="devconsole-tabs">

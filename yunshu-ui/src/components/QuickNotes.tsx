@@ -5,19 +5,23 @@
  * 走已有的反馈后端「开发随记」通道（category=dev-note，feedback_type=suggestion，rating=0），
  * 与「反馈中心 → 反馈列表 · 开发随记」同一张表、同一套端点，不另起一份存储。
  *
- * 【交互】右上角悬浮按钮（角标 = 待处理条数）→ 点开面板：
- *   · 上方输入框 +「记下」（Ctrl/⌘+Enter 也可提交）；
- *   · 下方「待处理」清单 = category=dev-note 且 status 既非 resolved 也非 archived 的条目；
- *   · 每条可「复制」（正文进剪贴板，直接粘到会话）、「已解决」；顶部可「复制全部」。
- * 不自动轮询：挂载 / 打开 / 刷新 / 记下 / 解决后重新拉取。
- */
-import { useCallback, useEffect, useRef, useState } from 'react'
+* 【交互】右上角悬浮按钮（角标 = 待处理条数）→ 点开面板：
+*   · 上方输入框 +「记下」（Ctrl/⌘+Enter 也可提交）；
+*   · 下方「待处理」清单 = category=dev-note 且 status 既非 resolved 也非 archived 的条目；
+*   · 每条可「复制」（正文进剪贴板，直接粘到会话）、「已解决」；顶部可「复制全部」。
+* 不自动轮询：挂载 / 打开 / 刷新 / 记下 / 解决后重新拉取。
+ *
+ * 【可移动 / 面板跟随（2026-12-21）】悬浮按钮可拖动（位置存 localStorage）；面板**贴着按钮出现**，
+ * 按钮拖动时已打开的面板一起移动；定位规则见 `@/lib/floatingPanel`（夹回视口）。
+*/
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ClipboardCopy, Loader2, NotebookPen, RefreshCw, X } from 'lucide-react'
 import { Button, Notice, Textarea } from '@/components/ui'
 import { hubGet, hubPost } from '@/pages/hub/components/ui'
 import { FEEDBACK_LIST, FEEDBACK_SUBMIT, feedbackResolve } from '@/api/endpoints'
 import { copyText } from '@/utils/clipboard'
+import { placePanelNearFab } from '@/lib/floatingPanel'
 
 interface NoteRow {
   feedback_id?: string
@@ -61,6 +65,9 @@ export default function QuickNotes() {
   const [msg, setMsg] = useState('')
   // -1 = 没拖过/没存过，用 CSS 默认位置（右下角）
   const [fabPos, setFabPos] = useState<{ x: number; y: number }>(() => loadPos())
+  const [panelPos, setPanelPos] = useState<{ left: number; top: number } | null>(null)
+  const [winSize, setWinSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
+  const panelRef = useRef<HTMLDivElement | null>(null)
   const dragState = useRef({
     dragging: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, lastX: 0, lastY: 0,
   })
@@ -135,10 +142,33 @@ export default function QuickNotes() {
 
   // 窗口尺寸变化后把按钮夹回视口内（避免记在屏外）
   useEffect(() => {
-    const onResize = () => setFabPos((p) => (p.x < 0 ? p : clampPos(p.x, p.y)))
+    const onResize = () => {
+      setWinSize({ w: window.innerWidth, h: window.innerHeight })
+      setFabPos((p) => (p.x < 0 ? p : clampPos(p.x, p.y)))
+    }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+
+  // 面板贴着按钮出现（按钮在右半屏右对齐、左半屏左对齐；下方放不下放上方），并夹回视口。
+  // 依赖 fabPos：按钮被拖动时，已打开的面板一起跟着走。
+  useLayoutEffect(() => {
+    if (!open) return
+    const el = panelRef.current
+    if (!el) return
+    const fab = fabPos.x < 0
+      ? { x: window.innerWidth - 16 - FAB_SIZE, y: window.innerHeight - 16 - FAB_SIZE, w: FAB_SIZE, h: FAB_SIZE }
+      : { x: fabPos.x, y: fabPos.y, w: FAB_SIZE, h: FAB_SIZE }
+    const pos = placePanelNearFab({
+      fab,
+      panel: {
+        w: el.offsetWidth || Math.min(420, window.innerWidth - 32),
+        h: el.offsetHeight || 320,
+      },
+      viewport: { w: window.innerWidth, h: window.innerHeight },
+    })
+    setPanelPos(pos)
+  }, [open, fabPos, winSize, rows, loading, err, msg])
 
   useEffect(() => {
     if (!open) return
@@ -223,9 +253,15 @@ export default function QuickNotes() {
 
       {open && (
         <div
+          ref={panelRef}
           role="dialog" aria-label="随手记"
-          className="pointer-events-auto fixed right-4 top-16 flex w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
-          style={{ maxHeight: '70vh' }}
+          className="pointer-events-auto fixed flex w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+          style={{
+            left: panelPos?.left,
+            top: panelPos?.top,
+            maxHeight: '70vh',
+            visibility: panelPos ? 'visible' : 'hidden',
+          }}
         >
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <NotebookPen size={14} className="text-primary" />
