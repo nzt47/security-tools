@@ -68,6 +68,8 @@ const DevConsole: React.FC<DevConsoleProps> = ({
   const [winSize, setWinSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   const [panelSize, setPanelSize] = useState<{ w: number; h: number } | null>(() => loadPanelSize(SIZE_KEY));
   const panelRef = useRef<HTMLDivElement | null>(null);
+  // 上一次贴按钮定位的 key（按钮位置 + 视口）：手动调过尺寸后，网络/错误计数变化不再重排面板
+  const lastPlacement = useRef('');
   // 用户拖过右下角手柄后记住尺寸（默认仍 720 宽、最高 70vh）
   const effectiveSize = panelSize ? clampPanelSize(panelSize, winSize, MIN_PANEL) : null;
   const dragState = useRef<{
@@ -166,9 +168,12 @@ const DevConsole: React.FC<DevConsoleProps> = ({
 
   // 面板贴着按钮（顶栏按钮默认在右上角 → 面板在下方、右缘对齐，与原 top 64 / right 16 等价）
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) { lastPlacement.current = ''; return; }
     const el = panelRef.current;
     if (!el) return;
+    const key = `${fabPos.x},${fabPos.y}|${winSize.w},${winSize.h}`;
+    // 拖过右下角手柄（显式尺寸）后不因采集计数变化重排面板；重开 / 拖按钮 / 窗口变化才重排
+    if (panelSize && lastPlacement.current === key) return;
     const fab = fabPos.x < 0
       ? { x: window.innerWidth - 16 - FAB_SIZE, y: 16, w: FAB_SIZE, h: FAB_SIZE }
       : { x: fabPos.x, y: fabPos.y, w: FAB_SIZE, h: FAB_SIZE };
@@ -181,7 +186,8 @@ const DevConsole: React.FC<DevConsoleProps> = ({
       viewport: { w: window.innerWidth, h: window.innerHeight },
     });
     setPanelPos(pos);
-  }, [open, fabPos, activeTab, networkCount, errorCount, perfCount, winSize]);
+    lastPlacement.current = key;
+  }, [open, fabPos, activeTab, networkCount, errorCount, perfCount, winSize, panelSize]);
 
   // ─── 错误边界：捕获子组件渲染异常，避免白屏 ───
   if (!isObservabilityEnabled()) return null;

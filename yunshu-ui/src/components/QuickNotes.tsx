@@ -72,6 +72,8 @@ export default function QuickNotes() {
   const [winSize, setWinSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
   const [panelSize, setPanelSize] = useState<{ w: number; h: number } | null>(() => loadPanelSize(SIZE_KEY))
   const panelRef = useRef<HTMLDivElement | null>(null)
+  // 上一次贴按钮定位的 key（按钮位置 + 视口）：手动调过尺寸后，清单/提示变化不再重排面板
+  const lastPlacement = useRef('')
   // 用户拖过右下角手柄后记住尺寸（默认仍按内容自适应、最高 70vh）
   const effectiveSize = panelSize ? clampPanelSize(panelSize, winSize, MIN_PANEL) : null
   const dragState = useRef({
@@ -159,9 +161,13 @@ export default function QuickNotes() {
   // 面板贴着按钮出现（按钮在右半屏右对齐、左半屏左对齐；下方放不下放上方），并夹回视口。
   // 依赖 fabPos：按钮被拖动时，已打开的面板一起跟着走。
   useLayoutEffect(() => {
-    if (!open) return
+    if (!open) { lastPlacement.current = ''; return }
     const el = panelRef.current
     if (!el) return
+    const key = `${fabPos.x},${fabPos.y}|${winSize.w},${winSize.h}`
+    // 用户拖过右下角手柄后（显式尺寸），只有重开 / 拖按钮 / 窗口变化才重排；
+    // 否则内容变化（清单刷新、提示条）会把面板重新贴回按钮，拖动中的手柄会跳。
+    if (panelSize && lastPlacement.current === key) return
     const fab = fabPos.x < 0
       ? { x: window.innerWidth - 16 - FAB_SIZE, y: window.innerHeight - 16 - FAB_SIZE, w: FAB_SIZE, h: FAB_SIZE }
       : { x: fabPos.x, y: fabPos.y, w: FAB_SIZE, h: FAB_SIZE }
@@ -174,7 +180,8 @@ export default function QuickNotes() {
       viewport: { w: window.innerWidth, h: window.innerHeight },
     })
     setPanelPos(pos)
-  }, [open, fabPos, winSize, rows, loading, err, msg])
+    lastPlacement.current = key
+  }, [open, fabPos, panelSize, winSize, rows, loading, err, msg])
 
   useEffect(() => {
     if (!open) return
