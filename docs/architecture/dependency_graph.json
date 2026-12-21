@@ -31377,7 +31377,7 @@
       "source_layer": "skills_mgmt",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 38,
+      "line": 39,
       "source_file": "agent/skills_mgmt/loader.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -31390,7 +31390,7 @@
       "source_layer": "skills_mgmt",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 217,
+      "line": 218,
       "source_file": "agent/skills_mgmt/loader.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -39576,7 +39576,7 @@
     }
   ],
   "stats": {
-    "total_files": 885,
+    "total_files": 886,
     "total_nodes": 762,
     "total_edges": 2575,
     "cross_layer_edges": 1642,
