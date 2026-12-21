@@ -87,7 +87,7 @@ export function SessionMoreMenu({
 
           <RowButton
             role="menuitem"
-            title="把当前会话压缩成交接文档（Markdown，含脱敏，落盘到临时目录）"
+            title="手动交接：用 LLM 把当前会话压缩成交接摘要（Markdown，含脱敏；可写交接意图、预览/复制、落盘临时目录、手动开新会话）。自动换会话是另一条路径（L3 结构化交接 → 自动切换），见下方上下文面板"
             onClick={() => {
               menu.close()
               onToggleHandoff()

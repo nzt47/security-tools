@@ -1055,6 +1055,52 @@ describe('ContextManagerBar · 窗口策略与观察（2026-12-15 重构）', ()
     expect(screen.getByTestId('policy-note').textContent).toContain('不可用')
   })
 
+  // 【2026-12-22 Owner 问：能自动换会话后「交接文档」按钮还有什么用】
+  // 面板必须把两条路径说清：自动换会话（L3 结构化交接，CP_CONTEXT_ROLLOVER=on）
+  // vs 手动交接（LLM 摘要，入口在「更多 → 交接文档」；旧文案「会话头」是错的）。
+  it('65% 提示：自动换会话开时说明 L3 会自动换，并给出手动交接入口', async () => {
+    const base = await envMock()
+    envMock.mockResolvedValue({
+      ...(base as Record<string, unknown>),
+      percentage: 70,
+      metered: null,
+      context_policy: {
+        ...((base as { context_policy?: Record<string, unknown> }).context_policy ?? {}),
+        mode: 'on',
+      },
+      rollover_mode: 'on',
+    })
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByTestId('context-policy')
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('会自动换会话（结构化交接')
+    expect(text).toContain('更多 → 交接文档')
+    expect(text).not.toContain('会话头「交接文档」')
+    expect(text).toContain('开：命中 L3 自动换会话')
+  })
+
+  it('65% 提示：自动换会话关时明说只出判定，不误导成会自动换', async () => {
+    const base = await envMock()
+    envMock.mockResolvedValue({
+      ...(base as Record<string, unknown>),
+      percentage: 70,
+      metered: null,
+      context_policy: {
+        ...((base as { context_policy?: Record<string, unknown> }).context_policy ?? {}),
+        mode: 'on',
+      },
+      rollover_mode: 'off',
+    })
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByTestId('context-policy')
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('不自动换会话')
+    expect(text).toContain('关：只出判定')
+    expect(text).not.toContain('会自动换会话（结构化交接')
+  })
+
   it('上下文管理说明补上新重构口径（窗口策略 / 摘要 v2 / ctx-keep）', async () => {
     render(<ContextManagerBar />)
     expand()

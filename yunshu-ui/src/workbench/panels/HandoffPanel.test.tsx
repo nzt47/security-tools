@@ -17,6 +17,9 @@ describe('HandoffPanel', () => {
     render(<HandoffPanel sessionId="" />)
     expect((screen.getByRole('button', { name: '生成交接文档' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText(/未选中/)).toBeTruthy()
+    // 【2026-12-22】标题与说明必须写明这是「手动 · LLM 摘要」，与自动换会话（L3 结构化交接）分开
+    expect(screen.getByText(/手动 · LLM 摘要/)).toBeTruthy()
+    expect(screen.getByText(/自动换会话走 L3 结构化交接/)).toBeTruthy()
     expect(api.hubPost).not.toHaveBeenCalled()
   })
 

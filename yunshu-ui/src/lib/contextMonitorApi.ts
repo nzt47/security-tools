@@ -85,6 +85,8 @@ export interface ContextStatus {
     turn_trigger?: number;
     toolcall_trigger?: number;
   } | null;
+  /** 【2026-12-22】L3 自动换会话开关（CP_CONTEXT_ROLLOVER，on/off）：与手动「交接文档」（LLM 摘要）区分 */
+  rollover_mode?: string;
   /** 【2026-12-15】shadow 判定落盘汇总（全局；仅 shadow 模式有数据） */
   context_policy_shadow?: {
     total?: number;

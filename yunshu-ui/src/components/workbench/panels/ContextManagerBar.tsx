@@ -161,6 +161,8 @@ interface CtxStatus {
     turn_trigger?: number
     toolcall_trigger?: number
   } | null
+  /** 【2026-12-22】L3 自动换会话开关（CP_CONTEXT_ROLLOVER，on/off）；缺省为 undefined（如实显示 —） */
+  rollover_mode?: string
   /** 【2026-12-15】shadow 判定落盘汇总（全局；仅 shadow 模式有数据） */
   context_policy_shadow?: {
     total?: number
@@ -707,6 +709,16 @@ export function ContextManagerBar() {
   const policyModeText = !policyKnown
     ? '—'
     : (POLICY_MODE_LABEL[policyMode] ?? (policyMode || '—'))
+  // 【2026-12-22】L3 自动换会话状态：与手动「交接文档」（LLM 摘要）分开披露；取不到显示 —
+  const rolloverKnown = typeof status?.rollover_mode === 'string'
+  const rolloverOn = rolloverKnown && status?.rollover_mode === 'on'
+  const limitNum = status?.token_limit != null ? Number(status.token_limit) : null
+  const l1Pct = policyKnown && limitNum && policy?.l1 != null
+    ? Math.round((Number(policy.l1) / limitNum) * 100)
+    : null
+  const l3Pct = policyKnown && limitNum && policy?.l3 != null
+    ? Math.round((Number(policy.l3) / limitNum) * 100)
+    : null
   const policyReserveText = policyKnown
     ? `${fmtK(policy?.output_reserve)} / ${fmtK(policy?.compress_budget)} / ${fmtK(policy?.safety)}`
     : '—'
@@ -740,6 +752,9 @@ export function ContextManagerBar() {
     ['减法阈值', policyKnown
       ? `L1 ${fmtK(policy?.l1)} · L2 ${fmtK(policy?.l2)} · L3 ${fmtK(policy?.l3)} · hard ${fmtK(policy?.hard)}`
       : '—'],
+    ['L3 换会话（自动）', !rolloverKnown
+      ? '—'
+      : rolloverOn ? '开：命中 L3 自动换会话' : '关：只出判定'],
     ['预留 O / C / S', policyReserveText],
     ['轮次 / 工具信号', policySignalText],
     ['shadow 判定（全局）', shadowText],
@@ -753,7 +768,11 @@ export function ContextManagerBar() {
     : policyMode === 'shadow'
       ? 'shadow：按减法阈值记录判定、不改行为；只在旧 80% 阈值未触发的检查点记录（所以它是「会比旧阈值更早 / 额外触发多少」的分布）。'
       : policyMode === 'on'
-        ? 'on：命中 L1 / L2 时按策略触发压缩；L3 换会话在 CP_CONTEXT_ROLLOVER=on 时自动执行（结构化交接 → 新会话 → 自动切换），默认 off 只出判定。'
+        ? `on：命中 L1 / L2 时按策略触发压缩；L3 换会话${!rolloverKnown
+            ? '在 CP_CONTEXT_ROLLOVER=on 时自动执行（结构化交接 → 新会话 → 自动切换），默认 off 只出判定'
+            : rolloverOn
+              ? '自动执行（CP_CONTEXT_ROLLOVER=on：结构化交接 → 新会话 → 自动切换）'
+              : '只出判定（CP_CONTEXT_ROLLOVER=off：不会自动换会话，可在「更多 → 交接文档」手动交接）'}。`
         : 'off：逐字旧行为 —— 压缩仍按旧 80% 阈值触发；打开 shadow 可先观察新阈值判定（不改行为）。'
 
   // 【2026-12-12 Owner】装配明细并入「上下文已用」卡：同一份 context_breakdown 不再并排显示两次。
@@ -1196,7 +1215,9 @@ export function ContextManagerBar() {
                   </span>
                   <span
                     className="ml-auto text-micro text-slate-600"
-                    title="阈值不用拍百分比：由窗口 W 减去输出预留 O、压缩预算 C、安全垫 S 推导 L1/L2/L3/hard；L3 换会话在 CP_CONTEXT_ROLLOVER=on 时自动执行（默认 off 只出判定）"
+                    title={`阈值不用拍百分比：由窗口 W 减去输出预留 O、压缩预算 C、安全垫 S 推导 L1/L2/L3/hard；L3 换会话${rolloverKnown
+                      ? (rolloverOn ? '自动换会话已开（命中 L3 自动执行）' : '只出判定（CP_CONTEXT_ROLLOVER=off）')
+                      : '在 CP_CONTEXT_ROLLOVER=on 时自动执行（默认 off 只出判定）'}`}
                   >
                     阈值 = W − O − C − S
                   </span>
@@ -1246,18 +1267,42 @@ export function ContextManagerBar() {
                 )}
               </div>
 
-              {/* 【2026-11-05】65% 换会话提示：到 80% 才会自动压缩，压完早期细节只剩摘要，
-                  所以在 65% 就提醒一次（不阻断、不自动新建会话）。 */}
+              {/* 【2026-11-05】65% 换会话提示：原来只按「到 80% 才自动压缩」提醒一次（不阻断）。
+                  2026-12-22：改按窗口策略与自动换会话开关分两条路径说清（自动 L3 结构化交接 vs 手动 LLM 摘要）。 */}
+              {/* 【2026-12-22 Owner 问：能自动换会话后「交接文档」按钮还有什么用】
+                  两条路径各自说清：自动换会话（L3，结构化交接，要 CP_CONTEXT_ROLLOVER=on）vs
+                  手动交接（LLM 摘要，可写交接意图/导出/提前换会话）。入口已收进「更多 → 交接文档」，
+                  旧的「会话头『交接文档』」说法是 2026-11-30 收进更多之前的，别再说错。 */}
               {pct >= 65 && pct < 80 && (
                 <Notice tone="warning" size="sm" className="leading-relaxed">
-                  上下文已到 <b>{Math.round(pct)}%</b>：建议<b>生成交接文档并转入新会话</b>继续 ——
-                  到 {Math.round(status.compress_threshold * 100)}% 会自动压缩，压缩后早期细节只剩摘要。
-                  入口：会话头「交接文档」。
+                  {policyKnown && policyMode === 'on' ? (
+                    <>
+                      上下文已到 <b>{Math.round(pct)}%</b>：按窗口策略，L1（约 {l1Pct ?? '—'}%）起自动压缩；
+                      {rolloverOn
+                        ? <>到 L3（约 {l3Pct ?? '—'}%）会<b>自动换会话</b>（结构化交接 → 新会话 → 自动切换）。</>
+                        : <>到 L3（约 {l3Pct ?? '—'}%）只出判定、<b>不自动换会话</b>（CP_CONTEXT_ROLLOVER 未开）。</>}
+                      想现在换：<b>更多 → 交接文档</b> 生成 LLM 摘要并手动开新会话。
+                    </>
+                  ) : (
+                    <>
+                      上下文已到 <b>{Math.round(pct)}%</b>：到 {Math.round(status.compress_threshold * 100)}% 会自动压缩，压缩后早期细节只剩摘要；
+                      想现在换：<b>更多 → 交接文档</b> 生成 LLM 摘要并开新会话（自动换会话未启用）。
+                    </>
+                  )}
                 </Notice>
               )}
               {pct >= 80 && (
                 <Notice tone="danger" size="sm" className="leading-relaxed">
-                  上下文已到 <b>{Math.round(pct)}%</b>（超过压缩阈值）：现在生成交接文档再换会话，比等到压缩后更划算。
+                  {policyKnown && policyMode === 'on' && rolloverOn ? (
+                    <>
+                      上下文已到 <b>{Math.round(pct)}%</b>（超过 L3 阈值约 {l3Pct ?? '—'}%）：本轮结束后会<b>自动换会话</b>（结构化交接）；
+                      想立即换可在「<b>更多 → 交接文档</b>」手动生成 LLM 摘要并开新会话。
+                    </>
+                  ) : (
+                    <>
+                      上下文已到 <b>{Math.round(pct)}%</b>（超过压缩阈值）：在「<b>更多 → 交接文档</b>」生成交接摘要并开新会话，比等到压缩后更划算。
+                    </>
+                  )}
                 </Notice>
               )}
 

@@ -367,6 +367,21 @@ class TestPanelReadings:
         body = client.get("/api/context/status").get_json()["data"]
         assert body["send_limit_semantics"] == "warn_only"
 
+    def test_回显L3自动换会话开关(self, panel_env, monkeypatch):
+        """【2026-12-22】手动交接与自动换会话是两条路径，面板要分得清：
+        /api/context/status 必须回显 CP_CONTEXT_ROLLOVER 的当前值（on/off），
+        与 rollover_mode() 同源（不另读一套环境变量）。"""
+        import agent.context.rollover as rollover
+
+        client, _, _ = panel_env
+        monkeypatch.setattr(rollover, "rollover_mode", lambda: "on")
+        body = client.get("/api/context/status").get_json()["data"]
+        assert body["rollover_mode"] == "on"
+
+        monkeypatch.setattr(rollover, "rollover_mode", lambda: "off")
+        body = client.get("/api/context/status").get_json()["data"]
+        assert body["rollover_mode"] == "off"
+
 
 class TestConfigPost:
     """POST /api/context/config：值域放宽 + 当场生效要如实回报"""

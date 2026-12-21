@@ -642,7 +642,8 @@ export default function WorkbenchChatPage() {
         {handoffOpen && (
           <div className="border-t border-slate-800 bg-slate-950/60 px-4 py-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-caption text-slate-500">交接文档（Markdown，含脱敏；生成后落盘到临时目录）</span>
+              {/* 2026-12-22：补一句与自动换会话的分工（手动 LLM 摘要 vs L3 结构化交接），避免被当成唯一换会话入口 */}
+              <span className="text-caption text-slate-500">交接文档（Markdown，含脱敏；手动 LLM 摘要，自动换会话为 L3 结构化交接；生成后落盘到临时目录）</span>
               <Button type="button" onClick={() => setHandoffOpen(false)} aria-label="关闭交接文档" hint="关闭交接文档" variant="ghost" size="icon-sm">
                 <X size={12} />
               </Button>

@@ -395,6 +395,15 @@ def api_context_status():
             limit, _cfg.get("memory", "per_message_recv_limit", default=PER_MESSAGE_RECV_LIMIT_DEFAULT))
     except Exception:  # noqa: BLE001
         context_policy = {}
+    # 【2026-12-22】L3 自动换会话开关（CP_CONTEXT_ROLLOVER）只读回显：上下文面板据此区分
+    # 「自动换会话已开」与「只出判定」，避免再让人以为手动交接是唯一换会话入口。
+    # 与 maybe_auto_rollover 同一入口（rollover_mode）；读不到按默认 off，不伪造 on。
+    rollover_mode = "off"
+    try:
+        from agent.context import rollover as _rollover_mod
+        rollover_mode = _rollover_mod.rollover_mode()
+    except Exception:  # noqa: BLE001
+        rollover_mode = "off"
     compaction_metrics_summary = None
     try:
         from agent.context import compaction_metrics as _cmetrics
@@ -466,6 +475,8 @@ def api_context_status():
         "compression_trigger": (trigger_snapshot or None),
         # 窗口策略（减法阈值；mode=off 时不改行为）与压缩事件汇总（落盘 JSONL 的只读统计）
         "context_policy": context_policy,
+        # 【2026-12-22】L3 自动换会话开关（on/off）：与手动「交接文档」（LLM 摘要）区分
+        "rollover_mode": rollover_mode,
         "compaction_metrics": compaction_metrics_summary,
         # shadow 判定分布汇总（mode=shadow 时才有数据；未开启/无记录为空统计，不伪造）
         "context_policy_shadow": policy_shadow_summary,
