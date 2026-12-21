@@ -7,8 +7,10 @@
 对占用 5678 的 PID 直接 taskkill /F 且零日志（整段包在 except Exception: pass）。
 
 本文件用**受控桩**（注入 runner / cmdline_getter / audit）验证留痕与顺序，
-**绝不真的 kill 任何进程**（非 win32 分支走 os.kill，不经 runner，故另行 monkeypatch 拦截，
-见 test_audit_written_before_kill_and_argv_unchanged）。
+**绝不真的 kill 任何进程**：非 win32 分支走 os.kill、不经 runner，故由下面 autouse fixture
+统一拦截（2026-12-21：只在 test_audit_written_before_kill_and_argv_unchanged 里拦截过，
+其余用例会真的 os.kill(4321, SIGTERM) ⇒ Linux CI 上曾把 pytest/runner 进程终止，
+基线日志无摘要、失败基线回归误报；全部用例都必须走假 kill）。
 """
 
 import logging
@@ -16,10 +18,20 @@ import os
 import signal
 import sys
 
+import pytest
+
 from agent.server_port_guard import (
     DEFAULT_PORT, KIND_FOREIGN, KIND_SELF_APP, KIND_UNKNOWN,
     classify_target, cleanup_port_listeners, parse_listening_pids,
 )
+
+
+@pytest.fixture(autouse=True)
+def _never_really_kill(monkeypatch):
+    """非 win32 下 cleanup_port_listeners 走真实 os.kill(pid, SIGTERM)；本文件全是受控桩，
+    绝不能对 PID 4321 发信号（Linux CI 上那可能正好是 pytest 自己或 runner 进程）。"""
+    if sys.platform != 'win32':
+        monkeypatch.setattr(os, 'kill', lambda pid, sig: None)
 
 NETSTAT_SAMPLE = """
   Proto  Local Address          Foreign Address        State           PID
