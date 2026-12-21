@@ -70,6 +70,8 @@ const DevConsole: React.FC<DevConsoleProps> = ({
   const panelRef = useRef<HTMLDivElement | null>(null);
   // 上一次贴按钮定位的 key（按钮位置 + 视口）：手动调过尺寸后，网络/错误计数变化不再重排面板
   const lastPlacement = useRef('');
+  // 上一次定位时的按钮位置 + 视口：按钮被拖动时面板整块平移（不跳回对齐）
+  const prevFab = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   // 用户拖过右下角手柄后记住尺寸（默认仍 720 宽、最高 70vh）
   const effectiveSize = panelSize ? clampPanelSize(panelSize, winSize, MIN_PANEL) : null;
   const dragState = useRef<{
@@ -168,12 +170,29 @@ const DevConsole: React.FC<DevConsoleProps> = ({
 
   // 面板贴着按钮（顶栏按钮默认在右上角 → 面板在下方、右缘对齐，与原 top 64 / right 16 等价）
   useLayoutEffect(() => {
-    if (!open) { lastPlacement.current = ''; return; }
+    if (!open) { lastPlacement.current = ''; prevFab.current = null; return; }
     const el = panelRef.current;
     if (!el) return;
-    const key = `${fabPos.x},${fabPos.y}|${winSize.w},${winSize.h}`;
+    const fabX = fabPos.x < 0 ? window.innerWidth - 16 - FAB_SIZE : fabPos.x;
+    const fabY = fabPos.x < 0 ? 16 : fabPos.y;
+    const key = `${fabX},${fabY}|${winSize.w},${winSize.h}`;
     // 拖过右下角手柄（显式尺寸）后不因采集计数变化重排面板；重开 / 拖按钮 / 窗口变化才重排
     if (panelSize && lastPlacement.current === key) return;
+    const prev = prevFab.current;
+    // 按钮被拖动（视口没变）：面板整块跟手平移（不改左右对齐，不跳）
+    if (prev && prev.w === winSize.w && prev.h === winSize.h && (prev.x !== fabX || prev.y !== fabY)) {
+      const dx = fabX - prev.x;
+      const dy = fabY - prev.y;
+      const w = el.offsetWidth || Math.min(720, window.innerWidth - 32);
+      const h = el.offsetHeight || 360;
+      setPanelPos((cur) => (cur ? {
+        left: Math.max(8, Math.min(window.innerWidth - w - 8, cur.left + dx)),
+        top: Math.max(8, Math.min(window.innerHeight - h - 8, cur.top + dy)),
+      } : cur));
+      prevFab.current = { x: fabX, y: fabY, w: winSize.w, h: winSize.h };
+      lastPlacement.current = key;
+      return;
+    }
     const fab = fabPos.x < 0
       ? { x: window.innerWidth - 16 - FAB_SIZE, y: 16, w: FAB_SIZE, h: FAB_SIZE }
       : { x: fabPos.x, y: fabPos.y, w: FAB_SIZE, h: FAB_SIZE };
@@ -186,6 +205,7 @@ const DevConsole: React.FC<DevConsoleProps> = ({
       viewport: { w: window.innerWidth, h: window.innerHeight },
     });
     setPanelPos(pos);
+    prevFab.current = { x: fabX, y: fabY, w: winSize.w, h: winSize.h };
     lastPlacement.current = key;
   }, [open, fabPos, activeTab, networkCount, errorCount, perfCount, winSize, panelSize]);
 
