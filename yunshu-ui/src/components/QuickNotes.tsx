@@ -1,0 +1,223 @@
+/**
+ * QuickNotes —— 全局「随手记」悬浮窗（2026-12-21 由 🐛 DevConsole 入口改造）
+ *
+ * 【为什么存在】Owner 想随时记下发现的问题 / 突然想到的点子，并能一条条复制到会话里处理。
+ * 走已有的反馈后端「开发随记」通道（category=dev-note，feedback_type=suggestion，rating=0），
+ * 与「反馈中心 → 反馈列表 · 开发随记」同一张表、同一套端点，不另起一份存储。
+ *
+ * 【交互】右上角悬浮按钮（角标 = 待处理条数）→ 点开面板：
+ *   · 上方输入框 +「记下」（Ctrl/⌘+Enter 也可提交）；
+ *   · 下方「待处理」清单 = category=dev-note 且 status 既非 resolved 也非 archived 的条目；
+ *   · 每条可「复制」（正文进剪贴板，直接粘到会话）、「已解决」；顶部可「复制全部」。
+ * 不自动轮询：挂载 / 打开 / 刷新 / 记下 / 解决后重新拉取。
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, ClipboardCopy, Loader2, NotebookPen, RefreshCw, X } from 'lucide-react'
+import { Button, Notice, Textarea } from '@/components/ui'
+import { hubGet, hubPost } from '@/pages/hub/components/ui'
+import { FEEDBACK_LIST, FEEDBACK_SUBMIT, feedbackResolve } from '@/api/endpoints'
+import { copyText } from '@/utils/clipboard'
+
+interface NoteRow {
+  feedback_id?: string
+  id?: string
+  comment?: string
+  status?: string
+  created_at_iso?: string
+}
+
+const rowId = (r: NoteRow): string => String(r.feedback_id ?? r.id ?? '')
+const isPending = (r: NoteRow): boolean => r.status !== 'resolved' && r.status !== 'archived'
+const failureText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+export default function QuickNotes() {
+  const [open, setOpen] = useState(false)
+  const [rows, setRows] = useState<NoteRow[]>([])
+  const [text, setText] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const r = await hubGet<{ success?: boolean; data?: NoteRow[]; error?: string }>(
+        FEEDBACK_LIST + '?limit=50&offset=0&category=dev-note',
+      )
+      if (r?.success === false) { setErr('读取随记失败：' + (r.error || 'success=false')); return }
+      const arr = Array.isArray(r?.data) ? r.data : []
+      setRows(arr.filter(isPending))
+      setErr('')
+    } catch (e) {
+      setErr('读取随记失败：' + failureText(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  const save = async () => {
+    const body = text.trim()
+    if (!body || busy) return
+    setBusy('save'); setErr(''); setMsg('')
+    try {
+      const r = await hubPost<{ ok?: boolean; success?: boolean; error?: string }>(FEEDBACK_SUBMIT, {
+        trace_id: 'dev-note:' + Date.now(),
+        feedback_type: 'suggestion',
+        category: 'dev-note',
+        rating: 0,
+        comment: body,
+        context: { source: 'quick-notes' },
+      })
+      if (r?.ok === false || r?.success === false) { setErr('记录失败：' + (r?.error || '后端拒绝')); return }
+      setText(''); setMsg('已记下，出现在下方待处理')
+      await load()
+    } catch (e) {
+      setErr('记录失败：' + failureText(e))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const resolve = async (r: NoteRow) => {
+    const id = rowId(r)
+    if (!id || busy) return
+    setBusy('resolve:' + id); setErr(''); setMsg('')
+    try {
+      const res = await hubPost<{ ok?: boolean; success?: boolean; error?: string }>(
+        feedbackResolve(id), { resolution: '已在会话处理' },
+      )
+      if (res?.ok === false || res?.success === false) { setErr('标记失败：' + (res?.error || '后端拒绝')); return }
+      setMsg('已标记为已解决：' + id)
+      await load()
+    } catch (e) {
+      setErr('标记失败：' + failureText(e))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const copyOne = async (r: NoteRow) => {
+    const body = String(r.comment ?? '').trim()
+    const ok = await copyText(body || JSON.stringify(r))
+    if (ok) { setMsg('已复制，可直接粘贴到会话'); setErr('') }
+    else setErr('复制失败：浏览器拒绝了剪贴板写入（可选中文本手动复制）')
+  }
+
+  const copyAll = async () => {
+    const txt = rows.map((r, i) => `${i + 1}. ${String(r.comment ?? '').trim()}`).join('\n')
+    const ok = await copyText(txt)
+    if (ok) { setMsg('已复制全部 ' + rows.length + ' 条待处理随记'); setErr('') }
+    else setErr('复制失败：浏览器拒绝了剪贴板写入（可选中文本手动复制）')
+  }
+
+  return createPortal(
+    <div className="pointer-events-none fixed inset-0 font-sans" style={{ zIndex: 100000 }}>
+      <Button
+        variant="default" size="bare"
+        className="pointer-events-auto fixed right-4 top-4 h-10 w-10 rounded-lg bg-card text-primary shadow-lg"
+        aria-label="打开随手记"
+        hint="随手记：发现问题、想到点子随时记；可复制到会话处理（存在反馈中心 · 开发随记）"
+        onClick={() => {
+          const next = !open
+          setOpen(next)
+          setErr(''); setMsg('')
+          if (next) void load()
+        }}
+      >
+        <NotebookPen size={18} />
+        {rows.length > 0 && !open && (
+          <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-primary px-1 text-center text-micro leading-4 text-primary-foreground">
+            {rows.length > 99 ? '99+' : rows.length}
+          </span>
+        )}
+      </Button>
+
+      {open && (
+        <div
+          role="dialog" aria-label="随手记"
+          className="pointer-events-auto fixed right-4 top-16 flex w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
+          style={{ maxHeight: '70vh' }}
+        >
+          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <NotebookPen size={14} className="text-primary" />
+            <span className="text-body font-medium text-foreground">随手记</span>
+            <span className="text-micro text-muted-foreground">待处理 {rows.length}</span>
+            <span className="ml-auto flex items-center gap-1">
+              <Button variant="plain" size="icon-xs" onClick={() => void load()} aria-label="刷新随记" hint="刷新待处理清单">
+                {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+              </Button>
+              <Button variant="plain" size="icon-xs" onClick={() => setOpen(false)} aria-label="关闭随手记" hint="关闭随手记">
+                <X size={13} />
+              </Button>
+            </span>
+          </div>
+
+          <div className="space-y-1.5 border-b border-border px-3 py-2">
+            <Textarea
+              size="sm"
+              className="min-h-[56px]"
+              aria-label="记下发现的问题或想法"
+              placeholder="发现的问题、突然想到的点子……记下来，随时复制到会话处理"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void save() } }}
+            />
+            <div className="flex items-center gap-2">
+              <span className="text-micro text-muted-foreground">Ctrl/⌘+Enter 记下 · 与反馈中心「开发随记」同源</span>
+              <Button variant="accent" size="xs" className="ml-auto shrink-0" onClick={() => void save()} disabled={!text.trim() || busy !== ''}>
+                {busy === 'save' ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />} 记下
+              </Button>
+            </div>
+          </div>
+
+          {err && <Notice tone="danger" size="sm" className="mx-3 mt-2">{err}</Notice>}
+          {msg && <Notice tone="success" size="sm" className="mx-3 mt-2">{msg}</Notice>}
+
+          <div className="flex items-center gap-2 px-3 pt-2">
+            <span className="text-micro font-medium text-foreground">待处理</span>
+            <span className="text-micro text-muted-foreground">{rows.length} 条</span>
+            <Button variant="default" size="xs" className="ml-auto" onClick={() => void copyAll()} disabled={rows.length === 0}>
+              <ClipboardCopy size={11} /> 复制全部
+            </Button>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-1.5">
+            {rows.map((r) => (
+              <div key={rowId(r)} className="mb-1.5 rounded-sm border border-border bg-background/60 px-2 py-1.5">
+                <div className="whitespace-pre-wrap break-words text-caption text-foreground">{r.comment ?? ''}</div>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="font-mono text-micro text-muted-foreground">{String(r.created_at_iso ?? '').replace('T', ' ').slice(0, 16)}</span>
+                  <span className="ml-auto flex items-center gap-1">
+                    <Button variant="default" size="xs" onClick={() => void copyOne(r)} aria-label={'复制随记 ' + rowId(r)}>
+                      <ClipboardCopy size={11} /> 复制
+                    </Button>
+                    <Button variant="success-outline" size="xs" onClick={() => void resolve(r)} disabled={busy !== ''} aria-label={'标记已解决 ' + rowId(r)}>
+                      {busy === 'resolve:' + rowId(r) ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />} 已解决
+                    </Button>
+                  </span>
+                </div>
+              </div>
+            ))}
+            {rows.length === 0 && (
+              <div className="py-4 text-center text-caption text-muted-foreground">
+                {loading ? '读取中…' : '没有待处理随记；发现什么就先记一条。'}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>,
+    document.body,
+  )
+}

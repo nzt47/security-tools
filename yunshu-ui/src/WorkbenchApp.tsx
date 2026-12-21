@@ -25,7 +25,7 @@
  * 跨窗口会话一致：挂载 startCrossWindowSync，独立窗口（分离/重开）与主工作台
  * 共享 messages/thinking（真实 Electron 或 VITE_MOCK_ELECTRON 双标签联调生效）。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Mosaic, MosaicWindow } from 'react-mosaic-component';
 import type { MosaicNode, MosaicPath } from 'react-mosaic-component';
@@ -59,12 +59,12 @@ import ServiceHealthPill from './components/workbench/ServiceHealthPill';
 import { useGlobalShortcuts } from './components/settings/useGlobalShortcuts';
 import { renderPanel } from './components/workbench/panels/renderPanel';
 import { startCrossWindowSync } from './electron/sync';
+import QuickNotes from './components/QuickNotes';
 
-// 可观测性浮层（DevConsole 网络/错误/性能 + StateInspector 状态/时间线）：
-// lazy 独立 chunk；组件与 store 内部 isObservabilityEnabled 统一 gate——
-// 启用状态由构建期 VITE_OBSERVABILITY_ENABLED 决定（dev 默认开；生产
-// 显式设 true 才开，缺省关闭时 DevConsole 返回 null、install() 为空操作）。
-const ObservabilityDevtools = lazy(() => import('./components/ObservabilityDevtools'));
+// 【2026-12-21】右上角 🐛 悬浮窗（原 DevConsole 可观测性浮层）已按 Owner 要求
+// 改成「随手记」：输入框 + 待处理清单（存反馈中心 · 开发随记，可复制到会话处理）。
+// DevConsole/ObservabilityDevtools 组件与测试保留，但不再挂到工作台；需要调试网络/
+// 错误/性能时把下面挂载改回 <ObservabilityDevtools /> 即可（仍需构建期 gate 开启）。
 
 /* 【2026-11-28】顶栏布局：
    · 品牌 =「云枢工作台 v3」（版本不再单独一行）；
@@ -293,13 +293,9 @@ export default function WorkbenchApp() {
         onClose={() => setSettingsOpen(false)}
       />
       <ServiceUpdateNotice />
-      {/* 可观测性浮层（DevConsole + StateInspector）：lazy 独立 chunk；
-          是否显示由 VITE_OBSERVABILITY_ENABLED 构建期 gate 控制——
-          dev 默认启用；生产构建设 VITE_OBSERVABILITY_ENABLED=true 亦启用，
-          缺省时组件内 isObservabilityEnabled() 返回 false → 不渲染、install 空操作 */}
-      <Suspense fallback={null}>
-        <ObservabilityDevtools />
-      </Suspense>
+      {/* 随手记悬浮窗（2026-12-21 取代原 🐛 DevConsole 入口）：全局可用，
+          输入框记 issues/点子 → 待处理清单 → 复制到会话或标记已解决 */}
+      <QuickNotes />
       {/* 顶栏 */}
       <header className="wb-topbar">
         <div className="flex items-center gap-2.5">
