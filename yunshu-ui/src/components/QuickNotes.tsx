@@ -11,7 +11,7 @@
  *   · 每条可「复制」（正文进剪贴板，直接粘到会话）、「已解决」；顶部可「复制全部」。
  * 不自动轮询：挂载 / 打开 / 刷新 / 记下 / 解决后重新拉取。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ClipboardCopy, Loader2, NotebookPen, RefreshCw, X } from 'lucide-react'
 import { Button, Notice, Textarea } from '@/components/ui'
@@ -31,6 +31,26 @@ const rowId = (r: NoteRow): string => String(r.feedback_id ?? r.id ?? '')
 const isPending = (r: NoteRow): boolean => r.status !== 'resolved' && r.status !== 'archived'
 const failureText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
+/** 悬浮按钮位置持久化：拖动后记住（旧 DevConsole 只在本会话内可拖） */
+const POS_KEY = 'yunshu.quicknotes.fabPos.v1'
+const FAB_SIZE = 40
+const clampPos = (x: number, y: number) => ({
+  x: Math.max(8, Math.min(window.innerWidth - FAB_SIZE - 8, x)),
+  y: Math.max(8, Math.min(window.innerHeight - FAB_SIZE - 8, y)),
+})
+function loadPos(): { x: number; y: number } {
+  try {
+    const raw = window.localStorage.getItem(POS_KEY)
+    if (raw) {
+      const p = JSON.parse(raw) as { x?: unknown; y?: unknown }
+      if (typeof p?.x === 'number' && typeof p?.y === 'number' && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        return clampPos(p.x, p.y)
+      }
+    }
+  } catch { /* 隐私模式 / 坏数据：退回默认位置 */ }
+  return { x: -1, y: -1 }
+}
+
 export default function QuickNotes() {
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<NoteRow[]>([])
@@ -39,6 +59,11 @@ export default function QuickNotes() {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
+  // -1 = 没拖过/没存过，用 CSS 默认位置（右下角）
+  const [fabPos, setFabPos] = useState<{ x: number; y: number }>(() => loadPos())
+  const dragState = useRef({
+    dragging: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, lastX: 0, lastY: 0,
+  })
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -58,6 +83,62 @@ export default function QuickNotes() {
   }, [])
 
   useEffect(() => { void load() }, [load])
+
+  // 打开面板时刷新待处理（关闭再打开也能看到别处新记 / 已解决的）
+  useEffect(() => {
+    if (!open) return
+    setErr(''); setMsg('')
+    void load()
+  }, [open, load])
+
+  /** 拖动：mousedown 起拖 → mousemove 跟随（>3px 记为拖动）→ mouseup：
+   *  没移动 = 点击展开/收起（与旧 DevConsole 一致）；移动了 = 记住位置。 */
+  const handleFabMouseDown = useCallback((e: React.MouseEvent) => {
+    if (e.button !== 0) return
+    const orig = fabPos.x < 0
+      ? { x: window.innerWidth - 16 - FAB_SIZE, y: window.innerHeight - 16 - FAB_SIZE }
+      : fabPos
+    dragState.current = {
+      dragging: true, moved: false, startX: e.clientX, startY: e.clientY,
+      origX: orig.x, origY: orig.y, lastX: orig.x, lastY: orig.y,
+    }
+  }, [fabPos])
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      const d = dragState.current
+      if (!d.dragging) return
+      const dx = e.clientX - d.startX
+      const dy = e.clientY - d.startY
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) d.moved = true
+      const p = clampPos(d.origX + dx, d.origY + dy)
+      d.lastX = p.x; d.lastY = p.y
+      setFabPos(p)
+    }
+    const onUp = () => {
+      const d = dragState.current
+      if (!d.dragging) return
+      d.dragging = false
+      if (d.moved) {
+        try { window.localStorage.setItem(POS_KEY, JSON.stringify({ x: d.lastX, y: d.lastY })) } catch { /* ignore */ }
+      } else {
+        setOpen((v) => !v)
+      }
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    return () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+  }, [])
+
+  // 窗口尺寸变化后把按钮夹回视口内（避免记在屏外）
+  useEffect(() => {
+    const onResize = () => setFabPos((p) => (p.x < 0 ? p : clampPos(p.x, p.y)))
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -125,15 +206,12 @@ export default function QuickNotes() {
     <div className="pointer-events-none fixed inset-0 font-sans" style={{ zIndex: 100000 }}>
       <Button
         variant="default" size="bare"
-        className="pointer-events-auto fixed right-4 top-4 h-10 w-10 rounded-lg bg-card text-primary shadow-lg"
+        className="pointer-events-auto fixed bottom-4 right-4 h-10 w-10 cursor-grab rounded-lg bg-card text-primary shadow-lg active:cursor-grabbing"
+        style={fabPos.x < 0 ? undefined : { left: fabPos.x, top: fabPos.y, right: 'auto', bottom: 'auto' }}
         aria-label="打开随手记"
-        hint="随手记：发现问题、想到点子随时记；可复制到会话处理（存在反馈中心 · 开发随记）"
-        onClick={() => {
-          const next = !open
-          setOpen(next)
-          setErr(''); setMsg('')
-          if (next) void load()
-        }}
+        hint="随手记（拖动可换位置，位置会记住；点击展开）"
+        onMouseDown={handleFabMouseDown}
+        onClick={(e) => { if (e.detail === 0) setOpen((v) => !v) }}
       >
         <NotebookPen size={18} />
         {rows.length > 0 && !open && (

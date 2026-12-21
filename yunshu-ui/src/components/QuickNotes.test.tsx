@@ -34,6 +34,7 @@ afterEach(() => {
   api.hubGet.mockReset()
   api.hubPost.mockReset()
   clip.copyText.mockReset()
+  window.localStorage.clear()
 })
 
 describe('QuickNotes', () => {
@@ -86,5 +87,22 @@ describe('QuickNotes', () => {
       { resolution: '已在会话处理' },
     ))
     await waitFor(() => expect(api.hubGet.mock.calls.length).toBeGreaterThan(before))
+  })
+
+  it('拖动会移动位置并记住，且不误触展开；未移动的点击才展开', async () => {
+    api.hubGet.mockResolvedValue(LIST)
+    render(<QuickNotes />)
+    const fab = await screen.findByRole('button', { name: '打开随手记' })
+    fireEvent.mouseDown(fab, { button: 0, clientX: 100, clientY: 50 })
+    fireEvent.mouseMove(window, { clientX: 160, clientY: 90 })
+    fireEvent.mouseUp(window)
+    expect(screen.queryByRole('dialog', { name: '随手记' })).toBeNull()
+    await waitFor(() => expect(fab.style.left).not.toBe(''))
+    const saved = JSON.parse(window.localStorage.getItem('yunshu.quicknotes.fabPos.v1') || '{}')
+    expect(Number.isFinite(saved.x) && Number.isFinite(saved.y)).toBe(true)
+    // 第二次按下不移动：切换展开
+    fireEvent.mouseDown(fab, { button: 0, clientX: 200, clientY: 100 })
+    fireEvent.mouseUp(window)
+    expect(await screen.findByRole('dialog', { name: '随手记' })).toBeTruthy()
   })
 })
