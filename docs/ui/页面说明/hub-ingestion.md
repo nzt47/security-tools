@@ -47,6 +47,7 @@
 - 草稿 manifest 持久化 `security` / `conversion` / `capability_card`；转化评审行只读 join 显示安全等级与转化裁决（job ledger 的 status 才是状态）。`security.blocked` 的草稿「登记」「登记并启用」禁用且后端 `register_draft` 同样拒绝（先修 critical 项）。
 - **状态以 job ledger 为准**：2026-12-20 实测历史 manifest 的 status 可能滞后（3 条 job enabled 但 manifest 仍 draft；archived 同理）；列表不会按 manifest 改状态。缺 job 的旧 draft 由 `scripts/backfill_draft_jobs.py --apply` 补过 2 条（learning 1 / ingestion 1）。
 - 旧的「草稿评审」（含 /api/skills-mgmt/queue 的审核/放行）与「转化队列」两 Tab 已合为一个「转化评审」；`?tab=queue` 旧深链归一为 `tab=review`。
+- **2026-12-21 草稿登记增强（技能载荷随技能入库）**：`write_skill_draft` 现在把适配器收集的 `scripts/*.py` 写到草稿 `scripts/`、把资产层（`references/`、`examples/`、`assets/`、`scripts/` 非 `.py`、顶层 README/LICENSE 等）写到草稿 `assets/`；`register_skill` 登记时原样搬进 `data/skills_repo/<id>/scripts/`（可执行，走 skill_script_run）与 `data/skills_repo/<id>/assets/`（只存不执行；上限 200 文件 / 单文件 5MB / 合计 20MB；相对路径防穿越）；重新登记会先清旧 `scripts/` / `assets/`。旧草稿没有这两个目录时维持只落 `skill.md` + `CARD.md`。
 - 来源脚本不会被本页执行（只做识别与摘录）。
 - 资产层里的 `.mjs` 等只是参考文件：云枢当前不执行非 `.py` 脚本（需要另期 Node 运行时+沙箱）。
 - 商店发现只做公开搜索，返回的是条目元数据与待下载 URL；不信任商店的官方/可安装标记，仍须 preview 的静态安全体检 + 人工确认（不自动安装）。
@@ -58,5 +59,5 @@
 
 ## 相关
 - 前端：`yunshu-ui/src/pages/hub/ingestion/index.tsx`、统一转化评审 `ReviewPanel.tsx`、商店发现 `components/StoreSearchDialog.tsx`、过程蒸馏 `DistillPanel.tsx`、联机帮助 `components/IngestionHelp.tsx`
-- 后端：`agent/ingestion/store_search.py`、`agent/ingestion/remote.py`
+- 后端：`agent/ingestion/store_search.py`、`agent/ingestion/remote.py`；草稿/登记 `agent/ingestion/drafts.py`（`_write_skill_payload` / `safe_asset_rel`）、`agent/ingestion/register_draft.py`（`_copy_skill_payload`）
 - 接口：`/api/skills-mgmt/*`、`/api/ingestion/*`

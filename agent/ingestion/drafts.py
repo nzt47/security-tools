@@ -95,6 +95,50 @@ def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("utf-8"))
 
 
+# ── 2026-12-21 增强：技能草稿随附 scripts/ 与 assets/ ─────────────────────
+_DRAFT_SCRIPTS_DIR = "scripts"
+_DRAFT_ASSETS_DIR = "assets"
+
+
+def safe_asset_rel(rel: Any) -> str:
+    """资产相对路径归一成 posix；绝对路径 / 空段 / '.' / '..' / 盘符返回 ""。"""
+    text = str(rel if rel is not None else "").replace("\\", "/").strip()
+    if not text or "\x00" in text or text.startswith("/"):
+        return ""
+    parts = text.split("/")
+    if ":" in parts[0] or any(p in ("", ".", "..") for p in parts):
+        return ""
+    return "/".join(parts)
+
+
+def _write_skill_payload(root: Path, skill: NormalizedSkill) -> List[str]:
+    """把来源的 scripts/*.py 与资产层（references/examples/assets、scripts 非 .py、顶层说明）
+    按 skills_repo 的最终布局写进草稿：scripts/（可执行）与 assets/（只存不执行）。
+
+    此前 write_skill_draft 只写 SKILL.md / CARD.md / README.md / manifest.json，
+    ZIP/URL 来源的脚本与 references 全部丢失（登记后技能只剩 markdown）。
+    这里只复制 plan 里已经由适配器收集好的内容（不重新读源、不执行）。
+    """
+    written: List[str] = []
+    for name, text in sorted((getattr(skill, "scripts", None) or {}).items()):
+        safe = Path(str(name)).name
+        if not safe or safe.startswith(".") or not safe.lower().endswith(".py"):
+            continue
+        target = root / _DRAFT_SCRIPTS_DIR / safe
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(str(text).encode("utf-8"))
+        written.append(f"{_DRAFT_SCRIPTS_DIR}/{safe}")
+    for rel, data in sorted((getattr(skill, "assets", None) or {}).items()):
+        safe = safe_asset_rel(rel)
+        if not safe or not isinstance(data, (bytes, bytearray)):
+            continue
+        target = root / _DRAFT_ASSETS_DIR / Path(*safe.split("/"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(bytes(data))
+        written.append(f"{_DRAFT_ASSETS_DIR}/{safe}")
+    return written
+
+
 def _manifest(draft_id: str, form: str, plan: IngestPlan, skill: NormalizedSkill,
               files: List[str], warnings: List[str]) -> Dict[str, Any]:
     return {
@@ -389,6 +433,10 @@ def write_skill_draft(skill: NormalizedSkill, plan: IngestPlan, *,
     if copied:
         files.extend(copied)
         warnings.append("来源 scripts 已复制到 source/scripts/（供人工参考；不会自动执行）")
+    payload = _write_skill_payload(root, skill)
+    if payload:
+        files.extend(payload)
+        warnings.append("来源 scripts/*.py 与资产层已随草稿保存（scripts/ 可执行；assets/ 只存不执行；登记时随技能入库）")
 
     _write(root / "SKILL.md", skill_md)
     _write(root / "CARD.md", card_md)

@@ -25,7 +25,7 @@ import json
 import logging
 import shutil
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import yaml
 
@@ -41,6 +41,11 @@ TESTS_DIR = ROOT / "tests" / "unit"
 
 #: 技能 front matter 里「启用」要改的两行（登记 ≠ 上线，只在 enable=True 时改）
 _SKILL_ENABLE_PATCH = (("status:", "status: approved"), ("enabled:", "enabled: true"))
+
+#: 技能资产层上限（与 agent/skills_mgmt/file_store.py 一致；只存不执行）
+_MAX_ASSET_FILES = 200
+_MAX_ASSET_FILE_BYTES = 5 * 1024 * 1024
+_MAX_ASSET_TOTAL_BYTES = 20 * 1024 * 1024
 
 
 class RegisterError(ValueError):
@@ -83,6 +88,55 @@ def _skill_id(manifest: Dict[str, Any]) -> str:
     return sid
 
 
+def _copy_skill_payload(root: Path, dest: Path) -> Dict[str, List[str]]:
+    """把草稿里的 scripts/*.py 与 assets/** 搬进技能目录（2026-12-21 增强）。
+
+    - scripts/：只认顶层 *.py（file_store.list_scripts / skill_script_run 的口径）
+    - assets/：相对路径原样保留（references/、examples/、assets/、scripts/*.mjs… 只存不执行）
+    - 旧草稿没有这两个目录 ⇒ 不动目标目录（保持增强前行为，不误删已有文件）
+    - 覆盖重登记：源目录存在时先清理目标同名子目录，避免残留旧文件
+    """
+    out: Dict[str, List[str]] = {"scripts": [], "assets": []}
+    scripts_src = root / "scripts"
+    if scripts_src.is_dir():
+        target = dest / "scripts"
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        for f in sorted(scripts_src.glob("*.py")):
+            if not f.is_file() or f.is_symlink() or f.name.startswith("."):
+                continue
+            target.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, target / f.name)
+            out["scripts"].append(f.name)
+    assets_src = root / "assets"
+    if assets_src.is_dir():
+        target = dest / "assets"
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        count = 0
+        total = 0
+        for f in sorted(assets_src.rglob("*")):
+            if not f.is_file() or f.is_symlink():
+                continue
+            rel = f.relative_to(assets_src).as_posix()
+            safe = drafts_mod.safe_asset_rel(rel)
+            if not safe or count >= _MAX_ASSET_FILES:
+                continue
+            try:
+                size = f.stat().st_size
+            except OSError:
+                continue
+            if size > _MAX_ASSET_FILE_BYTES or total + size > _MAX_ASSET_TOTAL_BYTES:
+                continue
+            target_path = target / Path(*safe.split("/"))
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, target_path)
+            count += 1
+            total += size
+            out["assets"].append(safe)
+    return out
+
+
 def register_skill(root: Path, manifest: Dict[str, Any], *, enable: bool = False) -> Dict[str, Any]:
     """技能草稿 → 文件轨 + 主轨（走 backfill_file_track，不手写 JSON 台账）。"""
     sid = _skill_id(manifest)
@@ -105,6 +159,7 @@ def register_skill(root: Path, manifest: Dict[str, Any], *, enable: bool = False
     card = root / "CARD.md"
     if card.is_file():
         shutil.copyfile(card, dest / "CARD.md")
+    payload = _copy_skill_payload(root, dest)
 
     backfilled: Dict[str, Any] = {}
     try:
@@ -124,7 +179,8 @@ def register_skill(root: Path, manifest: Dict[str, Any], *, enable: bool = False
     except Exception:  # noqa: BLE001 清缓存失败不影响登记结果（下一次读盘仍正确）
         logger.debug("[register] 重置技能管理单例失败（忽略） skill=%s", sid)
     return {"form": "skill", "skill_id": sid, "target": str(dest),
-            "enabled": bool(enable), "backfill": backfilled}
+            "enabled": bool(enable), "backfill": backfilled,
+            "scripts": payload["scripts"], "assets": payload["assets"]}
 
 
 def register_tool(root: Path, manifest: Dict[str, Any], *, enable: bool = False) -> Dict[str, Any]:
