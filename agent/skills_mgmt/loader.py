@@ -33,6 +33,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from .file_store import SkillFileStore
+from .skill_paths import adapt_instruction_paths
 from .observability import logger, emit_metric, emit_counter_delta, traced_action
 from .exceptions import SkillNotFoundError, SkillMgmtError
 from agent.logging_utils import log_dict
@@ -2520,6 +2521,13 @@ class SkillLoader:
         tid = _trace_id()
 
         body = self.fs.load_instruction(skill_id)
+        # 【2026-12-22】外部技能正文里的 {baseDir}/references/…、scripts/*.mjs 等，按云枢文件轨
+        # 实际布局（scripts/*.py 可执行、其余资产在 assets/）在**注入时**做确定性适配。
+        try:
+            _asset_rels = self.fs.list_assets(skill_id)
+        except Exception:  # noqa: BLE001 资产列表读不到就只替换 {baseDir}
+            _asset_rels = []
+        body = adapt_instruction_paths(body, skill_id, _asset_rels)
         est_tokens = estimate_tokens(body)
 
         elapsed = (time.time() - t0) * 1000
