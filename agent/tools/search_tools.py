@@ -17,6 +17,7 @@ import fnmatch
 import logging
 import os
 import re
+import time
 
 from agent import tools as _tools
 
@@ -28,6 +29,9 @@ _MAX_FILE_BYTES = 2 * 1024 * 1024
 _DEFAULT_MAX_RESULTS = 200
 #: 二进制嗅探字节数（只看开头，不为判类型多读一遍文件）
 _BINARY_SNIFF_BYTES = 8192
+#: grep 的墙钟时间预算（秒）：搜索根过大时（如误传 `..`）不再让 handler 等满外层
+#: 1800s 超时——扫到预算就停，带着已命中的结果返回并标 `timed_out`/`note`。
+_GREP_TIME_BUDGET_SEC = 30.0
 #: 报"不唯一"时最多回显的出现行号个数
 _MAX_REPORTED_LINES = 5
 #: file_monitor 不可用时的最小兜底忽略集合（正常路径下不复用这一份）
@@ -168,7 +172,7 @@ def _read_search_text(full: str):
 
 
 def grep_content(pattern, path=".", include=None, max_results=_DEFAULT_MAX_RESULTS,
-                 case_sensitive=False, context_lines=0) -> dict:
+                 case_sensitive=False, context_lines=0, time_budget_sec=None) -> dict:
     """内容检索实现体（由 ``grep`` 工具包装）
 
     逐行正则匹配；命中达到 ``max_results`` 立即停止并把 ``truncated`` 置 True。
@@ -177,7 +181,8 @@ def grep_content(pattern, path=".", include=None, max_results=_DEFAULT_MAX_RESUL
     Returns:
         ``{"ok": True, "matches": [{"path", "line", "text"}], "count", "truncated"}``；
         ``context_lines > 0`` 时每条命中额外带 ``"context"``（含命中行的上下文块，
-        元素为 ``{"line", "text"}``）。非法正则/路径不存在返回 ``{"ok": False, "error"}``。
+        元素为 ``{"line", "text"}``）。超过墙钟预算时额外带 ``timed_out=True`` 与
+        ``note``（结果可能不完整）。非法正则/路径不存在返回 ``{"ok": False, "error"}``。
     """
     if not pattern:
         return {"ok": False, "error": "请提供搜索模式（pattern）"}
@@ -205,15 +210,28 @@ def grep_content(pattern, path=".", include=None, max_results=_DEFAULT_MAX_RESUL
 
     matches: list[dict] = []
     truncated = False
+    timed_out = False
+    try:
+        budget = (_GREP_TIME_BUDGET_SEC if time_budget_sec is None
+                  else float(time_budget_sec))
+    except (TypeError, ValueError):
+        budget = _GREP_TIME_BUDGET_SEC
+    deadline = (time.monotonic() + budget) if budget > 0 else None
+
+    def _out_of_time() -> bool:
+        return deadline is not None and time.monotonic() >= deadline
 
     def _scan_file(full: str, rel: str) -> bool:
         """扫描单个文件；返回 False 表示已达上限、需停止整体检索"""
-        nonlocal truncated
+        nonlocal truncated, timed_out
         text = _read_search_text(full)
         if text is None:
             return True  # 二进制/超大/读不动 → 跳过该文件，不整体失败
         lines = text.splitlines()
         for idx, line in enumerate(lines):
+            if idx % 500 == 0 and _out_of_time():
+                timed_out = True
+                return False
             if not regex.search(line):
                 continue
             entry = {"path": rel, "line": idx + 1, "text": line}
@@ -229,13 +247,18 @@ def grep_content(pattern, path=".", include=None, max_results=_DEFAULT_MAX_RESUL
 
     if os.path.isfile(root):
         name = os.path.basename(root)
-        if _match_include(name, name, patterns):
+        if _out_of_time():
+            timed_out = True
+        elif _match_include(name, name, patterns):
             _scan_file(root, name)
     else:
         ignore_dirs = _ignore_dir_names()
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = sorted(d for d in dirnames if d not in ignore_dirs)
             for name in sorted(filenames):
+                if _out_of_time():
+                    timed_out = True
+                    break
                 full = os.path.join(dirpath, name)
                 # 【2026-12-21】Windows 设备名条目（如工作区根目录被误创建的 `nul`）会让
                 # ntpath.relpath 抛 ValueError: path is on mount '\\\\.\\nul', start on mount 'C:'
@@ -250,10 +273,16 @@ def grep_content(pattern, path=".", include=None, max_results=_DEFAULT_MAX_RESUL
                     continue
                 if not _scan_file(full, rel):
                     break
-            if truncated:
+            if truncated or timed_out:
                 break
 
-    return {"ok": True, "matches": matches, "count": len(matches), "truncated": truncated}
+    out = {"ok": True, "matches": matches, "count": len(matches), "truncated": truncated}
+    if timed_out:
+        budget_txt = str(int(budget)) if float(budget).is_integer() else str(round(budget, 1))
+        out["timed_out"] = True
+        out["note"] = ("搜索达到时间预算（%ss）后停止，结果可能不完整；"
+                      "请缩小 path 或加 include 过滤后重试" % budget_txt)
+    return out
 
 
 # ════════════════════════════════════════════════════════════

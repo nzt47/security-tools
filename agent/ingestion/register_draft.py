@@ -137,6 +137,87 @@ def _copy_skill_payload(root: Path, dest: Path) -> Dict[str, List[str]]:
     return out
 
 
+def _merge_skill_payload(root: Path, dest: Path) -> Dict[str, Any]:
+    """把草稿随附的 scripts/*.py 与 assets/** 并入已有技能目录（keep_dst：只补缺）。
+
+    merge_draft 先登记（草稿 payload 进 src 文件轨）再合并主轨并清 src 文件轨 ⇒ 若不显式
+    搬运，scripts/assets 会随 src 一起消失。这里从**草稿目录**再搬一份到目标：
+    - 只复制目标缺失的文件；同名文件保留目标（与 keep_dst 语义一致），记 skipped；
+    - 与 register 同口径：scripts 只认顶层 *.py；assets 相对路径过 safe_asset_rel；
+      上限 200 文件 / 单文件 5MB / 合计 20MB（目标已有资产也计入配额）；
+    - 目标技能目录不存在时不新建（避免造出没有 skill.md 的孤儿目录），记 errors。
+    """
+    out: Dict[str, Any] = {"scripts": [], "assets": [], "skipped": [], "errors": []}
+    if not dest.is_dir():
+        out["errors"].append("目标技能目录不存在，跳过 payload 合并")
+        return out
+    scripts_src = root / "scripts"
+    if scripts_src.is_dir():
+        for f in sorted(scripts_src.glob("*.py")):
+            if not f.is_file() or f.is_symlink() or f.name.startswith("."):
+                continue
+            target = dest / "scripts" / f.name
+            if target.exists():
+                out["skipped"].append("scripts/" + f.name)
+                continue
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, target)
+                out["scripts"].append(f.name)
+            except OSError as exc:  # noqa: PERF203 单个文件失败不影响其余
+                out["errors"].append("scripts/%s: %s" % (f.name, type(exc).__name__))
+    assets_src = root / "assets"
+    if assets_src.is_dir():
+        assets_dest = dest / "assets"
+        count = 0
+        total = 0
+        existing_rels = set()
+        if assets_dest.is_dir():
+            for p in sorted(assets_dest.rglob("*")):
+                if not p.is_file() or p.is_symlink():
+                    continue
+                existing_rels.add(p.relative_to(assets_dest).as_posix())
+                count += 1
+                try:
+                    total += p.stat().st_size
+                except OSError:
+                    pass
+        for f in sorted(assets_src.rglob("*")):
+            if not f.is_file() or f.is_symlink():
+                continue
+            rel = f.relative_to(assets_src).as_posix()
+            safe = drafts_mod.safe_asset_rel(rel)
+            if not safe:
+                out["skipped"].append("assets/" + rel + "（路径不合法）")
+                continue
+            if safe in existing_rels:
+                out["skipped"].append("assets/" + safe)
+                continue
+            if count >= _MAX_ASSET_FILES:
+                out["errors"].append("assets 文件数已达上限 %d，跳过剩余" % _MAX_ASSET_FILES)
+                break
+            try:
+                size = f.stat().st_size
+            except OSError:
+                continue
+            if size > _MAX_ASSET_FILE_BYTES:
+                out["skipped"].append("assets/" + safe + "（>5MB）")
+                continue
+            if total + size > _MAX_ASSET_TOTAL_BYTES:
+                out["errors"].append("assets 合计已达 20MB 上限，跳过剩余")
+                break
+            target = assets_dest / Path(*safe.split("/"))
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, target)
+                count += 1
+                total += size
+                out["assets"].append(safe)
+            except OSError as exc:  # noqa: PERF203
+                out["errors"].append("assets/%s: %s" % (safe, type(exc).__name__))
+    return out
+
+
 def register_skill(root: Path, manifest: Dict[str, Any], *, enable: bool = False) -> Dict[str, Any]:
     """技能草稿 → 文件轨 + 主轨（走 backfill_file_track，不手写 JSON 台账）。"""
     sid = _skill_id(manifest)
@@ -412,6 +493,20 @@ def merge_draft(draft_id: str, *, target_id: str = "", draft_dir: Optional[Any] 
         merged = {}
     merged_id = str(merged.get("merged_id") or target)
 
+    # 【2026-12-22】草稿随附 payload（scripts/*.py + assets/**）也要并进目标（keep_dst 只补缺）：
+    # cleanup 会清掉 src 文件轨，不先搬就丢。老草稿没有这两个目录 ⇒ 不尝试、不报错。
+    payload: Dict[str, Any] = {"scripts": [], "assets": [], "skipped": [], "errors": []}
+    if (root / "scripts").is_dir() or (root / "assets").is_dir():
+        if (not merged_id or "/" in merged_id or "\\" in merged_id
+                or merged_id in (".", "..")):
+            payload["errors"].append("合并结果 merged_id 不合法，跳过 payload 合并")
+        else:
+            try:
+                payload = _merge_skill_payload(root, SKILLS_REPO / merged_id)
+            except Exception as exc:  # noqa: BLE001 主轨已合并成功，payload 失败只记不抛
+                payload["errors"].append("%s: %s" % (type(exc).__name__, exc))
+                logger.warning("[register] 合并 payload 到 %s 失败: %s", merged_id, exc)
+
     # ③ 清被并方文件轨（merge_skills 只改主轨，不清 skills_repo/<src>）
     cleanup_error = ""
     try:
@@ -429,6 +524,8 @@ def merge_draft(draft_id: str, *, target_id: str = "", draft_dir: Optional[Any] 
         "removed_id": src_id, "merged_fields": list(merged.get("merged_fields") or []),
         "version_added": merged.get("version_added"),
         "cleanup_error": cleanup_error,
+        "scripts": list(payload["scripts"]), "assets": list(payload["assets"]),
+        "payload_skipped": list(payload["skipped"]), "payload_errors": list(payload["errors"]),
     }
     (root / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -442,7 +539,10 @@ def merge_draft(draft_id: str, *, target_id: str = "", draft_dir: Optional[Any] 
     return {"form": "skill", "merged": True, "merged_into": merged_id,
             "removed_id": src_id, "merged_fields": list(merged.get("merged_fields") or []),
             "version_added": merged.get("version_added"),
-            "cleanup_error": cleanup_error}
+            "cleanup_error": cleanup_error,
+            "scripts": list(payload["scripts"]), "assets": list(payload["assets"]),
+            "payload_skipped": list(payload["skipped"]),
+            "payload_errors": list(payload["errors"])}
 
 
 __all__ = ["RegisterError", "register_draft", "merge_draft"]

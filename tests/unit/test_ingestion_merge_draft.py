@@ -85,3 +85,59 @@ def test_merge_errors_are_explicit(tmp_path, monkeypatch):
     _draft(tmp_path, status="merged")
     with pytest.raises(reg.RegisterError, match="已合并"):
         reg.merge_draft("ing_merge_demo", draft_dir=tmp_path)
+
+
+def test_merge_carries_draft_payload_into_target(tmp_path, monkeypatch):
+    """【2026-12-22】merge_draft 不只并主轨：草稿 scripts/*.py + assets/** 也并入目标
+    （keep_dst：目标已有同名文件保留、只补缺失；被并方 src 文件轨由 cleanup 清掉）。"""
+    root = _draft(tmp_path)
+    (root / "scripts").mkdir()
+    (root / "scripts" / "run.py").write_text("print(1)\n", encoding="utf-8")
+    (root / "scripts" / "new.py").write_text("print(2)\n", encoding="utf-8")
+    (root / "assets" / "references").mkdir(parents=True)
+    (root / "assets" / "references" / "guide.md").write_text("# guide\n", encoding="utf-8")
+    (root / "assets" / "references" / "keep.md").write_text("# new\n", encoding="utf-8")
+    repo = tmp_path / "skills_repo"
+    target = repo / "target-skill"
+    (target / "scripts").mkdir(parents=True)
+    (target / "scripts" / "run.py").write_text("target wins\n", encoding="utf-8")
+    (target / "scripts" / "keep.py").write_text("keep\n", encoding="utf-8")
+    (target / "assets" / "references").mkdir(parents=True)
+    (target / "assets" / "references" / "keep.md").write_text("target keep\n", encoding="utf-8")
+    monkeypatch.setattr(reg, "SKILLS_REPO", repo)
+    _patch(monkeypatch)
+    out = reg.merge_draft("ing_merge_demo", draft_dir=tmp_path)
+    assert out["merged"] is True
+    assert out["scripts"] == ["new.py"] and out["assets"] == ["references/guide.md"]
+    assert "scripts/run.py" in out["payload_skipped"]
+    assert "assets/references/keep.md" in out["payload_skipped"]
+    assert (target / "scripts" / "run.py").read_text(encoding="utf-8") == "target wins\n"
+    assert (target / "scripts" / "keep.py").exists()
+    assert (target / "scripts" / "new.py").read_text(encoding="utf-8") == "print(2)\n"
+    assert (target / "assets" / "references" / "guide.md").read_text(encoding="utf-8") == "# guide\n"
+    assert (target / "assets" / "references" / "keep.md").read_text(encoding="utf-8") == "target keep\n"
+    m = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    assert m["merged_result"]["scripts"] == ["new.py"]
+    assert m["merged_result"]["assets"] == ["references/guide.md"]
+
+
+def test_merge_payload_missing_target_dir_reported_not_raised(tmp_path, monkeypatch):
+    root = _draft(tmp_path)
+    (root / "scripts").mkdir()
+    (root / "scripts" / "run.py").write_text("print(1)\n", encoding="utf-8")
+    repo = tmp_path / "skills_repo"
+    repo.mkdir()
+    monkeypatch.setattr(reg, "SKILLS_REPO", repo)
+    _patch(monkeypatch)
+    out = reg.merge_draft("ing_merge_demo", draft_dir=tmp_path)
+    assert out["merged"] is True and out["scripts"] == [] and out["assets"] == []
+    assert any("目标技能目录不存在" in e for e in out["payload_errors"])
+    assert not (repo / "target-skill").exists(), "不新建没有 skill.md 的孤儿目录"
+
+
+def test_merge_legacy_draft_without_payload_has_no_error(tmp_path, monkeypatch):
+    _draft(tmp_path)
+    _patch(monkeypatch)
+    out = reg.merge_draft("ing_merge_demo", draft_dir=tmp_path)
+    assert out["merged"] is True
+    assert out["scripts"] == [] and out["assets"] == [] and out["payload_errors"] == []

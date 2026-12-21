@@ -160,6 +160,36 @@ class TestGrep:
         assert result["count"] == 2
         assert result["truncated"] is False
 
+    def test_grep_time_budget_returns_partial_with_note(self, tmp_path, monkeypatch):
+        """【2026-12-22】大根搜索不再等满外层 1800s 超时：墙钟预算到点即停，带回已命中结果。"""
+        import agent.tools.search_tools as st
+        from agent.tools.search_tools import grep_content
+
+        for name in ("a.txt", "b.txt", "c.txt"):
+            (tmp_path / name).write_text("TOKEN\n", encoding="utf-8")
+        clock = {"t": 0.0}
+        monkeypatch.setattr(st.time, "monotonic", lambda: clock["t"])
+        real_read = st._read_search_text
+
+        def slow_read(full):
+            if os.path.basename(full) == "b.txt":
+                clock["t"] = 999.0  # 扫完 b 之后预算耗尽
+            return real_read(full)
+
+        monkeypatch.setattr(st, "_read_search_text", slow_read)
+        result = grep_content(pattern="TOKEN", path=str(tmp_path), time_budget_sec=0.5)
+        assert result["ok"] is True
+        assert result["timed_out"] is True
+        assert "时间预算" in result["note"]
+        # 扫 b.txt 时时钟已耗尽：b 尚未开始逐行匹配就被预算挡下，已扫到的 a.txt 结果保留
+        assert sorted(m["path"] for m in result["matches"]) == ["a.txt"]
+        assert result["truncated"] is False, "超时与达到 max_results 是两件事"
+
+    def test_grep_no_timed_out_field_when_budget_not_hit(self, grep_tool, tmp_path):
+        (tmp_path / "a.txt").write_text("TOKEN\n", encoding="utf-8")
+        result = grep_tool(pattern="TOKEN", path=str(tmp_path))
+        assert "timed_out" not in result and "note" not in result
+
     def test_grep_invalid_regex_returns_error(self, grep_tool, tmp_path):
         """非法正则 → ok=False，不抛异常"""
         (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
