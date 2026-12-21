@@ -16,10 +16,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import socket
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable, List
@@ -28,6 +30,23 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 LOG_DIR = REPO_ROOT / "logs"
 BACKEND_ARGV = ["app_server.py"]
 CONNECT_TIMEOUT = 0.5
+#: 【2026-12-22】跨进程「刚拉起」共享标记：watchdog_yunshu 只看端口/健康，看不到
+#: 「进程已在、正冷启动（~60s）」的实例，会在启动窗口里再拉一个（12-22 实测双主
+#: 49228/49236）。所有拉起方（service_run / watchdog_yunshu / deploy_workbench）
+#: 都写这份标记；看门狗读它，在宽限期内只观察不重启。纯标准库、写失败不影响拉起。
+SPAWN_STATE_PATH = LOG_DIR / "backend_spawn_state.json"
+
+
+def write_spawn_state(pid: int, *, port: int = 0, by: str = "service_run") -> None:
+    """记录「刚拉起的后端 pid / 时间」（best-effort；失败只打印，不拖垮拉起）。"""
+    try:
+        state_path = Path(SPAWN_STATE_PATH)
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps(
+            {"pid": int(pid), "ts": time.time(), "port": int(port or 0), "by": by},
+            ensure_ascii=False), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        print("[service_run] 写拉起标记失败（忽略）: %s" % exc, file=sys.stderr)
 
 
 def is_listening(port: int, host: str = "127.0.0.1") -> bool:
@@ -94,7 +113,9 @@ def spawn(port: int, python_exe: str) -> subprocess.Popen:
     if sys.platform == "win32":
         # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP：不随调用方（计划任务实例）退出而死
         kwargs["creationflags"] = 0x00000008 | 0x00000200
-    return subprocess.Popen([python_exe, *BACKEND_ARGV, "--port", str(port)], **kwargs)
+    proc = subprocess.Popen([python_exe, *BACKEND_ARGV, "--port", str(port)], **kwargs)
+    write_spawn_state(int(proc.pid), port=port, by="service_run")
+    return proc
 
 
 def main(argv=None) -> int:

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import json
 import socket
 
 from scripts import service_run
@@ -77,3 +78,21 @@ def test_没有进程但端口在听也跳过(monkeypatch):
 
     assert service_run.main(["--port", "5678"]) == 0
     assert spawned == []
+
+
+def test_spawn_writes_shared_marker(tmp_path, monkeypatch):
+    """【2026-12-22】拉起后必须写共享标记，看门狗据此在冷启动窗口内不重复拉起。"""
+    from scripts import service_run
+
+    marker = tmp_path / "backend_spawn_state.json"
+    monkeypatch.setattr(service_run, "SPAWN_STATE_PATH", marker)
+    monkeypatch.setattr(service_run, "LOG_DIR", tmp_path)
+
+    class _P:
+        pid = 4242
+
+    monkeypatch.setattr(service_run.subprocess, "Popen", lambda *a, **k: _P())
+    proc = service_run.spawn(5678, "python")
+    assert proc.pid == 4242
+    data = json.loads(marker.read_text(encoding="utf-8"))
+    assert data["pid"] == 4242 and data["port"] == 5678 and data["by"] == "service_run"

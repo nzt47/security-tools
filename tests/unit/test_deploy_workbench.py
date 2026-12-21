@@ -346,3 +346,32 @@ class TestWatchdogTaskHeal:
         monkeypatch.setattr(svc, "ensure_task", boom)
         out = dw.ensure_watchdog_task(platform="nt")
         assert out["ok"] is False and out["error"] == "RuntimeError"
+
+
+def test_spawn_marker_read_write_roundtrip(tmp_path, monkeypatch):
+    """【2026-12-22】部署拉起写共享标记；回退直接启动前读它让位（防双主）。"""
+    import json
+    import time
+
+    from scripts import deploy_workbench as dw
+
+    marker = tmp_path / "backend_spawn_state.json"
+    monkeypatch.setattr(dw, "SPAWN_STATE_PATH", marker)
+    monkeypatch.setattr(dw, "pid_alive", lambda pid: True)
+
+    dw._write_spawn_state(4321)
+    data = json.loads(marker.read_text(encoding="utf-8"))
+    assert data["pid"] == 4321 and data["by"] == "deploy"
+    rec = dw.recent_spawn_state()
+    assert rec is not None and rec["pid"] == 4321
+
+    # 过期 ⇒ 不 defer（照旧回退直接启动）
+    marker.write_text(json.dumps({"pid": 4321, "ts": time.time() - 9999, "by": "deploy"}),
+                      encoding="utf-8")
+    assert dw.recent_spawn_state() is None
+
+    # 宽限期内但进程已死 ⇒ 不 defer
+    marker.write_text(json.dumps({"pid": 4321, "ts": time.time(), "by": "service_run"}),
+                      encoding="utf-8")
+    monkeypatch.setattr(dw, "pid_alive", lambda pid: False)
+    assert dw.recent_spawn_state() is None

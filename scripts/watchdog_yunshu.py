@@ -56,6 +56,12 @@ DEFAULT_READY_TIMEOUT = 180.0     # 拉起后等就绪的上限（冷启动实�
 DEFAULT_HTTP_TIMEOUT = 3.0
 DEFAULT_LOG_PATH = os.path.join(REPO_ROOT, "logs", "watchdog_yunshu.jsonl")
 DEFAULT_LOCK_PATH = os.path.join(REPO_ROOT, "logs", "watchdog_yunshu.lock")
+#: 【2026-12-22】与 service_run / deploy 共享的「刚拉起」标记（logs/backend_spawn_state.json）。
+#: 看门狗只看健康与监听端口，看不到「进程已在、正冷启动」的实例 ⇒ 在启动窗口里会再拉
+#: 一个（12-22 实测 49228/49236 双主，SO_REUSEADDR 下两个都 LISTENING）。所有拉起方都写
+#: 这份标记；本脚本在宽限期内见到它只记录 defer_booting，不杀也不拉。
+DEFAULT_SPAWN_STATE_PATH = os.path.join(REPO_ROOT, "logs", "backend_spawn_state.json")
+SPAWN_GRACE_SEC = 180.0
 
 #: 后端启动命令（与 start_yunshu.bat 的 `python app_server.py` 一致）
 BACKEND_ARGV = ["app_server.py"]
@@ -164,6 +170,39 @@ def _pid_alive(pid: int) -> bool:
         return False
 
 
+def _write_spawn_state(pid: int, *, by: str = "watchdog") -> None:
+    """拉起后写共享标记（best-effort；写失败不拖垮拉起）。"""
+    try:
+        os.makedirs(os.path.dirname(DEFAULT_SPAWN_STATE_PATH), exist_ok=True)
+        with open(DEFAULT_SPAWN_STATE_PATH, "w", encoding="utf-8") as f:
+            json.dump({"pid": int(pid), "ts": time.time(), "by": by}, f)
+    except Exception as e:  # noqa: BLE001
+        print("[watchdog] 写拉起标记失败（忽略）: %s" % e, file=sys.stderr)
+
+
+def _recent_external_spawn(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """最近一次「刚拉起」的后端（宽限期内且进程还活着）⇒ 看护不要在这时再杀/再拉。
+
+    只读共享标记，不 import 任何仓库/第三方模块（本脚本的设计红线）。标记缺失/损坏/
+    过期/进程已死一律返回 None（照旧执行重启，绝不因标记卡住自愈）。
+    """
+    try:
+        with open(DEFAULT_SPAWN_STATE_PATH, "r", encoding="utf-8") as f:
+            state = json.load(f)
+        pid = int(state.get("pid") or 0)
+        ts = float(state.get("ts") or 0)
+    except Exception:  # noqa: BLE001
+        return None
+    if pid <= 0 or ts <= 0:
+        return None
+    age = (time.time() if now is None else float(now)) - ts
+    if age < 0 or age >= SPAWN_GRACE_SEC:
+        return None
+    if not _pid_alive(pid):
+        return None
+    return {"pid": pid, "age_s": round(age, 1), "by": str(state.get("by") or ""), "ts": ts}
+
+
 def kill_stale(pid: int, *, dry_run: bool = False) -> bool:
     """强杀一个残留/卡死的后端实例**及其子进程树**。
 
@@ -206,6 +245,7 @@ def spawn_backend(*, dry_run: bool = False) -> Optional[int]:
         proc = subprocess.Popen(argv, cwd=REPO_ROOT, stdout=fo, stderr=fe,
                                 stdin=subprocess.DEVNULL, creationflags=creat,
                                 close_fds=True)
+    _write_spawn_state(int(proc.pid))
     return int(proc.pid)
 
 
@@ -311,6 +351,17 @@ def check_once(
     if not force_act and consecutive_failures < fail_threshold:
         record["action"] = "wait_threshold"
         record["reason"] = "health_unreachable_below_threshold"
+        write_record(log_path, record)
+        return record
+
+    # 【2026-12-22】启动窗口保护：另一个拉起方（计划任务 service_run / deploy）刚拉起
+    # 一个后端、进程还活着但尚未就绪时，不能把它当「残留僵实例」杀掉再拉一个 ——
+    # 那样会双主（实测 49228/49236 同时 LISTENING）。宽限期内只留痕等它就绪。
+    recent = _recent_external_spawn()
+    if recent is not None:
+        record["action"] = "defer_booting"
+        record["reason"] = "recent_spawn_waiting_ready"
+        record["recent_spawn"] = recent
         write_record(log_path, record)
         return record
 

@@ -72,6 +72,10 @@ INDEX_HTML = REPO_ROOT / "templates" / "yunshu.html"
 DEPLOY_RECORD = REPO_ROOT / "logs" / "deploy_last.json"
 #: 前端构建戳（static/assets/ 不入库，同目录放着被它描述的主 bundle）
 BUILD_STAMP = REPO_ROOT / "static" / "assets" / ".build-stamp.json"
+#: 【2026-12-22】与 service_run / watchdog_yunshu 共享的「刚拉起」标记（双主防护）：
+#: 看门狗据此在冷启动宽限期内不杀不拉；部署回退直接启动前也据此让位。
+SPAWN_STATE_PATH = REPO_ROOT / "logs" / "backend_spawn_state.json"
+SPAWN_STATE_GRACE_SEC = 180.0
 #: --smoke 默认探测的端点（/api/health 免令牌；其余带 X-API-Token）
 DEFAULT_SMOKE_PATHS: Tuple[str, ...] = ("/api/health", "/api/version", "/chat")
 
@@ -369,7 +373,37 @@ def spawn_backend(repo_root: Path, python_exe: str) -> int:
         proc, broke_away = _spawn_prefer_breakaway([python_exe, *BACKEND_ARGV], kwargs)
         # 成功路径也要留一行：否则"到底有没有脱离作业对象"只能从失败日志反推。
         log("spawn: 后端 pid=%d breakaway=%s" % (proc.pid, "on" if broke_away else "off"))
+    _write_spawn_state(int(proc.pid))
     return int(proc.pid)
+
+
+def _write_spawn_state(pid: int, *, by: str = "deploy") -> None:
+    """拉起后写共享标记（best-effort；写失败只记日志，不拖垮部署）。"""
+    try:
+        SPAWN_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        SPAWN_STATE_PATH.write_text(json.dumps(
+            {"pid": int(pid), "ts": time.time(), "by": by}, ensure_ascii=False), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001
+        log("写拉起标记失败（忽略）: %s" % exc)
+
+
+def recent_spawn_state(now: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """最近一次「刚拉起」的后端（宽限期内且进程还活着）⇒ 回退路径不要直接再拉。
+    标记缺失/损坏/过期/进程已死一律 None（照旧回退直接启动，绝不因标记卡住部署）。"""
+    try:
+        state = json.loads(Path(SPAWN_STATE_PATH).read_text(encoding="utf-8"))
+        pid = int(state.get("pid") or 0)
+        ts = float(state.get("ts") or 0)
+    except Exception:  # noqa: BLE001
+        return None
+    if pid <= 0 or ts <= 0:
+        return None
+    age = (time.time() if now is None else float(now)) - ts
+    if age < 0 or age >= SPAWN_STATE_GRACE_SEC:
+        return None
+    if not pid_alive(pid):
+        return None
+    return {"pid": pid, "age_s": round(age, 1), "by": str(state.get("by") or "")}
 
 
 def _spawn_prefer_breakaway(argv, kwargs):
@@ -520,6 +554,12 @@ def restart_backend(repo_root: Path, python_exe: str, port: int,
                 % ",".join(str(p) for p in late))
             ok, waited2 = wait_health(timeout=min(FALLBACK_RECHECK_WAIT, ready_timeout))
             return ("watchdog" if ok else "failed"), waited + waited2
+        recent = recent_spawn_state()
+        if recent is not None:
+            log("回退前发现有刚拉起的后端进程 pid=%s（%ss 前），不直接启动"
+                % (recent["pid"], recent["age_s"]))
+            ok, waited2 = wait_health(timeout=min(FALLBACK_RECHECK_WAIT, ready_timeout))
+            return ("deferred" if ok else "failed"), waited + waited2
         log("看护进程未在 %ss 内拉起，回退为直接启动" % int(ready_timeout))
     pid = spawn_backend(repo_root, python_exe)
     log("已直接拉起后端 pid=%s，等待就绪..." % pid)
