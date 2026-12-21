@@ -51,6 +51,7 @@
    两个面板的**右下角都有大小手柄**：按住拖动改宽高（左上角不动，夹在最小尺寸与视口之间）；
    随手记尺寸存 `localStorage['yunshu.quicknotes.panelSize.v1']`（最小 300×220），DevConsole 存
    `localStorage['yunshu.devconsole.panelSize.v1']`（最小 420×240）；刷新保留，窗口缩小自动夹回视口。
+   拖动按钮时面板**整块平移**（不改变已调好的尺寸与左右对齐）；重新打开面板 / 窗口尺寸变化才重新贴按钮。
 7. 云枢**没在跑**时也要看反馈：双击桌面「云枢反馈快照」（或 `python scripts/offline_snapshot.py --open`），
    生成 `data/exports/offline/offline_latest.html` 并打开（反馈中心 + 本地资产两节）；那是**生成那一刻**的只读快照，不写库、不需要令牌。
 8. 调度与开关（开关中心）：
@@ -78,6 +79,7 @@
 - 随手记位置存 `localStorage['yunshu.quicknotes.fabPos.v1']`；窗口缩小会自动夹回视口。DevConsole 的位置不持久化（刷新回右上角）。
   两个面板的贴按钮定位共用 `yunshu-ui/src/lib/floatingPanel.ts`（`placePanelNearFab`：右半屏右对齐 / 左半屏左对齐、下方优先、夹回视口）。
   面板大小手柄共用 `yunshu-ui/src/components/FloatingPanelResize.tsx`（不传尺寸时按内容自适应，拖过手柄后改记显式尺寸并落 localStorage）。
+   手动调过尺寸后，清单刷新 / 网络计数变化不再重排面板（左上角稳定）；拖动按钮为整块平移并夹回视口。
 - 「日归一成本（USD）/ 日有效成本（USD）/ 日预算阈值（USD）」是 **USD 归一化指数**（锚价以美元计，用于
   跨模型可比与预算判据）；旁边「日成本（CNY / USD）」才是**真实账单**，币种取当日成本事件的实际币种
   （DeepSeek = 人民币）。两者**不是同一个数、不得相加**；2026-12-12 前误把指数按人民币符号显示。
