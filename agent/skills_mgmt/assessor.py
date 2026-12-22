@@ -632,8 +632,9 @@ def _assess_compatibility(skill: Skill, others: List[Skill],
             findings.append(_finding(
                 "warn", "compatibility", "DUP_NATIVE_FUNC",
                 f"与云枢自身功能「{nat['name']}」（{nat['id']}）重叠"
-                f"（命中: {', '.join(nat['matched'])}）——系统**未判定**是否有增量："
-                f"确认有增量则按「增量吸收」并入（打标保留），确无增量请停用或删除",
+                f"（命中: {', '.join(nat['matched'])}）——系统会主动判定是否有增量"
+                f"（脚本/资产、名称/ID、命中词面；见「自动处置冲突」）："
+                f"有增量则按「增量吸收」并入并打标保留，确无增量请停用或删除",
                 "name"))
 
     # 2) 与已装技能名称冲突 / 操作重叠 / 交互冲突

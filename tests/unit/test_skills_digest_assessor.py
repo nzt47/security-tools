@@ -176,13 +176,15 @@ class TestCompatibilityAssess:
                                               content="# 测试\n" + text))
             assert not any(f.code == "DUP_NATIVE_FUNC" for f in a.findings), sid
 
-    def test_native_dup_message_does_not_pretend_increment_was_judged(self):
-        """文案必须诚实：系统没有判定「有没有增量」，不能写成已经保留增量。"""
+    def test_native_dup_message_states_system_judges_increment(self):
+        """2026-12-23（feedback 48263fb6）：文案改为『系统会主动判定是否有增量』，
+        不再停留在『系统未判定』；仍诚实给出有增量/无增量两条出口。"""
         a = SkillAssessor().assess(_skill(id="mem-dup", name="记忆摘要器",
                                           description="压缩对话历史为摘要", tags=[]))
         hit = next(f for f in a.findings if f.code == "DUP_NATIVE_FUNC")
-        assert "未判定" in hit.message
-        assert "增量吸收" in hit.message  # 仍给出两条可执行出口
+        assert "主动判定是否有增量" in hit.message
+        assert "未判定" not in hit.message
+        assert "增量吸收" in hit.message and "确无增量" in hit.message
 
     def test_duplicate_merge_recommendation(self):
         content = "# 解析PDF\n提取正文与元数据\n代码片段略"
