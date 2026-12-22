@@ -821,6 +821,7 @@ flowchart LR
         agent_tools_search_tools["agent.tools.search_tools"]:::crosslayer
         agent_tools_session_tools["agent.tools.session_tools"]:::crosslayer
         agent_tools_shell_tools["agent.tools.shell_tools"]:::crosslayer
+        agent_tools_skill_node_tools["agent.tools.skill_node_tools"]:::crosslayer
         agent_tools_skill_tools["agent.tools.skill_tools"]:::crosslayer
         agent_tools_software_tools["agent.tools.software_tools"]:::crosslayer
         agent_tools_subagent_control["agent.tools.subagent_control"]:::crosslayer
@@ -1974,6 +1975,7 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_orchestration_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_mcp_resource_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_skill_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_skill_node_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_collab_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_core_tools
     agent_orchestrator_lifecycle_manager -.-> agent_utils_compatibility
@@ -3338,6 +3340,9 @@ flowchart LR
     agent_tools_shell_tools -.-> agent_audit_facade
     agent_tools_shell_tools -.-> agent_sandbox
     agent_tools_shell_tools -.-> agent_subagent_sandbox
+    agent_tools_skill_node_tools --> agent
+    agent_tools_skill_node_tools -.-> agent_skills_mgmt
+    agent_tools_skill_node_tools -.-> agent_state_manager
     agent_tools_skill_tools --> agent
     agent_tools_skill_tools -.-> agent_state_manager
     agent_tools_software_tools --> agent
@@ -3482,9 +3487,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 886
-- 模块节点数: 762
-- 依赖边数: 2578
-- 跨层调用数: 1645
+- 扫描文件数: 887
+- 模块节点数: 763
+- 依赖边数: 2582
+- 跨层调用数: 1648
 - 违规调用数: 0
 - 动态 import 数: 1
