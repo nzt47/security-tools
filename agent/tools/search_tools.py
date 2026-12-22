@@ -41,7 +41,8 @@ _GREP_TIME_BUDGET_MAX_SEC = 1800.0
 def _grep_time_budget_default() -> float:
     """读 CP_GREP_TIME_BUDGET_SEC（每次调用现读）：未设/非法回退默认 30s。
 
-    预算 <=0 返回 0.0（grep_content 据此不设 deadline）；>1800 夹到 1800。
+    0 返回 0.0（grep_content 据此不设 deadline）；负数/非法回退默认 30；
+    >1800 夹到 1800（fail-safe：拼错不会意外关掉预算）。
     """
     raw = os.environ.get(_GREP_TIME_BUDGET_ENV)
     if raw is None or not str(raw).strip():
@@ -50,7 +51,9 @@ def _grep_time_budget_default() -> float:
         value = float(str(raw).strip())
     except (TypeError, ValueError):
         return _GREP_TIME_BUDGET_SEC
-    if value <= 0:
+    if value < 0:
+        return _GREP_TIME_BUDGET_SEC
+    if value == 0:
         return 0.0
     return min(value, _GREP_TIME_BUDGET_MAX_SEC)
 

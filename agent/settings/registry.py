@@ -3796,7 +3796,7 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     # grep 墙钟时间预算（2026-12-23 可配置化；默认保持 30s）
     _a("CP_GREP_TIME_BUDGET_SEC", CAT_SELF_HEALING, 30.0,
        "grep 单次内容检索的墙钟时间预算（秒）：0=不限（仍受外层 1800s 处理器超时约束），"
-       "负数/非法值回退 30，超过 1800 按 1800 计；到点即停并返回已命中结果"
+       "负数/非法值回退默认 30，超过 1800 按 1800 计；到点即停并返回已命中结果"
        "（timed_out/note）。只影响大搜索根的等待上限，不改检索语义"
        " [2026-12-23；agent/tools/search_tools.py:_grep_time_budget_default]",
        owner="agent/tools/search_tools.py",
