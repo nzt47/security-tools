@@ -2788,6 +2788,7 @@ flowchart LR
     agent_skills_mgmt_approval -.-> agent_observability
     agent_skills_mgmt_assessor -.-> agent_code_review
     agent_skills_mgmt_assessor -.-> agent_extensions_security_checker
+    agent_skills_mgmt_assessor -.-> agent_extensions_base
     agent_skills_mgmt_bm25_searcher -.-> agent_logging_utils
     agent_skills_mgmt_claude_import -.-> agent_logging_utils
     agent_skills_mgmt_cleanup -.-> agent_logging_utils
@@ -2802,6 +2803,7 @@ flowchart LR
     agent_skills_mgmt_conflict_auto --> agent_skills_mgmt
     agent_skills_mgmt_conflict_auto --> agent_skills_mgmt_service
     agent_skills_mgmt_conflict_auto -.-> agent_task_scheduler
+    agent_skills_mgmt_conflict_auto -.-> agent_extensions_base
     agent_skills_mgmt_conflict_auto -.-> agent_audit
     agent_skills_mgmt_context_injector -.-> agent_logging_utils
     agent_skills_mgmt_creator -.-> agent_error_handler
@@ -3491,7 +3493,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 888
 - 模块节点数: 763
-- 依赖边数: 2584
-- 跨层调用数: 1648
+- 依赖边数: 2586
+- 跨层调用数: 1650
 - 违规调用数: 0
 - 动态 import 数: 1
