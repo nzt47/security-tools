@@ -38,7 +38,9 @@
 
 【节假日表】
     数据源：国务院办公厅《关于 2025/2026/2027 年部分节假日安排的通知》，
-    只登记放假日期（周末本来就是空闲时段）。未覆盖年份 fail-open 并每年告警一次。
+    只登记放假日期（周末本来就是空闲时段）。表现在只存一份：`agent/holidays_cn.py`
+    （与 observability.utc 计价共用单一来源；2026-12-22 收敛，原两处各存一份）。
+    未覆盖年份 fail-open 并每年告警一次；新增年份只改 HOLIDAY_RANGES，覆盖年份自动派生。
 
 【边界（明确不拦）】
     · 本地 embedding / rerank（不走 LLM API，也不按 token 计费）；
@@ -57,6 +59,8 @@ import os
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+from agent import holidays_cn as _holidays_cn
 
 logger = logging.getLogger(__name__)
 
@@ -84,34 +88,9 @@ DEFAULT_SKIP_HOLIDAYS = True
 DEFAULT_LEAD_SECONDS = 300
 MAX_WINDOWS = 24
 
-#: 中国法定节假日放假区间（含调休连休），闭区间。
-HOLIDAY_RANGES: Tuple[Tuple[str, str], ...] = (
-    # ── 2025 ──────────────────────────────────────────────
-    ("2025-01-01", "2025-01-01"),   # 元旦
-    ("2025-01-28", "2025-02-04"),   # 春节
-    ("2025-04-04", "2025-04-06"),   # 清明节
-    ("2025-05-01", "2025-05-05"),   # 劳动节
-    ("2025-05-31", "2025-06-02"),   # 端午节
-    ("2025-10-01", "2025-10-08"),   # 国庆节 + 中秋节
-    # ── 2026 ──────────────────────────────────────────────
-    ("2026-01-01", "2026-01-03"),   # 元旦
-    ("2026-02-15", "2026-02-23"),   # 春节
-    ("2026-04-04", "2026-04-06"),   # 清明节
-    ("2026-05-01", "2026-05-05"),   # 劳动节
-    ("2026-06-19", "2026-06-21"),   # 端午节
-    ("2026-09-25", "2026-09-27"),   # 中秋节
-    ("2026-10-01", "2026-10-07"),   # 国庆节
-    # ── 2027 ──────────────────────────────────────────────
-    ("2027-01-01", "2027-01-03"),   # 元旦
-    ("2027-02-05", "2027-02-13"),   # 春节
-    ("2027-04-03", "2027-04-05"),   # 清明节
-    ("2027-05-01", "2027-05-05"),   # 劳动节
-    ("2027-06-09", "2027-06-09"),   # 端午节
-    ("2027-09-15", "2027-09-15"),   # 中秋节
-    ("2027-10-01", "2027-10-07"),   # 国庆节
-)
-
-COVERED_YEARS = frozenset({2025, 2026, 2027})
+#: 中国法定节假日表已收敛到单一来源 `agent/holidays_cn.py`（2026-12-22）；此处保留旧名做兼容别名。
+HOLIDAY_RANGES: Tuple[Tuple[str, str], ...] = _holidays_cn.HOLIDAY_RANGES
+COVERED_YEARS = _holidays_cn.COVERED_YEARS
 
 _WEEKDAY_CN = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
@@ -170,22 +149,8 @@ def _to_bj(moment: Optional[dt.datetime]) -> dt.datetime:
 
 
 def _build_holidays() -> Dict[int, frozenset]:
-    out: Dict[int, set] = {}
-    for start_s, end_s in HOLIDAY_RANGES:
-        try:
-            start = dt.date.fromisoformat(start_s)
-            end = dt.date.fromisoformat(end_s)
-        except ValueError:
-            logger.error("[llm-gate] 节假日区间格式非法，已跳过: %s ~ %s", start_s, end_s)
-            continue
-        if end < start:
-            logger.error("[llm-gate] 节假日区间起止颠倒，已跳过: %s ~ %s", start_s, end_s)
-            continue
-        day = start
-        while day <= end:
-            out.setdefault(day.year, set()).add(day)
-            day += dt.timedelta(days=1)
-    return {year: frozenset(days) for year, days in out.items()}
+    """展开后的节假日集合（单一来源 agent/holidays_cn.py）。"""
+    return _holidays_cn.holiday_days()
 
 
 def _holiday_set() -> Dict[int, frozenset]:

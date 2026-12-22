@@ -56,6 +56,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from agent import holidays_cn as _holidays_cn
 from agent.observability import events as ev
 from agent.observability.acr import EXCLUDED_INTENTS, DENOMINATOR_STATUSES
 from agent.observability.events import (
@@ -321,38 +322,14 @@ BEIJING_TZ = timezone(timedelta(hours=8))
 #: 高峰窗口（北京时间，左闭右开）：周一至周五 9:00-12:00 / 14:00-18:00
 PEAK_WINDOWS = ((9.0, 12.0), (14.0, 18.0))
 
-#: 中国法定节假日闭市表（2025–2027，国务院公布安排；与 DSH 插件 dsh-window-cost 内置表一致）
-#: 每项为闭区间 (起, 止)，按 YYYY-MM-DD 逐日展开。调休补班日不加入：DeepSeek 规则把周末
-#: 一律算空闲，与 DSH 同口径（见 dsh-window-cost/index.js：Adjusted weekend workdays are
-#: intentionally not added）。
-STATUTORY_HOLIDAY_RANGES = (
-    ("2025-01-01", "2025-01-01"), ("2025-01-28", "2025-02-04"),
-    ("2025-04-04", "2025-04-06"), ("2025-05-01", "2025-05-05"),
-    ("2025-05-31", "2025-06-02"), ("2025-10-01", "2025-10-08"),
-    ("2026-01-01", "2026-01-03"), ("2026-02-15", "2026-02-23"),
-    ("2026-04-04", "2026-04-06"), ("2026-05-01", "2026-05-05"),
-    ("2026-06-19", "2026-06-21"), ("2026-09-25", "2026-09-27"),
-    ("2026-10-01", "2026-10-07"),
-    ("2027-01-01", "2027-01-03"), ("2027-02-05", "2027-02-13"),
-    ("2027-04-03", "2027-04-05"), ("2027-05-01", "2027-05-05"),
-    ("2027-06-09", "2027-06-09"), ("2027-09-15", "2027-09-15"),
-    ("2027-10-01", "2027-10-07"),
-)
+#: 中国法定节假日闭市表 —— 与 LLM 禁用时段共用 `agent/holidays_cn.py` 单一来源
+#: （2026-12-22 收敛；原两处各存一份，2025–2027，国务院公布安排）。
+STATUTORY_HOLIDAY_RANGES = _holidays_cn.HOLIDAY_RANGES
 
 
 def _expand_holiday_ranges(ranges: Sequence[Tuple[str, str]]) -> frozenset:
-    """把闭区间节假日表展开为 YYYY-MM-DD 集合（坏日期跳过，不阻断计价）。"""
-    days = set()
-    for start, end in ranges:
-        try:
-            cur = date.fromisoformat(str(start))
-            last = date.fromisoformat(str(end))
-        except (TypeError, ValueError):
-            continue
-        while cur <= last:
-            days.add(cur.isoformat())
-            cur += timedelta(days=1)
-    return frozenset(days)
+    """把闭区间节假日表展开为 YYYY-MM-DD 集合（委托单一来源；坏日期跳过）。"""
+    return _holidays_cn.day_strings(ranges)
 
 
 STATUTORY_HOLIDAYS = _expand_holiday_ranges(STATUTORY_HOLIDAY_RANGES)
