@@ -308,7 +308,8 @@ class TestToken预算零误伤:
         # 【2026-11-20】8 → 9：新增 ui_guard_fix（risk=high）
         # 【2026-11-27】9 → 10：新增 terminal（risk=critical）
         # 【2026-11-27】10 → 11：新增 run_orchestration_script（risk=high，E4-1）
-        assert len(hit) == 11, f"无保护口径下的高危误裁基线是 11，实测 {len(hit)}"
+        # 【2026-12-22】11 → 12：新增 skill_node_run（risk=high）
+        assert len(hit) == 12, f"无保护口径下的高危误裁基线是 12，实测 {len(hit)}"
 
     def test_预算充足时不裁剪(self, meta, real_defs):
         """对照：预算充足 ⇒ `applied=False`、`dropped=[]`（防"裁剪"被误判为发生）"""
