@@ -21,8 +21,10 @@ def _svc(tmp_path, monkeypatch):
     )
 
 
-def _seed(svc, sid, *, score=60.0, code="INT_SHARED_TRIGGER", enabled=True, tags=None):
-    skill = Skill(id=sid, name=sid, description="d", content="# c", author="t", source="manual",
+def _seed(svc, sid, *, score=60.0, code="INT_SHARED_TRIGGER", enabled=True, tags=None,
+          name=None, description="d", content="# c"):
+    skill = Skill(id=sid, name=name or sid, description=description, content=content,
+                  author="t", source="manual",
                   enabled=enabled, tags=list(tags or []))
     skill.review = ReviewResult(
         status="passed", score=score, security_score=90.0, quality_score=80.0,
@@ -122,3 +124,86 @@ class TestApplyUndo:
         _seed(svc, "high", score=95.0)
         out = conflict_auto.apply(svc, conflict_auto.plan(svc)["items"], confirm=True)
         assert out["count"] == 0 and svc.get("high").enabled is True
+
+
+class TestNativeIncrementJudgment:
+    """2026-12-23（feedback 48263fb6）：系统主动判定原生重叠技能是否有增量。"""
+
+    def test_builtin_native_skill_is_not_planned(self, tmp_path, monkeypatch):
+        """内置原生能力技能本身不是「与原生功能重叠」，旧发现项也不进计划。"""
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "memory_summary", score=98.5, code="DUP_NATIVE_FUNC",
+              name="memory_summary")
+        assert conflict_auto.plan(svc)["items"] == []
+
+    def test_core_duplicate_without_assets_is_no_increment_disable(self, tmp_path, monkeypatch):
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "ext-mem", score=98.5, code="DUP_NATIVE_FUNC",
+              name="外部记忆摘要助手", description="压缩对话历史生成摘要",
+              content="把长对话总结为记忆摘要")
+        row = conflict_auto.plan(svc)["items"][0]
+        assert row["increment"] == "no"
+        assert row["action"] == "disable", "名/ID 直接命中原生能力且无脚本资产 ⇒ 无增量，即使高分也建议停用"
+        assert "系统判定无增量" in row["reason"] and "不删除" in row["reason"]
+
+    def test_incidental_overlap_is_increment_absorb(self, tmp_path, monkeypatch):
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "novel-outline", score=0.0, code="DUP_NATIVE_FUNC",
+              name="novel-outline", description="小说大纲",
+              content="支持导出的 tts 示例")
+        row = conflict_auto.plan(svc)["items"][0]
+        assert row["increment"] == "yes"
+        assert row["action"] == "absorb"
+        assert "系统判定有增量" in row["reason"]
+
+    def test_assets_make_increment_even_for_core_name(self, tmp_path, monkeypatch):
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "ext-assets", score=98.5, code="DUP_NATIVE_FUNC",
+              name="外部记忆摘要助手", description="压缩对话历史生成摘要",
+              content="把长对话总结为记忆摘要")
+        adir = tmp_path / "repo" / "ext-assets" / "assets"
+        adir.mkdir(parents=True)
+        (adir / "notes.md").write_text("x", encoding="utf-8")
+        row = conflict_auto.plan(svc)["items"][0]
+        assert row["increment"] == "yes" and row["action"] == "absorb"
+
+    def test_active_skill_kept_even_without_increment(self, tmp_path, monkeypatch):
+        from agent.skills_mgmt import usage_log
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "ext-mem", score=60.0, code="DUP_NATIVE_FUNC",
+              name="外部记忆摘要助手", description="压缩对话历史生成摘要",
+              content="把长对话总结为记忆摘要")
+        monkeypatch.setattr(usage_log, "stats",
+                            lambda days: {"skills": {"ext-mem": {"hits": 2}}})
+        row = conflict_auto.plan(svc)["items"][0]
+        assert row["increment"] == "no"
+        assert row["action"] == "keep"
+
+    def test_apply_absorb_tags_and_undo(self, tmp_path, monkeypatch):
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "novel-outline", score=0.0, code="DUP_NATIVE_FUNC",
+              name="novel-outline", description="小说大纲",
+              content="支持导出的 tts 示例", tags=["claude-skills"])
+        items = [i for i in conflict_auto.plan(svc)["items"] if i["action"] == "absorb"]
+        out = conflict_auto.apply(svc, items, confirm=True)
+        assert out["count"] == 1 and out["absorbed"] == 1 and out["disabled"] == 0
+        skill = svc.get("novel-outline")
+        assert skill.enabled is True, "吸收只打标保留，不停用"
+        assert {"absorbed", "native-overlap", "claude-skills"} <= set(skill.tags or [])
+        rows = conflict_auto.read_decisions()
+        assert rows[0]["action"] == "absorb" and rows[0]["increment"] == "yes"
+        conflict_auto.undo(svc, rows[0]["decision_id"], confirm=True)
+        skill = svc.get("novel-outline")
+        assert "absorbed" not in (skill.tags or []) and skill.enabled is True
+
+    def test_apply_absorb_is_idempotent(self, tmp_path, monkeypatch):
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "novel-outline", score=0.0, code="DUP_NATIVE_FUNC",
+              name="novel-outline", description="小说大纲",
+              content="支持导出的 tts 示例", tags=["claude-skills"])
+        items = [i for i in conflict_auto.plan(svc)["items"] if i["action"] == "absorb"]
+        conflict_auto.apply(svc, items, confirm=True)
+        second = conflict_auto.plan(svc)["items"][0]
+        assert second["action"] == "keep" and "已按「增量吸收」打标保留" in second["reason"]
+        out = conflict_auto.apply(svc, [second], confirm=True)
+        assert out["count"] == 0

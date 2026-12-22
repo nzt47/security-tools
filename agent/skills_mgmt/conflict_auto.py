@@ -31,14 +31,84 @@ logger = __import__("logging").getLogger(__name__)
 _ROOT = Path(__file__).resolve().parents[2]
 DECISIONS_PATH = _ROOT / "data" / "skill_conflict_decisions.jsonl"
 
-#: 触发「交互抢占冲突」/「操作重叠」的评估 finding code
-CONFLICT_CODES = frozenset({"INT_SHARED_TRIGGER", "OVL_OPERATION_OVERLAP"})
+#: 触发「交互抢占冲突」/「操作重叠」/「与原生功能重叠」的评估 finding code
+CONFLICT_CODES = frozenset({"INT_SHARED_TRIGGER", "OVL_OPERATION_OVERLAP", "DUP_NATIVE_FUNC"})
 
 #: 低于这个评分才建议「自动收起」（0-100）
 AUTO_DISABLE_SCORE = 85.0
 
 #: 近 7 天有任何命中/加载/执行 ⇒ 视为在用，永不自动停用
 ACTIVE_ANY_USAGE = 1
+
+#: 原生重叠吸收后打的两个标记（与 service.absorb_overlap 同一口径）
+ABSORB_TAGS = ("absorbed", "native-overlap")
+
+
+def _builtin_native_skill_ids() -> set:
+    """内置原生能力技能 id（与 assessor 同一事实源；它们本身不是重复）。"""
+    try:
+        from agent.extensions.base import BUILTIN_EXTENSIONS
+        return {str(x.get("id") or "") for x in (BUILTIN_EXTENSIONS.get("skill") or [])
+                if isinstance(x, dict) and x.get("id")}
+    except Exception:  # noqa: BLE001 扩展表不可用时不豁免
+        return set()
+
+
+def native_increment_verdict(skill: Any, *, has_scripts: bool = False,
+                             asset_count: int = 0,
+                             hits: Optional[List[Dict[str, Any]]] = None) -> tuple:
+    """系统主动判定「与原生功能重叠」的技能是否带增量（零 token，规则判据）。
+
+    判据（强 → 弱）：
+      1. 有可执行脚本或 assets/ 资产 ⇒ 有增量（原生能力没有这些可执行/素材面）；
+      2. 名字/ID 直接命中原生能力（同 id/名字，或名字含原生强关键词）且无脚本/资产
+         ⇒ 无增量（只是把原生能力又写了一遍）；
+      3. 仅描述/正文偶发命中 ⇒ 有增量（技能主题不同，词面误伤）。
+    Returns: (has_increment: bool, reason: str)
+    """
+    if hits is None:
+        try:
+            from .assessor import detect_native_duplicates
+            hits = detect_native_duplicates(
+                str(getattr(skill, "name", "") or ""),
+                str(getattr(skill, "description", "") or ""),
+                str(getattr(skill, "content", "") or ""))
+        except Exception:  # noqa: BLE001 检测失败按「有增量」——不误停用
+            hits = []
+    if not hits:
+        # 旧发现项可能过期（文本已改/原生目录已变）：不再当作重复
+        return True, "当前文本已检测不到原生词重叠（旧发现项可能已过期）"
+    if has_scripts or int(asset_count or 0) > 0:
+        bits = []
+        if has_scripts:
+            bits.append("脚本")
+        if int(asset_count or 0) > 0:
+            bits.append("资产 %d 个" % int(asset_count))
+        return True, "附带" + "、".join(bits) + "（原生能力没有）"
+    try:
+        from .assessor import NATIVE_CAPABILITIES
+    except Exception:  # noqa: BLE001
+        NATIVE_CAPABILITIES = {}
+    name = str(getattr(skill, "name", "") or "").strip().lower()
+    sid = str(getattr(skill, "id", "") or "").strip().lower()
+    for h in hits:
+        cap_id = str(h.get("id") or "").lower()
+        cap = NATIVE_CAPABILITIES.get(h.get("id"), {}) or {}
+        cap_name = str(cap.get("name") or "").strip().lower()
+        strong = [str(k).lower() for k in (cap.get("keywords") or [])
+                  if len(str(k)) >= 3]
+        if ((name and (name == cap_id or (cap_name and name == cap_name)
+                       or any(k in name for k in strong)))
+                or (sid and sid == cap_id)):
+            return False, ("技能名/ID 直接命中原生能力「%s」，且无脚本/资产"
+                           % (cap.get("name") or h.get("id")))
+    matched = []
+    for h in hits:
+        for m in (h.get("matched") or []):
+            if str(m) not in matched:
+                matched.append(str(m))
+    return True, ("仅在描述/正文偶发命中原生词（%s），技能主题不同"
+                  % "、".join(matched[:5]))
 
 
 def _usage_of(stats: Dict[str, Any], skill_id: str) -> Dict[str, int]:
@@ -72,7 +142,8 @@ def plan(service: Any, *, usage_days: int = 7,
 
     Returns: {"items": [...], "summary": {...}, "judge_calls": n}
     每项 item: {skill_id, name, kind, action, score, usage, reason, evidence, code}
-      action ∈ disable | keep | escalate
+      action ∈ disable | absorb | keep | escalate
+      原生重叠项另带 increment=yes/no 与 increment_reason（系统主动判定是否有增量）
     """
     from agent.skills_mgmt import usage_log
 
@@ -88,10 +159,14 @@ def plan(service: Any, *, usage_days: int = 7,
     items: List[Dict[str, Any]] = []
     judge_calls = 0
     seen = set()
+    builtin_ids = _builtin_native_skill_ids()
     for skill in service.list_all():
         if not getattr(skill, "enabled", False):
             continue
         findings = _conflict_findings(skill)
+        if str(skill.id) in builtin_ids:
+            # 内置原生能力技能本身就是原生能力：旧的 DUP_NATIVE_FUNC 发现项不算冲突
+            findings = [f for f in findings if f["code"] != "DUP_NATIVE_FUNC"]
         if not findings:
             continue
         sid = str(skill.id)
@@ -106,8 +181,13 @@ def plan(service: Any, *, usage_days: int = 7,
         # 把它写成「0 执行」是把「不适用」当成了缺陷证据。
         usage_phrase = ("0 命中/0 加载/0 执行" if sid in scripted_ids
                         else "0 命中/0 加载（该技能无脚本，执行不适用）")
-        kind = "trigger_collision" if any(f["code"] == "INT_SHARED_TRIGGER" for f in findings) \
-            else "native_overlap"
+        has_native_dup = any(f["code"] == "DUP_NATIVE_FUNC" for f in findings)
+        if has_native_dup:
+            kind = "native_overlap"
+        else:
+            kind = ("trigger_collision"
+                    if any(f["code"] == "INT_SHARED_TRIGGER" for f in findings)
+                    else "native_overlap")
         base = {
             "skill_id": sid,
             "name": str(getattr(skill, "name", "") or sid),
@@ -117,6 +197,38 @@ def plan(service: Any, *, usage_days: int = 7,
             "code": findings[0]["code"],
             "evidence": findings[0]["message"][:200],
         }
+        if has_native_dup:
+            # 2026-12-23（feedback 48263fb6）：系统主动判定是否有增量——
+            # 有增量 ⇒ absorb（打标保留）；无增量且未使用 ⇒ disable（不删除）；在用一律 keep。
+            try:
+                asset_count = len(service.file_store.list_assets(sid))
+            except Exception:  # noqa: BLE001 资产读不到按 0 处理（不阻断判定）
+                asset_count = 0
+            increment, why = native_increment_verdict(
+                skill, has_scripts=sid in scripted_ids, asset_count=asset_count)
+            base["increment"] = "yes" if increment else "no"
+            base["increment_reason"] = why
+            tags = {str(t).strip().lower()
+                    for t in (getattr(skill, "tags", None) or [])}
+            if increment:
+                if all(t in tags for t in ABSORB_TAGS):
+                    base.update(action="keep",
+                                reason="已按「增量吸收」打标保留（%s）" % why)
+                else:
+                    base.update(action="absorb",
+                                reason="系统判定有增量：%s（按「增量吸收」打标保留）" % why)
+                items.append(base)
+                continue
+            if active:
+                base.update(action="keep",
+                            reason="系统判定无增量：%s；但近 %d 天有使用记录"
+                                   "（在用技能不自动停用）" % (why, usage_days))
+            else:
+                base.update(action="disable",
+                            reason="系统判定无增量：%s；近 %d 天 %s ⇒ 建议停用（不删除）"
+                                   % (why, usage_days, usage_phrase))
+            items.append(base)
+            continue
         if active:
             base.update(action="keep", reason="近 %d 天有使用记录（在用技能不自动停用）" % usage_days)
             items.append(base)
@@ -144,12 +256,14 @@ def plan(service: Any, *, usage_days: int = 7,
                         reason="高分（%.1f）且无使用记录，规则判不了：需人工确认是否停用" % score)
         items.append(base)
     disabled = [i for i in items if i["action"] == "disable"]
+    absorbed = [i for i in items if i["action"] == "absorb"]
     return {
         "items": items,
         "judge_calls": judge_calls,
         "summary": {
             "scanned": len(seen),
             "disable": len(disabled),
+            "absorb": len(absorbed),
             "keep": sum(1 for i in items if i["action"] == "keep"),
             "escalate": sum(1 for i in items if i["action"] == "escalate"),
             "usage_days": usage_days,
@@ -159,47 +273,85 @@ def plan(service: Any, *, usage_days: int = 7,
 
 def apply(service: Any, items: List[Dict[str, Any]], *, actor: str = "auto_conflict",
           confirm: bool = False) -> Dict[str, Any]:
-    """执行计划里 action=disable 的项（只停用 + 打标签，不删除）。"""
+    """执行计划里的 disable / absorb 项（只停用 + 打标，从不删除）。
+
+    · action=disable：停用 + 打 auto_dormant 标签；
+    · action=absorb：按「增量吸收」打 absorbed / native-overlap 标，不改 enabled/正文。
+    """
     if not confirm:
         raise ValueError("apply 需要 confirm=True（先看计划再执行）")
     done: List[Dict[str, Any]] = []
+    absorbed = 0
+    disabled = 0
     for it in items:
-        if it.get("action") != "disable":
+        action = str(it.get("action") or "")
+        if action not in ("disable", "absorb"):
             continue
         sid = str(it.get("skill_id") or "")
         if not sid:
             continue
         skill = service.get(sid)
         before = {"enabled": bool(skill.enabled), "tags": list(skill.tags or [])}
-        if not skill.enabled:
+        if action == "disable":
+            if not skill.enabled:
+                continue
+            service.set_enabled(sid, False)
+            try:
+                tags = list(skill.tags or [])
+                if "auto_dormant" not in tags:
+                    tags.append("auto_dormant")
+                    service.update(sid, {"tags": tags})
+            except Exception as e:  # noqa: BLE001 标签失败不影响停用动作
+                logger.warning("[conflict_auto] 打 auto_dormant 标签失败 %s: %s", sid, e)
+            decision = {
+                "decision_id": uuid.uuid4().hex[:12],
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "skill_id": sid,
+                "kind": it.get("kind"),
+                "action": "disable",
+                "reason": it.get("reason"),
+                "evidence": it.get("evidence"),
+                "before": before,
+                "actor": actor,
+            }
+            _append(decision)
+            _audit(sid, decision, status="ok")
+            done.append(decision)
+            disabled += 1
             continue
-        service.set_enabled(sid, False)
+        # absorb：只打「增量吸收」标保留（不改 enabled / 正文，可撤销）
+        tags = list(skill.tags or [])
+        add = [t for t in ABSORB_TAGS if t not in tags]
+        if not add:
+            continue
         try:
-            tags = list(skill.tags or [])
-            if "auto_dormant" not in tags:
-                tags.append("auto_dormant")
-                service.update(sid, {"tags": tags})
-        except Exception as e:  # noqa: BLE001 标签失败不影响停用动作
-            logger.warning("[conflict_auto] 打 auto_dormant 标签失败 %s: %s", sid, e)
+            service.update(sid, {"tags": tags + add})
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[conflict_auto] 打吸收标失败 %s: %s", sid, e)
+            continue
         decision = {
             "decision_id": uuid.uuid4().hex[:12],
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "skill_id": sid,
             "kind": it.get("kind"),
-            "action": "disable",
+            "action": "absorb",
+            "increment": it.get("increment"),
+            "increment_reason": it.get("increment_reason"),
             "reason": it.get("reason"),
             "evidence": it.get("evidence"),
             "before": before,
             "actor": actor,
         }
         _append(decision)
-        _audit(sid, decision, status="ok")
+        _audit(sid, decision, status="ok", action="skill.conflict.auto_absorb")
         done.append(decision)
-    return {"ok": True, "applied": done, "count": len(done)}
+        absorbed += 1
+    return {"ok": True, "applied": done, "count": len(done),
+            "absorbed": absorbed, "disabled": disabled}
 
 
 def undo(service: Any, decision_id: str, *, confirm: bool = False) -> Dict[str, Any]:
-    """撤销一次自动停用（恢复 enabled 与标签）。"""
+    """撤销一次自动处置（停用或吸收打标；恢复 enabled 与标签）。"""
     if not confirm:
         raise ValueError("undo 需要 confirm=True")
     rec = None
@@ -286,8 +438,9 @@ def write_plan(service: Any = None) -> Dict[str, Any]:
 def register_scheduler(interval_hours: float = 24.0) -> Dict[str, Any]:
     """注册每日「技能冲突自动处置」任务。
 
-    **只产计划、不动手**：任务把建议写进 data/skill_conflict_plan.json，界面读它展示；
-    真正的停用必须由人在界面上确认（破坏性动作不交给定时任务独自做）。
+    每日产计划（data/skill_conflict_plan.json）；对系统判定**有增量**的原生重叠技能
+    自动按「增量吸收」打标（absorbed / native-overlap，非破坏、可撤销）；
+    停用仍需界面确认（删除永远留给人工，破坏性动作不交给定时任务独自做）。
     """
     from agent.task_scheduler import get_scheduler
 
@@ -295,16 +448,23 @@ def register_scheduler(interval_hours: float = 24.0) -> Dict[str, Any]:
 
     def _tick() -> None:
         try:
-            p = write_plan()
-            logger.info("[conflict_auto] 计划已生成 disable=%d escalate=%d",
-                        p["summary"]["disable"], p["summary"]["escalate"])
+            svc = _service()
+            first = plan(svc)
+            absorb_items = [i for i in first["items"] if i.get("action") == "absorb"]
+            applied = 0
+            if absorb_items:
+                applied = apply(svc, absorb_items, confirm=True,
+                                actor="auto_conflict_daily").get("absorbed", 0)
+            p = write_plan(svc)
+            logger.info("[conflict_auto] 计划已生成 disable=%d escalate=%d（本轮自动吸收打标 %d）",
+                        p["summary"]["disable"], p["summary"]["escalate"], applied)
         except Exception as e:  # noqa: BLE001 失败只记日志，不中断调度
             logger.warning("[conflict_auto] 计划生成失败: %s", e)
 
     sched.add_interval_task(
         TASK_NAME, func=_tick, interval_seconds=int(max(1.0, interval_hours) * 3600),
         zero_token=True, owner="agent/skills_mgmt/conflict_auto.py",
-        zero_token_note="规则判据产计划（不调 LLM）；本任务只写计划文件，停用动作仍需界面确认",
+        zero_token_note="规则判据产计划+判定增量（不调 LLM）；有增量自动打 absorbed/native-overlap 标（可撤销），停用动作仍需界面确认",
     )
     return {"task": TASK_NAME, "registered": True, "interval_hours": interval_hours,
-            "mode": "plan_only"}
+            "mode": "plan_with_auto_absorb"}

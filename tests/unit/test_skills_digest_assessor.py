@@ -164,6 +164,18 @@ class TestCompatibilityAssess:
         a2 = SkillAssessor().assess(target2, others=[other2])
         assert "INT_SHARED_TRIGGER" in _codes(a2)
 
+    def test_builtin_native_capability_skills_are_not_flagged(self):
+        """2026-12-23（feedback 48263fb6）：七个内置原生能力技能本身就是原生能力，不再被
+        当成「与原生功能重叠」的外来技能（否则会提示『系统未判定是否有增量』）。"""
+        from agent.extensions.base import BUILTIN_EXTENSIONS
+        ids = [x["id"] for x in BUILTIN_EXTENSIONS.get("skill") or [] if x.get("id")]
+        assert ids, "内置技能表不应为空（防本用例空转）"
+        text = "记忆摘要 自我反思 情感表达 主动建议 上下文感知 安全守护 语音交互"
+        for sid in ids:
+            a = SkillAssessor().assess(_skill(id=sid, name=sid, description=text,
+                                              content="# 测试\n" + text))
+            assert not any(f.code == "DUP_NATIVE_FUNC" for f in a.findings), sid
+
     def test_native_dup_message_does_not_pretend_increment_was_judged(self):
         """文案必须诚实：系统没有判定「有没有增量」，不能写成已经保留增量。"""
         a = SkillAssessor().assess(_skill(id="mem-dup", name="记忆摘要器",

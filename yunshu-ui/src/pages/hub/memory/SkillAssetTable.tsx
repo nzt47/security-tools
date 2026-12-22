@@ -934,7 +934,7 @@ export default function SkillAssessManager() {
               </Button>
               <Button type="button" variant="default" size="xs" className="justify-start"
                 onClick={(e) => { closeRowMenu(e); setConflictOpen(true) }} disabled={busy !== ''}
-                title="把「交互抢占冲突 / 原生重叠无增量」两句提示变成可预览、可回滚的停用动作（只停用，不删除；有使用记录的一律保持）">
+                title="把「交互抢占冲突 / 原生重叠」提示变成可预览、可回滚的动作：系统判定有增量⇒打标保留，无增量且未使用⇒建议停用；只停用/打标，不删除；有使用记录的一律保持">
                 <ShieldCheck size={12} /> 自动处置冲突
               </Button>
               <Button type="button" variant="default" size="xs" className="justify-start"
@@ -1260,20 +1260,25 @@ function BackfillModal({ data, busy, error, onCancel, onConfirm }: {
   )
 }
 
-// ── 冲突自动处置（2026-10-30）────────────────────────────────────────
-// 「存在交互抢占冲突风险」「原生未覆盖的增量内容仍会保留…若确无增量建议停用或删除」
-// 这两句以前只能人工处理。这里把后端 conflict_auto 的计划变成一次点击：
-//   ① 打开即拉计划（只读，不写状态）；② 勾选建议停用的行；③ 确认停用（写审计+台账）；
-//   ④ 随时「撤销最近一次」。动作只有「停用」，删除永远留给人工。
+// ── 冲突自动处置（2026-10-30；2026-12-23 增原生重叠增量判定）──────────────
+// 「存在交互抢占冲突风险」「原生重叠：有增量则吸收/无增量则停用」以前只能人工处理。
+// 这里把后端 conflict_auto 的计划变成一次点击：
+//   ① 打开即拉计划（只读，不写状态）；② 勾选建议停用 / 吸收打标的行；③ 确认处置（写审计+台账）；
+//   ④ 随时「撤销最近一次」。动作只有「停用」与「增量吸收打标」，删除永远留给人工。
+// 原生重叠项由系统先判定有/无增量（见后端 native_increment_verdict）：有增量→打标保留，
+// 无增量且未使用→建议停用；有使用记录的一律保持。
 interface ConflictItem {
   skill_id: string; name: string; kind: string; action: string
+  increment?: string; increment_reason?: string
   score?: number; reason?: string; evidence?: string; usage?: { hits?: number; loads?: number; execs?: number }
 }
 interface ConflictPlan { ok?: boolean; items?: ConflictItem[]; summary?: Record<string, number>; error?: string }
 const KIND_ZH: Record<string, string> = {
-  trigger_collision: '交互抢占冲突', native_overlap: '原生重叠·无增量',
+  trigger_collision: '交互抢占冲突', native_overlap: '原生重叠',
 }
-const ACTION_ZH: Record<string, string> = { disable: '建议停用', keep: '保持启用', escalate: '待人工确认' }
+const ACTION_ZH: Record<string, string> = {
+  disable: '建议停用', absorb: '吸收保留（打标）', keep: '保持启用', escalate: '待人工确认',
+}
 
 function ConflictModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [plan, setPlan] = useState<ConflictPlan | null>(null)
@@ -1288,24 +1293,35 @@ function ConflictModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
       const r = await hubPost<ConflictPlan>(SKILLS_MGMT_CONFLICTS_PLAN, {})
       setPlan(r)
       const sel: Record<string, boolean> = {}
-      for (const it of r.items ?? []) if (it.action === 'disable') sel[it.skill_id] = true
+      for (const it of r.items ?? []) {
+        if (it.action === 'disable' || it.action === 'absorb') sel[it.skill_id] = true
+      }
       setPicked(sel)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy('') }
   }, [])
 
   useEffect(() => { void loadPlan() }, [loadPlan])
 
-  const disableItems = (plan?.items ?? []).filter((i) => i.action === 'disable')
-  const chosen = disableItems.filter((i) => picked[i.skill_id])
+  const actionable = (plan?.items ?? [])
+    .filter((i) => i.action === 'disable' || i.action === 'absorb')
+  const chosen = actionable.filter((i) => picked[i.skill_id])
 
   const apply = async () => {
     if (chosen.length === 0) return
     setBusy('apply'); setErr(''); setMsg('')
     try {
-      const r = await hubPost<{ ok?: boolean; count?: number; error?: string }>(
+      const r = await hubPost<{ ok?: boolean; count?: number; absorbed?: number; disabled?: number; error?: string }>(
         SKILLS_MGMT_CONFLICTS_APPLY, { confirm: true, items: chosen })
       if (r?.ok === false) setErr(r.error || '执行失败')
-      else { setMsg(`已停用 ${r?.count ?? 0} 个技能（可在下方「撤销最近一次」恢复）`); onDone(); await loadPlan() }
+      else {
+        const parts: string[] = []
+        if (typeof r?.disabled === 'number') parts.push(`已停用 ${r.disabled} 个`)
+        if (typeof r?.absorbed === 'number') parts.push(`已吸收打标 ${r.absorbed} 个`)
+        setMsg(parts.length > 0
+          ? `已处置：${parts.join('、')}（可在下方「撤销最近一次」恢复）`
+          : `已处置 ${r?.count ?? 0} 个技能（可在下方「撤销最近一次」恢复）`)
+        onDone(); await loadPlan()
+      }
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy('') }
   }
 
@@ -1323,16 +1339,19 @@ function ConflictModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
   }
 
   return (
-    <ModalShell title="自动处置冲突（只停用，不删除）" onClose={onClose}>
+    <ModalShell title="自动处置冲突（停用 / 增量吸收，不删除）" onClose={onClose}>
       <p className="text-caption leading-relaxed text-slate-400">
         判据：评估里的「交互抢占冲突 / 原生重叠」+ 近 7 天使用台账。
-        <strong className="text-slate-300"> 有使用记录的技能一律保持</strong>（不拿正在用的东西冒险）；
-        无使用且评分 &lt; 85 才建议停用；高分但无使用的交人工确认。停用动作写审计与决策台账，可一键撤销。
+        原生重叠由系统先判定是否有增量：<strong className="text-slate-300">有增量 ⇒ 打标保留</strong>
+        （absorbed / native-overlap，可撤销）；无增量且未使用 ⇒ 建议停用；
+        <strong className="text-slate-300">有使用记录的技能一律保持</strong>（不拿正在用的东西冒险）；
+        高分且判不了的交互抢占冲突交人工确认。动作写审计与决策台账，可一键撤销，删除永远留给人工。
       </p>
       {plan?.summary && (
         <div className="mt-2 flex flex-wrap gap-1.5 text-caption">
           {chip(`扫描 ${plan.summary.scanned ?? 0}`, 'bg-slate-500/10 text-slate-300 border-slate-700')}
           {chip(`建议停用 ${plan.summary.disable ?? 0}`, 'bg-amber-500/10 text-amber-300 border-amber-800/60')}
+          {chip(`吸收保留 ${plan.summary.absorb ?? 0}`, 'bg-cyan-500/10 text-cyan-300 border-cyan-800/60')}
           {chip(`保持 ${plan.summary.keep ?? 0}`, 'bg-emerald-500/10 text-emerald-400 border-emerald-800/60')}
           {chip(`待人工 ${plan.summary.escalate ?? 0}`, 'bg-slate-500/10 text-slate-400 border-slate-700')}
         </div>
@@ -1348,16 +1367,19 @@ function ConflictModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
           {(plan?.items ?? []).map((it) => (
             <li key={it.skill_id} className="rounded-md border border-slate-800 bg-slate-950/40 px-2 py-1.5 text-caption">
               <div className="flex flex-wrap items-center gap-1.5">
-                {it.action === 'disable' && (
+                {(it.action === 'disable' || it.action === 'absorb') && (
                   <Checkbox checked={!!picked[it.skill_id]} onChange={(e) => setPicked({ ...picked, [it.skill_id]: e.target.checked })} />
                 )}
                 <span className="font-mono text-cyan-300">{it.skill_id}</span>
                 <span className="text-slate-300">{it.name}</span>
                 {chip(KIND_ZH[it.kind] ?? it.kind, 'bg-indigo-500/10 text-indigo-300 border-indigo-800/50')}
+                {it.increment === 'yes' && chip('有增量', 'bg-cyan-500/10 text-cyan-300 border-cyan-800/60')}
+                {it.increment === 'no' && chip('无增量', 'bg-amber-500/10 text-amber-300 border-amber-800/60')}
                 {chip(ACTION_ZH[it.action] ?? it.action,
                   it.action === 'disable' ? 'bg-amber-500/10 text-amber-300 border-amber-800/60'
-                    : it.action === 'keep' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-800/60'
-                      : 'bg-slate-500/10 text-slate-400 border-slate-700')}
+                    : it.action === 'absorb' ? 'bg-cyan-500/10 text-cyan-300 border-cyan-800/60'
+                      : it.action === 'keep' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-800/60'
+                        : 'bg-slate-500/10 text-slate-400 border-slate-700')}
                 {it.score != null && <span className="font-mono text-micro text-slate-500">评分 {it.score}</span>}
               </div>
               {it.reason && <div className="mt-0.5 text-micro text-slate-500">{it.reason}</div>}
@@ -1371,13 +1393,13 @@ function ConflictModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="default" size="xs" onClick={onClose} disabled={busy !== ''}>关闭</Button>
         <Button type="button" variant="default" size="xs" onClick={() => void undoLast()} disabled={busy !== ''}
-          title="把最近一次自动停用的技能恢复为启用（写审计）">撤销最近一次</Button>
+          title="撤回最近一次自动处置（恢复启用状态与原标签；写审计）">撤销最近一次</Button>
         <Button type="button" variant="default" size="xs" onClick={() => void loadPlan()} disabled={busy !== ''}>重新生成计划</Button>
         <Button type="button" variant="accent" size="xs" onClick={() => void apply()}
           disabled={busy !== '' || chosen.length === 0}
-          title="只停用勾选项（写审计 + 决策台账，可撤销）；不会删除任何技能">
+          title="只执行勾选项：停用或按增量吸收打标（写审计 + 决策台账，可撤销）；不会删除任何技能">
           {busy === 'apply' ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
-          确认停用({chosen.length})
+          确认处置({chosen.length})
         </Button>
       </div>
     </ModalShell>

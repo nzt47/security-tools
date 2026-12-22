@@ -62,7 +62,7 @@ describe('技能冲突自动处置（界面）', () => {
     expect(screen.getByText('在用技能')).toBeTruthy()
     expect(screen.getByText('建议停用')).toBeTruthy()
     expect(screen.getByText('保持启用')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /确认停用\(1\)/ }))
+    fireEvent.click(screen.getByRole('button', { name: /确认处置\(1\)/ }))
     await waitFor(() => {
       const call = api.hubPost.mock.calls.find((c) => c[0] === '/api/skills-mgmt/conflicts/apply')
       expect(call).toBeTruthy()
@@ -71,11 +71,34 @@ describe('技能冲突自动处置（界面）', () => {
     })
   })
 
-  it('没有冲突时给出空态，确认停用按钮不可点', async () => {
-    setup({ ok: true, summary: { scanned: 0, disable: 0, keep: 0, escalate: 0 }, items: [] })
+  it('没有冲突时给出空态，确认处置按钮不可点', async () => {
+    setup({ ok: true, summary: { scanned: 0, disable: 0, absorb: 0, keep: 0, escalate: 0 }, items: [] })
     fireEvent.click(await screen.findByRole('button', { name: /自动处置冲突/ }))
     expect(await screen.findByText(/没有需要处置的冲突/)).toBeTruthy()
-    const btn = screen.getByRole('button', { name: /确认停用\(0\)/ }) as HTMLButtonElement
+    const btn = screen.getByRole('button', { name: /确认处置\(0\)/ }) as HTMLButtonElement
     expect(btn.disabled).toBe(true)
+  })
+
+  it('原生重叠有增量：显示有增量+吸收保留，勾选后可确认打标', async () => {
+    setup({
+      ok: true,
+      summary: { scanned: 1, disable: 0, absorb: 1, keep: 0, escalate: 0, usage_days: 7 },
+      items: [
+        { skill_id: 'novel-outline', name: '小说大纲', kind: 'native_overlap', action: 'absorb',
+          increment: 'yes', increment_reason: '仅在描述/正文偶发命中原生词',
+          score: 0, reason: '系统判定有增量：仅在描述/正文偶发命中原生词（按「增量吸收」打标保留）' },
+      ],
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /自动处置冲突/ }))
+    expect(await screen.findByText('novel-outline')).toBeTruthy()
+    expect(screen.getByText('有增量')).toBeTruthy()
+    expect(screen.getByText('吸收保留（打标）')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /确认处置\(1\)/ }))
+    await waitFor(() => {
+      const call = api.hubPost.mock.calls.find((c) => c[0] === '/api/skills-mgmt/conflicts/apply')
+      expect(call).toBeTruthy()
+      expect(call?.[1]).toMatchObject({ confirm: true })
+      expect((call?.[1] as { items: { skill_id: string }[] }).items.map((i) => i.skill_id)).toEqual(['novel-outline'])
+    })
   })
 })

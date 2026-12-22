@@ -536,6 +536,20 @@ _NATIVE_STRONG_MIN_LEN = 3
 _WEAK_FALLBACK_HITS = 2   # 无强短语时，≥2 个弱关键词也判定
 
 
+def _builtin_native_skill_ids() -> set:
+    """内置「云枢自身功能」技能 id 集合（它们就是原生能力本身，不是外来重复）。
+
+    单一事实源：agent.extensions.base.BUILTIN_EXTENSIONS['skill']。
+    懒加载避免 skills_mgmt ↔ extensions 的模块级环。
+    """
+    try:
+        from agent.extensions.base import BUILTIN_EXTENSIONS
+        return {str(x.get("id") or "") for x in (BUILTIN_EXTENSIONS.get("skill") or [])
+                if isinstance(x, dict) and x.get("id")}
+    except Exception:  # noqa: BLE001 扩展表不可用时不豁免（fail-closed，不改现状）
+        return set()
+
+
 def detect_native_duplicates(name: str = "", description: str = "",
                              content: str = "") -> List[Dict[str, Any]]:
     """检测技能文本与「云枢自身功能」的重复。
@@ -610,7 +624,9 @@ def _assess_compatibility(skill: Skill, others: List[Skill],
 
     # 1b) 与云枢自身功能重叠 → warn 增量吸收提示（吸收策略：不整包拒绝——
     #     外来/新建技能取其原生未覆盖的增量保留；install/convert 会打吸收标记）
-    if assess_flag("native_dup_enabled", True):
+    # 内置原生能力技能（self_reflection / memory_summary / … 七个）本身就是原生能力，
+    # 不能再被当成「与原生功能重叠的外来技能」提示（2026-12-23，feedback 48263fb6）。
+    if assess_flag("native_dup_enabled", True) and str(skill.id) not in _builtin_native_skill_ids():
         for nat in detect_native_duplicates(
                 skill.name or "", skill.description or "", content):
             findings.append(_finding(
