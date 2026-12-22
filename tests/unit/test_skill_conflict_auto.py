@@ -155,6 +155,7 @@ class TestNativeIncrementJudgment:
         assert row["increment"] == "yes"
         assert row["action"] == "absorb"
         assert "系统判定有增量" in row["reason"]
+        assert row["evidence"].startswith("原生重叠；系统判定：")
 
     def test_assets_make_increment_even_for_core_name(self, tmp_path, monkeypatch):
         svc = _svc(tmp_path, monkeypatch)
@@ -195,6 +196,21 @@ class TestNativeIncrementJudgment:
         conflict_auto.undo(svc, rows[0]["decision_id"], confirm=True)
         skill = svc.get("novel-outline")
         assert "absorbed" not in (skill.tags or []) and skill.enabled is True
+
+    def test_absorb_persists_for_fresh_service(self, tmp_path, monkeypatch):
+        """打标落盘后，新建 service（模拟读完盘/重置单例后的 API 读面）也看到「已打标保留」。"""
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "novel-outline", score=0.0, code="DUP_NATIVE_FUNC",
+              name="novel-outline", description="小说大纲",
+              content="支持导出的 tts 示例", tags=["claude-skills"])
+        items = [i for i in conflict_auto.plan(svc)["items"] if i["action"] == "absorb"]
+        conflict_auto.apply(svc, items, confirm=True)
+        svc2 = SkillsMgmtService(
+            store_path=str(tmp_path / "skills.json"),
+            repo_path=str(tmp_path / "repo"),
+            class_registry_path=str(tmp_path / "classes.json"))
+        row = conflict_auto.plan(svc2)["items"][0]
+        assert row["action"] == "keep" and "已按「增量吸收」打标保留" in row["reason"]
 
     def test_apply_absorb_is_idempotent(self, tmp_path, monkeypatch):
         svc = _svc(tmp_path, monkeypatch)

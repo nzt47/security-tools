@@ -6,12 +6,17 @@
                               ← absorbed / native-overlap 标签 + OVL_OPERATION_OVERLAP
 
 本模块把它们变成**可预览、可回滚的处置计划**：
-  1. 规则优先（零 token）：只对「近 7 天 0 命中/0 加载/0 执行」且「评分明显偏低」的技能
-     建议停用；对**在用**的技能一律 keep（不拿用户正在用的东西冒险）；
+  1. 规则优先（零 token）：对 DUP_NATIVE_FUNC（与原生功能重叠）先主动判定是否有增量：
+     有脚本/资产或仅正文偶发命中 ⇒ 有增量（absorb：打 absorbed/native-overlap 标保留）；
+     名字/ID 直接命中原生能力且无脚本资产 ⇒ 无增量（未使用才建议停用）；
+     对**在用**的技能一律 keep（不拿用户正在用的东西冒险）；
+     其余冲突只对「近 7 天 0 命中/0 加载/0 执行」且「评分明显偏低」的技能建议停用；
   2. 判据不足时**不动手**，标 escalate（留给人工），或交给可选 judge（LLM）——
      由调用方注入，默认不注入 ⇒ 零 token；
-  3. apply 只做「停用 + 打 auto_dormant 标签」，**从不删除**；每次动作写审计 + 决策台账
-     （data/skill_conflict_decisions.jsonl），undo 可一键恢复。
+  3. apply 只做「停用 + 打 auto_dormant 标签」或「增量吸收打标（不改变 enabled）」；
+     **从不删除**；每次动作写审计 + 决策台账（data/skill_conflict_decisions.jsonl），
+     undo 可一键恢复。
+  4. 七个内置原生能力技能（BUILTIN_EXTENSIONS['skill']）本身就是原生能力，不算重叠。
 
 为什么不停用「在用」技能：命中台账是唯一的真实使用证据；没有使用 + 分数低，才是可以被
 自动收起的候选。删除永远留给人工（破坏性且不可从台账恢复）。
@@ -42,6 +47,20 @@ ACTIVE_ANY_USAGE = 1
 
 #: 原生重叠吸收后打的两个标记（与 service.absorb_overlap 同一口径）
 ABSORB_TAGS = ("absorbed", "native-overlap")
+
+
+def _reset_service_cache() -> None:
+    """丢弃技能管理单例缓存，让落盘后的标签/启停在 GET /api/skills-mgmt 立即可见。
+
+    本模块的写路径可能由「新建 SkillsMgmtService()」（每日任务）执行，而路由读的是
+    agent.state_manager 单例（SkillStore._cache 是进程内缓存）；与 register_draft 同口径，
+    写完必须 reset（只丢引用，不改数据）。无运行期单例（脚本/单测）时忽略。
+    """
+    try:
+        from agent.state_manager import reset_skills_mgmt_service
+        reset_skills_mgmt_service()
+    except Exception:  # noqa: BLE001 无单例环境忽略
+        pass
 
 
 def _builtin_native_skill_ids() -> set:
@@ -208,6 +227,8 @@ def plan(service: Any, *, usage_days: int = 7,
                 skill, has_scripts=sid in scripted_ids, asset_count=asset_count)
             base["increment"] = "yes" if increment else "no"
             base["increment_reason"] = why
+            # 依据用本次判定的新话术（旧评审里可能还是「系统未判定」的历史文案）
+            base["evidence"] = "原生重叠；系统判定：" + why
             tags = {str(t).strip().lower()
                     for t in (getattr(skill, "tags", None) or [])}
             if increment:
@@ -346,6 +367,8 @@ def apply(service: Any, items: List[Dict[str, Any]], *, actor: str = "auto_confl
         _audit(sid, decision, status="ok", action="skill.conflict.auto_absorb")
         done.append(decision)
         absorbed += 1
+    if done:
+        _reset_service_cache()
     return {"ok": True, "applied": done, "count": len(done),
             "absorbed": absorbed, "disabled": disabled}
 
@@ -367,6 +390,7 @@ def undo(service: Any, decision_id: str, *, confirm: bool = False) -> Dict[str, 
         service.update(sid, {"tags": list((rec.get("before") or {}).get("tags") or [])})
     except Exception as e:  # noqa: BLE001
         logger.warning("[conflict_auto] 恢复标签失败 %s: %s", sid, e)
+    _reset_service_cache()
     _audit(sid, rec, status="undone", action="skill.conflict.auto_undo")
     return {"ok": True, "skill_id": sid, "restored_enabled": bool((rec.get("before") or {}).get("enabled", True))}
 
