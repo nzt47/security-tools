@@ -120,7 +120,8 @@ class TestFixtureShapeMatchesProduction:
         # 【2026-11-27】106 → 107：run_orchestration_script（E4-1）
         # 【2026-11-27 E4-3】107 → 108：mcp_resource（llm_callable=true、默认停用但仍入索引）
         # 【2026-12-15】108 → 109：collab_write（llm_callable=true，engineering 线 boost）
-        assert len(real_tools) == 109, f"真实工具数应为 109，实际 {len(real_tools)}"
+        # 【2026-12-22】109 → 110：skill_node_run（llm_callable=true、默认停用仍入索引）
+        assert len(real_tools) == 110, f"真实工具数应为 110，实际 {len(real_tools)}"
 
     def test_index_is_not_a_toy_fixture(self, real_retriever, real_tools):
         # 【2026-11-25 E1-3a】交互原语不进检索索引（META_ALWAYS_TOOLS）⇒ BM25 文档数
@@ -132,7 +133,8 @@ class TestFixtureShapeMatchesProduction:
         # 【2026-11-27】104 → 105：run_orchestration_script（107 - 2 个交互原语）
         # 【2026-11-27 E4-3】105 → 106：mcp_resource（108 - 2 个交互原语）
         # 【2026-12-15】106 → 107：collab_write（109 - 2 个交互原语）
-        assert real_retriever._bm25.size == len(real_tools) - len(META_ALWAYS_TOOLS) == 107
+        # 【2026-12-22】107 → 108：skill_node_run 进索引（110 - 2 个交互原语）
+        assert real_retriever._bm25.size == len(real_tools) - len(META_ALWAYS_TOOLS) == 108
 
 
 # ════════════════════════════════════════════════════════════

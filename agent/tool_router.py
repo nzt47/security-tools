@@ -147,6 +147,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             "sqlite_query", "run_lint",
             # 【2026-11-09】技能 L3 显式执行点（默认停用，启用后归本分类）
             "skill_script_run",
+            # 【2026-12-22】技能 assets Node 脚本受控试运行（默认停用，启用后归本分类）
+            "skill_node_run",
             # 【2026-11-19】UI 规范守卫（只读；Owner 决定进模型可见集）
             "ui_guard_check",
             # 【2026-11-20】UI 规范守卫的受控修复（写工具；YAML 默认停用，启用后走审批）

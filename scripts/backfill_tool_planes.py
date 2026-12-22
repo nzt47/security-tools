@@ -220,6 +220,10 @@ PLANE_MAP: dict[str, tuple[str, str, str, list[str]]] = {
     # ── skill_tools.py（1，2026-11-09 技能 L3 显式执行点）──────
     # 起子进程跑技能自带的 scripts/*.py：仓库内代码，但仍是执行外部程序 ⇒ act/execute/high
     "skill_script_run": ("act", "execute", "high", ["skill", "script", "sandbox"]),
+
+    # ── skill_node_tools.py（1，2026-12-22 技能 assets Node 受控试运行）──────
+    # 起 node 子进程跑 assets 白名单 .mjs/.cjs/.js（--permission 沙箱）⇒ act/execute/high
+    "skill_node_run": ("act", "execute", "high", ["skill", "node", "sandbox"]),
 }
 
 #: 需要 `internal: true` 的工具：保留注册（供内部按名调用），但不进模型可见集。

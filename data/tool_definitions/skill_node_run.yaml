@@ -1,0 +1,76 @@
+name: skill_node_run
+category: code
+description: "在 Node 权限沙箱里试运行某个技能的 assets 脚本（.mjs/.cjs/.js）：只允许该技能 assets 白名单里的文件，脚本与资产复制到独立临时目录，Node 以 --permission 运行（只读写临时目录；网络/子进程/worker/原生插件被拒），超时默认 20 秒、上限 60 秒、输出截 64KB；只在技能 enabled 且 approved/published 时可用，不改技能状态、不注册不启用。Trial-run a skill Node asset script in sandbox"
+deprecated: false
+version: 1.0.0
+enabled: false
+location: remote
+location_reason: 调用链经 agent.skills_mgmt.node_sandbox:run_node_asset 命中跨边界原语 subprocess.Popen（agent/skills_mgmt/node_sandbox.py）
+plane: act
+effect: execute
+risk: high
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: restricted
+sandbox_allowed: false
+tags:
+- skill
+- node
+- sandbox
+schema:
+  type: object
+  properties:
+    skill_id:
+      type: string
+      description: 技能 id（其 assets 里有可试运行的 .mjs/.cjs/.js）
+    path:
+      type: string
+      description: assets 下的相对路径（如 scripts/novel-art.mjs）
+    args:
+      type: array
+      items:
+        type: string
+      description: 传给脚本的 argv（字符串列表，最多 32 项、每项 ≤300 字符）
+    timeout:
+      type: integer
+      description: 超时秒数（默认 20，上限 60）
+  required:
+  - skill_id
+  - path
+# 【result_schema（2026-12-22，按 skill_node_tools.skill_node_run 实现 return 字面量核对）】
+#   成功/失败同形：ok/skill_id/path/exit_code/timed_out/duration_ms/sandbox；
+#   有输出另有 stdout_tail/stderr_tail；失败有 error；无 Node 脚本另有 applicable=false；
+#   白名单拒绝另有 available_assets。只锁 ok。
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    error:
+      type: string
+    skill_id:
+      type: string
+    path:
+      type: string
+    exit_code:
+      type: integer
+    timed_out:
+      type: boolean
+    duration_ms:
+      type: number
+    sandbox:
+      type: string
+    stdout_tail:
+      type: string
+    stderr_tail:
+      type: string
+    applicable:
+      type: boolean
+    available_assets:
+      type: array
+      items:
+        type: string
+  required: [ok]
+  additionalProperties: true
+examples: []

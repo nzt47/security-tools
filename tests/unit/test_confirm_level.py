@@ -74,6 +74,7 @@ EXPECTED_HIGH: tuple = (
     "ext_send_channel", "ext_uninstall", "fan_out", "git",
     "run_orchestration_script", "run_program",
     "schedule_task", "skill_script_run", "ui_guard_fix", "workspace_delete", "write_file",
+    "skill_node_run",
 )
 # 【2026-11-27】15 → 16：run_orchestration_script（E4-1；act/execute/high ⇒ L2 逐次确认）
 # 【2026-11-09】13 → 14：skill_script_run（技能 L3 脚本执行，effect=execute + risk=high
@@ -264,11 +265,11 @@ class TestThirteenHighTools:
         from agent.lines import load_tool_meta
         assert load_tool_meta()[tool].effective_confirm_level == "L3"
 
-    def test_其余_12_个是_L2(self):
+    def test_其余_14_个是_L2(self):
         from agent.lines import load_tool_meta
         metas = load_tool_meta()
         l2 = sorted(k for k in EXPECTED_HIGH if k not in HIGH_BUT_L3)
-        assert len(l2) == 13
+        assert len(l2) == 14
         for name in l2:
             assert metas[name].effective_confirm_level == "L2", name
 
@@ -292,7 +293,8 @@ class TestL0StaysFree:
         # 只有 14 个 high（+ critical）进 L2/L3，其余不该被牵连
         # 【2026-11-27】22 → 23：terminal（E3-1，risk=critical ⇒ L3；默认关但级别照样派生）
         # 【2026-11-27】23 → 24：run_orchestration_script（E4-1，execute/high ⇒ L2）
-        assert dist["L2"] + dist["L3"] == 24, dist      # 13 个 L2 + 11 个 L3
+        # 【2026-12-22】24 → 25：skill_node_run（asset .mjs 受控试运行，execute/high ⇒ L2）
+        assert dist["L2"] + dist["L3"] == 25, dist      # 14 个 L2 + 11 个 L3
 
     @pytest.mark.parametrize("tool", ["read_file", "list_dir", "grep",
                                       "get_weather", "web_search"])
@@ -340,7 +342,8 @@ class TestConsistencyWithPermissionLevel:
         # 【2026-11-27】107 → 108：run_orchestration_script（E4-1，execute/high ⇒ L2）
         # 【2026-11-27 E4-3】108 → 109：mcp_resource（read/low ⇒ L0）
         # 【2026-12-15】109 → 110：collab_write（write/low ⇒ L0）
-        assert len(tools) == 110, len(tools)
+        # 【2026-12-22】110 → 111：skill_node_run
+        assert len(tools) == 111, len(tools)
 
         mismatch = []
         for e in tools:
@@ -1118,7 +1121,8 @@ class TestNoYamlWritesNeeded:
         # 2026-11-27：+terminal/docx_read/xlsx_read/pptx_read；+run_orchestration_script（E4-1）
         # 2026-11-27 E4-3：+mcp_resource
         # 2026-12-15：+collab_write
-        assert len(metas) == 110, len(metas)
+        # 2026-12-22：+skill_node_run（默认停用仍进台账）
+        assert len(metas) == 111, len(metas)
         declared = {k: v.confirm_level for k, v in metas.items() if v.confirm_level}
         assert declared == {}, f"若要写进 YAML 就属于口径变更，必须同时更新本裁决：{declared}"
 

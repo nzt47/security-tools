@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HIGH_TOOLS = [
     "apply_patch", "decompress", "edit", "ext_send_channel", "fan_out", "git",
     "run_program", "schedule_task", "skill_script_run", "workspace_delete", "write_file",
+    "skill_node_run",
 ]
 
 SUCCESS_SAMPLES = {
@@ -46,6 +47,9 @@ SUCCESS_SAMPLES = {
                          "timed_out": False, "validation_status": "ok",
                          "result": {}},
     "workspace_delete": {"ok": True, "path": "notes/a.md"},
+    "skill_node_run": {"ok": True, "skill_id": "s", "path": "scripts/a.mjs",
+                      "exit_code": 0, "timed_out": False, "duration_ms": 12.3,
+                      "sandbox": "node --permission", "stdout_tail": "hi"},
     "write_file": {"ok": True, "path": "C:/tmp/a.txt", "abs_path": "C:/tmp/a.txt", "size": 3},
 }
 
@@ -64,6 +68,7 @@ FAILURE_SAMPLES = {
                       "error": "schedule_task 当前不可用", "implemented": False,
                       "action_execution_implemented": False, "guidance": "..."},
     "skill_script_run": {"ok": False, "error": "缺少 skill_id"},
+    "skill_node_run": {"ok": False, "error": "缺少 skill_id"},
     "workspace_delete": {"ok": False, "error": "请提供工作区内的相对路径（path）"},
     "write_file": {"ok": False, "error": "内容过大 (2.0MB)"},
 }

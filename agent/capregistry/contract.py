@@ -98,6 +98,8 @@ RESULT_SCHEMA_REQUIRED_TOOLS: Tuple[str, ...] = (
     # 按实现 return 字面量核对。low 39 条不在本轮（收益递减，按需再做）。
     "apply_patch", "decompress", "edit", "ext_send_channel", "fan_out", "git",
     "run_program", "schedule_task", "skill_script_run", "workspace_delete", "write_file",
+    # 【2026-12-22】skill_node_run（assets .mjs 受控试运行，high）
+    "skill_node_run",
     # 【2026-11-24 第四批 45 → 84（low 39 个，tracked 全量收口）】arch_diagram / browser_close /
     # cancel_task / code_review / ext_list / get_persona_info / get_preferences / get_task_result /
     # get_task_status / get_weather / grep / kb_capture / kb_card / kb_lint / kb_search /
@@ -226,4 +228,3 @@ def result_status(spec: Any, data: Any) -> Dict[str, Any]:
         "contract": "declared" if has_schema else "undeclared",
         "contract_errors": errors[:20],
     }
-
