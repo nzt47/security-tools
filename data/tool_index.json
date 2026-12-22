@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-15T21:03:26",
-  "tool_count": 109,
+  "generated_at": "2026-12-22T18:24:42",
+  "tool_count": 110,
   "categories": [
     "async",
     "code",
@@ -291,6 +291,19 @@
         "cwd",
         "timeout",
         "background"
+      ]
+    },
+    {
+      "name": "skill_node_run",
+      "category": "code",
+      "description": "在 Node 权限沙箱里试运行某个技能的 assets 脚本（.mjs/.cjs/.js）：只允许该技能 assets 白名单里的文件，脚本与资产复制到独立临时目录，Node 以 --permission 运行（只读写临时目录；网络/子进程/worker/原生插件被拒），超时默认 20 秒、上限 60 秒、输出截 64KB；只在技能 enabled 且 approved/published 时可用，不改技能状态、不注册不启用。Trial-run a skill Node asset script in sandbox",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "skill_id",
+        "path",
+        "args",
+        "timeout"
       ]
     },
     {
