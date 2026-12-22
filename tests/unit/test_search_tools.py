@@ -185,6 +185,45 @@ class TestGrep:
         assert sorted(m["path"] for m in result["matches"]) == ["a.txt"]
         assert result["truncated"] is False, "超时与达到 max_results 是两件事"
 
+    def test_grep_time_budget_env_override(self, tmp_path, monkeypatch):
+        """2026-12-23：CP_GREP_TIME_BUDGET_SEC 可配置（未设/非法回退 30，0=不限，>1800 夹到 1800）"""
+        import agent.tools.search_tools as st
+
+        monkeypatch.delenv("CP_GREP_TIME_BUDGET_SEC", raising=False)
+        assert st._grep_time_budget_default() == 30.0
+        monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "12.5")
+        assert st._grep_time_budget_default() == 12.5
+        monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "not-a-number")
+        assert st._grep_time_budget_default() == 30.0
+        monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "0")
+        assert st._grep_time_budget_default() == 0.0
+        monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "-5")
+        assert st._grep_time_budget_default() == 0.0
+        monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "99999")
+        assert st._grep_time_budget_default() == 1800.0
+
+    def test_grep_env_budget_applies_when_not_passed(self, tmp_path, monkeypatch):
+        """env 覆盖实际参与 timed_out：设 0.5s 且不传 time_budget_sec 也会触发预算停止"""
+        import agent.tools.search_tools as st
+        from agent.tools.search_tools import grep_content
+
+        for name in ("a.txt", "b.txt", "c.txt"):
+            (tmp_path / name).write_text("TOKEN\n", encoding="utf-8")
+        clock = {"t": 0.0}
+        monkeypatch.setattr(st.time, "monotonic", lambda: clock["t"])
+        real_read = st._read_search_text
+
+        def slow_read(full):
+            if os.path.basename(full) == "b.txt":
+                clock["t"] = 999.0
+            return real_read(full)
+
+        monkeypatch.setattr(st, "_read_search_text", slow_read)
+        monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "0.5")
+        result = grep_content(pattern="TOKEN", path=str(tmp_path))
+        assert result["timed_out"] is True
+        assert sorted(m["path"] for m in result["matches"]) == ["a.txt"]
+
     def test_grep_no_timed_out_field_when_budget_not_hit(self, grep_tool, tmp_path):
         (tmp_path / "a.txt").write_text("TOKEN\n", encoding="utf-8")
         result = grep_tool(pattern="TOKEN", path=str(tmp_path))

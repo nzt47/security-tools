@@ -31,7 +31,30 @@ _DEFAULT_MAX_RESULTS = 200
 _BINARY_SNIFF_BYTES = 8192
 #: grep 的墙钟时间预算（秒）：搜索根过大时（如误传 `..`）不再让 handler 等满外层
 #: 1800s 超时——扫到预算就停，带着已命中的结果返回并标 `timed_out`/`note`。
+#: 【2026-12-23】可用环境变量 CP_GREP_TIME_BUDGET_SEC 覆盖（热生效；未设/非法回退 30，
+#: 0=不限，超过外层 1800s 硬上限按 1800 计）。默认值不变。
 _GREP_TIME_BUDGET_SEC = 30.0
+_GREP_TIME_BUDGET_ENV = "CP_GREP_TIME_BUDGET_SEC"
+_GREP_TIME_BUDGET_MAX_SEC = 1800.0
+
+
+def _grep_time_budget_default() -> float:
+    """读 CP_GREP_TIME_BUDGET_SEC（每次调用现读）：未设/非法回退默认 30s。
+
+    预算 <=0 返回 0.0（grep_content 据此不设 deadline）；>1800 夹到 1800。
+    """
+    raw = os.environ.get(_GREP_TIME_BUDGET_ENV)
+    if raw is None or not str(raw).strip():
+        return _GREP_TIME_BUDGET_SEC
+    try:
+        value = float(str(raw).strip())
+    except (TypeError, ValueError):
+        return _GREP_TIME_BUDGET_SEC
+    if value <= 0:
+        return 0.0
+    return min(value, _GREP_TIME_BUDGET_MAX_SEC)
+
+
 #: 报"不唯一"时最多回显的出现行号个数
 _MAX_REPORTED_LINES = 5
 #: file_monitor 不可用时的最小兜底忽略集合（正常路径下不复用这一份）
@@ -211,11 +234,13 @@ def grep_content(pattern, path=".", include=None, max_results=_DEFAULT_MAX_RESUL
     matches: list[dict] = []
     truncated = False
     timed_out = False
-    try:
-        budget = (_GREP_TIME_BUDGET_SEC if time_budget_sec is None
-                  else float(time_budget_sec))
-    except (TypeError, ValueError):
-        budget = _GREP_TIME_BUDGET_SEC
+    if time_budget_sec is None:
+        budget = _grep_time_budget_default()
+    else:
+        try:
+            budget = float(time_budget_sec)
+        except (TypeError, ValueError):
+            budget = _grep_time_budget_default()
     deadline = (time.monotonic() + budget) if budget > 0 else None
 
     def _out_of_time() -> bool:
