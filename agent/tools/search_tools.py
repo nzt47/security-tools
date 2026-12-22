@@ -51,7 +51,7 @@ def _grep_time_budget_default() -> float:
         value = float(str(raw).strip())
     except (TypeError, ValueError):
         return _GREP_TIME_BUDGET_SEC
-    if value < 0:
+    if value != value or value < 0:  # NaN / 负数都按非法值回退
         return _GREP_TIME_BUDGET_SEC
     if value == 0:
         return 0.0

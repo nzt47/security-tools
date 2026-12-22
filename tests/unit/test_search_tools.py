@@ -199,6 +199,8 @@ class TestGrep:
         assert st._grep_time_budget_default() == 0.0
         monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "-5")
         assert st._grep_time_budget_default() == 30.0
+        monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "nan")
+        assert st._grep_time_budget_default() == 30.0
         monkeypatch.setenv("CP_GREP_TIME_BUDGET_SEC", "99999")
         assert st._grep_time_budget_default() == 1800.0
 
