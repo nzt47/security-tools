@@ -1564,6 +1564,7 @@ flowchart LR
     agent_lines_models --> agent_lines_context_window
     agent_lines_skillpack -.-> agent_skills_mgmt_registry
     agent_lines_skillpack -.-> agent_skills_mgmt_registry
+    agent_llm_idle_gate --> agent
     agent_llm_monitor -.-> agent_monitoring_prometheus
     agent_llm_monitor --> agent_logging_utils
     agent_llm_monitor -.-> agent_utils_singleton_manager
@@ -1912,6 +1913,7 @@ flowchart LR
     agent_observability_trace_v2 -.-> agent_utils_atomic_write
     agent_observability_trace_v2 -.-> agent_descriptors_registry
     agent_observability_tracer -.-> agent_monitoring_tracing
+    agent_observability_utc --> agent
     agent_observability_utc --> agent_observability
     agent_observability_utc --> agent_observability_acr
     agent_observability_utc --> agent_observability_events
@@ -3487,9 +3489,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 887
+- 扫描文件数: 888
 - 模块节点数: 763
-- 依赖边数: 2582
+- 依赖边数: 2584
 - 跨层调用数: 1648
 - 违规调用数: 0
 - 动态 import 数: 1
