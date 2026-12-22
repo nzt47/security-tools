@@ -705,7 +705,7 @@ flowchart LR
         agent_skills_mgmt_models["agent.skills_mgmt.models"]:::crosslayer
         agent_skills_mgmt_native_functions["agent.skills_mgmt.native_functions"]:::crosslayer
         agent_skills_mgmt_negative_intent_detector["agent.skills_mgmt.negative_intent_detector"]
-        agent_skills_mgmt_node_sandbox["agent.skills_mgmt.node_sandbox"]
+        agent_skills_mgmt_node_sandbox["agent.skills_mgmt.node_sandbox"]:::crosslayer
         agent_skills_mgmt_observability["agent.skills_mgmt.observability"]:::crosslayer
         agent_skills_mgmt_offline_evolver["agent.skills_mgmt.offline_evolver"]:::crosslayer
         agent_skills_mgmt_overlap_vector["agent.skills_mgmt.overlap_vector"]
@@ -2598,7 +2598,10 @@ flowchart LR
     agent_server_routes_routes_skills_mgmt -.-> agent_skills_mgmt_models
     agent_server_routes_routes_skills_mgmt -.-> agent_skills_mgmt
     agent_server_routes_routes_skills_mgmt -.-> agent_skills_mgmt_memory_abstractor
+    agent_server_routes_routes_skills_mgmt -.-> agent_skills_mgmt
+    agent_server_routes_routes_skills_mgmt -.-> agent_skills_mgmt
     agent_server_routes_routes_skills_mgmt -.-> agent_skills_mgmt_categorizer
+    agent_server_routes_routes_skills_mgmt -.-> agent_skills_mgmt_node_sandbox
     agent_server_routes_routes_skills_mgmt -.-> agent_skills_mgmt_offline_evolver
     agent_server_routes_routes_subagent -.-> agent_server_auth
     agent_server_routes_routes_subagent --> agent_server_routes_tracing_decorator
@@ -3481,7 +3484,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 886
 - 模块节点数: 762
-- 依赖边数: 2575
-- 跨层调用数: 1642
+- 依赖边数: 2578
+- 跨层调用数: 1645
 - 违规调用数: 0
 - 动态 import 数: 1
