@@ -109,6 +109,9 @@ export const skillVersionsRollback = (skillId: string) => `/api/skills-mgmt/${en
 export const skillInstruction = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/instruction`;
 export const skillScripts = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/scripts`;
 export const skillExecute = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/execute`;
+// Node 资产受控试运行（assets 白名单 + Node --permission 沙箱；POST 需 confirm=true）
+export const skillNodeAssets = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/node-assets`;
+export const skillNodeRun = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/node-run`;
 export const skillParamStats = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/param-stats`;
 export const skillFeedback = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/feedback`;
 export const skillOptimizeWithFeedback = (skillId: string) => `/api/skills-mgmt/${encodeURIComponent(skillId)}/optimize-with-feedback`;

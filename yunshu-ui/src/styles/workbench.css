@@ -1074,7 +1074,10 @@ body,
 }
 
 .wb-input {
-  flex: 1;
+  /* 【2026-12-22】不能写 flex: 1：.wb-composer 是纵向 flex，flex-basis:0% 会盖掉
+     MessageInput 用 JS 写在 textarea 上的内联 height（自动增高失效、永远一行）。 */
+  display: block;
+  width: 100%;
   resize: none;
   overflow-y: auto;
   padding: 10px 12px 4px;

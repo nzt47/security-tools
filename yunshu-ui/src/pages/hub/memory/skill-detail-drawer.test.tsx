@@ -68,6 +68,34 @@ describe('SkillDetailDrawer', () => {
     expect(api.hubPost).not.toHaveBeenCalled()
   })
 
+  it('Node 试运行：列 assets 脚本；未勾选确认不发请求；确认后带 path/args/timeout 且 stdout 上屏', async () => {
+    api.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/skills-mgmt/s1/scripts') return { ok: true, total: 1, scripts: [{ name: 'main.py' }] }
+      if (url === '/api/skills-mgmt/s1/node-assets') return { ok: true, total: 1, assets: [{ path: 'scripts/hello.mjs', bytes: 20 }] }
+      return { ok: true }
+    })
+    api.hubPost.mockResolvedValue({ ok: true, exit_code: 0, duration_ms: 12, stdout: 'hello sandbox' })
+    render(<SkillDetailDrawer skill={SKILL} onClose={() => {}} />)
+
+    openTab(/脚本 \/ 执行/)
+    await screen.findByText('scripts/hello.mjs')
+    expect(api.hubGet).toHaveBeenCalledWith('/api/skills-mgmt/s1/node-assets')
+
+    const runBtn = screen.getByRole('button', { name: '试运行 Node 脚本' }) as HTMLButtonElement
+    expect(runBtn.disabled, '未勾选确认时不允许发试运行请求').toBe(true)
+    fireEvent.click(screen.getByLabelText(/我确认在 Node 权限沙箱里试运行/))
+    await waitFor(() => expect(runBtn.disabled).toBe(false))
+    fireEvent.change(screen.getByLabelText('Node 试运行参数'), { target: { value: '--input\nexample' } })
+    fireEvent.change(screen.getByLabelText('Node 试运行超时秒'), { target: { value: '15' } })
+    fireEvent.click(runBtn)
+
+    await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith('/api/skills-mgmt/s1/node-run', {
+      path: 'scripts/hello.mjs', confirm: true, args: ['--input', 'example'], timeout: 15,
+    }))
+    expect(await screen.findByText('hello sandbox')).toBeTruthy()
+    expect(screen.getByText(/成功/)).toBeTruthy()
+  })
+
   it('参数统计：param_stats 与 avoid_params 上屏；调参按钮带 days', async () => {
     api.hubGet.mockResolvedValue({
       ok: true,

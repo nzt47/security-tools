@@ -2271,6 +2271,82 @@ def register_routes(app, state):
         except Exception as e:  # noqa: BLE001
             return _fail(e)
 
+    # ─── Node .mjs 资产受控试运行（2026-12-22 接出）───
+    # node_sandbox 的权限模型已在 2026-12-20 落地（assets 白名单 + Node --permission
+    # + 临时目录 + 最小 env + 超时/输出上限）；这里只把它接到 UI/HTTP，方便操作者对
+    # 技能 assets 里的 .mjs/.cjs/.js 显式确认试运行。**不是** 自动执行入口：
+    # POST 必须 confirm=true，且不改技能状态、不注册/不启用。
+    def _node_error_text(exc: Exception) -> str:
+        """NodeSandboxError → 固定安全文案（异常原文只进日志，不回响应体）。"""
+        msg = str(exc)
+        if "白名单" in msg:
+            return "脚本不在该技能的 assets 白名单里"
+        if "只允许" in msg:
+            return "只允许试运行 .mjs / .cjs / .js 资产脚本"
+        if "Node" in msg:
+            return "未找到 Node 运行时（node.exe）"
+        if "arg" in msg:
+            return "args 非法（必须是字符串数组，最多 32 项、每项 ≤300 字符）"
+        return "试运行被拒绝（详见服务日志）"
+
+    @app.route("/api/skills-mgmt/<skill_id>/node-assets", methods=["GET"])
+    @trace_route("SkillsMgmt")
+    @log_request(show_response=False)
+    def api_skills_mgmt_node_assets(skill_id: str):
+        """列出技能 assets 里可受控试运行的 Node 脚本（.mjs/.cjs/.js，只读）。"""
+        try:
+            from agent.skills_mgmt import node_sandbox
+            assets = node_sandbox.list_node_assets(skill_id)
+            return jsonify({"ok": True, "assets": assets, "total": len(assets)})
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, log="list node assets failed")
+
+    @app.route("/api/skills-mgmt/<skill_id>/node-run", methods=["POST"])
+    @audit_action("skill.node.run", subject_arg="skill_id",
+                  payload_keys=("path", "args", "timeout"))
+    @trace_route("SkillsMgmt")
+    @require_token
+    @log_request(show_response=False)
+    def api_skills_mgmt_node_run(skill_id: str):
+        """受控试运行技能 assets 里的 Node 脚本（需 confirm=true）。
+
+        Body: {path, args?: [str], timeout?: int(1..60), confirm: true}
+        返回：{ok, exit_code, timed_out, stdout, stderr, script, args, timeout_sec,
+               duration_ms, sandbox}；拒绝时 400 + 固定文案。
+        """
+        data = request.get_json(silent=True) or {}
+        confirm = data.get("confirm")
+        if isinstance(confirm, str):
+            confirm = confirm.strip().lower() in ("1", "true", "yes", "on")
+        if not confirm:
+            return jsonify({
+                "ok": False,
+                "error": "未确认：传入 confirm=true 才会试运行（只读白名单 .mjs/.cjs/.js，"
+                         "不改技能状态）",
+            }), 400
+        rel = str(data.get("path") or data.get("rel_path") or "").strip()
+        if not rel:
+            return jsonify({"ok": False, "error": "缺少 path（assets 下相对路径，如 scripts/foo.mjs）"}), 400
+        args = data.get("args")
+        if args is not None and not isinstance(args, list):
+            return jsonify({"ok": False, "error": "args 必须是字符串数组"}), 400
+        timeout = data.get("timeout")
+        try:
+            timeout = int(timeout) if timeout is not None else 20
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "timeout 必须是整数秒"}), 400
+        try:
+            from agent.skills_mgmt import node_sandbox
+            out = node_sandbox.run_node_asset(
+                skill_id, rel, args=args, timeout_sec=timeout)
+            return jsonify(out)
+        except Exception as e:  # noqa: BLE001 含 NodeSandboxError：原文只进日志
+            from agent.skills_mgmt.node_sandbox import NodeSandboxError
+            if isinstance(e, NodeSandboxError):
+                logger.warning("node trial rejected skill=%s path=%s: %s", skill_id, rel, e)
+                return jsonify({"ok": False, "error": _node_error_text(e)}), 400
+            return _fail(e, log="node trial failed: skill_id=%s" % skill_id)
+
     #  P1.5 Slash 命令解析器 — 统一入口
     # ═══════════════════════════════════════════════════
 

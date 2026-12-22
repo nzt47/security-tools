@@ -29,4 +29,19 @@ describe('MessageInput · 一体式输入框（DSH 同款）', () => {
     expect(composer?.querySelector('[data-testid="input-tools"]')).toBeNull()
     expect(screen.getByRole('button', { name: '发送' }).closest('.wb-composer')).toBe(composer)
   })
+
+  it('内容变多时按 scrollHeight 自动增高，封顶 320px；CSS 不得用 flex 盖掉它', () => {
+    let scrollHeight = 40
+    const { container, rerender } = render(<MessageInput value="a" onChange={() => {}} onSend={() => {}} />)
+    const ta = container.querySelector('textarea.wb-input') as HTMLTextAreaElement
+    Object.defineProperty(ta, 'scrollHeight', { configurable: true, get: () => scrollHeight })
+    rerender(<MessageInput value={'a\nb\nc'} onChange={() => {}} onSend={() => {}} />)
+    expect(ta.style.height).toBe('40px')
+    scrollHeight = 120
+    rerender(<MessageInput value={'a\nb\nc\nd\ne'} onChange={() => {}} onSend={() => {}} />)
+    expect(ta.style.height).toBe('120px')
+    scrollHeight = 800
+    rerender(<MessageInput value={'x\n'.repeat(40)} onChange={() => {}} onSend={() => {}} />)
+    expect(ta.style.height).toBe('320px')
+  })
 })

@@ -20,12 +20,13 @@ import {
   AlertTriangle, CheckCircle2, Copy, FileCode, Gauge, Loader2, MessageSquare,
   Play, RefreshCw, ScrollText, X,
 } from 'lucide-react'
-import { Button, CodeBlock, ErrorBox, hubGet, hubPost, Input, ModalBase, RowButton, Select, Tabs, Textarea } from '../components/ui'
+import { Button, Checkbox, CodeBlock, ErrorBox, hubGet, hubPost, Input, ModalBase, RowButton, Select, Tabs, Textarea } from '../components/ui'
 import {
   SKILL_CONTENT,
   SKILLS_MGMT_ASSESS_MERGE_SAFE,
   SKILLS_MGMT_ASSESS_MERGE_UNDO,
   skillDuplicates, skillExecute, skillFeedback, skillInstruction,
+  skillNodeAssets, skillNodeRun,
   skillOptimizeWithFeedback, skillParamStats, skillScripts,
 } from '@/api/endpoints'
 
@@ -78,6 +79,27 @@ interface ExecuteResp {
   duration_ms?: number
   timed_out?: boolean
   stderr?: string
+}
+
+interface NodeAssetRow { path?: string; name?: string; bytes?: number }
+
+interface NodeAssetsResp {
+  ok?: boolean
+  error?: string
+  assets?: NodeAssetRow[]
+  total?: number
+}
+
+interface NodeRunResp {
+  ok?: boolean
+  error?: string
+  exit_code?: number | null
+  duration_ms?: number
+  timed_out?: boolean
+  stdout?: string
+  stderr?: string
+  script?: string
+  sandbox?: string
 }
 
 interface ParamStatsResp {
@@ -164,6 +186,14 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
   const [paramsText, setParamsText] = useState('')
   const [timeoutSec, setTimeoutSec] = useState('')
   const [execResult, setExecResult] = useState<ExecuteResp | null>(null)
+  // ── Node .mjs 受控试运行（assets 白名单；必须勾选确认才发请求）──
+  const [nodeAssets, setNodeAssets] = useState<NodeAssetsResp | null>(null)
+  const [nodePath, setNodePath] = useState('')
+  const [nodeArgsText, setNodeArgsText] = useState('')
+  const [nodeTimeout, setNodeTimeout] = useState('')
+  const [nodeConfirm, setNodeConfirm] = useState(false)
+  const [nodeResult, setNodeResult] = useState<NodeRunResp | null>(null)
+  const [nodeBusy, setNodeBusy] = useState('')
   // ── 反馈表单 ──
   const [fbTrace, setFbTrace] = useState('')
   const [fbType, setFbType] = useState('like')
@@ -208,6 +238,18 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
         if (first) setScriptName((cur) => (cur === 'main.py' ? first : cur))
       }
     } catch (e) { fail('读取脚本清单失败', e) } finally { setBusy('') }
+  }, [id])
+
+  const loadNodeAssets = useCallback(async () => {
+    setNodeBusy('assets'); setErr('')
+    try {
+      const r = await hubGet<NodeAssetsResp>(skillNodeAssets(id))
+      if (r?.ok === false) { bad('读取 Node 脚本清单失败', r); setNodeAssets(null) } else {
+        setNodeAssets(r)
+        const first = r?.assets?.[0]?.path
+        if (first) setNodePath((cur) => (cur ? cur : first))
+      }
+    } catch (e) { fail('读取 Node 脚本清单失败', e) } finally { setNodeBusy('') }
   }, [id])
 
   const loadParams = useCallback(async () => {
@@ -266,10 +308,11 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
   useEffect(() => {
     if (tab === 'instruction' && !instruction) void loadInstruction()
     if (tab === 'scripts' && !scripts) void loadScripts()
+    if (tab === 'scripts' && !nodeAssets) void loadNodeAssets()
     if (tab === 'params' && !params) void loadParams()
     if (tab === 'feedback' && !feedback) void loadFeedback()
     if (tab === 'duplicates' && !dups) void loadDups()
-  }, [tab, instruction, scripts, params, feedback, dups, loadInstruction, loadScripts, loadParams, loadFeedback, loadDups])
+  }, [tab, instruction, scripts, nodeAssets, params, feedback, dups, loadInstruction, loadScripts, loadNodeAssets, loadParams, loadFeedback, loadDups])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -299,6 +342,24 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
       setExecResult(r)
       if (r?.ok === false && r?.error) setErr('执行失败：' + r.error)
     } catch (e) { fail('执行失败', e) } finally { setBusy('') }
+  }
+
+  /** Node .mjs 受控试运行：必须确认（confirm=true）；参数每行一个 argv */
+  const runNode = async () => {
+    setErr(''); setNodeResult(null)
+    if (!nodePath) { setErr('先选一个 Node 脚本'); return }
+    if (!nodeConfirm) { setErr('先勾选「我确认在 Node 权限沙箱里试运行」再点试运行'); return }
+    setNodeBusy('run')
+    try {
+      const body: Record<string, unknown> = { path: nodePath, confirm: true }
+      const args = nodeArgsText.split('\n').map((s) => s.trim()).filter((s) => s !== '')
+      if (args.length) body.args = args
+      const t = nodeTimeout.trim()
+      if (t) body.timeout = Number(t)
+      const r = await hubPost<NodeRunResp>(skillNodeRun(id), body)
+      setNodeResult(r)
+      if (r?.ok === false && r?.error) setErr('试运行失败：' + r.error)
+    } catch (e) { fail('试运行失败', e) } finally { setNodeBusy('') }
   }
 
   const submitFeedback = async () => {
@@ -480,6 +541,96 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                     )}
                     {execResult.stderr && (
                       <CodeBlock maxH={288} size="caption" className="rounded-md p-2.5 leading-relaxed text-amber-300">{String(execResult.stderr).slice(0, 4000)}</CodeBlock>
+                    )}
+                  </div>
+                )}
+              </Section>
+
+              <Section
+                title={'Node 脚本试运行（' + (nodeAssets?.total ?? nodeAssets?.assets?.length ?? 0) + '）'}
+                extra={
+                  <Button type="button" variant="default" size="xs" onClick={() => void loadNodeAssets()} disabled={nodeBusy !== ''} aria-label="刷新 Node 脚本清单">
+                    {nodeBusy === 'assets' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
+                  </Button>
+                }
+              >
+                <p className="mb-2 text-caption text-slate-500">
+                  只列 assets 里的 .mjs / .cjs / .js。试运行走 Node 权限沙箱：脚本与资产复制到独立临时目录，
+                  只允许读写该目录，网络 / 子进程 / worker / 原生插件默认拒绝；超时默认 20 秒（上限 60），
+                  不改技能状态、不注册不启用。
+                </p>
+                {nodeBusy === 'assets' && !nodeAssets && <div className="text-caption text-slate-500">加载中…</div>}
+                {nodeAssets && (nodeAssets.assets?.length ?? 0) === 0 && (
+                  <div className="text-caption text-slate-500">这个技能的 assets 里没有 Node 脚本（.mjs / .cjs / .js），Node 试运行不适用。</div>
+                )}
+                {(nodeAssets?.assets?.length ?? 0) > 0 && (
+                  <div className="flex flex-col gap-1">
+                    {(nodeAssets?.assets ?? []).map((a, i) => {
+                      const path = a.path || a.name || ('node-' + i)
+                      return (
+                        <RowButton
+                          key={path + i}
+                          size="sm"
+                          selected={nodePath === path}
+                          onClick={() => { setNodePath(path); setNodeConfirm(false) }}
+                          title="选它作为要试运行的 Node 脚本"
+                          className="border border-slate-800"
+                        >
+                          <FileCode size={11} />
+                          <span className="font-mono">{path}</span>
+                          <span className="ml-auto font-mono text-micro text-slate-500">
+                            {a.bytes ?? ''} B
+                          </span>
+                        </RowButton>
+                      )
+                    })}
+                  </div>
+                )}
+                {(nodeAssets?.assets?.length ?? 0) > 0 && (
+                  <div className="mt-2 space-y-2">
+                    <label className="block">
+                      <span className="mb-1 block text-caption text-slate-400">参数（argv，每行一个，可留空）</span>
+                      <Textarea
+                        size="sm"
+                        className="h-16 font-mono"
+                        value={nodeArgsText}
+                        onChange={(e) => setNodeArgsText(e.target.value)}
+                        placeholder={'--input\nexample'}
+                        aria-label="Node 试运行参数"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-caption text-slate-400">超时（秒，可留空 = 默认 20，上限 60）</span>
+                      <Input size="sm" className="w-24" value={nodeTimeout} onChange={(e) => setNodeTimeout(e.target.value)} aria-label="Node 试运行超时秒" />
+                    </label>
+                    <Checkbox
+                      size="sm"
+                      checked={nodeConfirm}
+                      onChange={(e) => setNodeConfirm(e.target.checked)}
+                      label="我确认在 Node 权限沙箱里试运行（只读写临时目录，不联网）"
+                    />
+                    <Button type="button" variant="accent" size="xs" onClick={() => void runNode()} disabled={nodeBusy !== '' || !nodeConfirm} aria-label="试运行 Node 脚本">
+                      {nodeBusy === 'run' ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} />} 试运行 Node 脚本
+                    </Button>
+                  </div>
+                )}
+                {nodeResult && (
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2 text-caption">
+                      {nodeResult.ok
+                        ? <span className="flex items-center gap-1 text-emerald-400"><CheckCircle2 size={11} /> 成功</span>
+                        : <span className="flex items-center gap-1 text-red-400"><AlertTriangle size={11} /> 失败</span>}
+                      <span className="font-mono text-micro text-slate-500">
+                        exit={nodeResult.exit_code ?? '-'} · {nodeResult.duration_ms ?? 0}ms
+                        {nodeResult.timed_out ? ' · 超时' : ''}
+                      </span>
+                    </div>
+                    {nodeResult.error && <div className="text-caption text-red-300">{nodeResult.error}</div>}
+                    {nodeResult.stdout && (
+                      <CodeBlock maxH={240} size="caption" className="rounded-md p-2.5 leading-relaxed">{String(nodeResult.stdout).slice(0, 8000)}</CodeBlock>
+                    )}
+                    {nodeResult.stderr && (
+                      <CodeBlock maxH={240} size="caption" className="rounded-md p-2.5 leading-relaxed text-amber-300">{String(nodeResult.stderr).slice(0, 4000)}</CodeBlock>
                     )}
                   </div>
                 )}

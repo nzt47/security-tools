@@ -25,6 +25,7 @@
 | 启用 / 停用 | 统一表行内开关 | 写：启用后才进模型上下文；停用即回滚 |
 | 把未入轨技能提交进 git | 页头「入轨助手 · N」（仅有未入轨项时出现） | 写：只处理未入轨项 |
 | 去草稿评审 / 转化队列 | 统一表与空态里的引导 | 跳转：草稿的放行与登记**不在本页**，唯一入口是「能力获取 · 草稿评审」 |
+| 试运行技能的 Node 脚本（.mjs/.cjs/.js） | 行内「详情」→「脚本 / 执行」Tab → Node 脚本试运行 | 写：先列资产白名单（GET node-assets），勾选确认后才 POST node-run；Node 权限沙箱只读写临时目录，不改技能状态 |
 
 ## 操作指南
 
@@ -35,6 +36,7 @@
 5. **改分类**：行内「移动到其它分类」下拉直接选（不用先开按分类折叠）；人工选择会被钉住，后续自动重判不覆盖。要新类名：下拉选最底「＋ 新建自定义分类…」→ prompt 输入类名 → 该技能移入新类，新类进 `manual_classes`（组头标「手动建类」），之后其它技能也能从下拉选它。取消/空白 prompt 不发请求。
 6. **改/删手动分类名**：工具栏「维护」→「管理手动分类(N)」→ 弹窗里「重命名」直接输入新名（旧名下的技能归类随之一并迁移）；删空分类点「删除」并确认。要删仍有技能的分类，先在行内把技能移到其它分类，再回来删除；有技能的删除按钮是禁用的（悬停 `title` 说明原因）。
 7. **失败怎么看**：表格/弹窗各自显示后端错误原文（不吞成"加载失败"）；能力卡接口不可用时弹窗内给错误与重试入口。
+8. **试运行 Node 脚本**：技能详情抽屉 →「脚本 / 执行」→「Node 脚本试运行」会列出 assets 里的 .mjs/.cjs/.js；先选脚本、填 argv（每行一个，可空）与超时（默认 20 秒 / 上限 60），再勾选「我确认在 Node 权限沙箱里试运行」，按钮才可点。结果区显示 exit / 耗时 / stdout / stderr；脚本不在 assets 白名单、参数非法或找不到 Node 时后端以 400 固定文案拒绝。
 
 ## 边界与注意
 
@@ -44,6 +46,7 @@
 - **手动建类**：`POST /api/skills-mgmt/classes/move {skill_id, class_name, create:true}` —— 名字不在已知类（13 种子 / 自动类 / manual_classes / 未分类）时，先登记 `manual_classes` 再钉住；不带 `create` 时未知类仍 400（原契约）。
 - **手动分类改名/删除边界**：`POST /api/skills-mgmt/classes/rename {class_name, new_name}` 与 `POST /api/skills-mgmt/classes/delete {class_name}` 只认 `manual_classes`（种子类/自动类 400）；改名后新名不得与任何已知类冲突（400），旧名下的 `asset:`/`rt:` 归类一并迁移并保留人工钉住；删除时仍有技能引用 → 400（"分类仍有 N 个技能，请先移走"），不会把技能静默改成未分类。失败的请求不落盘。
 - **本页不管工作流**：确定性/本地执行的任务去「工作流」叶子；外部能力的**获取**去「能力获取」叶子。
+- **Node 试运行不是自动执行入口**：只允许该技能 assets 白名单里的 .mjs/.cjs/.js（`agent/skills_mgmt/node_sandbox.py`）；脚本与资产复制到独立临时目录，Node 以 `--permission --allow-fs-read/--allow-fs-write=<tmp>` 启动（网络/子进程/worker/原生插件默认拒绝），超时默认 20 秒、上限 60 秒、输出截 64KB；不注册、不启用、不修改技能状态。HTTP 端点是 `GET /api/skills-mgmt/<id>/node-assets` 与 `POST /api/skills-mgmt/<id>/node-run`（需令牌 + `confirm: true`）。
 - **本说明不在页面文档门禁的扫描范围内**：`scripts/audit/page_docs_coverage.py` 只扫 `src/pages/**/index.tsx`，而本页是 `src/pages/hub/memory/skill-center.tsx`。补这份文档是为了补齐这个缺口，不是因为门禁红了。
 
 ## 相关
