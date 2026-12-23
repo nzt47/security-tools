@@ -247,6 +247,8 @@ _DEFAULT_TOOL_CATEGORIES = {
         "tools": [
             "schedule_task", "list_scheduled_tasks", "cancel_scheduled_task",
             "pause_scheduled_task", "resume_scheduled_task",
+            # 【2026-12-23 B2】计划任务模型工具（默认停用观察；启用后由主会话调用）
+            "schedule_create", "schedule_edit", "schedule_list", "schedule_view",
         ],
     },
     "v2": {

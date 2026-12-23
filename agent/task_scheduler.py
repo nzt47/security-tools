@@ -383,11 +383,14 @@ class TaskScheduler:
                               timeout_sec: int = 900,
                               description: str = "",
                               runner: Optional[Callable] = None,
-                              prepare: Optional[Callable] = None) -> None:
+                              prepare: Optional[Callable] = None,
+                              last_run: Optional[datetime] = None) -> None:
         """添加计划任务「指令投递」（B1，agent_prompt）：到点新建会话并跑一轮。
 
         runner / prepare 由 app 层（plugins/chat.py）注入、只在内存里，不落盘：
         agent 层不反向 import plugins，也不把可调用对象写进配置。
+        last_run：编辑已有任务时保留原 last_run（不因改提示词就重置排程）；缺省时 interval 型
+        首跑等一个间隔（见下）。
         """
         task: Dict[str, Any] = {
             "name": name,
@@ -415,10 +418,11 @@ class TaskScheduler:
                 "hour": int(cron.get("hour", 0)),
                 "minute": int(cron.get("minute", 0)),
             }
+            task["last_run"] = last_run
         else:
             task["interval"] = int(interval_sec or 60)
             # LLM 任务首跑不要立刻触发：注册/重启后先等一个间隔（cron 任务天然等下一次时刻）
-            task["last_run"] = datetime.now()
+            task["last_run"] = last_run if last_run is not None else datetime.now()
         task = _apply_override(task)
         self.tasks.append(task)
         logger.info(log_dict({'module_name': 'task_scheduler', 'action': 'agent_prompt',

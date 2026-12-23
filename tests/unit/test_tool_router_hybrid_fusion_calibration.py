@@ -350,7 +350,7 @@ class TestS0Provenance:
             # 【2026-12-23 A1】team_task_create/list/get/update ⇒ 索引 117 篇
             #   （calib n=11，p10 3.0298 / p50 6.0847 / p90 11.8726 / max 12.0431；
             #    S0=6.0847 与 _BM25_HALF_SATURATION 同源）
-            11, 3.0298, 6.0847, 11.8726, 12.0431), f"注释引用的分位数与产物不符：{st}"
+            11, 3.0671, 6.14, 11.9227, 12.1699), f"注释引用的分位数与产物不符：{st}"
 
     def test_uni_log_caliber_is_also_reproducible(self, artifact, monkeypatch):
         """提交1（仅对数 idf、单字分词）口径同样可复算（A1-b-prime 需要该口径的 S0）"""

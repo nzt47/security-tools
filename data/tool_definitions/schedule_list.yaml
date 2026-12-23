@@ -1,0 +1,52 @@
+name: schedule_list
+category: schedule
+description: '列出计划任务（指令投递；只读）：可按 status（all/enabled/disabled）过滤、limit 1..200（默认 50）。返回 tasks/count/total/limit（prompt 给预览，全文用 schedule_view）。List scheduled agent-prompt tasks (read-only).'
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: '调用链（agent.tools.schedule_tools:schedule_list → agent.agent_prompt_tasks:list_agent_prompt_tasks）只读取本机运行期 JSON，不触碰外部系统。'
+plane: perceive
+effect: read
+risk: low
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: public
+sandbox_allowed: false
+enabled: false
+tags:
+- schedule
+- agent
+schema:
+  type: object
+  properties:
+    status:
+      type: string
+      description: 可选：all/enabled/disabled（默认 all）
+    limit:
+      type: integer
+      description: 返回条数（1..200，默认 50）
+  required: []
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+    task:
+      type: object
+    tasks:
+      type: array
+    count:
+      type: integer
+    total:
+      type: integer
+    limit:
+      type: integer
+  required:
+  - ok
+  additionalProperties: true
+examples: []

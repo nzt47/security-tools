@@ -240,6 +240,139 @@ def delete_agent_prompt_task(task_id):
     return {"ok": True, "deleted": deleted}
 
 
+def get_agent_prompt_task(task_id):
+    """按 id 取一条 agent_prompt 任务（公共视图；不存在返回 None）。"""
+    tid = str(task_id or "").strip()
+    if not tid:
+        return None
+    for t in _load().get("tasks", []):
+        if isinstance(t, dict) and str(t.get("id") or "") == tid:
+            return _public(t)
+    return None
+
+
+def _sync_replace_in_scheduler(entry: dict, *, schedule_changed: bool = False) -> bool:
+    """把编辑后的任务同步进运行中的调度器（保留 task_id；runner/prepare 用实例默认）。"""
+    try:
+        from agent.task_scheduler import get_scheduler
+        sched = get_scheduler()
+        if not getattr(sched, "running", False):
+            return False
+        _tid = str(entry.get("id") or "")
+        _old = sched.get_task(_tid)
+        _old_last_run = _old.get("last_run") if isinstance(_old, dict) else None
+        sched.remove_task(_tid)
+        sched.add_agent_prompt_task(
+            name=entry["name"], prompt=entry["prompt"],
+            interval_sec=entry.get("interval_sec"), cron=entry.get("cron"),
+            mode=entry.get("mode", "auto"), task_id=_tid,
+            enabled=bool(entry.get("enabled", True)),
+            agent=entry.get("agent", ""), line=entry.get("line", ""),
+            permission_mode=entry.get("permission_mode", ""),
+            timeout_sec=entry.get("timeout_sec", DEFAULT_TIMEOUT_SEC),
+            last_run=None if schedule_changed else _old_last_run)
+        # 同步 UI 覆盖文件：否则重启后旧覆盖会把刚编辑的启停/时刻改回去
+        try:
+            _name = entry["name"]
+            sched.set_task_enabled_by_name(_name, bool(entry.get("enabled", True)))
+            _cron = entry.get("cron")
+            if isinstance(_cron, dict):
+                sched.update_task_schedule(_name, int(_cron.get("hour", 0)), int(_cron.get("minute", 0)))
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+    except Exception as e:  # noqa: BLE001 同步失败不影响已保存的配置
+        logger.warning("[agent_prompt_tasks] 更新后同步调度器失败: %s", e)
+        return False
+
+
+def update_agent_prompt_task(task_id, **fields):
+    """修改一条 agent_prompt 任务（名称/提示词/排程/mode/agent/line/permission_mode/timeout_sec/enabled）。
+
+    与 create 同一套校验；排程可在 interval_sec 与 cron 之间切换（二者只能给一个）。
+    返回 {"ok": True, "task": ...} 或 {"ok": False, "error": ..., "code": ...}。
+    """
+    tid = str(task_id or "").strip()
+    if not tid:
+        return {"ok": False, "error": "task_id 不能为空", "code": "invalid_task_id"}
+    allowed = {"name", "prompt", "interval_sec", "cron", "mode", "agent",
+               "line", "permission_mode", "timeout_sec", "enabled"}
+    unknown = sorted(set(fields) - allowed)
+    if unknown:
+        return {"ok": False, "error": "不支持的字段: " + ", ".join(unknown),
+                "code": "invalid_field"}
+    if not fields:
+        return {"ok": False, "error": "没有要修改的字段", "code": "no_fields"}
+    data = _load()
+    tasks = data.get("tasks", [])
+    entry = next((t for t in tasks if isinstance(t, dict)
+                  and str(t.get("id") or "") == tid), None)
+    if entry is None:
+        return {"ok": False, "error": "任务不存在", "code": "task_not_found"}
+    new = dict(entry)
+    schedule_changed = False
+    try:
+        if "name" in fields:
+            name = _clean_text(fields["name"], MAX_NAME_LEN)
+            if not name:
+                raise ValueError("任务名称不能为空")
+            if any(isinstance(t, dict) and str(t.get("id") or "") != tid
+                   and str(t.get("name") or "") == name for t in tasks):
+                raise ValueError("任务名称已存在: " + name)
+            new["name"] = name
+        if "prompt" in fields:
+            prompt = _clean_text(fields["prompt"], MAX_PROMPT_LEN + 1)
+            if not prompt:
+                raise ValueError("prompt 不能为空")
+            if len(prompt) > MAX_PROMPT_LEN:
+                raise ValueError("prompt 超过 %d 字符上限" % MAX_PROMPT_LEN)
+            new["prompt"] = prompt
+        if "interval_sec" in fields and "cron" in fields:
+            raise ValueError("interval_sec 与 cron 只能给一个")
+        if "interval_sec" in fields:
+            iv, _c = _validate_schedule(fields["interval_sec"], None)
+            new.pop("cron", None)
+            new["interval_sec"] = iv
+            schedule_changed = True
+        elif "cron" in fields:
+            _i, cr = _validate_schedule(None, fields["cron"])
+            new.pop("interval_sec", None)
+            new["cron"] = cr
+            schedule_changed = True
+        if "mode" in fields:
+            mode = str(fields["mode"] or "").strip().lower()
+            if mode not in ALLOWED_MODES:
+                raise ValueError("mode 必须是 %s 之一" % "/".join(ALLOWED_MODES))
+            new["mode"] = mode
+        if "permission_mode" in fields:
+            perm = str(fields["permission_mode"] or "").strip().lower()
+            if perm not in ALLOWED_PERMS:
+                raise ValueError("permission_mode 必须是 %s 之一（空=按默认）"
+                                 % "/".join(x or "默认" for x in ALLOWED_PERMS))
+            new["permission_mode"] = perm
+        if "timeout_sec" in fields:
+            try:
+                _to = int(fields["timeout_sec"])
+            except (TypeError, ValueError):
+                raise ValueError("timeout_sec 必须是整数（秒）")
+            new["timeout_sec"] = max(MIN_TIMEOUT_SEC, min(_to, MAX_TIMEOUT_SEC))
+        if "agent" in fields:
+            new["agent"] = _clean_text(fields["agent"], 80)
+        if "line" in fields:
+            new["line"] = _clean_text(fields["line"], 80)
+        if "enabled" in fields:
+            new["enabled"] = bool(fields["enabled"])
+    except ValueError as e:
+        return {"ok": False, "error": str(e), "code": "invalid_field"}
+    tasks[tasks.index(entry)] = new
+    try:
+        _save(data)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": "保存失败: " + type(e).__name__}
+    _sync_replace_in_scheduler(new, schedule_changed=schedule_changed)
+    return {"ok": True, "task": _public(new)}
+
+
 def register_agent_prompt_tasks(scheduler, runner=None, prepare=None) -> int:
     """启动时把持久化的 agent_prompt 任务注册进调度器（含已停用的，便于 UI 启停）。"""
     count = 0
@@ -265,4 +398,5 @@ def register_agent_prompt_tasks(scheduler, runner=None, prepare=None) -> int:
 __all__ = [
     "AGENT_PROMPT_TASKS_FILE", "list_agent_prompt_tasks", "create_agent_prompt_task",
     "toggle_agent_prompt_task", "delete_agent_prompt_task", "register_agent_prompt_tasks",
+    "get_agent_prompt_task", "update_agent_prompt_task",
 ]

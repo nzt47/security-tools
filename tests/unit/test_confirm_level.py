@@ -345,7 +345,7 @@ class TestConsistencyWithPermissionLevel:
         # 【2026-12-22】110 → 111：skill_node_run
         # 【2026-12-23】111 → 113：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】tools 113 → 117：team_task_create/list/get/update
-        assert len(tools) == 117, len(tools)
+        assert len(tools) == 121, len(tools)
 
         mismatch = []
         for e in tools:
@@ -1126,7 +1126,7 @@ class TestNoYamlWritesNeeded:
         # 2026-12-22：+skill_node_run（默认停用仍进台账）
         # 2026-12-23：+working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】metas 113 → 117：team_task_create/list/get/update
-        assert len(metas) == 117, len(metas)
+        assert len(metas) == 121, len(metas)
         declared = {k: v.confirm_level for k, v in metas.items() if v.confirm_level}
         assert declared == {}, f"若要写进 YAML 就属于口径变更，必须同时更新本裁决：{declared}"
 

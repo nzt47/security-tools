@@ -1,0 +1,86 @@
+name: schedule_edit
+category: schedule
+description: '修改计划任务（指令投递；仅主会话）：task_id 必填；可改 enabled（暂停/恢复）、name、prompt、排程（interval_sec 或 hour/minute[/day_of_week]，改 cron 可只给要改的字段）、mode、agent、line、permission_mode、timeout_sec。至少给一个要改的字段。Edit a scheduled agent-prompt task.'
+deprecated: false
+version: 1.0.0
+location: remote
+location_reason: '调用链（agent.tools.schedule_tools:schedule_edit → agent.agent_prompt_tasks:update_agent_prompt_task → agent.task_scheduler）经调度器命中跨边界原语（任务调度器含 system_command 子进程执行）；location 事实判定器判 remote（保守侧）。本工具本身只在同进程读写 JSON 与调度器内存。'
+plane: act
+effect: write
+risk: low
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false
+enabled: false
+tags:
+- schedule
+- agent
+schema:
+  type: object
+  properties:
+    task_id:
+      type: string
+      description: 计划任务 id
+    enabled:
+      type: boolean
+      description: 暂停（false）/恢复（true）
+    name:
+      type: string
+      description: 新名称（≤80）
+    prompt:
+      type: string
+      description: 新指令（≤8000）
+    interval_sec:
+      type: integer
+      description: 改为间隔秒数（与 cron 互斥）
+    hour:
+      type: integer
+      description: 每天几点（0-23）；可单独改（沿用原 minute）
+    minute:
+      type: integer
+      description: 每分钟（0-59）
+    day_of_week:
+      type: integer
+      description: 每周几（0=周一..6=周日）
+    mode:
+      type: string
+      description: auto/plain/retrieval/full/full_stream
+    agent:
+      type: string
+      description: 投递会话绑定的分身名
+    line:
+      type: string
+      description: 投递会话绑定的主线 id
+    permission_mode:
+      type: string
+      description: read_only/workspace/auto/full
+    timeout_sec:
+      type: integer
+      description: 单次回合上限秒数（30..7200）
+  required:
+  - task_id
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+    task:
+      type: object
+    tasks:
+      type: array
+    count:
+      type: integer
+    total:
+      type: integer
+    limit:
+      type: integer
+  required:
+  - ok
+  additionalProperties: true
+examples: []

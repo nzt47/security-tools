@@ -1,0 +1,84 @@
+name: schedule_create
+category: schedule
+description: '创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）到点新建会话并执行；排程二选一：interval_sec（每隔 N 秒）或 hour+minute（每日；可选 day_of_week 0=周一..6=周日）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.'
+deprecated: false
+version: 1.0.0
+location: remote
+location_reason: '调用链（agent.tools.schedule_tools:schedule_create → agent.agent_prompt_tasks:create_agent_prompt_task → agent.task_scheduler）经调度器命中跨边界原语（任务调度器含 system_command 子进程执行）；location 事实判定器判 remote（保守侧）。本工具本身只在同进程读写 JSON 与调度器内存。'
+plane: act
+effect: write
+risk: low
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false
+enabled: false
+tags:
+- schedule
+- agent
+schema:
+  type: object
+  properties:
+    name:
+      type: string
+      description: 任务名称（必填，≤80 字符）
+    prompt:
+      type: string
+      description: 到点投递到新会话的指令（必填，≤8000 字符）
+    interval_sec:
+      type: integer
+      description: 每隔多少秒执行一次（1..2592000）；与 hour/minute 二选一
+    hour:
+      type: integer
+      description: 每天几点（0-23）；需与 minute 同时提供
+    minute:
+      type: integer
+      description: 每小时的分钟（0-59）
+    day_of_week:
+      type: integer
+      description: 可选：每周几（0=周一..6=周日）；缺省=每天
+    mode:
+      type: string
+      description: 可选：auto/plain/retrieval/full/full_stream（默认 auto）
+    agent:
+      type: string
+      description: 可选：投递会话绑定的分身名（缺省=母体）
+    line:
+      type: string
+      description: 可选：投递会话绑定的主线 id（缺省=全局）
+    permission_mode:
+      type: string
+      description: 可选：read_only/workspace/auto/full（缺省按默认）
+    timeout_sec:
+      type: integer
+      description: 可选：单次回合上限秒数（30..7200，默认 900）
+    enabled:
+      type: boolean
+      description: 可选：创建后是否启用（默认 true）
+  required:
+  - name
+  - prompt
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+    task:
+      type: object
+    tasks:
+      type: array
+    count:
+      type: integer
+    total:
+      type: integer
+    limit:
+      type: integer
+  required:
+  - ok
+  additionalProperties: true
+examples: []

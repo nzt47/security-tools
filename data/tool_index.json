@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-23T19:11:18",
-  "tool_count": 116,
+  "generated_at": "2026-12-23T22:46:36",
+  "tool_count": 120,
   "categories": [
     "async",
     "code",
@@ -1072,6 +1072,60 @@
       ]
     },
     {
+      "name": "schedule_create",
+      "category": "schedule",
+      "description": "创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）到点新建会话并执行；排程二选一：interval_sec（每隔 N 秒）或 hour+minute（每日；可选 day_of_week 0=周一..6=周日）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "name",
+        "prompt",
+        "interval_sec",
+        "hour",
+        "minute",
+        "day_of_week",
+        "mode",
+        "agent",
+        "line",
+        "permission_mode",
+        "timeout_sec",
+        "enabled"
+      ]
+    },
+    {
+      "name": "schedule_edit",
+      "category": "schedule",
+      "description": "修改计划任务（指令投递；仅主会话）：task_id 必填；可改 enabled（暂停/恢复）、name、prompt、排程（interval_sec 或 hour/minute[/day_of_week]，改 cron 可只给要改的字段）、mode、agent、line、permission_mode、timeout_sec。至少给一个要改的字段。Edit a scheduled agent-prompt task.",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "task_id",
+        "enabled",
+        "name",
+        "prompt",
+        "interval_sec",
+        "hour",
+        "minute",
+        "day_of_week",
+        "mode",
+        "agent",
+        "line",
+        "permission_mode",
+        "timeout_sec"
+      ]
+    },
+    {
+      "name": "schedule_list",
+      "category": "schedule",
+      "description": "列出计划任务（指令投递；只读）：可按 status（all/enabled/disabled）过滤、limit 1..200（默认 50）。返回 tasks/count/total/limit（prompt 给预览，全文用 schedule_view）。List scheduled agent-prompt tasks (read-only).",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "status",
+        "limit"
+      ]
+    },
+    {
       "name": "schedule_task",
       "category": "schedule",
       "description": "创建定时任务，按指定间隔或 cron 表达式周期性触发。必须提供 interval_minutes 或 cron_expr 之一（或两者）。cron 为 5 字段格式：分 时 日 月 周。支持暂停/恢复/取消管理",
@@ -1083,6 +1137,16 @@
         "cron_expr",
         "action",
         "params"
+      ]
+    },
+    {
+      "name": "schedule_view",
+      "category": "schedule",
+      "description": "查看单条计划任务（只读）：task_id 必填；返回完整 prompt、排程、enabled、mode 等配置与运行时状态（last_run/last_result/running，若已注册进调度器）。View one scheduled agent-prompt task (read-only).",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "task_id"
       ]
     },
     {

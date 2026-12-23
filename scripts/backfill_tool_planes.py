@@ -234,6 +234,12 @@ PLANE_MAP: dict[str, tuple[str, str, str, list[str]]] = {
     "team_task_list": ("resident", "read", "low", ["team", "task", "board"]),
     "team_task_get": ("resident", "read", "low", ["team", "task", "board"]),
     "team_task_update": ("resident", "write", "low", ["team", "task", "board"]),
+
+    # ── schedule_tools.py（4，2026-12-23 B2 计划任务模型工具）──────
+    "schedule_create": ("act", "write", "low", ["schedule", "agent"]),
+    "schedule_edit": ("act", "write", "low", ["schedule", "agent"]),
+    "schedule_list": ("perceive", "read", "low", ["schedule"]),
+    "schedule_view": ("perceive", "read", "low", ["schedule"]),
 }
 
 #: 需要 `internal: true` 的工具：保留注册（供内部按名调用），但不进模型可见集。
@@ -346,4 +352,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
