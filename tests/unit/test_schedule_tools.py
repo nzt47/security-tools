@@ -180,9 +180,11 @@ class TestDeclarations:
             assert doc["plane"] == plane and doc["effect"] == effect
             assert doc["permission_level"] == perm
 
-    def test_registered_and_routed(self):
-        from agent import tools as T
+    def test_routed_and_handlers(self):
+        # 【不易】不断言全局 _registry 的成员关系：全量单进程跑时别的用例会重置注册表，
+        #   import 期注册过的模块不会二次执行 ⇒ 顺序相关的假红（CI 51367673158 实测）。
+        #   注册/清单口径由 test_tool_definitions_yaml + sync 门禁覆盖；这里只看路由分类与可调用函数。
         for name in ST.TOOL_NAMES:
-            assert name in T._registry
+            assert callable(getattr(ST, name, None)), name
         from agent.tool_router import TOOL_CATEGORIES
         assert set(ST.TOOL_NAMES) <= set(TOOL_CATEGORIES["schedule"]["tools"])
