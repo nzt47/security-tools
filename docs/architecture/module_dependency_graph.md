@@ -147,6 +147,7 @@ flowchart LR
         agent_response_workflows["agent.response_workflows"]:::crosslayer
         agent_safe_paths["agent.safe_paths"]:::crosslayer
         agent_safety_guard["agent.safety_guard"]
+        agent_schedule_rrule["agent.schedule_rrule"]
         agent_scheduling["agent.scheduling"]:::crosslayer
         agent_search_aggregator["agent.search_aggregator"]:::crosslayer
         agent_search_performance_monitor["agent.search_performance_monitor"]
@@ -904,6 +905,7 @@ flowchart LR
     agent_ab_testing --> agent_logging_utils
     agent_ab_testing -.-> agent_utils_bucketing
     agent_ab_testing -.-> agent_utils_singleton_manager
+    agent_agent_prompt_tasks --> agent_schedule_rrule
     agent_agent_prompt_tasks --> agent_task_scheduler
     agent_agent_prompt_tasks --> agent_task_scheduler
     agent_agent_prompt_tasks --> agent_task_scheduler
@@ -3125,11 +3127,13 @@ flowchart LR
     agent_task_scheduler --> agent_llm_idle_gate
     agent_task_scheduler -.-> agent_maintenance_zero_token_jobs
     agent_task_scheduler --> agent_weekly_report_generator
+    agent_task_scheduler --> agent_schedule_rrule
     agent_task_scheduler -.-> agent_extensions_channel_bridge
     agent_task_scheduler --> agent_llm_idle_gate
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
+    agent_task_scheduler --> agent_schedule_rrule
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
@@ -3522,9 +3526,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 892
-- 模块节点数: 767
-- 依赖边数: 2613
+- 扫描文件数: 893
+- 模块节点数: 768
+- 依赖边数: 2616
 - 跨层调用数: 1668
 - 违规调用数: 0
 - 动态 import 数: 1
