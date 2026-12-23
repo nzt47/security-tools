@@ -234,6 +234,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             # 【2026-11-27 E4-1】脚本编排：一次 run 内程序化调工具/派子代理
             # （默认关 CP_ORCH_SCRIPT_ENABLED=0；YAML 与默认表必须逐字一致）
             "run_orchestration_script",
+            # 【2026-12-23 A1】共享任务板模型工具（默认停用观察；启用后由主会话调用）
+            "team_task_create", "team_task_list", "team_task_get", "team_task_update",
         ],
     },
     "schedule": {

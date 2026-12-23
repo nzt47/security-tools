@@ -1192,6 +1192,8 @@ class LifecycleManager:
         from agent.tools.collab_tools import register_all as reg_collab
         # E5-2 会话级工作目录/依赖信息（只读；YAML 默认停用）
         from agent.tools.workspace_env_tools import register_all as reg_workspace_env
+        # A1 共享任务板模型工具（只在主会话；YAML 默认停用，开观察后由操作者启用）
+        from agent.tools.team_task_tools import register_all as reg_team_task
         # 过程蒸馏工具（知识库 → 可复现步骤 → workflow/skill 固化）
         # 失败仅记日志，不影响其余内置工具注册（守主链路稳定）
         try:
@@ -1236,6 +1238,7 @@ class LifecycleManager:
         reg_skill_node(self)
         reg_collab(self)
         reg_workspace_env(self)
+        reg_team_task(self)
         reg_ui_guard(self)
         reg_terminal(self)
         reg_docx(self)

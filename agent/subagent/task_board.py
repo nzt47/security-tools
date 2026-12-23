@@ -30,10 +30,11 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import uuid
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import MISSING, asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from agent.jsonl_history import (
     append_jsonl, count_jsonl_lines, read_jsonl_all, read_jsonl_tail,
@@ -75,7 +76,7 @@ ATTENTION_STATUSES = ("pending", "running", "failed")
 
 #: Team 任务板的人工动作（**都不改 status**，只改 owner/租约/version/已处理标记）
 #: ack = 标记已处理（failed 一次性清出「待介入」视图；成绩仍归执行结果）
-BOARD_ACTIONS = ("claim", "release", "handoff", "ack")
+BOARD_ACTIONS = ("claim", "release", "handoff", "ack", "complete", "reopen")
 
 #: 认领租约（秒）：过期后允许他人接手（防"认领后失踪"卡死任务）
 DEFAULT_LEASE_SECONDS = 1800
@@ -154,10 +155,16 @@ class TaskRecord:
     lease_until: str = ""
     #: 该任务被认领/交接的次数（乐观锁版本；每次动作 +1）
     version: int = 0
-    #: 最近一次动作（claim / release / handoff / ack；普通事件为空）
+    #: 最近一次动作（claim / release / handoff / ack / complete / reopen；普通事件为空）
     board_action: str = ""
     #: 交接备注 / 动作原因
     note: str = ""
+    #: 任务详情（手动任务用；委派派生行为空）
+    detail: str = ""
+    #: 依赖任务 id 列表（claim 前要求全部 done；模型工具创建的手动任务可用）
+    depends_on: List[str] = field(default_factory=list)
+    #: 写范围提示（相对工作区路径/目录前缀；仅提示，不做锁）
+    write_scopes: List[str] = field(default_factory=list)
     # ── 人工「标记已处理」（只作用于「待介入」视图，**不改 status**）──
     #: 标记时间（ISO8601；空 = 未标记）。下一次真实执行会写新行把它清掉
     handled_at: str = ""
@@ -177,9 +184,18 @@ class TaskRecord:
         读取永远 fail-soft：老行缺字段不该让整条看板读不出来。字段类型不做强制
         转换（原样回显），只有 'round' / 'fan_out_index' 这类整型做最小归一化。
         """
-        data = {f: row.get(f, fld.default) for f, fld in cls.__dataclass_fields__.items()}
+        data = {}
+        for f, fld in cls.__dataclass_fields__.items():
+            if f in row:
+                data[f] = row.get(f)
+            elif fld.default_factory is not MISSING:
+                data[f] = fld.default_factory()
+            else:
+                data[f] = fld.default
         data["round"] = _round_value(data.get("round"))
         data["fan_out_index"] = _int_or_none(data.get("fan_out_index"))
+        data["depends_on"] = _strings(data.get("depends_on"))
+        data["write_scopes"] = _strings(data.get("write_scopes"))
         return cls(**data)
 
 
@@ -495,6 +511,54 @@ class TaskBoard:
         return self._act("claim", task_id, owner=owner, note=note,
                          lease_seconds=lease_seconds, force=force)
 
+    def complete(self, task_id: str, *, owner: str = "", note: str = "") -> dict:
+        """标记任务完成（append-only update；不改历史行）"""
+        return self._act("complete", task_id, owner=owner, note=note)
+
+    def reopen(self, task_id: str, *, owner: str = "", note: str = "") -> dict:
+        """重开任务（pending、清 owner/租约/已处理标记）"""
+        return self._act("reopen", task_id, owner=owner, note=note)
+
+    def create_task(self, *, title: str, detail: str = "", depends_on: Any = None,
+                    write_scopes: Any = None, owner: str = "", actor: str = "",
+                    source: str = "agent_tool") -> dict:
+        """模型工具创建手动任务（append-only create；不覆盖委派派生任务）。
+
+        - title ≤120 / detail ≤4000；depends_on 必须是板上已有 task_id；
+        - write_scopes 只接受相对工作区路径（拒绝绝对路径与 ..）；
+        - 新任务 status=pending，task_id 形如 manual-<12hex>，source=agent_tool。
+        """
+        t = _text(title).strip()
+        if not t:
+            raise BoardError("title 不能为空", code="invalid_title")
+        if len(t) > 120:
+            raise BoardError("title 过长（≤120 字符）", code="invalid_title")
+        d = _text(detail).strip()
+        if len(d) > 4000:
+            raise BoardError("detail 过长（≤4000 字符）", code="invalid_detail")
+        deps = _strings(depends_on)
+        if len(deps) > 20:
+            raise BoardError("depends_on 最多 20 项", code="invalid_depends_on")
+        scopes = _validate_write_scopes(write_scopes)
+        with self._board_lock:
+            existing = {_text(r.get("task_id")) for r in self._fold_all()[0]}
+            for dep in deps:
+                if dep not in existing:
+                    raise BoardError("依赖任务不存在：%s" % dep, code="dependency_not_found")
+            tid = "manual-" + uuid.uuid4().hex[:12]
+            now = _now_iso()
+            rec = TaskRecord(
+                task_id=tid, board_op="create", status="pending",
+                round=1, goal=t[:GOAL_MAX_CHARS], detail=d,
+                owner=_text(owner).strip(), note="", version=0,
+                source=_text(source).strip() or "agent_tool",
+                subagent=_text(actor).strip(), created_at=now, updated_at=now,
+                depends_on=deps, write_scopes=scopes,
+            ).to_dict()
+            if not self.record(rec, board_op="create"):
+                raise BoardError("看板写入失败（审计/磁盘）", code="board_write_failed")
+            return rec
+
     def release(self, task_id: str, *, owner: str = "", note: str = "") -> dict:
         """释放认领（owner 为空 = 不校验持有者；非空且不匹配 ⇒ BoardConflict）"""
         return self._act("release", task_id, owner=owner, note=note)
@@ -536,6 +600,12 @@ class TaskBoard:
             latest = self.latest(tid)
             if latest is None:
                 raise BoardNotFound("看板上没有这个任务：%s" % tid)
+            if action == "claim":
+                for dep in _strings(latest.get("depends_on")):
+                    dep_row = self.latest(dep)
+                    if dep_row is None or _text(dep_row.get("status")) != "done":
+                        raise BoardError("任务依赖未完成或不存在：%s" % dep,
+                                         code="dependency_not_done")
             current = _text(latest.get("owner")).strip()
             active = _lease_active(latest.get("lease_until"))
             if current and who and current != who and active and not force:
@@ -558,6 +628,18 @@ class TaskBoard:
                 rec["owner"] = ""
                 rec["claimed_at"] = ""
                 rec["lease_until"] = ""
+            elif action == "complete":
+                rec["status"] = "done"
+                rec["owner"] = _text(who).strip() or _text(current).strip()
+                rec["lease_until"] = ""
+            elif action == "reopen":
+                rec["status"] = "pending"
+                rec["owner"] = ""
+                rec["claimed_at"] = ""
+                rec["lease_until"] = ""
+                rec["handled_at"] = ""
+                rec["handled_by"] = ""
+                rec["handled_note"] = ""
             else:
                 rec["owner"] = (to if action == "handoff" else who)
                 rec["claimed_at"] = now
@@ -691,6 +773,47 @@ def _text(value: Any) -> str:
     if value is None:
         return ""
     return str(value)
+
+
+def _strings(value: Any) -> List[str]:
+    """任意值 → 去重后的非空字符串列表（最多 50 项；None/异常形态 ⇒ []）"""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        items = [value]
+    elif isinstance(value, (list, tuple, set)):
+        items = list(value)
+    else:
+        return []
+    out: List[str] = []
+    seen = set()
+    for item in items:
+        s = _text(item).strip()
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
+        if len(out) >= 50:
+            break
+    return out
+
+
+def _validate_write_scopes(value: Any) -> List[str]:
+    """校验写范围提示：只接受相对工作区路径/目录前缀，拒绝绝对路径与 .."""
+    scopes = _strings(value)
+    clean: List[str] = []
+    for raw in scopes:
+        s = raw.replace("\\", "/")
+        if len(s) > 200:
+            raise BoardError("write_scopes 单项过长（≤200 字符）", code="invalid_write_scope")
+        if s.startswith("/") or (len(s) > 1 and s[1] == ":") or os.path.isabs(raw):
+            raise BoardError("write_scopes 只接受相对工作区路径：%s" % raw,
+                             code="invalid_write_scope")
+        parts = [p for p in s.split("/") if p]
+        if not parts or any(p == ".." for p in parts):
+            raise BoardError("write_scopes 不允许 .. 或空路径：%s" % raw,
+                             code="invalid_write_scope")
+        clean.append("/".join(parts))
+    return clean[:50]
 
 
 def _now_iso() -> str:

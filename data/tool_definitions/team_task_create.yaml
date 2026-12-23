@@ -1,0 +1,73 @@
+name: team_task_create
+category: async
+description: 在共享任务板上创建手动任务（append-only；仅主会话）：title（≤120）、detail（≤4000）、可选 depends_on（已存在
+  task_id，claim 前需全部 done）、write_scopes（相对工作区路径提示）、owner。返回新 task_id（manual-<12hex>）。Create
+  a manual task on the shared team task board.
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: 调用链（agent.tools.team_task_tools:team_task_create → agent.subagent.task_board:TaskBoard）只访问本机追加式任务看板文件，不触碰外部系统。
+plane: resident
+effect: write
+risk: low
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false
+enabled: false
+tags:
+- team
+- task
+- board
+schema:
+  type: object
+  properties:
+    title:
+      type: string
+      description: 任务标题（必填，≤120 字符）
+    detail:
+      type: string
+      description: 任务详情（可选，≤4000 字符）
+    depends_on:
+      type: array
+      items:
+        type: string
+      description: 依赖的已存在任务 id 列表（claim 前需全部 done）
+    write_scopes:
+      type: array
+      items:
+        type: string
+      description: 写范围提示（相对工作区路径/目录前缀，仅提示）
+    owner:
+      type: string
+      description: 可选：初始认领者
+  required:
+  - title
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+    task:
+      type: object
+    tasks:
+      type: array
+    count:
+      type: integer
+    total:
+      type: integer
+    counts:
+      type: object
+    expected_version:
+      type: integer
+    current_version:
+      type: integer
+  required:
+  - ok
+  additionalProperties: true
+examples: []

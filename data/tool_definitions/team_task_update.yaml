@@ -1,0 +1,83 @@
+name: team_task_update
+category: async
+description: 更新共享任务板任务（append-only；仅主会话）：action=claim/release/handoff/ack/complete/reopen；可带
+  owner/to/note/expected_version（版本不符返回 stale_revision）；claim 要求依赖任务全部 done。Update
+  a shared team task (append-only, optimistic lock).
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: 调用链（agent.tools.team_task_tools:team_task_update → agent.subagent.task_board:TaskBoard）只访问本机追加式任务看板文件，不触碰外部系统。
+plane: resident
+effect: write
+risk: low
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false
+enabled: false
+tags:
+- team
+- task
+- board
+schema:
+  type: object
+  properties:
+    task_id:
+      type: string
+      description: 任务 id
+    action:
+      type: string
+      enum:
+      - claim
+      - release
+      - handoff
+      - ack
+      - complete
+      - reopen
+      description: 看板动作
+    owner:
+      type: string
+      description: 认领者/动作执行者（缺省=当前会话）
+    to:
+      type: string
+      description: handoff 目标
+    note:
+      type: string
+      description: 备注/原因
+    expected_version:
+      type: integer
+      description: 可选：乐观锁期望版本
+    lease_seconds:
+      type: integer
+      description: 认领/交接租约秒数（默认 1800）
+  required:
+  - task_id
+  - action
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+    task:
+      type: object
+    tasks:
+      type: array
+    count:
+      type: integer
+    total:
+      type: integer
+    counts:
+      type: object
+    expected_version:
+      type: integer
+    current_version:
+      type: integer
+  required:
+  - ok
+  additionalProperties: true
+examples: []

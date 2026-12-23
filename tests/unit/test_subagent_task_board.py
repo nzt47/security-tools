@@ -201,6 +201,8 @@ class TestG2NoSubagentWritePath:
             "agent/subagent/lifecycle.py",
             "agent/subagent/container.py",
             "agent/server_routes/routes_subagent.py",
+            # 【2026-12-23 A1】主会话可用的共享任务板模型工具（不含子代理默认工具集）
+            "agent/tools/team_task_tools.py",
         }
         assert importers == allowed, (
             f"task_board 写 API 的导入方偏离母体侧白名单: {sorted(importers)}")

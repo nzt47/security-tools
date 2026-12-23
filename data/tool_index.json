@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-23T18:41:52",
-  "tool_count": 112,
+  "generated_at": "2026-12-23T19:11:18",
+  "tool_count": 116,
   "categories": [
     "async",
     "code",
@@ -113,6 +113,59 @@
         "tool_name",
         "params",
         "timeout"
+      ]
+    },
+    {
+      "name": "team_task_create",
+      "category": "async",
+      "description": "在共享任务板上创建手动任务（append-only；仅主会话）：title（≤120）、detail（≤4000）、可选 depends_on（已存在 task_id，claim 前需全部 done）、write_scopes（相对工作区路径提示）、owner。返回新 task_id（manual-<12hex>）。Create a manual task on the shared team task board.",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "title",
+        "detail",
+        "depends_on",
+        "write_scopes",
+        "owner"
+      ]
+    },
+    {
+      "name": "team_task_get",
+      "category": "async",
+      "description": "读取共享任务板单个任务的当前态（只读）：task_id 必填；返回 status/owner/version/depends_on/write_scopes/detail 等。Get one shared team task (read-only).",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "task_id"
+      ]
+    },
+    {
+      "name": "team_task_list",
+      "category": "async",
+      "description": "列出共享任务板当前任务（全量折叠读；只读）：可按 status 过滤、按 owner 或 unowned 过滤，limit 1..200（默认 50）。返回 tasks/count/total/counts。List shared team tasks (read-only).",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "status",
+        "owner",
+        "unowned",
+        "limit"
+      ]
+    },
+    {
+      "name": "team_task_update",
+      "category": "async",
+      "description": "更新共享任务板任务（append-only；仅主会话）：action=claim/release/handoff/ack/complete/reopen；可带 owner/to/note/expected_version（版本不符返回 stale_revision）；claim 要求依赖任务全部 done。Update a shared team task (append-only, optimistic lock).",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "task_id",
+        "action",
+        "owner",
+        "to",
+        "note",
+        "expected_version",
+        "lease_seconds"
       ]
     },
     {

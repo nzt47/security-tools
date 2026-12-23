@@ -1,0 +1,64 @@
+name: team_task_list
+category: async
+description: 列出共享任务板当前任务（全量折叠读；只读）：可按 status 过滤、按 owner 或 unowned 过滤，limit 1..200（默认
+  50）。返回 tasks/count/total/counts。List shared team tasks (read-only).
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: 调用链（agent.tools.team_task_tools:team_task_list → agent.subagent.task_board:TaskBoard）只访问本机追加式任务看板文件，不触碰外部系统。
+plane: resident
+effect: read
+risk: low
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: public
+sandbox_allowed: false
+enabled: false
+tags:
+- team
+- task
+- board
+schema:
+  type: object
+  properties:
+    status:
+      type: string
+      description: 可选：pending/running/done/failed/superseded
+    owner:
+      type: string
+      description: 可选：按 owner 精确过滤
+    unowned:
+      type: boolean
+      description: 可选：只返回未认领（true）或已认领（false）
+    limit:
+      type: integer
+      description: 返回条数（1..200，默认 50）
+  required: []
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+    task:
+      type: object
+    tasks:
+      type: array
+    count:
+      type: integer
+    total:
+      type: integer
+    counts:
+      type: object
+    expected_version:
+      type: integer
+    current_version:
+      type: integer
+  required:
+  - ok
+  additionalProperties: true
+examples: []
