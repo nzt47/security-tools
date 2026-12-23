@@ -2941,6 +2941,15 @@ if __name__ == "__main__":
         loaded = scheduler.load_from_json()
         if loaded:
             print(f"✅ 已加载 {loaded} 个预设定时任务")
+        # B1（2026-12-23）：计划任务「指令投递」（agent_prompt）—— 到点新建会话并跑一轮。
+        # 持久化在 data/agent_prompt_tasks.json；执行器由 plugins/chat.py 注入（agent 层不反向 import plugins）。
+        try:
+            from plugins.chat import register_agent_prompt_scheduler as _reg_prompt_tasks
+            _prompt_n = _reg_prompt_tasks(scheduler)
+            if _prompt_n:
+                print(f"✅ 已加载 {_prompt_n} 个智能体指令计划任务")
+        except Exception as _pe:  # noqa: BLE001 加载失败不阻断主流程
+            print(f"⚠️ 智能体指令计划任务加载失败（不阻断主流程）: {_pe}")
         # 为调度器注入心跳函数和 Yunshu 引用
         scheduler._heartbeat_func = perform_heartbeat_check
         scheduler._yunshu_ref = _Yunshu

@@ -136,9 +136,13 @@ class TestEntryBinding:
         """源级守卫：入口漏挂 = 四档全落回全局线（真机只表现为"选了没生效"）。"""
         import inspect
         from plugins import chat as C
-        src = inspect.getsource(C.api_chat_stream)
+        # 【B0 2026-12-23】会话回合入口抽成模块级 workbench_turn_stream，路由只是 yield from；
+        # 守卫跟着移到真正挂/复位上下文的地方（api_chat_stream 仍须委托给它，防又长出第二条链）。
+        src = inspect.getsource(C.workbench_turn_stream)
         assert "bind_session_line" in src, "工作台入口必须在开流前挂会话主线"
         assert "reset_session_line" in src, "工作台入口必须在 finally 复位（否则串线）"
+        assert "workbench_turn_stream(" in inspect.getsource(C.api_chat_stream), \
+            "api_chat_stream 必须委托 workbench_turn_stream（不要两条会话链路）"
 
 
 class TestWorkbenchPromptNote:

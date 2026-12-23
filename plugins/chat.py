@@ -3914,6 +3914,357 @@ def _goal_reply_response(session_id: str, question: str, reply: str):
     return resp
 
 
+def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", plan_prefix=None):
+    # -*- coding: utf-8 -*-
+    """可复用的一轮工作台会话（B0 会话回合入口；SSE 事件生成器）
+
+    【为什么单独成函数】HTTP 入口 `/api/chat/stream` 与后台计划任务（agent_prompt，见
+    `agent/agent_prompt_tasks.py`）必须跑**同一条**会话链路：会话装配 → LLM/工具循环 →
+    消息落盘 → 计划/目标/换会话收尾。此前这些收尾逻辑都写在 route 的 `gen()` 闭包里，
+    后台调用方无法复用；抽到这里后 route 只是 `yield from workbench_turn_stream(...)`。
+    权限档位 / 目标会话 / 会话主线等 request 级 ContextVar 仍在本函数内绑定并 finally 复位。
+    """
+    try:
+        from app_server import logger as _turn_log
+    except Exception:  # noqa: BLE001 取不到宿主 logger 时退回模块 logger
+        _turn_log = _log
+
+    # 【2026-11-20】LLM 禁用时段：在开流前直接回一条 error + done，
+    # 避免把整个对话链路（含 LLM 调用）跑起来后才在 SDK 层抛错。
+    try:
+        from agent.llm_idle_gate import blocked_state as _llm_blocked_state
+        _idle_gate_state = _llm_blocked_state()
+    except Exception:  # noqa: BLE001 闸门自身异常不得击穿流式入口（fail-open）
+        _idle_gate_state = None
+    if _idle_gate_state:
+        yield _sse_event({"type": "error", "message": _idle_gate_state["message"]})
+        yield _sse_event({"type": "done"})
+        return
+
+    # 累积流式 chunk 文本，流结束时落盘为 assistant 消息（会话持久化；
+    # 客户端中途断开时 finally 仍会保存已生成的部分回复）。
+    # 同时累积 thinking 步骤（思考过程 / 工具调用）：随同一条 assistant 消息落盘，
+    # 使**刷新页面 / 切换会话后仍能恢复内联显示**。
+    acc_parts = []
+    acc_real_parts = []
+    acc_steps = []
+    completed = False
+    # 权限档位（contextvar）：在生成器所在执行上下文里设置，工具闸门即时可见。
+    _perm_token = None
+    if raw_perm:
+        try:
+            from agent.tool_gate import set_permission_mode as _set_perm
+            _perm_token = _set_perm(raw_perm)
+        except Exception as _pe:  # noqa: BLE001 档位设置失败 ⇒ 回落默认，不阻断对话
+            _turn_log.debug("[workbench][SSE] 设置权限档位失败（按默认 auto）: %s", _pe)
+    # E1-2c：本轮 id（goal_round 幂等去重；同一流重发不会重复计数）
+    _turn_id = uuid.uuid4().hex
+    # 目标工具（E1-2b）：把本次请求绑定到会话，工具据此定位"当前会话"
+    _goal_session_token = None
+    try:
+        from agent.context.goal import bind_session as _bind_goal_session
+        _goal_session_token = _bind_goal_session(session_id)
+    except Exception as _gbe:  # noqa: BLE001 绑定失败不阻断对话（工具会回 ok=False）
+        _turn_log.debug("[workbench][SSE] 目标会话绑定失败: %s", _gbe)
+    # 计划模式命令的即时状态（如 /plan approve）：先让卡片更新，再跑本轮。
+    if plan_prefix:
+        yield _sse_event({"type": "plan", "plan": plan_prefix})
+    # ── 会话级主线：与 Orchestrator.chat() 同一口径（口径 §33 / §43）──────────
+    _line_token = None
+    try:
+        from agent.lines import bind_session_line as _bind_line
+        from app_server import _session_mgr as _sm_line
+        _line_token = _bind_line(session_id, _sm_line)
+    except Exception as _le:  # noqa: BLE001 绑不上就跟随全局，不阻断对话
+        _turn_log.debug("[workbench][SSE] 会话主线绑定失败（跟随全局）: %s", _le)
+    # ── 2026-12-19 L3 换会话接线：本轮收尾持久化要在 done 之前做 ──
+    _turn_finalized = False
+
+    def _finalize_turn_effects(_was_completed):
+        nonlocal _turn_finalized
+        if _turn_finalized:
+            return
+        _turn_finalized = True
+        if session_id and (acc_parts or acc_steps):
+            try:
+                from app_server import _session_mgr as _sm_persist
+                _sm_persist.add_message(
+                    session_id, "assistant", "".join(acc_parts),
+                    steps=finalized_steps(acc_steps),
+                )
+            except Exception as _e2:
+                _turn_log.warning("[workbench][SSE] 回复落盘失败: %s", _e2)
+            if _was_completed and "".join(acc_parts):
+                _persist_turn_side_effects(
+                    session_id, question, "".join(acc_parts), acc_steps,
+                    write_memory=(mode != "full"),
+                    memory_answer="".join(acc_real_parts),
+                    write_turn_state=(mode != "full"))
+        if session_id and _was_completed:
+            try:
+                from agent.context import session_title as _session_title
+                _session_title.maybe_schedule(session_id)
+            except Exception as _tle:  # noqa: BLE001 标题是旁路
+                _turn_log.debug("[workbench][SSE] 会话标题排入失败: %s", _tle)
+    try:
+        for _evt in _workbench_real_stream(question, session_id, mode):
+            _payload = _evt[len("data:"):].strip() if _evt.startswith("data:") else ""
+            if _payload:
+                try:
+                    _obj = json.loads(_payload)
+                    if isinstance(_obj, dict) and _obj.get("type") == "chunk":
+                        acc_parts.append(str(_obj.get("text") or ""))
+                        if not _obj.get("synthetic"):
+                            acc_real_parts.append(str(_obj.get("text") or ""))
+                    elif isinstance(_obj, dict) and _obj.get("type") == "thinking":
+                        merge_thinking_step(acc_steps, _obj)
+                    if isinstance(_obj, dict) and _obj.get("type") == "done":
+                        # 【顺序不能反】前端收到 done 即 break；plan 事件必须**先**发。
+                        _plan_state = _record_plan_turn(
+                            session_id, "".join(acc_real_parts))
+                        if _plan_state:
+                            yield _sse_event({"type": "plan", "plan": _plan_state})
+                        # E1-2c：目标轮次 + driver 事件（仍在 done 之前）
+                        _goal_state = _record_goal_turn(session_id, _turn_id)
+                        if _goal_state:
+                            yield _sse_event({"type": "goal", "goal": _goal_state})
+                        # 【2026-12-19 L3 换会话】收尾持久化（完成后才判 l3）→ 发 rollover 事件
+                        completed = True
+                        _finalize_turn_effects(True)
+                        _rollover_payload = None
+                        try:
+                            from agent.context import rollover as _rollover_mod
+                            _mem_obj = None
+                            try:
+                                _app_mod = _app_server_or_none()
+                                _ys_obj = getattr(_app_mod, "_Yunshu", None) if _app_mod else None
+                                _mem_obj = getattr(_ys_obj, "_memory", None)
+                            except Exception:
+                                _mem_obj = None
+                            _ltf = getattr(_mem_obj, "last_compression_trigger", None)
+                            _tdetail = _ltf() if callable(_ltf) else {}
+                            _ro = _rollover_mod.maybe_auto_rollover(session_id, _tdetail)
+                            if _ro and _ro.get("ok"):
+                                _new_sess = _ro.get("session") or {}
+                                _rollover_payload = {
+                                    "from_session_id": _ro.get("from_session_id") or session_id,
+                                    "to_session_id": _ro.get("to_session_id") or "",
+                                    "title": _new_sess.get("title") or "",
+                                    "handoff_version": _ro.get("handoff_version"),
+                                    "deduped": bool(_ro.get("deduped")),
+                                }
+                        except Exception as _roe:  # noqa: BLE001 换会话失败绝不影响本轮回复
+                            _turn_log.warning("[workbench][SSE] L3 换会话失败（不影响回复）: %s", _roe)
+                        if _rollover_payload and _rollover_payload.get("to_session_id"):
+                            yield _sse_event({"type": "rollover", "rollover": _rollover_payload})
+                except Exception:
+                    pass
+            yield _evt
+        completed = True
+    except GeneratorExit:
+        # 客户端提前断开 / 后台调用方超时关闭
+        _turn_log.info("[workbench][SSE] 客户端断开，终止生成")
+    except Exception as _e:
+        # 【P0-B 2026-10-12】异常分支**必须显式收尾**：补发 error 与 done。
+        _turn_log.error("[workbench][SSE] 生成器异常: %s", _e, exc_info=True)
+        try:
+            yield _sse_event({"type": "error",
+                              "message": f"生成过程中断：{type(_e).__name__}: {_e}"})
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            yield _sse_event({"type": "done"})
+        except Exception:  # noqa: BLE001
+            pass
+    finally:
+        _finalize_turn_effects(completed)
+        if _perm_token is not None:
+            try:
+                from agent.tool_gate import reset_permission_mode as _reset_perm
+                _reset_perm(_perm_token)
+            except Exception:  # noqa: BLE001
+                pass
+        if _goal_session_token is not None:
+            try:
+                from agent.context.goal import reset_session as _reset_goal_session
+                _reset_goal_session(_goal_session_token)
+            except Exception:  # noqa: BLE001
+                pass
+        if _line_token is not None:
+            try:
+                from agent.lines import reset_session_line as _reset_line
+                _reset_line(_line_token)
+            except Exception:  # noqa: BLE001 复位失败不影响响应
+                pass
+
+
+def run_workbench_turn(question, session_id="", mode="auto", raw_perm="", max_seconds=None, title=""):
+    """同步执行一轮工作台会话（B0）：消费工作台回合事件并返回结构化结果。
+
+    HTTP 流式入口与后台调用方（agent_prompt 计划任务）共用 `workbench_turn_stream` 这一份
+    回合实现：这里只做"把事件流消费完 + 汇总 answer/错误/换会话目标"，不另起 chat 链。
+    `max_seconds` 到期后主动关闭生成器（finally 仍会把已生成部分落盘）。
+    """
+    mod = _app_server_or_none()
+    mgr = getattr(mod, "_session_mgr", None) if mod is not None else None
+    if not session_id:
+        if mgr is None or not callable(getattr(mgr, "create_session", None)):
+            return {"ok": False, "session_id": "", "answer": "",
+                    "error": "session_manager_unavailable", "done": False}
+        try:
+            info = mgr.create_session(title=(title or question or "新会话")[:28])
+            session_id = str((info or {}).get("id") or "")
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "session_id": "", "answer": "",
+                    "error": "session_create_failed:" + type(e).__name__, "done": False}
+        if not session_id:
+            return {"ok": False, "session_id": "", "answer": "",
+                    "error": "session_create_failed:empty", "done": False}
+    # 摘要等读侧取「当前会话」：本轮期间必须指向本会话；结束后尽力恢复（不劫持人机界面指针）
+    _prev_current = None
+    try:
+        if mgr is not None:
+            if callable(getattr(mgr, "get_current_id", None)):
+                _prev_current = mgr.get_current_id()
+            mgr.set_current(session_id)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from agent.llm_monitor import set_session_context as _set_sess_ctx
+        _set_sess_ctx(session_id)
+    except Exception:  # noqa: BLE001
+        pass
+    parts = []
+    steps = []
+    error = ""
+    done = False
+    rollover_to = ""
+    deadline = (time.monotonic() + float(max_seconds)) if max_seconds else None
+    gen = None
+    try:
+        gen = workbench_turn_stream(question, session_id, mode=mode, raw_perm=raw_perm)
+        for evt in gen:
+            payload = evt[len("data:"):].strip() if isinstance(evt, str) and evt.startswith("data:") else ""
+            if payload:
+                try:
+                    obj = json.loads(payload)
+                except Exception:  # noqa: BLE001
+                    obj = None
+                if isinstance(obj, dict):
+                    _tp = obj.get("type")
+                    if _tp == "chunk":
+                        parts.append(str(obj.get("text") or ""))
+                    elif _tp == "thinking":
+                        merge_thinking_step(steps, obj)
+                    elif _tp == "error":
+                        error = str(obj.get("message") or error or "stream_error")
+                    elif _tp == "done":
+                        done = True
+                    elif _tp == "rollover":
+                        rollover_to = str((obj.get("rollover") or {}).get("to_session_id") or "")
+            if deadline is not None and time.monotonic() > deadline:
+                error = error or "turn_timeout"
+                break
+    except Exception as e:  # noqa: BLE001
+        error = error or ("turn_exception:" + type(e).__name__)
+    finally:
+        if gen is not None:
+            try:
+                gen.close()
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            from agent.llm_monitor import clear_session_context as _clear_sess_ctx
+            _clear_sess_ctx()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if mgr is not None and _prev_current and _prev_current != session_id:
+                mgr.set_current(_prev_current)
+        except Exception:  # noqa: BLE001
+            pass
+    return {
+        "ok": bool(done and not error),
+        "session_id": session_id,
+        "answer": "".join(parts),
+        "error": error,
+        "done": done,
+        "steps": finalized_steps(steps),
+        "rollover_to": rollover_to,
+    }
+
+
+def prepare_agent_prompt_session(task):
+    """为 agent_prompt 计划任务新建一次投递会话（B1）；失败抛异常由调度器记 failed。"""
+    from app_server import _session_mgr as _sm
+    task = task if isinstance(task, dict) else {}
+    name = str(task.get("name") or "计划任务").strip() or "计划任务"
+    kw = {}
+    if str(task.get("agent") or "").strip():
+        kw["agent"] = str(task["agent"]).strip()
+    if str(task.get("line") or "").strip():
+        kw["line"] = str(task["line"]).strip()
+    _prev = None
+    try:
+        if callable(getattr(_sm, "get_current_id", None)):
+            _prev = _sm.get_current_id()
+    except Exception:  # noqa: BLE001
+        _prev = None
+    info = _sm.create_session(title=("计划任务·" + name)[:40], **kw)
+    sid = str((info or {}).get("id") or "")
+    try:
+        # create_session 会把全局当前会话指向新会话；后台投递不劫持人机界面指针
+        if _prev and sid and _prev != sid:
+            _sm.set_current(_prev)
+    except Exception:  # noqa: BLE001
+        pass
+    if sid:
+        try:
+            _sm.update_session_metadata(
+                sid, source="scheduled",
+                scheduled_task_id=str(task.get("task_id") or ""),
+                scheduled_task_name=name)
+        except Exception:  # noqa: BLE001 标记失败不影响投递
+            pass
+    return sid
+
+
+def run_agent_prompt_task(task, session_id):
+    """执行一条 agent_prompt 任务的会话回合（在调度器工作线程里调用）。"""
+    task = task if isinstance(task, dict) else {}
+    prompt = str(task.get("prompt") or "")
+    mode = str(task.get("mode") or "auto").strip().lower()
+    if mode not in CHAT_STREAM_MODES:
+        mode = "auto"
+    try:
+        timeout_sec = int(task.get("timeout_sec") or 900)
+    except (TypeError, ValueError):
+        timeout_sec = 900
+    timeout_sec = max(30, min(timeout_sec, 7200))
+    perm = str(task.get("permission_mode") or "").strip().lower()
+    if perm not in ("read_only", "workspace", "auto", "full"):
+        perm = ""
+    res = run_workbench_turn(
+        prompt, session_id=session_id, mode=mode, raw_perm=perm,
+        max_seconds=timeout_sec, title=str(task.get("name") or ""),
+    )
+    if res.get("ok"):
+        return {"ok": True, "session_id": res.get("session_id") or session_id,
+                "answer": res.get("answer") or "",
+                "rollover_to": res.get("rollover_to") or ""}
+    return {"ok": False, "session_id": res.get("session_id") or session_id,
+            "answer": res.get("answer") or "",
+            "error": res.get("error") or "turn_failed"}
+
+
+def register_agent_prompt_scheduler(scheduler):
+    """把持久化的 agent_prompt 计划任务注册进 TaskScheduler（B1；app_server 启动时调用）。"""
+    from agent.agent_prompt_tasks import register_agent_prompt_tasks
+    return register_agent_prompt_tasks(
+        scheduler, runner=run_agent_prompt_task,
+        prepare=prepare_agent_prompt_session)
+
+
 @bp.route("/api/chat/stream", methods=["POST"])
 @_require_token
 def api_chat_stream():
@@ -4081,193 +4432,9 @@ def api_chat_stream():
         return _goal_reply_response(session_id, question, _greply)
 
     def gen():
-        # 【2026-11-20】LLM 禁用时段：在开流前直接回一条 error + done，
-        # 避免把整个对话链路（含 LLM 调用）跑起来后才在 SDK 层抛错。
-        try:
-            from agent.llm_idle_gate import blocked_state as _llm_blocked_state
-            _idle_gate_state = _llm_blocked_state()
-        except Exception:  # noqa: BLE001 闸门自身异常不得击穿流式入口（fail-open）
-            _idle_gate_state = None
-        if _idle_gate_state:
-            yield _sse_event({"type": "error", "message": _idle_gate_state["message"]})
-            yield _sse_event({"type": "done"})
-            return
-
-        # 累积流式 chunk 文本，流结束时落盘为 assistant 消息（会话持久化；
-        # 客户端中途断开时 finally 仍会保存已生成的部分回复）。
-        # 同时累积 thinking 步骤（思考过程 / 工具调用）：随同一条 assistant 消息落盘，
-        # 使**刷新页面 / 切换会话后仍能恢复内联显示**（否则用户看到的是
-        # "思考与工具先出现、刷新或切会话后就没了"）。
-        acc_parts: list = []
-        #: 只累积**模型真实产出**（兜底文案带 synthetic 标记，见审计 P1-1）
-        acc_real_parts: list = []
-        acc_steps: list = []
-        #: 流是否**正常收尾**（区别于客户端中途断开）。只有正常收尾才写长期记忆，
-        #: 见下方 finally 里的说明。
-        completed = False
-        # 权限档位（contextvar）：在生成器所在执行上下文里设置，工具闸门即时可见。
-        _perm_token = None
-        if raw_perm:
-            try:
-                from agent.tool_gate import set_permission_mode as _set_perm
-                _perm_token = _set_perm(raw_perm)
-            except Exception as _pe:  # noqa: BLE001 档位设置失败 ⇒ 回落默认，不阻断对话
-                logger.debug("[workbench][SSE] 设置权限档位失败（按默认 auto）: %s", _pe)
-        # E1-2c：本轮 id（goal_round 幂等去重；同一流重发不会重复计数）
-        # 【不易】必须用 uuid 而不是 time_ns：Windows 的 time_ns 粒度可粗到毫秒级，
-        # 两次相邻对话可能拿到同一个值 ⇒ 第二轮的 record_round 被误判为"重复"而不计数。
-        _turn_id = uuid.uuid4().hex
-        # 目标工具（E1-2b）：把本次请求绑定到会话，`goal` 工具据此定位"当前会话"
-        # （并发两个会话时不会互相覆盖；与权限档位 contextvar 同一因）。
-        _goal_session_token = None
-        try:
-            from agent.context.goal import bind_session as _bind_goal_session
-            _goal_session_token = _bind_goal_session(session_id)
-        except Exception as _gbe:  # noqa: BLE001 绑定失败不阻断对话（工具会回 ok=False）
-            logger.debug("[workbench][SSE] 目标会话绑定失败: %s", _gbe)
-        # 计划模式命令的即时状态（如 /plan approve）：先让卡片更新，再跑本轮。
-        if _plan_prefix:
-            yield _sse_event({"type": "plan", "plan": _plan_prefix})
-        # ── 会话级主线：与 Orchestrator.chat() 同一口径（口径 §33 / §43）──────────
-        # 【为什么必须挂在**入口**】主线在四处被读（prompt 片段 / 工具装配 / 记忆 topics /
-        #   窗口默认），它们都读同一个 ContextVar。入口不挂 ⇒ 工作台四档
-        #   （plain / retrieval / full_stream / auto）全部落回全局激活指针，
-        #   用户看到「主线：recon」而实际按 engineering 装配（2026-12-13 实测）。
-        #   与 _perm_token / _goal_session_token 同位置、同复位纪律。
-        _line_token = None
-        try:
-            from agent.lines import bind_session_line as _bind_line
-            from app_server import _session_mgr as _sm_line
-            _line_token = _bind_line(session_id, _sm_line)
-        except Exception as _le:  # noqa: BLE001 绑不上就跟随全局，不阻断对话
-            logger.debug("[workbench][SSE] 会话主线绑定失败（跟随全局）: %s", _le)
-        # ── 2026-12-19 L3 换会话接线：本轮收尾持久化要在 done 之前做 ──
-        # 原实现把持久化放在 finally（done 之后）⇒ 前端收到 done 就 break，rollover 事件
-        # 永远发不出去。这里把「落盘 + 记忆 + 标题」收成一个可重入的收尾函数：done 分支先调用
-        # 它（completed=True），finally 再调一次是 no-op（客户端断开/异常时仍按原语义收尾）。
-        _turn_finalized = False
-
-        def _finalize_turn_effects(_was_completed: bool) -> None:
-            nonlocal _turn_finalized
-            if _turn_finalized:
-                return
-            _turn_finalized = True
-            if session_id and (acc_parts or acc_steps):
-                try:
-                    from app_server import _session_mgr as _sm_persist
-                    _sm_persist.add_message(
-                        session_id, "assistant", "".join(acc_parts),
-                        steps=finalized_steps(acc_steps),
-                    )
-                except Exception as _e2:
-                    logger.warning("[workbench][SSE] 回复落盘失败: %s", _e2)
-                if _was_completed and "".join(acc_parts):
-                    _persist_turn_side_effects(
-                        session_id, question, "".join(acc_parts), acc_steps,
-                        write_memory=(mode != "full"),
-                        memory_answer="".join(acc_real_parts),
-                        write_turn_state=(mode != "full"))
-            if session_id and _was_completed:
-                try:
-                    from agent.context import session_title as _session_title
-                    _session_title.maybe_schedule(session_id)
-                except Exception as _tle:  # noqa: BLE001 标题是旁路
-                    logger.debug("[workbench][SSE] 会话标题排入失败: %s", _tle)
-        try:
-            for _evt in _workbench_real_stream(question, session_id, mode):
-                _payload = _evt[len("data:"):].strip() if _evt.startswith("data:") else ""
-                if _payload:
-                    try:
-                        _obj = json.loads(_payload)
-                        if isinstance(_obj, dict) and _obj.get("type") == "chunk":
-                            acc_parts.append(str(_obj.get("text") or ""))
-                            if not _obj.get("synthetic"):
-                                acc_real_parts.append(str(_obj.get("text") or ""))
-                        elif isinstance(_obj, dict) and _obj.get("type") == "thinking":
-                            merge_thinking_step(acc_steps, _obj)
-                        if isinstance(_obj, dict) and _obj.get("type") == "done":
-                            # 【顺序不能反】前端收到 done 即 break；plan 事件必须**先**发。
-                            # 计划模式下本轮回复 = 一个计划版本，收尾时入卡待批准。
-                            _plan_state = _record_plan_turn(
-                                session_id, "".join(acc_real_parts))
-                            if _plan_state:
-                                yield _sse_event({"type": "plan", "plan": _plan_state})
-                            # E1-2c：目标轮次 + driver 事件（仍在 done 之前）
-                            _goal_state = _record_goal_turn(session_id, _turn_id)
-                            if _goal_state:
-                                yield _sse_event({"type": "goal", "goal": _goal_state})
-                            # 【2026-12-19 L3 换会话】收尾持久化（完成后才判 l3）→ 发 rollover 事件
-                            # （必须先于 done：前端收到 done 即 break）。任何失败只记日志。
-                            completed = True
-                            _finalize_turn_effects(True)
-                            _rollover_payload = None
-                            try:
-                                from agent.context import rollover as _rollover_mod
-                                _mem_obj = None
-                                try:
-                                    _app_mod = _app_server_or_none()
-                                    _ys_obj = getattr(_app_mod, "_Yunshu", None) if _app_mod else None
-                                    _mem_obj = getattr(_ys_obj, "_memory", None)
-                                except Exception:
-                                    _mem_obj = None
-                                _ltf = getattr(_mem_obj, "last_compression_trigger", None)
-                                _tdetail = _ltf() if callable(_ltf) else {}
-                                _ro = _rollover_mod.maybe_auto_rollover(session_id, _tdetail)
-                                if _ro and _ro.get("ok"):
-                                    _new_sess = _ro.get("session") or {}
-                                    _rollover_payload = {
-                                        "from_session_id": _ro.get("from_session_id") or session_id,
-                                        "to_session_id": _ro.get("to_session_id") or "",
-                                        "title": _new_sess.get("title") or "",
-                                        "handoff_version": _ro.get("handoff_version"),
-                                        "deduped": bool(_ro.get("deduped")),
-                                    }
-                            except Exception as _roe:  # noqa: BLE001 换会话失败绝不影响本轮回复
-                                logger.warning("[workbench][SSE] L3 换会话失败（不影响回复）: %s", _roe)
-                            if _rollover_payload and _rollover_payload.get("to_session_id"):
-                                yield _sse_event({"type": "rollover", "rollover": _rollover_payload})
-                    except Exception:
-                        pass
-                yield _evt
-            completed = True
-        except GeneratorExit:
-            # 客户端提前断开（前端点"停止生成"或关闭标签页）
-            logger.info("[workbench][SSE] 客户端断开，终止生成")
-        except Exception as _e:
-            # 【P0-B 2026-10-12】异常分支**必须显式收尾**：原实现只 logger.error 就结束流
-            #   —— 既不补发 done 也不发 error，而前端把 EOF 当"正常结束"，于是用户看到的是
-            #   "答到一半没了、不报错、也不继续"。这里补发 error（正文标红写原因）与 done
-            #   （让前端知道流已收尾，不再把 EOF 误当正常完成）。
-            logger.error("[workbench][SSE] 生成器异常: %s", _e, exc_info=True)
-            try:
-                yield _sse({"type": "error",
-                            "message": f"生成过程中断：{type(_e).__name__}: {_e}"})
-            except Exception:  # noqa: BLE001 客户端已断开时补发失败不算二次错误
-                pass
-            try:
-                yield _sse({"type": "done"})
-            except Exception:  # noqa: BLE001
-                pass
-        finally:
-            _finalize_turn_effects(completed)
-            if _perm_token is not None:
-                try:
-                    from agent.tool_gate import reset_permission_mode as _reset_perm
-                    _reset_perm(_perm_token)
-                except Exception:  # noqa: BLE001
-                    pass
-            if _goal_session_token is not None:
-                try:
-                    from agent.context.goal import reset_session as _reset_goal_session
-                    _reset_goal_session(_goal_session_token)
-                except Exception:  # noqa: BLE001
-                    pass
-            if _line_token is not None:
-                try:
-                    from agent.lines import reset_session_line as _reset_line
-                    _reset_line(_line_token)
-                except Exception:  # noqa: BLE001 复位失败不影响响应
-                    pass
+        # 【B0】会话回合入口已抽成模块级 workbench_turn_stream（与后台 agent_prompt 计划任务共用）。
+        yield from workbench_turn_stream(
+            question, session_id, mode=mode, raw_perm=raw_perm, plan_prefix=_plan_prefix)
 
     resp = Response(stream_with_context(gen()), mimetype="text/event-stream")
     # SSE 关键响应头；after_request 会再补 no-store，对 SSE 无碍

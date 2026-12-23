@@ -1,0 +1,285 @@
+# -*- coding: utf-8 -*-
+"""B1：计划任务「指令投递」（agent_prompt）+ B0 会话回合入口 测试（2026-12-23）"""
+import json
+import sys
+import time
+import types
+
+import pytest
+
+
+@pytest.fixture
+def prompt_file(tmp_path, monkeypatch):
+    from agent import agent_prompt_tasks as m
+    f = tmp_path / "agent_prompt_tasks.json"
+    monkeypatch.setattr(m, "AGENT_PROMPT_TASKS_FILE", f)
+    return f
+
+
+@pytest.fixture
+def sched(tmp_path, monkeypatch):
+    import agent.task_scheduler as ts
+    s = ts.TaskScheduler()
+    s.running = True
+    monkeypatch.setattr(ts, "TASK_HISTORY_FILE", tmp_path / "task_history.jsonl")
+    monkeypatch.setattr(ts, "OVERRIDES_FILE", tmp_path / "scheduler_overrides.json")
+    monkeypatch.setattr(ts, "get_scheduler", lambda *a, **k: s)
+    return s
+
+
+class TestPersistence:
+    def test_create_cron_and_list(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import create_agent_prompt_task, list_agent_prompt_tasks
+        r = create_agent_prompt_task(
+            name="每日巡检", prompt="检查一遍服务健康并汇总",
+            cron={"hour": 8, "minute": 30})
+        assert r["ok"] is True, r
+        t = r["task"]
+        assert t["cron"]["hour"] == 8 and t["cron"]["minute"] == 30
+        assert t["mode"] == "auto" and t["enabled"] is True
+        rows = list_agent_prompt_tasks()["tasks"]
+        assert [x["name"] for x in rows] == ["每日巡检"]
+        # 已同步注册到运行中的调度器
+        hit = [x for x in sched.tasks if x["name"] == "每日巡检"]
+        assert hit and hit[0]["type"] == "agent_prompt"
+
+    def test_create_interval_toggle_delete(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import (create_agent_prompt_task,
+                                             delete_agent_prompt_task, list_agent_prompt_tasks,
+                                             toggle_agent_prompt_task)
+        r = create_agent_prompt_task(name="间隔任务", prompt="跑一轮检查", interval_sec=120)
+        assert r["ok"] is True
+        tid = r["task"]["id"]
+        assert toggle_agent_prompt_task(tid, False)["ok"] is True
+        assert list_agent_prompt_tasks()["tasks"][0]["enabled"] is False
+        assert sched.get_task(tid)["enabled"] is False
+        assert delete_agent_prompt_task(tid)["deleted"] is True
+        assert list_agent_prompt_tasks()["tasks"] == []
+        assert sched.get_task(tid) is None
+        assert delete_agent_prompt_task("nope")["deleted"] is False
+
+    @pytest.mark.parametrize("kwargs,needle", [
+        ({"name": "", "prompt": "x", "interval_sec": 60}, "名称"),
+        ({"name": "a", "prompt": "  ", "interval_sec": 60}, "prompt"),
+        ({"name": "a", "prompt": "x"}, "interval_sec"),
+        ({"name": "a", "prompt": "x", "interval_sec": 60, "cron": {"hour": 1, "minute": 0}}, "只能给一个"),
+        ({"name": "a", "prompt": "x", "cron": {"hour": 25, "minute": 0}}, "hour"),
+        ({"name": "a", "prompt": "x", "interval_sec": 0}, "interval_sec"),
+        ({"name": "a", "prompt": "x", "interval_sec": 60, "mode": "bogus"}, "mode"),
+    ])
+    def test_validation(self, prompt_file, sched, kwargs, needle):
+        from agent.agent_prompt_tasks import create_agent_prompt_task
+        r = create_agent_prompt_task(**kwargs)
+        assert r["ok"] is False and needle in r["error"], r
+
+    def test_duplicate_name_rejected(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import create_agent_prompt_task
+        assert create_agent_prompt_task(name="同名", prompt="a", interval_sec=60)["ok"] is True
+        r = create_agent_prompt_task(name="同名", prompt="b", interval_sec=60)
+        assert r["ok"] is False and "已存在" in r["error"]
+
+    def test_register_persisted_tasks_including_disabled(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import (create_agent_prompt_task,
+                                             register_agent_prompt_tasks)
+        import agent.task_scheduler as ts
+        create_agent_prompt_task(name="停用的", prompt="a", interval_sec=60, enabled=False)
+        create_agent_prompt_task(name="启用的", prompt="b", interval_sec=60)
+        s2 = ts.TaskScheduler()
+        calls = []
+        n = register_agent_prompt_tasks(
+            s2, runner=lambda t, sid: calls.append((t, sid)),
+            prepare=lambda t: "sess-prep")
+        assert n == 2
+        by_name = {t["name"]: t for t in s2.tasks}
+        assert by_name["停用的"]["enabled"] is False
+        assert by_name["启用的"]["enabled"] is True
+        assert by_name["启用的"]["runner"] is not None
+        assert by_name["启用的"]["prepare"] is not None
+
+
+class TestSchedulerAgentPrompt:
+    def test_should_run_cron_and_interval(self):
+        import agent.task_scheduler as ts
+        from datetime import datetime, timedelta
+        s = ts.TaskScheduler()
+        s.add_agent_prompt_task("cron 任务", "p", cron={"hour": 9, "minute": 5})
+        t = s.tasks[0]
+        now = datetime.now()
+        # 只在 9:05 且当天未跑过时到期
+        t["last_run"] = None
+        from unittest.mock import patch
+        class _FakeDT(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 23, 9, 5)
+        with patch.object(ts, "datetime", _FakeDT):
+            assert s._should_run(t) is True
+            t["last_run"] = datetime(2026, 12, 23, 9, 5)
+            assert s._should_run(t) is False
+        s.add_agent_prompt_task("间隔任务", "p", interval_sec=120)
+        t2 = s.tasks[1]
+        assert s._should_run(t2) is True
+        t2["last_run"] = datetime.now() - timedelta(seconds=30)
+        assert s._should_run(t2) is False
+        t2["last_run"] = datetime.now() - timedelta(seconds=121)
+        assert s._should_run(t2) is True
+
+    def test_run_task_dispatches_async_and_records_final(self, tmp_path, monkeypatch):
+        import agent.task_scheduler as ts
+        monkeypatch.setattr(ts, "TASK_HISTORY_FILE", tmp_path / "hist.jsonl")
+        s = ts.TaskScheduler()
+        seen = []
+        def runner(task, sid):
+            seen.append(sid)
+            return {"ok": True, "session_id": sid, "answer": "做完了"}
+        s.add_agent_prompt_task("异步投递", "去做点什么", interval_sec=60,
+                                prepare=lambda t: "sess-1", runner=runner)
+        task = s.tasks[0]
+        r = s.run_task(task)
+        assert r["status"] == "running" and r["session_id"] == "sess-1"
+        deadline = time.time() + 5
+        while task.get("_running") and time.time() < deadline:
+            time.sleep(0.02)
+        assert task.get("_running") is False
+        assert seen == ["sess-1"]
+        lines = [json.loads(x) for x in (tmp_path / "hist.jsonl").read_text(encoding="utf-8").splitlines()]
+        statuses = [x["status"] for x in lines]
+        assert statuses[0] == "running" and statuses[-1] == "success"
+        assert lines[-1]["session_id"] == "sess-1" and "做完了" in lines[-1]["output"]
+        assert task["last_result"]["status"] == "success"
+
+    def test_runner_not_wired_fails(self, tmp_path, monkeypatch):
+        import agent.task_scheduler as ts
+        monkeypatch.setattr(ts, "TASK_HISTORY_FILE", tmp_path / "hist.jsonl")
+        s = ts.TaskScheduler()
+        s.add_agent_prompt_task("没注入", "p", interval_sec=60)
+        r = s.run_task(s.tasks[0])
+        assert r["status"] == "failed" and "not_wired" in r["error"]
+
+    def test_llm_idle_gate_defers(self, tmp_path, monkeypatch):
+        import agent.task_scheduler as ts
+        import agent.llm_idle_gate as gate
+        monkeypatch.setattr(ts, "TASK_HISTORY_FILE", tmp_path / "hist.jsonl")
+        monkeypatch.setattr(gate, "should_defer_task", lambda *a, **k: True)
+        monkeypatch.setattr(gate, "seconds_until_blocked", lambda *a, **k: 60)
+        s = ts.TaskScheduler()
+        called = []
+        s.add_agent_prompt_task("顺延", "p", interval_sec=60,
+                                prepare=lambda t: called.append("prep") or "sess",
+                                runner=lambda t, sid: {"ok": True, "answer": "x"})
+        r = s.run_task(s.tasks[0])
+        assert r["status"] == "skipped" and "顺延" in r["error"]
+        assert called == []
+
+
+class TestRunWorkbenchTurn:
+    def test_wrapper_collects_answer(self, monkeypatch):
+        from plugins import chat as C
+        def fake_stream(question, session_id="", mode="plain", raw_perm="", plan_prefix=None):
+            yield C._sse_event({"type": "chunk", "text": "你好"})
+            yield C._sse_event({"type": "chunk", "text": "世界"})
+            yield C._sse_event({"type": "done"})
+        monkeypatch.setattr(C, "workbench_turn_stream", fake_stream)
+        mgr = types.SimpleNamespace(set_current=lambda sid: True)
+        fake = types.ModuleType("app_server")
+        fake._session_mgr = mgr
+        monkeypatch.setitem(sys.modules, "app_server", fake)
+        res = C.run_workbench_turn("打个招呼", session_id="s1")
+        assert res["ok"] is True and res["answer"] == "你好世界"
+        assert res["session_id"] == "s1"
+
+    def test_wrapper_reports_error_event(self, monkeypatch):
+        from plugins import chat as C
+        def fake_stream(question, session_id="", mode="plain", raw_perm="", plan_prefix=None):
+            yield C._sse_event({"type": "error", "message": "boom"})
+            yield C._sse_event({"type": "done"})
+        monkeypatch.setattr(C, "workbench_turn_stream", fake_stream)
+        mgr = types.SimpleNamespace(set_current=lambda sid: True)
+        fake = types.ModuleType("app_server")
+        fake._session_mgr = mgr
+        monkeypatch.setitem(sys.modules, "app_server", fake)
+        res = C.run_workbench_turn("x", session_id="s1")
+        assert res["ok"] is False and "boom" in res["error"]
+
+    def test_wrapper_creates_session_when_missing(self, monkeypatch):
+        from plugins import chat as C
+        def fake_stream(question, session_id="", mode="plain", raw_perm="", plan_prefix=None):
+            yield C._sse_event({"type": "done"})
+        monkeypatch.setattr(C, "workbench_turn_stream", fake_stream)
+        created = {}
+        def create_session(title=""):
+            created["title"] = title
+            return {"id": "sess-new"}
+        mgr = types.SimpleNamespace(set_current=lambda sid: True, create_session=create_session)
+        fake = types.ModuleType("app_server")
+        fake._session_mgr = mgr
+        monkeypatch.setitem(sys.modules, "app_server", fake)
+        res = C.run_workbench_turn("新会话的问题", title="t")
+        assert res["session_id"] == "sess-new" and created["title"]
+
+    def test_run_agent_prompt_task_maps_result(self, monkeypatch):
+        from plugins import chat as C
+        monkeypatch.setattr(C, "run_workbench_turn", lambda *a, **k: {
+            "ok": True, "session_id": "s9", "answer": "ok", "rollover_to": ""})
+        res = C.run_agent_prompt_task({"prompt": "p", "mode": "auto"}, "s9")
+        assert res["ok"] is True and res["session_id"] == "s9"
+
+    def test_prepare_session_marks_source(self, monkeypatch):
+        from plugins import chat as C
+        calls = {}
+        def update(sid, **kw):
+            calls["meta"] = (sid, kw)
+            return True
+        mgr = types.SimpleNamespace(
+            create_session=lambda title="", **kw: (calls.setdefault("create", (title, kw)) and {"id": "s5"}),
+            update_session_metadata=update)
+        fake = types.ModuleType("app_server")
+        fake._session_mgr = mgr
+        monkeypatch.setitem(sys.modules, "app_server", fake)
+        sid = C.prepare_agent_prompt_session({"name": "巡检", "task_id": "prompt_1"})
+        assert sid == "s5"
+        assert calls["meta"][1]["source"] == "scheduled"
+        assert calls["meta"][1]["scheduled_task_id"] == "prompt_1"
+
+
+class TestSchedulerApi:
+    def test_create_overview_delete_agent_prompt_via_api(self, prompt_file, sched, monkeypatch):
+        from flask import Flask
+        import plugins.mcp_scheduler as m
+        fake = types.ModuleType("app_server")
+        fake._safety_guard = types.SimpleNamespace(check=lambda x: {"level": "safe", "matches": []})
+        fake.require_token = lambda f: f
+        fake.log_request = lambda *a, **k: (lambda f: f)
+        monkeypatch.setitem(sys.modules, "app_server", fake)
+        app = Flask("sched_api_test")
+        app.register_blueprint(m.bp)
+        client = app.test_client()
+        r = client.post("/api/scheduler/create", json={
+            "type": "agent_prompt", "name": "API 巡检", "prompt": "检查健康",
+            "interval_sec": 300, "mode": "auto"})
+        assert r.status_code == 201, r.get_data(as_text=True)
+        body = r.get_json()
+        tid = body["task"]["id"]
+        ov = client.get("/api/scheduler/overview").get_json()
+        payload = ov.get("data") or ov
+        rows = [t for t in payload["tasks"] if t["name"] == "API 巡检"]
+        assert rows and rows[0]["type"] == "agent_prompt"
+        assert rows[0]["kind"] == "interval"
+        assert "300" in rows[0]["schedule_text"]
+        d = client.post("/api/scheduler/delete", json={"id": tid}).get_json()
+        d = d.get("data") or d
+        assert d.get("deleted") is True
+        assert sched.get_task(tid) is None
+
+    def test_create_agent_prompt_requires_prompt(self, prompt_file, sched, monkeypatch):
+        from flask import Flask
+        import plugins.mcp_scheduler as m
+        fake = types.ModuleType("app_server")
+        fake._safety_guard = types.SimpleNamespace(check=lambda x: {"level": "safe"})
+        fake.require_token = lambda f: f
+        fake.log_request = lambda *a, **k: (lambda f: f)
+        monkeypatch.setitem(sys.modules, "app_server", fake)
+        app = Flask("sched_api_test2")
+        app.register_blueprint(m.bp)
+        r = app.test_client().post("/api/scheduler/create", json={"type": "agent_prompt", "name": "x"})
+        assert r.status_code == 400

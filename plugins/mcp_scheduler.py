@@ -287,11 +287,47 @@ def api_scheduler_configure():
 @_require_token
 @_log_request()
 def api_scheduler_create():
-    """创建定时任务"""
+    """创建定时任务
+
+    type=system_command（默认，白名单命令）或 type=agent_prompt（B1 计划任务指令投递：
+    到点新建会话并执行 prompt；见 agent/agent_prompt_tasks.py）。
+    """
     from app_server import _safety_guard
     from agent.system_tools import create_scheduled_task
     data = request.get_json() or {}
-    name = data.get("name", "")
+    task_type = str(data.get("type") or "system_command").strip().lower()
+    name = str(data.get("name") or "").strip()
+    if task_type == "agent_prompt":
+        from agent.agent_prompt_tasks import create_agent_prompt_task
+        from plugins.chat import prepare_agent_prompt_session, run_agent_prompt_task
+        prompt = str(data.get("prompt") or "")
+        if not name or not prompt.strip():
+            return jsonify({"ok": False, "error": "缺少 name 或 prompt"}), 400
+        cron = data.get("cron") if isinstance(data.get("cron"), dict) else None
+        if cron is None and ("hour" in data or "minute" in data):
+            try:
+                cron = {"hour": int(data.get("hour")), "minute": int(data.get("minute"))}
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": "hour/minute 必须是整数"}), 400
+            if data.get("day_of_week") is not None:
+                try:
+                    cron["day_of_week"] = int(data.get("day_of_week"))
+                except (TypeError, ValueError):
+                    return jsonify({"ok": False, "error": "day_of_week 必须是 0-6 或 null"}), 400
+        result = create_agent_prompt_task(
+            name=name, prompt=prompt,
+            interval_sec=data.get("interval_sec"), cron=cron,
+            mode=str(data.get("mode") or "auto"),
+            enabled=data.get("enabled", True) is not False,
+            agent=str(data.get("agent") or ""),
+            line=str(data.get("line") or ""),
+            permission_mode=str(data.get("permission_mode") or ""),
+            timeout_sec=data.get("timeout_sec"),
+            runner=run_agent_prompt_task,
+            prepare=prepare_agent_prompt_session)
+        if not result.get("ok"):
+            return jsonify(result), 400
+        return jsonify(result), 201
     command = data.get("command", "")
     interval_sec = data.get("interval_sec", 60)
     notify_on_complete = data.get("notify_on_complete") is True

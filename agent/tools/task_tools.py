@@ -99,25 +99,36 @@ def create_scheduled_task(name, command, interval_sec=60, enabled=True, notify_o
 
 
 def delete_scheduled_task(task_id):
-    """删除定时任务"""
+    """删除定时任务（系统命令任务；找不到时回落 agent_prompt 指令任务，B1）"""
     data = _load_tasks()
     before = len(data["tasks"])
     data["tasks"] = [t for t in data["tasks"] if t["id"] != task_id]
+    deleted = before != len(data["tasks"])
     _save_tasks(data)
     _record_governed_write("delete_scheduled_task", data)
-    # 同步移除
+    if deleted:
+        # 同步移除
+        try:
+            from agent.task_scheduler import get_scheduler
+            scheduler = get_scheduler()
+            if scheduler.running:
+                scheduler.remove_task(task_id)
+        except Exception:
+            pass
+        return {"ok": True, "deleted": True}
+    # B1：agent_prompt 计划任务（data/agent_prompt_tasks.json）
     try:
-        from agent.task_scheduler import get_scheduler
-        scheduler = get_scheduler()
-        if scheduler.running:
-            scheduler.remove_task(task_id)
+        from agent.agent_prompt_tasks import delete_agent_prompt_task
+        result = delete_agent_prompt_task(task_id)
+        if result.get("deleted"):
+            return result
     except Exception:
         pass
-    return {"ok": True, "deleted": before > len(data["tasks"])}
+    return {"ok": True, "deleted": False}
 
 
 def toggle_scheduled_task(task_id, enabled):
-    """启用/禁用定时任务"""
+    """启用/禁用定时任务（系统命令任务；找不到时回落 agent_prompt 指令任务，B1）"""
     data = _load_tasks()
     for t in data["tasks"]:
         if t["id"] == task_id:
@@ -133,6 +144,13 @@ def toggle_scheduled_task(task_id, enabled):
             except Exception:
                 pass
             return {"ok": True}
+    try:
+        from agent.agent_prompt_tasks import toggle_agent_prompt_task
+        res = toggle_agent_prompt_task(task_id, enabled)
+        if res.get("ok"):
+            return res
+    except Exception:
+        pass
     return {"ok": False, "error": "任务不存在"}
 
 

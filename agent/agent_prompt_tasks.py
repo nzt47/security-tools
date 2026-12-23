@@ -1,0 +1,268 @@
+# -*- coding: utf-8 -*-
+"""计划任务「指令投递」（agent_prompt）持久化与校验（B1，2026-12-23）
+
+对标 DSH Schedule 的 `agent_prompt`：到点新建一个会话并把 prompt 投进去跑一轮。
+本模块只管**配置的存取与校验**（data/agent_prompt_tasks.json，运行期数据不入库）；
+真正执行由 app_server 注入的 runner/prepare 完成（在 plugins/chat.py：复用工作台会话回合入口
+workbench_turn_stream / run_workbench_turn）。这样 agent 层不反向 import plugins。
+"""
+import json
+import logging
+import os
+import time
+import uuid
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+#: 运行期数据文件（data/ 不入库）。测试用 monkeypatch 替换本常量。
+AGENT_PROMPT_TASKS_FILE = Path(__file__).resolve().parent.parent / "data" / "agent_prompt_tasks.json"
+
+MAX_NAME_LEN = 80
+MAX_PROMPT_LEN = 8000
+ALLOWED_MODES = ("auto", "plain", "retrieval", "full", "full_stream")
+ALLOWED_PERMS = ("", "read_only", "workspace", "auto", "full")
+DEFAULT_TIMEOUT_SEC = 900
+MIN_TIMEOUT_SEC = 30
+MAX_TIMEOUT_SEC = 7200
+MIN_INTERVAL_SEC = 1
+MAX_INTERVAL_SEC = 30 * 24 * 3600
+
+
+def _file() -> Path:
+    return Path(AGENT_PROMPT_TASKS_FILE)
+
+
+def _load() -> dict:
+    try:
+        with open(_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("tasks"), list):
+            return data
+    except FileNotFoundError:
+        pass
+    except Exception as e:  # noqa: BLE001 坏文件按空处理，不阻断创建（下一次写会覆盖）
+        logger.warning("[agent_prompt_tasks] 读取任务文件失败（按空处理）: %s", e)
+    return {"tasks": []}
+
+
+def _save(data: dict) -> None:
+    path = _file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def _clean_text(value, limit: int) -> str:
+    """去掉控制字符（保留换行/Tab）并限长。"""
+    text = str(value or "")
+    text = "".join(ch for ch in text if ch in ("\n", "\t") or ord(ch) >= 32)
+    return text.strip()[:limit]
+
+
+def _norm_cron(cron):
+    if not isinstance(cron, dict):
+        raise ValueError("cron 必须是 {hour, minute[, day_of_week]} 对象")
+    try:
+        hour = int(cron.get("hour"))
+        minute = int(cron.get("minute"))
+    except (TypeError, ValueError):
+        raise ValueError("cron 的 hour/minute 必须是整数")
+    if not (0 <= hour <= 23) or not (0 <= minute <= 59):
+        raise ValueError("cron 的 hour 需 0-23、minute 需 0-59")
+    out = {"hour": hour, "minute": minute, "day_of_week": None}
+    dow = cron.get("day_of_week")
+    if dow is not None:
+        try:
+            dow_i = int(dow)
+        except (TypeError, ValueError):
+            raise ValueError("cron 的 day_of_week 必须是 0-6 或 null")
+        if not (0 <= dow_i <= 6):
+            raise ValueError("cron 的 day_of_week 需 0-6")
+        out["day_of_week"] = dow_i
+    return out
+
+
+def _validate_schedule(interval_sec, cron):
+    """返回规范化后的 (interval_sec, cron)。两者只能给一个。"""
+    has_cron = cron is not None
+    has_interval = interval_sec is not None and str(interval_sec).strip() != ""
+    if has_cron and has_interval:
+        raise ValueError("interval_sec 与 cron 只能给一个")
+    if not has_cron and not has_interval:
+        raise ValueError("必须提供 interval_sec 或 cron")
+    if has_cron:
+        return None, _norm_cron(cron)
+    try:
+        sec = int(interval_sec)
+    except (TypeError, ValueError):
+        raise ValueError("interval_sec 必须是整数（秒）")
+    if sec < MIN_INTERVAL_SEC or sec > MAX_INTERVAL_SEC:
+        raise ValueError("interval_sec 需在 %d..%d 秒之间" % (MIN_INTERVAL_SEC, MAX_INTERVAL_SEC))
+    return sec, None
+
+
+def _public(entry: dict) -> dict:
+    return {k: v for k, v in entry.items() if not str(k).startswith("_")}
+
+
+def list_agent_prompt_tasks():
+    return {"tasks": [_public(t) for t in _load().get("tasks", []) if isinstance(t, dict)]}
+
+
+def _sync_add_to_scheduler(entry: dict, runner=None, prepare=None) -> bool:
+    try:
+        from agent.task_scheduler import get_scheduler
+        sched = get_scheduler()
+        if not getattr(sched, "running", False):
+            return False
+        sched.add_agent_prompt_task(
+            name=entry["name"], prompt=entry["prompt"],
+            interval_sec=entry.get("interval_sec"), cron=entry.get("cron"),
+            mode=entry.get("mode", "auto"), task_id=entry.get("id", ""),
+            enabled=bool(entry.get("enabled", True)),
+            agent=entry.get("agent", ""), line=entry.get("line", ""),
+            permission_mode=entry.get("permission_mode", ""),
+            timeout_sec=entry.get("timeout_sec", DEFAULT_TIMEOUT_SEC),
+            runner=runner, prepare=prepare)
+        return True
+    except Exception as e:  # noqa: BLE001 同步失败不影响已持久化的配置
+        logger.warning("[agent_prompt_tasks] 同步注册到调度器失败: %s", e)
+        return False
+
+
+def create_agent_prompt_task(name, prompt, *, interval_sec=None, cron=None,
+                             mode="auto", enabled=True, agent="", line="",
+                             permission_mode="", timeout_sec=None,
+                             runner=None, prepare=None):
+    """创建一条 agent_prompt 计划任务（到点新建会话并执行 prompt）。"""
+    try:
+        name = _clean_text(name, MAX_NAME_LEN)
+        if not name:
+            raise ValueError("任务名称不能为空")
+        prompt = _clean_text(prompt, MAX_PROMPT_LEN + 1)
+        if not prompt:
+            raise ValueError("prompt 不能为空")
+        if len(prompt) > MAX_PROMPT_LEN:
+            raise ValueError("prompt 超过 %d 字符上限" % MAX_PROMPT_LEN)
+        interval_sec, cron_norm = _validate_schedule(interval_sec, cron)
+        mode = str(mode or "auto").strip().lower()
+        if mode not in ALLOWED_MODES:
+            raise ValueError("mode 必须是 %s 之一" % "/".join(ALLOWED_MODES))
+        permission_mode = str(permission_mode or "").strip().lower()
+        if permission_mode not in ALLOWED_PERMS:
+            raise ValueError("permission_mode 必须是 %s 之一（空=按默认）" % "/".join(x or "默认" for x in ALLOWED_PERMS))
+        if timeout_sec is None or str(timeout_sec).strip() == "":
+            timeout_sec = DEFAULT_TIMEOUT_SEC
+        try:
+            timeout_sec = int(timeout_sec)
+        except (TypeError, ValueError):
+            raise ValueError("timeout_sec 必须是整数（秒）")
+        timeout_sec = max(MIN_TIMEOUT_SEC, min(timeout_sec, MAX_TIMEOUT_SEC))
+        agent = _clean_text(agent, 80)
+        line = _clean_text(line, 80)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+
+    data = _load()
+    tasks = data.setdefault("tasks", [])
+    if any(str(t.get("name") or "") == name for t in tasks if isinstance(t, dict)):
+        return {"ok": False, "error": "任务名称已存在: " + name}
+    try:
+        from agent.task_scheduler import get_scheduler
+        if get_scheduler().find_task_by_name(name) is not None:
+            return {"ok": False, "error": "任务名称与既有调度任务冲突: " + name}
+    except Exception:  # noqa: BLE001 调度器不可用不阻断创建
+        pass
+    entry = {
+        "id": "prompt_%d_%s" % (int(time.time() * 1000), uuid.uuid4().hex[:6]),
+        "name": name,
+        "prompt": prompt,
+        "mode": mode,
+        "agent": agent,
+        "line": line,
+        "permission_mode": permission_mode,
+        "timeout_sec": timeout_sec,
+        "enabled": bool(enabled),
+        "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    if cron_norm is not None:
+        entry["cron"] = cron_norm
+    else:
+        entry["interval_sec"] = interval_sec
+    tasks.append(entry)
+    try:
+        _save(data)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": "保存失败: " + type(e).__name__}
+    entry_copy = dict(entry)
+    _sync_add_to_scheduler(entry_copy, runner=runner, prepare=prepare)
+    return {"ok": True, "task": entry_copy}
+
+
+def toggle_agent_prompt_task(task_id, enabled):
+    data = _load()
+    for t in data.get("tasks", []):
+        if isinstance(t, dict) and str(t.get("id") or "") == str(task_id):
+            t["enabled"] = bool(enabled)
+            _save(data)
+            try:
+                from agent.task_scheduler import get_scheduler
+                sched = get_scheduler()
+                if getattr(sched, "running", False):
+                    # 用按名同步（同时写 scheduler_overrides.json），与 UI 的按名启停同一口径
+                    _name = str(t.get("name") or "")
+                    if not (_name and sched.set_task_enabled_by_name(_name, bool(enabled))):
+                        sched.set_task_enabled(str(task_id), bool(enabled))
+            except Exception:  # noqa: BLE001
+                pass
+            return {"ok": True, "id": str(task_id), "enabled": bool(enabled)}
+    return {"ok": False, "error": "任务不存在"}
+
+
+def delete_agent_prompt_task(task_id):
+    data = _load()
+    before = len(data.get("tasks", []))
+    data["tasks"] = [t for t in data.get("tasks", [])
+                     if not (isinstance(t, dict) and str(t.get("id") or "") == str(task_id))]
+    deleted = before != len(data["tasks"])
+    if deleted:
+        _save(data)
+        try:
+            from agent.task_scheduler import get_scheduler
+            sched = get_scheduler()
+            if getattr(sched, "running", False):
+                sched.remove_task(str(task_id))
+        except Exception:  # noqa: BLE001
+            pass
+    return {"ok": True, "deleted": deleted}
+
+
+def register_agent_prompt_tasks(scheduler, runner=None, prepare=None) -> int:
+    """启动时把持久化的 agent_prompt 任务注册进调度器（含已停用的，便于 UI 启停）。"""
+    count = 0
+    for t in _load().get("tasks", []):
+        if not isinstance(t, dict) or not t.get("name") or not t.get("prompt"):
+            continue
+        try:
+            scheduler.add_agent_prompt_task(
+                name=str(t.get("name")), prompt=str(t.get("prompt")),
+                interval_sec=t.get("interval_sec"), cron=t.get("cron"),
+                mode=str(t.get("mode") or "auto"), task_id=str(t.get("id") or ""),
+                enabled=bool(t.get("enabled", True)),
+                agent=str(t.get("agent") or ""), line=str(t.get("line") or ""),
+                permission_mode=str(t.get("permission_mode") or ""),
+                timeout_sec=t.get("timeout_sec") or DEFAULT_TIMEOUT_SEC,
+                runner=runner, prepare=prepare)
+            count += 1
+        except Exception as e:  # noqa: BLE001 单条坏配置不阻断其它任务加载
+            logger.warning("[agent_prompt_tasks] 注册任务失败（%s）: %s", t.get("name"), e)
+    return count
+
+
+__all__ = [
+    "AGENT_PROMPT_TASKS_FILE", "list_agent_prompt_tasks", "create_agent_prompt_task",
+    "toggle_agent_prompt_task", "delete_agent_prompt_task", "register_agent_prompt_tasks",
+]

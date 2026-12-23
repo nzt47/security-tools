@@ -291,6 +291,8 @@ class TaskScheduler:
         self._thread: Optional[threading.Thread] = None
         self._heartbeat_func: Optional[Callable] = None  # 由外部注入的心跳函数
         self._yunshu_ref = None  # DigitalLife 引用，供心跳使用
+        # 任务历史追加/裁剪互斥：agent_prompt 的完成记录由工作线程追加，需与调度线程串行
+        self._history_lock = threading.Lock()
         logger.info(log_dict({'module_name': 'task_scheduler', 'action': 'log', 'msg': '[TaskScheduler] 初始化完成'}))
 
     def add_cron_task(self, name: str, func: Callable, day_of_week: int = None,
@@ -368,6 +370,54 @@ class TaskScheduler:
         }
         self.tasks.append(task)
         logger.info(log_dict({'module_name': 'task_scheduler', 'action': 'name.interval_sec', 'msg': f'[TaskScheduler] 添加命令任务: {name} (每{interval_sec}秒)'}))
+
+    def add_agent_prompt_task(self, name: str, prompt: str, *,
+                              interval_sec: Optional[int] = None,
+                              cron: Optional[Dict[str, Any]] = None,
+                              mode: str = "auto", task_id: str = "",
+                              enabled: bool = True, agent: str = "", line: str = "",
+                              permission_mode: str = "",
+                              timeout_sec: int = 900,
+                              description: str = "",
+                              runner: Optional[Callable] = None,
+                              prepare: Optional[Callable] = None) -> None:
+        """添加计划任务「指令投递」（B1，agent_prompt）：到点新建会话并跑一轮。
+
+        runner / prepare 由 app 层（plugins/chat.py）注入、只在内存里，不落盘：
+        agent 层不反向 import plugins，也不把可调用对象写进配置。
+        """
+        task: Dict[str, Any] = {
+            "name": name,
+            "type": "agent_prompt",
+            "prompt": prompt,
+            "mode": mode or "auto",
+            "last_run": None,
+            "enabled": bool(enabled),
+            "task_id": task_id or self._generate_task_id("prompt"),
+            "zero_token": False,
+            "zero_token_note": "到点会触发一次会话回合（含 LLM 调用）",
+            "zero_token_conditional": False,
+            "owner": "agent_prompt",
+            "description": description or ("计划任务指令投递：到点新建会话并执行：" + str(prompt)[:60]),
+            "agent": agent or "",
+            "line": line or "",
+            "permission_mode": permission_mode or "",
+            "timeout_sec": int(timeout_sec or 900),
+            "runner": runner,
+            "prepare": prepare,
+        }
+        if isinstance(cron, dict):
+            task["cron"] = {
+                "day_of_week": cron.get("day_of_week"),
+                "hour": int(cron.get("hour", 0)),
+                "minute": int(cron.get("minute", 0)),
+            }
+        else:
+            task["interval"] = int(interval_sec or 60)
+        task = _apply_override(task)
+        self.tasks.append(task)
+        logger.info(log_dict({'module_name': 'task_scheduler', 'action': 'agent_prompt',
+                               'msg': f'[TaskScheduler] 添加智能体指令任务: {name}'}))
 
     def _generate_task_id(self, prefix: str = "task") -> str:
         """生成唯一任务 ID"""
@@ -457,6 +507,24 @@ class TaskScheduler:
                     return True
                 elapsed = (now - task["last_run"]).total_seconds()
                 return elapsed >= task["interval"]
+        elif task["type"] == "agent_prompt":
+            # 与 python_func 同口径（cron 每日一次 / interval 按间隔）
+            if "cron" in task:
+                c = task["cron"]
+                if c.get("day_of_week") is not None and now.weekday() != c["day_of_week"]:
+                    return False
+                if now.hour != c["hour"] or now.minute != c["minute"]:
+                    return False
+                if task.get("last_run"):
+                    if task["last_run"].date() == now.date():
+                        return False
+                return True
+            elif "interval" in task:
+                if task.get("last_run") is None:
+                    return True
+                elapsed = (now - task["last_run"]).total_seconds()
+                return elapsed >= task["interval"]
+            return False
         elif task["type"] == "system_command":
             if task.get("last_run") is None:
                 return True
@@ -560,7 +628,7 @@ class TaskScheduler:
         )
         result = None
         try:
-            result = self._run_task_body(task)
+            result = self._run_task_body(task, trigger=trigger)
         finally:
             _exit_scheduled_session_source(_source_handle)
             _exit_scheduled_execution_identity(_ident_handle)
@@ -582,7 +650,8 @@ class TaskScheduler:
             if not isinstance(result, dict):
                 return
             # 顺延不是失败：不向消息中心发 task.failed（否则每个禁用时段边界都刷告警）
-            if result.get("status") == "skipped":
+            # 异步投递的初始回执（status=running）也不是失败：完成记录由工作线程另行落盘/外发
+            if result.get("status") in ("skipped", "running"):
                 return
             ok = result.get("status") == "success"
             if ok and not task.get("notify_on_complete"):
@@ -608,8 +677,29 @@ class TaskScheduler:
                 'error': f'{type(e).__name__}: {e}',
             }))
 
-    def _run_task_body(self, task: Dict[str, Any]) -> Dict[str, Any]:
-        """任务体（原 ``run_task`` 实现逐字未改；执行期的会话来源由 ``run_task`` 包裹）"""
+    def _llm_defer_reason(self, task: Dict[str, Any]) -> str:
+        """可能调用 LLM 的任务在禁用时段/提前量不足时返回顺延原因（否则空串）。
+
+        零 token 任务（zero_token is True）不受影响；闸门自身异常按原行为执行。
+        """
+        if task.get("zero_token") is True:
+            return ""
+        try:
+            from agent.llm_idle_gate import seconds_until_blocked, should_defer_task
+            if should_defer_task():
+                _left = seconds_until_blocked()
+                return ("距 LLM 禁用时段不足提前量"
+                        + (f"（剩余 {_left} 秒）" if _left else "（已在禁用时段）")
+                        + "，本轮顺延，避免任务做一半被中断")
+        except Exception as _de:  # noqa: BLE001 闸门不可用 ⇒ 按原行为执行
+            logger.debug("[TaskScheduler] 顺延判定失败（按原行为执行）: %s", _de)
+        return ""
+
+    def _run_task_body(self, task: Dict[str, Any], trigger: str = "schedule") -> Dict[str, Any]:
+        """任务体（原 ``run_task`` 实现逐字未改；执行期的会话来源由 ``run_task`` 包裹）
+
+        trigger：agent_prompt 的**后台工作线程**也要按同一来源口径上报（见 _agent_prompt_worker）。
+        """
         start_time = datetime.now()
         result = {
             "task_id": task.get("task_id", ""),
@@ -630,20 +720,7 @@ class TaskScheduler:
                 if "func" in task:
                     # 【2026-11-20 Owner 第三点】可能调用 LLM 的任务，在禁用时段/提前量
                     # 不足时**顺延**，不启动"做一半会被掐断"的执行。零 token 任务不受影响。
-                    _defer_reason = ""
-                    if task.get("zero_token") is not True:
-                        try:
-                            from agent.llm_idle_gate import (
-                                seconds_until_blocked, should_defer_task,
-                            )
-                            if should_defer_task():
-                                _left = seconds_until_blocked()
-                                _defer_reason = (
-                                    "距 LLM 禁用时段不足提前量"
-                                    + (f"（剩余 {_left} 秒）" if _left else "（已在禁用时段）")
-                                    + "，本轮顺延，避免任务做一半被中断")
-                        except Exception as _de:  # noqa: BLE001 闸门不可用 ⇒ 按原行为执行
-                            logger.debug("[TaskScheduler] 顺延判定失败（按原行为执行）: %s", _de)
+                    _defer_reason = self._llm_defer_reason(task)
                     if _defer_reason:
                         result["status"] = "skipped"
                         result["error"] = _defer_reason
@@ -694,6 +771,59 @@ class TaskScheduler:
                         result["status"] = "failed"
                         result["error"] = f"命令执行超时 ({_cmd_timeout}秒)"
 
+            elif task["type"] == "agent_prompt":
+                # B1：到点新建会话并跑一轮（会话回合在工作线程里执行，调度线程不被长 LLM 拖住）
+                _runner = task.get("runner")
+                _prepare = task.get("prepare")
+                if not callable(_runner) or not callable(_prepare):
+                    result["status"] = "failed"
+                    result["error"] = "agent_prompt_runner_not_wired"
+                    logger.error(log_dict({'module_name': 'task_scheduler', 'action': 'agent_prompt',
+                                           'msg': f'[TaskScheduler] agent_prompt 未注入执行器: {task["name"]}'}))
+                elif task.get("_running"):
+                    result["status"] = "skipped"
+                    result["error"] = "上一次投递仍在执行，本轮跳过"
+                else:
+                    _defer_reason = self._llm_defer_reason(task)
+                    if _defer_reason:
+                        result["status"] = "skipped"
+                        result["error"] = _defer_reason
+                        logger.warning(log_dict({'module_name': 'task_scheduler', 'action': 'llm_gate.defer',
+                                                 'msg': f'[TaskScheduler] 任务顺延: {task["name"]}：{_defer_reason}'}))
+                    else:
+                        try:
+                            _session_id = _prepare(task)
+                        except Exception as _pe:  # noqa: BLE001
+                            result["status"] = "failed"
+                            result["error"] = f"session_prepare_failed:{type(_pe).__name__}"
+                            logger.error(log_dict({'module_name': 'task_scheduler', 'action': 'agent_prompt',
+                                                   'msg': f'[TaskScheduler] 投递会话创建失败: {task["name"]}: {_pe}'}))
+                        else:
+                            if not _session_id:
+                                result["status"] = "failed"
+                                result["error"] = "session_prepare_failed:empty"
+                            else:
+                                task["_running"] = True
+                                result["session_id"] = str(_session_id)
+                                result["status"] = "running"  # 初始回执；完成记录由工作线程追加
+                                # 初始回执必须先于完成记录落盘（worker 可能瞬间完成）：在这里先写，
+                                # 尾部统一落盘看到 _history_recorded 就跳过。
+                                result["end_time"] = datetime.now().isoformat()
+                                self._append_history(result)
+                                result["_history_recorded"] = True
+                                try:
+                                    _worker = threading.Thread(
+                                        target=self._agent_prompt_worker,
+                                        args=(task, str(_session_id), str(trigger)),
+                                        daemon=True,
+                                        name="agent-prompt-" + str(task.get("task_id") or ""))
+                                    _worker.start()
+                                except Exception as _te:  # noqa: BLE001
+                                    task["_running"] = False
+                                    result["status"] = "failed"
+                                    result["error"] = f"worker_start_failed:{type(_te).__name__}"
+                                    result.pop("_history_recorded", None)  # 尾部再补一条 failed 记录
+
             elif task["type"] == "heartbeat":
                 if self._heartbeat_func:
                     hb_result = self._heartbeat_func(self._yunshu_ref)
@@ -713,16 +843,83 @@ class TaskScheduler:
         end_time = datetime.now()
         result["end_time"] = end_time.isoformat()
         result["duration_ms"] = int((end_time - start_time).total_seconds() * 1000)
-        self._append_history(result)
+        if not result.pop("_history_recorded", False):
+            self._append_history(result)
         return result
+
+    def _agent_prompt_worker(self, task: Dict[str, Any], session_id: str, trigger: str) -> None:
+        """agent_prompt 的后台工作线程：跑一轮会话并追加**完成记录**（初始 running 回执已落盘）。
+
+        与 run_task 同口径：调度触发（trigger=schedule）时在本线程内上报会话来源/身份，
+        保证 ABAC 的 scheduled-* 规则对后台回合同样生效（contextvar 不跨线程）。
+        """
+        started = time.monotonic()
+        final: Dict[str, Any] = {
+            "task_id": task.get("task_id", ""),
+            "name": task.get("name", ""),
+            "type": "agent_prompt",
+            "start_time": datetime.now().isoformat(),
+            "status": "failed",
+            "output": "",
+            "error": "",
+            "duration_ms": 0,
+            "session_id": str(session_id or ""),
+        }
+        _src_handle = None
+        _ident_handle = None
+        try:
+            if str(trigger) == "schedule":
+                _src_handle = _enter_scheduled_session_source()
+                _ident_handle = _enter_scheduled_execution_identity()
+            _runner = task.get("runner")
+            _res = _runner(task, session_id) if callable(_runner) else {
+                "ok": False, "error": "agent_prompt_runner_not_wired"}
+            if isinstance(_res, dict) and _res.get("ok"):
+                final["status"] = "success"
+                final["output"] = str(_res.get("answer") or "")[:500]
+                if _res.get("session_id"):
+                    final["session_id"] = str(_res["session_id"])
+                if _res.get("rollover_to"):
+                    final["rollover_to"] = str(_res["rollover_to"])
+            else:
+                _res = _res if isinstance(_res, dict) else {}
+                final["error"] = str(_res.get("error") or "agent_prompt_failed")[:200]
+                if _res.get("session_id"):
+                    final["session_id"] = str(_res["session_id"])
+                if _res.get("answer"):
+                    final["output"] = str(_res.get("answer"))[:500]
+        except Exception as e:  # noqa: BLE001
+            final["error"] = f"agent_prompt_error:{type(e).__name__}"
+            logger.error(log_dict({'module_name': 'task_scheduler', 'action': 'agent_prompt',
+                                   'msg': f'[TaskScheduler] agent_prompt 执行失败: {task.get("name", "")}: {e}'}))
+        finally:
+            _exit_scheduled_session_source(_src_handle)
+            _exit_scheduled_execution_identity(_ident_handle)
+        final["duration_ms"] = int((time.monotonic() - started) * 1000)
+        final["end_time"] = datetime.now().isoformat()
+        # 完成记录：只有这里才带最终状态（初始回执的 status=running 不算完成）
+        try:
+            self._append_history(final)
+        finally:
+            # 先落盘完成记录再放开 _running：否则调用方看到 _running=False 时完成记录可能还没写
+            try:
+                task["last_result"] = {k: final.get(k) for k in ("status", "error", "session_id")}
+                task["_running"] = False
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                self._dispatch_task_event(task, final)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _append_history(self, record: Dict[str, Any]) -> None:
         """追加执行记录到 JSONL"""
         try:
             TASK_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
-            with open(TASK_HISTORY_FILE, "a", encoding="utf-8") as f:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
-            self._trim_history()
+            with self._history_lock:
+                with open(TASK_HISTORY_FILE, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                self._trim_history()
         except Exception as e:
             logger.error(log_dict({'module_name': 'task_scheduler', 'action': 'log', 'msg': f'[TaskScheduler] 写入历史失败: {e}'}))
 
@@ -910,6 +1107,15 @@ class TaskScheduler:
             if t["type"] == "system_command":
                 entry["command"] = t.get("command", "")
                 entry["interval_sec"] = t.get("interval", 60)
+            elif t["type"] == "agent_prompt":
+                # 计划任务指令投递（B1）：给 UI 排程/说明/脱敏预览，不吐完整 prompt
+                if "cron" in t:
+                    entry["cron"] = t["cron"]
+                elif "interval" in t:
+                    entry["interval_sec"] = t["interval"]
+                entry["mode"] = t.get("mode", "auto")
+                entry["prompt_preview"] = str(t.get("prompt") or "")[:120]
+                entry["session_id"] = (t.get("last_result") or {}).get("session_id", "")
             elif t["type"] == "python_func":
                 if "cron" in t:
                     entry["cron"] = t["cron"]
