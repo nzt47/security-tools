@@ -47,6 +47,7 @@
 - **手动分类改名/删除边界**：`POST /api/skills-mgmt/classes/rename {class_name, new_name}` 与 `POST /api/skills-mgmt/classes/delete {class_name}` 只认 `manual_classes`（种子类/自动类 400）；改名后新名不得与任何已知类冲突（400），旧名下的 `asset:`/`rt:` 归类一并迁移并保留人工钉住；删除时仍有技能引用 → 400（"分类仍有 N 个技能，请先移走"），不会把技能静默改成未分类。失败的请求不落盘。
 - **本页不管工作流**：确定性/本地执行的任务去「工作流」叶子；外部能力的**获取**去「能力获取」叶子。
 - **原生重叠的增量判定**（2026-12-23）：对 `DUP_NATIVE_FUNC`（与云枢自身功能重叠）由系统按规则主动判：有脚本/资产、或仅在描述/正文偶发命中原生词 ⇒ **有增量**（自动打 `absorbed`/`native-overlap` 标保留，可撤销）；名字/ID 直接命中原生能力且无脚本/资产 ⇒ **无增量**（未使用才建议停用）。七个内置原生能力技能本身就是原生能力，不再被判为「原生重叠」；有使用记录的一律保持；删除永远留给人工。
+- **操作面重叠的增量判定**（2026-12-23）：对 `OVL_OPERATION_OVERLAP`（与已装技能名称+说明相似 ≥45%）同样由系统按规则主动判：附带脚本/资产、或仅名称/说明词面相似而正文主题不同 ⇒ **有增量**（保持，可共存）；与某个重叠技能说明/正文实质重复（说明归一相同或正文 token Jaccard ≥ 0.8）⇒ **无增量**（未使用才建议停用，删除仍留给人工）；找不到仍启用的重叠对象 ⇒ 旧发现项过期，按有增量保持。
 - **Node 试运行不是自动执行入口**：只允许该技能 assets 白名单里的 .mjs/.cjs/.js（`agent/skills_mgmt/node_sandbox.py`）；脚本与资产复制到独立临时目录，Node 以 `--permission --allow-fs-read/--allow-fs-write=<tmp>` 启动（网络/子进程/worker/原生插件默认拒绝），超时默认 20 秒、上限 60 秒、输出截 64KB；不注册、不启用、不修改技能状态。HTTP 端点是 `GET /api/skills-mgmt/<id>/node-assets` 与 `POST /api/skills-mgmt/<id>/node-run`（需令牌 + `confirm: true`）。
 - **本说明不在页面文档门禁的扫描范围内**：`scripts/audit/page_docs_coverage.py` 只扫 `src/pages/**/index.tsx`，而本页是 `src/pages/hub/memory/skill-center.tsx`。补这份文档是为了补齐这个缺口，不是因为门禁红了。
 

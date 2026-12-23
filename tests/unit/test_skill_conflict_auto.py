@@ -26,11 +26,12 @@ def _seed(svc, sid, *, score=60.0, code="INT_SHARED_TRIGGER", enabled=True, tags
     skill = Skill(id=sid, name=name or sid, description=description, content=content,
                   author="t", source="manual",
                   enabled=enabled, tags=list(tags or []))
+    findings = ([ReviewFinding(code=code, severity="warn", message="与 X 共享触发词：demo",
+                               category="compatibility")] if code else [])
     skill.review = ReviewResult(
         status="passed", score=score, security_score=90.0, quality_score=80.0,
         compatibility_score=70.0, auto_assessed=True, reviewed_by="auto",
-        findings=[ReviewFinding(code=code, severity="warn", message="与 X 共享触发词：demo",
-                                category="compatibility")],
+        findings=findings,
     )
     svc.store.upsert(skill)
     return skill
@@ -78,11 +79,44 @@ class TestPlan:
         assert out["items"][0]["action"] == "disable"
         assert out["judge_calls"] == 1 and calls == ["high"]
 
-    def test_native_overlap_kind(self, tmp_path, monkeypatch):
+    def test_operation_overlap_kind_and_increment(self, tmp_path, monkeypatch):
         svc = _svc(tmp_path, monkeypatch)
         _seed(svc, "ovl", score=50.0, code="OVL_OPERATION_OVERLAP")
         out = conflict_auto.plan(svc)
-        assert out["items"][0]["kind"] == "native_overlap"
+        row = out["items"][0]
+        assert row["kind"] == "operation_overlap"
+        # 已找不到仍启用的重叠对象（旧发现项过期）⇒ 有增量 ⇒ 保持
+        assert row["increment"] == "yes" and row["action"] == "keep"
+
+    def test_operation_overlap_duplicate_without_usage_is_disable(self, tmp_path, monkeypatch):
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "identity-a", score=98.5, code="OVL_OPERATION_OVERLAP",
+              name="身份塑造", description="定义智能体身份 语气 边界",
+              content="身份 语气 边界 模板")
+        _seed(svc, "identity-b", score=98.5, code=None,
+              name="身份设定", description="定义智能体身份 语气 边界",
+              content="身份 语气 边界 模板")
+        rows = {i["skill_id"]: i for i in conflict_auto.plan(svc)["items"]}
+        row = rows["identity-a"]
+        assert row["increment"] == "no", "说明/正文实质重复 ⇒ 无增量"
+        assert row["kind"] == "operation_overlap"
+        assert row["action"] == "disable", "无增量且未使用 ⇒ 建议停用（不删除）"
+        assert "系统判定无增量" in row["reason"] and "不删除" in row["reason"]
+
+    def test_operation_overlap_distinct_content_is_keep(self, tmp_path, monkeypatch):
+        svc = _svc(tmp_path, monkeypatch)
+        _seed(svc, "identity-a", score=50.0, code="OVL_OPERATION_OVERLAP",
+              name="身份塑造", description="定义智能体身份 语气 边界 模板",
+              content="身份 语气 边界 模板 示例")
+        _seed(svc, "identity-b", score=50.0, code=None,
+              name="身份设定", description="定义智能体身份 语气 边界 示例",
+              content="完全不同的正文内容")
+        rows = {i["skill_id"]: i for i in conflict_auto.plan(svc)["items"]}
+        row = rows["identity-a"]
+        assert row["increment"] == "yes"
+        assert row["kind"] == "operation_overlap"
+        assert row["action"] == "keep"
+        assert "系统判定有增量" in row["reason"]
 
     def test_disabled_skill_is_skipped(self, tmp_path, monkeypatch):
         svc = _svc(tmp_path, monkeypatch)

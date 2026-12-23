@@ -1274,7 +1274,7 @@ interface ConflictItem {
 }
 interface ConflictPlan { ok?: boolean; items?: ConflictItem[]; summary?: Record<string, number>; error?: string }
 const KIND_ZH: Record<string, string> = {
-  trigger_collision: '交互抢占冲突', native_overlap: '原生重叠',
+  trigger_collision: '交互抢占冲突', native_overlap: '原生重叠', operation_overlap: '操作面重叠',
 }
 const ACTION_ZH: Record<string, string> = {
   disable: '建议停用', absorb: '吸收保留（打标）', keep: '保持启用', escalate: '待人工确认',
@@ -1341,9 +1341,10 @@ function ConflictModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
   return (
     <ModalShell title="自动处置冲突（停用 / 增量吸收，不删除）" onClose={onClose}>
       <p className="text-caption leading-relaxed text-slate-400">
-        判据：评估里的「交互抢占冲突 / 原生重叠」+ 近 7 天使用台账。
+        判据：评估里的「交互抢占冲突 / 原生重叠 / 操作面重叠」+ 近 7 天使用台账。
         原生重叠由系统先判定是否有增量：<strong className="text-slate-300">有增量 ⇒ 打标保留</strong>
-        （absorbed / native-overlap，可撤销）；无增量且未使用 ⇒ 建议停用；
+        （absorbed / native-overlap，可撤销）；无增量且未使用 ⇒ 建议停用。
+        操作面重叠同样先判增量：说明/正文实质重复 ⇒ 无增量（未使用才建议停用）；正文主题不同 ⇒ 有增量（可共存）；
         <strong className="text-slate-300">有使用记录的技能一律保持</strong>（不拿正在用的东西冒险）；
         高分且判不了的交互抢占冲突交人工确认。动作写审计与决策台账，可一键撤销，删除永远留给人工。
       </p>

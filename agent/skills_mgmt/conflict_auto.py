@@ -139,6 +139,77 @@ def _usage_of(stats: Dict[str, Any], skill_id: str) -> Dict[str, int]:
     }
 
 
+def _overlap_targets(skill: Any, others: List[Any], *,
+                     threshold: float = 0.45) -> List[tuple]:
+    """与 assessor 同口径找「操作面重叠」的其他已启用技能（名称+说明 token Jaccard）。"""
+    try:
+        from .assessor import _jaccard, _tokens
+    except Exception:  # noqa: BLE001 评估器不可用时不判定（按「无重叠对象」保守处理）
+        return []
+    own = _tokens(f"{getattr(skill, 'name', '')} {getattr(skill, 'description', '')}")
+    out = []
+    for other in (others or []):
+        oid = str(getattr(other, "id", "") or "")
+        if not oid or oid == str(getattr(skill, "id", "") or ""):
+            continue
+        if not getattr(other, "enabled", False):
+            continue
+        sim = _jaccard(own, _tokens(
+            f"{getattr(other, 'name', '')} {getattr(other, 'description', '')}"))
+        if sim >= threshold:
+            out.append((other, sim))
+    return out
+
+
+def operation_increment_verdict(skill: Any, others: List[Any], *,
+                                has_scripts: bool = False,
+                                asset_count: int = 0) -> tuple:
+    """系统主动判定「与已装技能操作面重叠」是否有增量（零 token，规则判据）。
+
+    判据（与原生重叠同口径，2026-12-23）：
+      1. 现在已找不到仍启用的重叠对象 ⇒ 旧发现项过期 ⇒ 有增量（不误停用）；
+      2. 附带脚本/资产（重叠技能没有） ⇒ 有增量；
+      3. 与某个重叠技能说明或正文实质重复（说明归一相同 / 正文 token Jaccard ≥ 0.8）
+         ⇒ 无增量（只是把同一个技能又装了一遍）；
+      4. 仅名称/说明词面相似、正文主题不同 ⇒ 有增量（可共存）。
+    Returns: (has_increment: bool, reason: str)
+    """
+    targets = _overlap_targets(skill, others)
+    if not targets:
+        return True, "当前文本已检测不到操作面重叠（旧发现项可能已过期）"
+    if has_scripts or int(asset_count or 0) > 0:
+        bits = []
+        if has_scripts:
+            bits.append("脚本")
+        if int(asset_count or 0) > 0:
+            bits.append("资产 %d 个" % int(asset_count))
+        return True, "附带" + "、".join(bits) + "（重叠技能没有）"
+
+    def _norm(text: Any) -> str:
+        return " ".join(str(text or "").lower().split())
+
+    my_desc = _norm(getattr(skill, "description", ""))
+    my_content = _norm(getattr(skill, "content", ""))
+    for other, sim in targets:
+        same_desc = bool(my_desc) and my_desc == _norm(getattr(other, "description", ""))
+        same_content = bool(my_content) and my_content == _norm(getattr(other, "content", ""))
+        if not same_content and my_content:
+            try:
+                from .assessor import _jaccard, _tokens
+                same_content = _jaccard(
+                    _tokens(my_content),
+                    _tokens(_norm(getattr(other, "content", "")))) >= 0.8
+            except Exception:  # noqa: BLE001 相似度算不出来时不判「重复」
+                same_content = False
+        if same_desc or same_content:
+            oid = str(getattr(other, "id", "") or "")
+            return False, ("与「%s」(%s) 说明/正文实质重复，且无脚本/资产增量"
+                           % (oid, "%.0f%%" % (sim * 100)))
+    names = "、".join("%s(%.0f%%)" % (str(getattr(o, "id", "") or ""), sim * 100)
+                     for o, sim in targets[:3])
+    return True, "与 %s 仅名称/说明词面相似，正文主题不同（可共存）" % names
+
+
 def _conflict_findings(skill: Any) -> List[Dict[str, Any]]:
     rv = getattr(skill, "review", None)
     findings = getattr(rv, "findings", None) or []
@@ -179,7 +250,8 @@ def plan(service: Any, *, usage_days: int = 7,
     judge_calls = 0
     seen = set()
     builtin_ids = _builtin_native_skill_ids()
-    for skill in service.list_all():
+    all_skills = service.list_all()
+    for skill in all_skills:
         if not getattr(skill, "enabled", False):
             continue
         findings = _conflict_findings(skill)
@@ -241,6 +313,33 @@ def plan(service: Any, *, usage_days: int = 7,
                 items.append(base)
                 continue
             if active:
+                base.update(action="keep",
+                            reason="系统判定无增量：%s；但近 %d 天有使用记录"
+                                   "（在用技能不自动停用）" % (why, usage_days))
+            else:
+                base.update(action="disable",
+                            reason="系统判定无增量：%s；近 %d 天 %s ⇒ 建议停用（不删除）"
+                                   % (why, usage_days, usage_phrase))
+            items.append(base)
+            continue
+        if any(f["code"] == "OVL_OPERATION_OVERLAP" for f in findings):
+            # 2026-12-23：操作面重叠也由系统先判定是否有增量——
+            # 说明/正文实质重复 ⇒ 无增量（未使用才建议停用）；正文主题不同 ⇒ 有增量（可共存）。
+            try:
+                asset_count = len(service.file_store.list_assets(sid))
+            except Exception:  # noqa: BLE001 资产读不到按 0 处理（不阻断判定）
+                asset_count = 0
+            increment, why = operation_increment_verdict(
+                skill, all_skills, has_scripts=sid in scripted_ids,
+                asset_count=asset_count)
+            base["kind"] = "operation_overlap"
+            base["increment"] = "yes" if increment else "no"
+            base["increment_reason"] = why
+            base["evidence"] = "操作面重叠；系统判定：" + why
+            if increment:
+                base.update(action="keep",
+                            reason="系统判定有增量：%s（与重叠技能可共存）" % why)
+            elif active:
                 base.update(action="keep",
                             reason="系统判定无增量：%s；但近 %d 天有使用记录"
                                    "（在用技能不自动停用）" % (why, usage_days))
