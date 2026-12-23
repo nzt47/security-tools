@@ -224,6 +224,10 @@ PLANE_MAP: dict[str, tuple[str, str, str, list[str]]] = {
     # ── skill_node_tools.py（1，2026-12-22 技能 assets Node 受控试运行）──────
     # 起 node 子进程跑 assets 白名单 .mjs/.cjs/.js（--permission 沙箱）⇒ act/execute/high
     "skill_node_run": ("act", "execute", "high", ["skill", "node", "sandbox"]),
+
+    # ── workspace_env_tools.py（2，2026-12-23 E5-2 会话级工作目录/依赖信息，只读）──────
+    "working_directory": ("resident", "read", "low", ["workspace", "session"]),
+    "load_workspace_dependencies": ("resident", "read", "low", ["workspace", "runtime"]),
 }
 
 #: 需要 `internal: true` 的工具：保留注册（供内部按名调用），但不进模型可见集。

@@ -343,7 +343,8 @@ class TestConsistencyWithPermissionLevel:
         # 【2026-11-27 E4-3】108 → 109：mcp_resource（read/low ⇒ L0）
         # 【2026-12-15】109 → 110：collab_write（write/low ⇒ L0）
         # 【2026-12-22】110 → 111：skill_node_run
-        assert len(tools) == 111, len(tools)
+        # 【2026-12-23】111 → 113：working_directory / load_workspace_dependencies
+        assert len(tools) == 113, len(tools)
 
         mismatch = []
         for e in tools:
@@ -1122,7 +1123,8 @@ class TestNoYamlWritesNeeded:
         # 2026-11-27 E4-3：+mcp_resource
         # 2026-12-15：+collab_write
         # 2026-12-22：+skill_node_run（默认停用仍进台账）
-        assert len(metas) == 111, len(metas)
+        # 2026-12-23：+working_directory / load_workspace_dependencies
+        assert len(metas) == 113, len(metas)
         declared = {k: v.confirm_level for k, v in metas.items() if v.confirm_level}
         assert declared == {}, f"若要写进 YAML 就属于口径变更，必须同时更新本裁决：{declared}"
 

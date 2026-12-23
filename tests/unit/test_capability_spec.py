@@ -163,7 +163,8 @@ class TestCapabilitySpecFields:
         # 【2026-11-27】108 → 109：mcp_resource（E4-3 MCP resources/prompts，默认停用）
         # 【2026-12-15】109 → 110：collab_write（DSH ↔ 云枢 协作台账写入；engineering 线 boost）
         # 【2026-12-22】110 → 111：skill_node_run（assets .mjs 受控试运行，默认停用仍入清单）
-        assert len(committed) == 111, f"入库工具 YAML 数量变了：{len(committed)}"
+        # 【2026-12-23】111 → 113：working_directory / load_workspace_dependencies（E5-2，默认停用仍入清单）
+        assert len(committed) == 113, f"入库工具 YAML 数量变了：{len(committed)}"
         for name, meta in committed.items():
             d = meta.to_dict()          # 不抛异常即通过
             assert d["capability_id"], f"{name}: capability_id 为空"
@@ -191,7 +192,8 @@ class TestLocationCoverage:
         # 【2026-11-27】158 → 159：mcp_resource（E4-3）
         # 【2026-12-15】159 → 160：collab_write（DSH ↔ 云枢 协作台账写入）
         # 【2026-12-22】160 → 161：skill_node_run
-        assert len(manifest["entries"]) == 161
+        # 【2026-12-23】161 → 163：working_directory / load_workspace_dependencies
+        assert len(manifest["entries"]) == 163
         for e in manifest["entries"]:
             assert e.get("location") in ("local", "remote"), \
                 f"{e['tool_name']}: location 缺失或非法"

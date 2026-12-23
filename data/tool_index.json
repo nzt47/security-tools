@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-22T18:24:42",
-  "tool_count": 110,
+  "generated_at": "2026-12-23T18:41:52",
+  "tool_count": 112,
   "categories": [
     "async",
     "code",
@@ -1075,6 +1075,14 @@
       "parameter_names": []
     },
     {
+      "name": "load_workspace_dependencies",
+      "category": "system",
+      "description": "报告当前会话的工作目录，以及本机 Python 解释器与 Node 运行时的路径/可用性（只读；不安装依赖、不执行命令、不返回环境变量）。用于确认子任务/脚本该用哪个解释器与 Node。Report the session working directory and local Python/Node runtime paths (read-only)",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": []
+    },
+    {
       "name": "look_at_screen",
       "category": "system",
       "description": "对当前屏幕（或指定区域）做 OCR，返回带坐标位置的文字。屏幕内容可能含敏感信息，请谨慎转述。需要 OCR 传感器已启用。Read the screen with OCR, see what is on screen",
@@ -1149,6 +1157,14 @@
       "parameter_names": [
         "pid"
       ]
+    },
+    {
+      "name": "working_directory",
+      "category": "system",
+      "description": "返回当前会话的工作目录（cwd）与来源（会话自绑 workspace_root / 所属项目 / 默认 data/sessions/<id>/workspace），并给出是否存在、是否可写、workspace_id。只读：不创建目录、不切换工作目录、不改会话状态。Return the current session's working directory and its source (read-only)",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": []
     },
     {
       "name": "get_persona_info",

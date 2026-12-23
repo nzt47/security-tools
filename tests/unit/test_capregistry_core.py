@@ -182,18 +182,21 @@ class TestQuery:
         # 【2026-11-27 E4-3】158 → 159：mcp_resource（remote）
         # 【2026-12-15】159 → 160 / tool 109 → 110 / local 133 → 134：collab_write（local/low）
         # 【2026-12-22】160 → 161：skill_node_run（assets .mjs 受控试运行）
-        assert st["total"] == 161, f"能力总数应为 161，实际 {st['total']}"
+        # 【2026-12-23】161 → 163：working_directory / load_workspace_dependencies（E5-2）
+        assert st["total"] == 163, f"能力总数应为 163，实际 {st['total']}"
         # 【2026-11-09】tool 93 → 94：skill_script_run（技能 L3 显式执行点）
         # 【2026-11-27 E4-3】tool 108 → 109：mcp_resource
         # 【2026-12-15】tool 109 → 110：collab_write
-        assert st["by_kind"] == {"skill": 50, "tool": 111}
+        # 【2026-12-23】tool 111 → 113：working_directory / load_workspace_dependencies
+        assert st["by_kind"] == {"skill": 50, "tool": 113}
         # 【2026-11-09】remote 22 → 23：skill_script_run（子进程执行 ⇒ remote）
         # 【2026-11-27】local 132 / remote 24：terminal 是 remote、docx/xlsx_read 是 local
         # 【2026-11-27】local 132 → 133：pptx_read（local）
         # 【2026-11-27】remote 24 → 25：run_orchestration_script（起 node 子进程 ⇒ remote）
         # 【2026-11-27 E4-3】remote 25 → 26：mcp_resource（声明 remote，与事实一致）
         # 【2026-12-15】local 133 → 134：collab_write（local）
-        assert st["by_location"] == {"local": 134, "remote": 27}
+        # 【2026-12-23】local 134 → 136：working_directory / load_workspace_dependencies
+        assert st["by_location"] == {"local": 136, "remote": 27}
         assert st["degraded"] is False
 
     def test_主键索引_tenant_name(self, real_registry):
@@ -219,7 +222,8 @@ class TestQuery:
         # 【2026-11-27】107 → 108：run_orchestration_script（E4-1）
         # 【2026-11-27 E4-3】108 → 109：mcp_resource
         # 【2026-12-15】109 → 110：collab_write（协作台账写入，local/low）
-        assert len(tools) == 111
+        # 【2026-12-23】111 → 113：working_directory / load_workspace_dependencies
+        assert len(tools) == 113
         assert len(skills) == 46
         remote = real_registry.query(location="remote")
         # 【2026-11-05】21 -> 22：software_install（subprocess.run ⇒ location=remote）
@@ -244,7 +248,8 @@ class TestQuery:
         # 【2026-11-27】157 → 158：run_orchestration_script（E4-1）
         # 【2026-11-27 E4-3】158 → 159：mcp_resource
         # 【2026-12-15】159 → 160：collab_write
-        assert idx["primary"] == 161
+        # 【2026-12-23】161 → 163：working_directory / load_workspace_dependencies
+        assert idx["primary"] == 163
         assert idx["facet"] >= 1
 
 
@@ -301,7 +306,8 @@ class TestModelCapabilityProbe:
         # 【2026-11-27 E4-3】154 → 155：mcp_resource
         # 【2026-12-15】155 → 156：collab_write
         # 【2026-12-22】156 → 157：skill_node_run
-        assert env["data"]["returned"] == env["data"]["total"] == 157
+        # 【2026-12-23】157 → 159：working_directory / load_workspace_dependencies
+        assert env["data"]["returned"] == env["data"]["total"] == 159
         assert env["data"]["model_capability"]["supports_tool_calling"] is True
 
     @pytest.mark.parametrize("sentinel", ["none", "off", "-", "no-tools"])
@@ -319,7 +325,8 @@ class TestModelCapabilityProbe:
         # 【2026-11-27 E4-3】154 → 155：mcp_resource
         # 【2026-12-15】155 → 156：collab_write
         # 【2026-12-22】156 → 157：skill_node_run
-        assert env["data"]["total"] == 157
+        # 【2026-12-23】157 → 159：working_directory / load_workspace_dependencies
+        assert env["data"]["total"] == 159
 
     def test_不支持前缀被识别(self):
         ok, why = modelcaps.supports_tool_calling("text-davinci-003")

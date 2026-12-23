@@ -1,0 +1,51 @@
+# 【E5-2】会话级工作目录只读工具（2026-12-23 自主决策实现，设计稿见 docs/plan/2026-12-23-p5-e5-2-工作目录与依赖工具方案.md）。
+# 只读：不创建/不切换目录；默认停用（enabled:false），由操作者按需开启。
+name: working_directory
+category: system
+description: 返回当前会话的工作目录（cwd）与来源（会话自绑 workspace_root / 所属项目 / 默认 data/sessions/<id>/workspace），并给出是否存在、是否可写、workspace_id。只读：不创建目录、不切换工作目录、不改会话状态。Return the current session's working directory and its source (read-only)
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: 调用链（agent.tools.workspace_env_tools:working_directory → SessionManager.get_session_workspace_dir）只读本机会话元数据与目录，不触碰外部系统。
+plane: resident
+effect: read
+risk: low
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: public
+sandbox_allowed: false
+enabled: false
+tags: [workspace, session]
+schema:
+  type: object
+  properties: {}
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    session_id:
+      type: string
+    cwd:
+      type: string
+    source:
+      type: string
+    exists:
+      type: boolean
+    writable:
+      type: boolean
+    workspace_id:
+      type: string
+    project_id:
+      type: string
+    note:
+      type: string
+    code:
+      type: string
+    error:
+      type: string
+  required:
+  - ok
+  additionalProperties: true
+examples: []

@@ -1,6 +1,6 @@
 {
   "task": "TASK-10 · 既有路由的可验证化",
-  "head_commit": "f67f13305f5ecab3458a69536ab886f0675d47e0",
+  "head_commit": "8cd8d0cc2ac6a27edf8e58a32c963624f1d4cb5d",
   "environment": {
     "python": "3.12.0",
     "new_dependencies": [],
@@ -31,17 +31,17 @@
       "knowledge": 9,
       "pdf": 5,
       "schedule": 5,
-      "system": 11,
+      "system": 13,
       "v2": 4,
       "web": 9
     },
-    "total_tools": 110
+    "total_tools": 112
   },
   "semantic_layer_status": {
     "retriever_available": true,
     "degraded_bm25_only": true,
     "embedding_available": false,
-    "bm25_docs": 108,
+    "bm25_docs": 110,
     "alpha": 0.5,
     "index_path": "data/tool_index.json",
     "embedding_health": {
@@ -695,25 +695,25 @@
         "confidence_semantics": "HybridRetriever.query 的融合分（查询无关的单调校准：BM25 走 p=s/(s+S0)，余弦走以 _COSINE_CUTOFF 为下界的线性映射；见 agent/tool_router_hybrid.py 的 _calibrate_bm25_scores / _calibrate_cosine_scores）",
         "n_scored": 10,
         "fused_top_scores": [
-          0.4165,
-          0.4721,
-          0.6395,
-          0.6425,
-          0.6479,
-          0.665,
-          0.6765,
-          0.678,
-          0.7268,
-          0.7499
+          0.4169,
+          0.4725,
+          0.6398,
+          0.643,
+          0.647,
+          0.6652,
+          0.6769,
+          0.6783,
+          0.7273,
+          0.7502
         ],
         "degenerate": false,
         "conclusion": "融合分已可校准（L27 起改用查询无关的单调校准，top1 不再恒为 1.0）。但**校准不等于可标定**：S0 由 n=11 条 calib 用例中位数导出，换个同样合理的口径得 10.0877（约 1.8 倍）⇒ 该分数可用于单调排序，在其上做温度缩放/ECE 时必须计入该不确定度，不得声称已得到可标定的概率。",
         "raw_top1_percentiles": {
           "n": 10,
-          "p10": 4.2604,
-          "p50": 10.9862,
-          "p90": 15.8843,
-          "max": 17.8999,
+          "p10": 4.2922,
+          "p50": 11.0018,
+          "p90": 16.0093,
+          "max": 18.0257,
           "note": "原始 BM25 top1 分位数；S0 取 calib 划分的中位数。"
         }
       },
@@ -722,13 +722,13 @@
         "n_calib": 5,
         "n_test": 5,
         "temperature": {
-          "T": 1.454439,
-          "nll_before": 0.263184,
-          "nll_after": 0.242488
+          "T": 1.459301,
+          "nll_before": 0.262767,
+          "nll_after": 0.241784
         },
         "ece_before": {
-          "ece": 0.0779,
-          "mce": 0.3427,
+          "ece": 0.0778,
+          "mce": 0.3434,
           "n": 5,
           "bins": [
             {
@@ -774,10 +774,10 @@
                 0.4
               ],
               "n": 1,
-              "avg_confidence": 0.3427,
+              "avg_confidence": 0.3434,
               "accuracy": 0.0,
-              "gap": 0.3427,
-              "contribution": 0.0685
+              "gap": 0.3434,
+              "contribution": 0.0687
             },
             {
               "bin": 4,
@@ -846,16 +846,16 @@
                 1.0
               ],
               "n": 4,
-              "avg_confidence": 0.9883,
+              "avg_confidence": 0.9886,
               "accuracy": 1.0,
-              "gap": 0.0117,
-              "contribution": 0.0094
+              "gap": 0.0114,
+              "contribution": 0.0091
             }
           ]
         },
         "ece_after": {
-          "ece": 0.1074,
-          "mce": 0.3899,
+          "ece": 0.1073,
+          "mce": 0.3908,
           "n": 5,
           "bins": [
             {
@@ -901,10 +901,10 @@
                 0.4
               ],
               "n": 1,
-              "avg_confidence": 0.3899,
+              "avg_confidence": 0.3908,
               "accuracy": 0.0,
-              "gap": 0.3899,
-              "contribution": 0.078
+              "gap": 0.3908,
+              "contribution": 0.0782
             },
             {
               "bin": 4,
@@ -973,16 +973,16 @@
                 1.0
               ],
               "n": 4,
-              "avg_confidence": 0.9632,
+              "avg_confidence": 0.9637,
               "accuracy": 1.0,
-              "gap": 0.0368,
-              "contribution": 0.0294
+              "gap": 0.0363,
+              "contribution": 0.0291
             }
           ]
         },
         "ece_before_fullset_not_heldout": {
-          "ece": 0.1145,
-          "mce": 0.723,
+          "ece": 0.1142,
+          "mce": 0.7228,
           "n": 10,
           "bins": [
             {
@@ -1016,9 +1016,9 @@
                 0.3
               ],
               "n": 1,
-              "avg_confidence": 0.277,
+              "avg_confidence": 0.2772,
               "accuracy": 1.0,
-              "gap": 0.723,
+              "gap": 0.7228,
               "contribution": 0.0723
             },
             {
@@ -1028,9 +1028,9 @@
                 0.4
               ],
               "n": 1,
-              "avg_confidence": 0.3427,
+              "avg_confidence": 0.3434,
               "accuracy": 0.0,
-              "gap": 0.3427,
+              "gap": 0.3434,
               "contribution": 0.0343
             },
             {
@@ -1100,16 +1100,16 @@
                 1.0
               ],
               "n": 8,
-              "avg_confidence": 0.9902,
+              "avg_confidence": 0.9905,
               "accuracy": 1.0,
-              "gap": 0.0098,
-              "contribution": 0.0079
+              "gap": 0.0095,
+              "contribution": 0.0076
             }
           ]
         },
         "ece_after_fullset_not_heldout": {
-          "ece": 0.0549,
-          "mce": 0.1347,
+          "ece": 0.0545,
+          "mce": 0.1339,
           "n": 10,
           "bins": [
             {
@@ -1155,10 +1155,10 @@
                 0.4
               ],
               "n": 2,
-              "avg_confidence": 0.3653,
+              "avg_confidence": 0.3661,
               "accuracy": 0.5,
-              "gap": 0.1347,
-              "contribution": 0.0269
+              "gap": 0.1339,
+              "contribution": 0.0268
             },
             {
               "bin": 4,
@@ -1227,10 +1227,10 @@
                 1.0
               ],
               "n": 8,
-              "avg_confidence": 0.965,
+              "avg_confidence": 0.9654,
               "accuracy": 1.0,
-              "gap": 0.035,
-              "contribution": 0.028
+              "gap": 0.0346,
+              "contribution": 0.0277
             }
           ]
         }
@@ -1238,7 +1238,7 @@
     }
   },
   "reject_sweep": {
-    "source_signal": "hybrid_raw_bm25 softmax top1（经 T=1.454439 温度缩放）",
+    "source_signal": "hybrid_raw_bm25 softmax top1（经 T=1.459301 温度缩放）",
     "note": "覆盖率 = 接受比例；risk = 被接受样本中的错误率。labeled 折给 risk，corpus 折只给覆盖/拒识。",
     "labeled": {
       "rows": [
@@ -1371,7 +1371,7 @@
           "pred": "read_pdf",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.9546
+          "p_calibrated": 0.9552
         },
         {
           "id": "TOOL-002",
@@ -1379,7 +1379,7 @@
           "pred": "merge_pdf",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.9087
+          "p_calibrated": 0.9096
         },
         {
           "id": "TOOL-003",
@@ -1387,7 +1387,7 @@
           "pred": "split_pdf",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.9947
+          "p_calibrated": 0.9948
         },
         {
           "id": "TOOL-004",
@@ -1395,7 +1395,7 @@
           "pred": "get_weather",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.9636
+          "p_calibrated": 0.9643
         },
         {
           "id": "TOOL-005",
@@ -1403,7 +1403,7 @@
           "pred": "web_search",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.9811
+          "p_calibrated": 0.9807
         },
         {
           "id": "TOOL-006",
@@ -1411,7 +1411,7 @@
           "pred": "read_pdf",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.3408
+          "p_calibrated": 0.3415
         },
         {
           "id": "TOOL-007",
@@ -1419,7 +1419,7 @@
           "pred": "merge_pdf",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.9437
+          "p_calibrated": 0.9444
         },
         {
           "id": "TOOL-008",
@@ -1427,7 +1427,7 @@
           "pred": "split_pdf",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.9785
+          "p_calibrated": 0.9788
         },
         {
           "id": "TOOL-009",
@@ -1435,7 +1435,7 @@
           "pred": "get_weather",
           "correct": true,
           "rank_of_gold": 1,
-          "p_calibrated": 0.995
+          "p_calibrated": 0.9951
         },
         {
           "id": "TOOL-010",
@@ -1443,7 +1443,7 @@
           "pred": "search_lifetrace",
           "correct": false,
           "rank_of_gold": 4,
-          "p_calibrated": 0.3899
+          "p_calibrated": 0.3908
         }
       ]
     },
@@ -1453,7 +1453,7 @@
           "threshold": 0.0,
           "coverage": 1.0,
           "reject_rate": 0.0,
-          "accepted": 59,
+          "accepted": 60,
           "rejected": 0,
           "risk_error_rate": null,
           "by_corpus": {
@@ -1466,7 +1466,7 @@
           "threshold": 0.05,
           "coverage": 1.0,
           "reject_rate": 0.0,
-          "accepted": 59,
+          "accepted": 60,
           "rejected": 0,
           "risk_error_rate": null,
           "by_corpus": {
@@ -1479,7 +1479,7 @@
           "threshold": 0.1,
           "coverage": 1.0,
           "reject_rate": 0.0,
-          "accepted": 59,
+          "accepted": 60,
           "rejected": 0,
           "risk_error_rate": null,
           "by_corpus": {
@@ -1492,7 +1492,7 @@
           "threshold": 0.15,
           "coverage": 1.0,
           "reject_rate": 0.0,
-          "accepted": 59,
+          "accepted": 60,
           "rejected": 0,
           "risk_error_rate": null,
           "by_corpus": {
@@ -1505,7 +1505,7 @@
           "threshold": 0.2,
           "coverage": 1.0,
           "reject_rate": 0.0,
-          "accepted": 59,
+          "accepted": 60,
           "rejected": 0,
           "risk_error_rate": null,
           "by_corpus": {
@@ -1518,7 +1518,7 @@
           "threshold": 0.3,
           "coverage": 1.0,
           "reject_rate": 0.0,
-          "accepted": 59,
+          "accepted": 60,
           "rejected": 0,
           "risk_error_rate": null,
           "by_corpus": {
@@ -1529,89 +1529,89 @@
         },
         {
           "threshold": 0.4,
-          "coverage": 0.8814,
-          "reject_rate": 0.1186,
-          "accepted": 52,
+          "coverage": 0.8833,
+          "reject_rate": 0.1167,
+          "accepted": 53,
           "rejected": 7,
           "risk_error_rate": null,
           "by_corpus": {
             "corpus_evaltasks": 1.0,
-            "corpus_negative": 0.8,
+            "corpus_negative": 0.8182,
             "corpus_positive": 0.8529
           }
         },
         {
           "threshold": 0.5,
-          "coverage": 0.5932,
-          "reject_rate": 0.4068,
-          "accepted": 35,
-          "rejected": 24,
+          "coverage": 0.6167,
+          "reject_rate": 0.3833,
+          "accepted": 37,
+          "rejected": 23,
           "risk_error_rate": null,
           "by_corpus": {
-            "corpus_evaltasks": 0.8,
-            "corpus_negative": 0.5,
+            "corpus_evaltasks": 0.8667,
+            "corpus_negative": 0.5455,
             "corpus_positive": 0.5294
           }
         },
         {
           "threshold": 0.6,
-          "coverage": 0.4746,
-          "reject_rate": 0.5254,
+          "coverage": 0.4667,
+          "reject_rate": 0.5333,
           "accepted": 28,
-          "rejected": 31,
+          "rejected": 32,
           "risk_error_rate": null,
           "by_corpus": {
             "corpus_evaltasks": 0.6,
-            "corpus_negative": 0.3,
-            "corpus_positive": 0.4706
+            "corpus_negative": 0.3636,
+            "corpus_positive": 0.4412
           }
         },
         {
           "threshold": 0.7,
-          "coverage": 0.3559,
-          "reject_rate": 0.6441,
+          "coverage": 0.35,
+          "reject_rate": 0.65,
           "accepted": 21,
-          "rejected": 38,
+          "rejected": 39,
           "risk_error_rate": null,
           "by_corpus": {
             "corpus_evaltasks": 0.3333,
-            "corpus_negative": 0.3,
-            "corpus_positive": 0.3824
+            "corpus_negative": 0.3636,
+            "corpus_positive": 0.3529
           }
         },
         {
           "threshold": 0.8,
-          "coverage": 0.2881,
-          "reject_rate": 0.7119,
-          "accepted": 17,
+          "coverage": 0.3,
+          "reject_rate": 0.7,
+          "accepted": 18,
           "rejected": 42,
           "risk_error_rate": null,
           "by_corpus": {
             "corpus_evaltasks": 0.3333,
-            "corpus_negative": 0.3,
+            "corpus_negative": 0.3636,
             "corpus_positive": 0.2647
           }
         },
         {
           "threshold": 0.9,
-          "coverage": 0.2373,
-          "reject_rate": 0.7627,
-          "accepted": 14,
+          "coverage": 0.25,
+          "reject_rate": 0.75,
+          "accepted": 15,
           "rejected": 45,
           "risk_error_rate": null,
           "by_corpus": {
             "corpus_evaltasks": 0.2667,
-            "corpus_negative": 0.2,
+            "corpus_negative": 0.2727,
             "corpus_positive": 0.2353
           }
         }
       ],
-      "n": 59,
+      "n": 60,
       "p_calibrated_percentiles": {
-        "p10": 0.3891,
-        "p50": 0.5846,
+        "p10": 0.3898,
+        "p50": 0.5857,
         "p90": 0.9999,
-        "min": 0.3373,
+        "min": 0.3384,
         "max": 0.9999
       }
     }
@@ -1625,7 +1625,7 @@
       "threshold": 0.3,
       "coverage_on_real_corpus": 1.0,
       "reject_rate_on_real_corpus": 0.0,
-      "basis": "真实语料折 n=59，该点是满足拒识率上限的最大覆盖率点",
+      "basis": "真实语料折 n=60，该点是满足拒识率上限的最大覆盖率点",
       "caveat": "它在标注折上不降低 risk（仍 0.1）⇒ 只是'少答一点'，不是'答得更准'"
     },
     "labeled_min_risk": 0.0
@@ -1642,21 +1642,21 @@
       "id": "F2",
       "severity": "blocker",
       "title": "语义层融合分被 min-max 归一化抹平 ⇒ 该分数不携带置信度",
-      "evidence": "agent/tool_router_hybrid.py:1154-1167 _min_max_normalize 把每路召回的 max 映射为 1.0；实测 fused_top_scores=[0.4165, 0.4721, 0.6395, 0.6425, 0.6479, 0.665, 0.6765, 0.678, 0.7268, 0.7499]",
+      "evidence": "agent/tool_router_hybrid.py:1154-1167 _min_max_normalize 把每路召回的 max 映射为 1.0；实测 fused_top_scores=[0.4169, 0.4725, 0.6398, 0.643, 0.647, 0.6652, 0.6769, 0.6783, 0.7273, 0.7502]",
       "impact": "直接在该分数上做拒识等价于'永不拒识'；本基线改用未归一化的原始 BM25 分作为可校准出口"
     },
     {
       "id": "F3",
       "severity": "high",
       "title": "本环境 Embedding 路不可用，语义层实际运行在 BM25-only 降级路",
-      "evidence": "{\"retriever_available\": true, \"degraded_bm25_only\": true, \"embedding_available\": false, \"bm25_docs\": 108, \"alpha\": 0.5, \"index_path\": \"data/tool_index.json\", \"embedding_health\": {\"mode\": \"bm25_only\", \"init_failed\": false, \"worker_alive\": false, \"worker_ready\": false, \"load_cache_probe\": null, \"available\": false, \"failure_total\": 0, \"restart_attempts\": 0, \"max_restart_attempts\": 3, \"restarting\": false, \"retry_exhausted\": false, \"next_restart_in_sec\": null, \"last_failure\": {}, \"retriever_degraded\": true}}",
+      "evidence": "{\"retriever_available\": true, \"degraded_bm25_only\": true, \"embedding_available\": false, \"bm25_docs\": 110, \"alpha\": 0.5, \"index_path\": \"data/tool_index.json\", \"embedding_health\": {\"mode\": \"bm25_only\", \"init_failed\": false, \"worker_alive\": false, \"worker_ready\": false, \"load_cache_probe\": null, \"available\": false, \"failure_total\": 0, \"restart_attempts\": 0, \"max_restart_attempts\": 3, \"restarting\": false, \"retry_exhausted\": false, \"next_restart_in_sec\": null, \"last_failure\": {}, \"retriever_degraded\": true}}",
       "impact": "所有语义层读数描述降级路；AGENT_HYBRID_ALPHA=0.5 的融合路未被本次基线覆盖"
     },
     {
       "id": "F4",
       "severity": "medium",
       "title": "原始 BM25 softmax 分数可校准：NLL 大幅下降，但 ECE 在 n=5 的测试折上不可解释",
-      "evidence": "T=1.454439，NLL 0.263184 -> 0.242488；测试折 ECE 0.0779 -> 0.1074，全标注集 ECE 0.1145 -> 0.0549",
+      "evidence": "T=1.459301，NLL 0.262767 -> 0.241784；测试折 ECE 0.0778 -> 0.1073，全标注集 ECE 0.1142 -> 0.0545",
       "impact": "测试折 n=5，ECE 由'哪 5 条落到折里'决定；只能采信 NLL 的下降方向，不能采信 ECE 的绝对差"
     },
     {
@@ -1670,7 +1670,7 @@
       "id": "F6",
       "severity": "high",
       "title": "语义层在真实 90 工具索引上存在实际误召回",
-      "evidence": "[{\"id\": \"TOOL-010\", \"text\": \"搜索网页\", \"gold\": \"web_search\", \"pred\": \"search_lifetrace\", \"raw_bm25_top5\": [[\"search_lifetrace\", 4.2604], [\"web_get\", 3.8681], [\"search_files\", 3.411], [\"web_search\", 3.38], [\"browser_navigate\", 3.3449]]}]",
+      "evidence": "[{\"id\": \"TOOL-010\", \"text\": \"搜索网页\", \"gold\": \"web_search\", \"pred\": \"search_lifetrace\", \"raw_bm25_top5\": [[\"search_lifetrace\", 4.2922], [\"web_get\", 3.8965], [\"search_files\", 3.4396], [\"web_search\", 3.4108], [\"browser_navigate\", 3.3709]]}]",
       "impact": "例：中文查询'解析pdf'在真实索引上 top1=run_lint（合成 5 工具索引下该单测是过的）⇒ 原单测的'召回正确'结论不覆盖真实索引"
     },
     {
@@ -1684,7 +1684,7 @@
       "id": "F8",
       "severity": "high",
       "title": "语义层在真实语料上几乎不做拒识（覆盖率 0.88–1.00）",
-      "evidence": "{\"corpus_evaltasks\": {\"n\": 15, \"source\": \"data\\\\evals\\\\chat\\\\dialog_flows.json\", \"label\": \"data/evals 三类真实任务样本（15 条）\", \"rule_claim_rate\": 0.1333, \"template_claim_rate\": 0.2, \"hybrid_claim_rate\": 1.0, \"both_rule_and_template\": 0.0667}, \"corpus_negative\": {\"n\": 25, \"source\": \"tests/eval/negative_samples_extended.json\", \"label\": \"expected_skill_ids 为空（25 条负样本）\", \"rule_claim_rate\": 0.16, \"template_claim_rate\": 0.2, \"hybrid_claim_rate\": 0.4, \"both_rule_and_template\": 0.08}, \"corpus_positive\": {\"n\": 45, \"source\": \"tests/eval/skill_retrieval_golden_set.json\", \"label\": \"expected_skill_ids 非空（45 条正样本）\", \"rule_claim_rate\": 0.0444, \"template_claim_rate\": 0.0222, \"hybrid_claim_rate\": 0.7556, \"both_rule_and_template\": 0.0}}",
+      "evidence": "{\"corpus_evaltasks\": {\"n\": 15, \"source\": \"data\\\\evals\\\\chat\\\\dialog_flows.json\", \"label\": \"data/evals 三类真实任务样本（15 条）\", \"rule_claim_rate\": 0.1333, \"template_claim_rate\": 0.2, \"hybrid_claim_rate\": 1.0, \"both_rule_and_template\": 0.0667}, \"corpus_negative\": {\"n\": 25, \"source\": \"tests/eval/negative_samples_extended.json\", \"label\": \"expected_skill_ids 为空（25 条负样本）\", \"rule_claim_rate\": 0.16, \"template_claim_rate\": 0.2, \"hybrid_claim_rate\": 0.44, \"both_rule_and_template\": 0.08}, \"corpus_positive\": {\"n\": 45, \"source\": \"tests/eval/skill_retrieval_golden_set.json\", \"label\": \"expected_skill_ids 非空（45 条正样本）\", \"rule_claim_rate\": 0.0444, \"template_claim_rate\": 0.0222, \"hybrid_claim_rate\": 0.7556, \"both_rule_and_template\": 0.0}}",
       "impact": "当前漏斗的拒识能力完全来自 L1/L2 两层；语义层对任何中文输入都会返回候选"
     }
   ],
@@ -1704,7 +1704,7 @@
       "label": "expected_skill_ids 为空（25 条负样本）",
       "rule_claim_rate": 0.16,
       "template_claim_rate": 0.2,
-      "hybrid_claim_rate": 0.4,
+      "hybrid_claim_rate": 0.44,
       "both_rule_and_template": 0.08
     },
     "corpus_positive": {

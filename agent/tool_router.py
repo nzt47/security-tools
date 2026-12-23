@@ -175,6 +175,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             # 2026-12-15 DSH ↔ 云枢 协作台账写入（归系统类，与 notify 同属主动通信面；
             #   放 core 会挤掉 HIGH_FREQ_TOOLS 里的 write_file 采样，故不归 core）。
             "collab_write",
+            # 【2026-12-23 E5-2】会话级工作目录/依赖信息（只读；YAML 默认停用）
+            "working_directory", "load_workspace_dependencies",
         ],
     },
     "extension": {

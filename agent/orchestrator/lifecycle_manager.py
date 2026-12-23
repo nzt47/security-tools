@@ -1190,6 +1190,8 @@ class LifecycleManager:
         from agent.tools.skill_node_tools import register_all as reg_skill_node
         # DSH ↔ 云枢 协作台账写入（2026-12-15，作者固定 yunshu；engineering 线 boost 可见）
         from agent.tools.collab_tools import register_all as reg_collab
+        # E5-2 会话级工作目录/依赖信息（只读；YAML 默认停用）
+        from agent.tools.workspace_env_tools import register_all as reg_workspace_env
         # 过程蒸馏工具（知识库 → 可复现步骤 → workflow/skill 固化）
         # 失败仅记日志，不影响其余内置工具注册（守主链路稳定）
         try:
@@ -1233,6 +1235,7 @@ class LifecycleManager:
         reg_skill_script(self)
         reg_skill_node(self)
         reg_collab(self)
+        reg_workspace_env(self)
         reg_ui_guard(self)
         reg_terminal(self)
         reg_docx(self)
