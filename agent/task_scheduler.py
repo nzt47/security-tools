@@ -632,11 +632,15 @@ class TaskScheduler:
             if str(trigger) == "schedule" else None
         )
         result = None
+        # 执行线程内的本次触发来源（_run_task_body 读取；不改它的签名——测试会 patch 它）
+        _prev_trigger = getattr(self, "_active_trigger", None)
+        self._active_trigger = str(trigger)
         try:
-            result = self._run_task_body(task, trigger=trigger)
+            result = self._run_task_body(task)
         finally:
             _exit_scheduled_session_source(_source_handle)
             _exit_scheduled_execution_identity(_ident_handle)
+            self._active_trigger = _prev_trigger
         # 【2026-10-19】任务完成/失败 → 扩展通道（消息中心里装的 webhook/SMTP…）
         # 放 finally 之后：先还原会话来源/身份，再出站，避免把"发送"算进任务执行期。
         self._dispatch_task_event(task, result)
@@ -700,10 +704,11 @@ class TaskScheduler:
             logger.debug("[TaskScheduler] 顺延判定失败（按原行为执行）: %s", _de)
         return ""
 
-    def _run_task_body(self, task: Dict[str, Any], trigger: str = "schedule") -> Dict[str, Any]:
+    def _run_task_body(self, task: Dict[str, Any]) -> Dict[str, Any]:
         """任务体（原 ``run_task`` 实现逐字未改；执行期的会话来源由 ``run_task`` 包裹）
 
-        trigger：agent_prompt 的**后台工作线程**也要按同一来源口径上报（见 _agent_prompt_worker）。
+        agent_prompt 的触发来源由 run_task 写入 self._active_trigger；后台工作线程按同一口径上报
+        （见 _agent_prompt_worker）。
         """
         start_time = datetime.now()
         result = {
@@ -817,9 +822,10 @@ class TaskScheduler:
                                 self._append_history(result)
                                 result["_history_recorded"] = True
                                 try:
+                                    _trigger = str(getattr(self, "_active_trigger", "schedule") or "schedule")
                                     _worker = threading.Thread(
                                         target=self._agent_prompt_worker,
-                                        args=(task, str(_session_id), str(trigger)),
+                                        args=(task, str(_session_id), _trigger),
                                         daemon=True,
                                         name="agent-prompt-" + str(task.get("task_id") or ""))
                                     _worker.start()

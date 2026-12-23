@@ -187,9 +187,13 @@ class TestForwardSync:
         整批 pending 丢掉，剩下的 .md 永远补不回来。adapter.get_raw_memories 还会把读异常
         吞成 []（与"确实不存在"同形），所以两种都必须重排。
         """
-        _write_memories(adapter, count=3)
+        # 【2026-12-23 去 flake】先让读侧恒空再写：Windows 慢机上 save 触发的防抖 Timer
+        # 可能在 monkeypatch 之前抢先 flush（CI shard6/windows 实测 pending 只剩 k002），
+        # 导致本用例断言的"重排不丢键"被别的时序抢先破坏。先 patch 后写，无论 Timer
+        # 何时触发，读不到都会重排，断言只剩"重排不丢键"这一件事。
         real = adapter.get_raw_memories
         monkeypatch.setattr(adapter, "get_raw_memories", lambda keys: [])
+        _write_memories(adapter, count=3)
         syncer._flush()
         assert _md_files(md_dir) == []
         assert {"k000", "k001", "k002"} <= set(syncer._pending), (
