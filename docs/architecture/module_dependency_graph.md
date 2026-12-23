@@ -828,6 +828,7 @@ flowchart LR
         agent_tools_subagent_tools["agent.tools.subagent_tools"]:::crosslayer
         agent_tools_system_tools["agent.tools.system_tools"]:::crosslayer
         agent_tools_task_tools["agent.tools.task_tools"]:::crosslayer
+        agent_tools_team_task_tools["agent.tools.team_task_tools"]:::crosslayer
         agent_tools_terminal_tools["agent.tools.terminal_tools"]:::crosslayer
         agent_tools_test_tools["agent.tools.test_tools"]:::crosslayer
         agent_tools_tool_generator["agent.tools.tool_generator"]:::crosslayer
@@ -1981,6 +1982,7 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_skill_node_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_collab_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_workspace_env_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_team_task_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_core_tools
     agent_orchestrator_lifecycle_manager -.-> agent_utils_compatibility
     agent_orchestrator_lifecycle_manager -.-> agent_system_prompt_config
@@ -3382,6 +3384,9 @@ flowchart LR
     agent_tools_task_tools -.-> agent_task_scheduler
     agent_tools_task_tools -.-> agent_task_scheduler
     agent_tools_task_tools -.-> agent_task_scheduler
+    agent_tools_team_task_tools --> agent
+    agent_tools_team_task_tools -.-> agent_subagent_task_board
+    agent_tools_team_task_tools -.-> agent_context
     agent_tools_terminal_tools --> agent
     agent_tools_terminal_tools --> agent
     agent_tools_test_tools --> agent
@@ -3497,9 +3502,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 889
-- 模块节点数: 764
-- 依赖边数: 2591
-- 跨层调用数: 1654
+- 扫描文件数: 890
+- 模块节点数: 765
+- 依赖边数: 2595
+- 跨层调用数: 1657
 - 违规调用数: 0
 - 动态 import 数: 1
