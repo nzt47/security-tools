@@ -432,22 +432,40 @@ export function CapabilityMapPanel() {
             <DistBox title="按 stage" dist={data.distribution.by_stage} />
           </div>
 
+          {/* 2026-12-24 Owner QuickNote 8f1c5bcf：能力地图各项没有列名、也看不到每条能力是什么。
+              这里加一行列头 + 「说明」列（能力名/说明，来自描述符台账 description）；行内按列宽对齐，
+              说明过长省略号 + title 全文。仍是只读 VirtualList，不引入新原语。 */}
+          <div
+            className="flex items-center gap-2 rounded-t-lg border border-b-0 border-slate-800 bg-slate-900/60 px-3 py-1.5 text-micro text-slate-500"
+            aria-label="能力地图列头"
+          >
+            <span className="w-56 shrink-0">能力</span>
+            <span className="min-w-0 flex-1">说明</span>
+            <span className="w-16 shrink-0 text-center">阶段</span>
+            <span className="w-20 shrink-0 text-center">风险</span>
+            <span className="w-20 shrink-0">来源</span>
+            <span className="w-20 shrink-0">数据分级</span>
+            <span className="ml-auto shrink-0">成功率 / 样本 / 退路</span>
+          </div>
           <VirtualList
             items={data.items}
             itemHeight={74}
             height={520}
-            className="rounded-lg border border-slate-800"
+            className="rounded-b-lg border border-slate-800"
             keyOf={(c) => c.capability_id}
             renderItem={(c) => (
               <div className="flex items-center gap-2 border-b border-slate-800/60 px-3 text-xs">
                 <span className="w-56 shrink-0 truncate font-mono text-cyan-300" title={c.capability_id}>
                   {c.capability_id}
                 </span>
-                <StatusBadge tone={toneForStage(c.stage)}>{c.stage || '未入轨'}</StatusBadge>
-                <StatusBadge tone={toneForRisk(c.risk_level)}>{c.risk_level || '未标注'}</StatusBadge>
-                <span className="text-slate-500">{c.provenance || '—'}</span>
-                <span className="text-slate-500">{c.data_class || '—'}</span>
-                <span className="ml-auto flex items-center gap-3">
+                <span className="min-w-0 flex-1 truncate text-slate-300" title={c.description || c.name || ''}>
+                  {c.description || c.name || '—'}
+                </span>
+                <span className="flex w-16 shrink-0 justify-center"><StatusBadge tone={toneForStage(c.stage)}>{c.stage || '未入轨'}</StatusBadge></span>
+                <span className="flex w-20 shrink-0 justify-center"><StatusBadge tone={toneForRisk(c.risk_level)}>{c.risk_level || '未标注'}</StatusBadge></span>
+                <span className="w-20 shrink-0 truncate text-slate-500" title={c.provenance || ''}>{c.provenance || '—'}</span>
+                <span className="w-20 shrink-0 truncate text-slate-500" title={c.data_class || ''}>{c.data_class || '—'}</span>
+                <span className="ml-auto flex shrink-0 items-center gap-3">
                   <MetricValue metric={c.success_rate} format="percent" />
                   <span className="text-slate-600">n={c.sample_count ?? '—'}</span>
                   {/* 缺 undo_hint ⇒ 不出现审批气泡（§7）；这里如实标注 */}

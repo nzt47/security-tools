@@ -445,6 +445,12 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                         {r.system_prompt && (
                           <div className="lm-msg system">
                             <span className="lm-role">system</span>
+                            {/* 2026-12-24 Owner QuickNote 90ac96ff：监控里是后端实际发送的完整 system prompt
+                                （身份提示词各节 + 主线 prompt_note + 已启用技能的提示词片段，如情感表达/语音交互等），
+                                比「身份提示词」Tab 的配置节多；这里就地说明来源，避免被当成配置漏配/不一致。 */}
+                            <div className="mb-1 text-micro text-slate-500">
+                              实际发送的完整 system prompt = 身份提示词各节 + 主线片段 + 已启用技能的提示词片段（如情感表达、语音交互等）；比「身份提示词」Tab 多出的是技能/主线注入内容。
+                            </div>
                             <pre className="lm-content">{truncateMid(String(r.system_prompt), 1200)}</pre>
                           </div>
                         )}
