@@ -138,6 +138,9 @@ def _schedule_text(task: Dict[str, Any]) -> str:
         else:
             prefix = "每周"
         return "%s %02d:%02d" % (prefix, hour, minute)
+    if task.get("rrule"):
+        tz = str(task.get("timezone") or "")
+        return "RRULE %s%s" % (task.get("rrule"), ("（%s）" % tz) if tz else "")
     if task.get("type") == "system_command":
         try:
             return "每 %d 秒（命令）" % int(task.get("interval", 60))
@@ -242,6 +245,7 @@ def _most_recent_cron_due(cron: Dict[str, Any], now: datetime) -> Optional[datet
 
 
 def missed_agent_prompt_delivery(task_id: str, *, interval_sec=None, cron=None,
+                                 rrule=None, timezone: str = "",
                                  now: Optional[datetime] = None) -> bool:
     """B3 重启补最近一次：停机期间是否错过了最近一个排程时刻。
 
@@ -255,6 +259,12 @@ def missed_agent_prompt_delivery(task_id: str, *, interval_sec=None, cron=None,
     last = _last_agent_prompt_delivery_time(task_id)
     if last is None:
         return False
+    if rrule:
+        try:
+            from agent.schedule_rrule import missed_since
+            return missed_since(str(rrule), str(timezone or ""), last, now)
+        except Exception:  # noqa: BLE001 坏 rrule 不补投
+            return False
     if isinstance(cron, dict):
         due = _most_recent_cron_due(cron, now)
         return bool(due is not None and due > last)
@@ -472,6 +482,8 @@ class TaskScheduler:
     def add_agent_prompt_task(self, name: str, prompt: str, *,
                               interval_sec: Optional[int] = None,
                               cron: Optional[Dict[str, Any]] = None,
+                              rrule: Optional[str] = None,
+                              timezone: str = "",
                               mode: str = "auto", task_id: str = "",
                               enabled: bool = True, agent: str = "", line: str = "",
                               permission_mode: str = "",
@@ -508,7 +520,11 @@ class TaskScheduler:
             "runner": runner or getattr(self, "_agent_prompt_runner", None),
             "prepare": prepare or getattr(self, "_agent_prompt_prepare", None),
         }
-        if isinstance(cron, dict):
+        if rrule:
+            task["rrule"] = str(rrule)
+            task["timezone"] = str(timezone or "")
+            task["last_run"] = last_run
+        elif isinstance(cron, dict):
             task["cron"] = {
                 "day_of_week": cron.get("day_of_week"),
                 "hour": int(cron.get("hour", 0)),
@@ -620,6 +636,19 @@ class TaskScheduler:
             if task.get("_catch_up"):
                 # 停机期间错过最近一次排程（B3 重启补最近一次）
                 return True
+            if "rrule" in task:
+                try:
+                    from agent.schedule_rrule import is_due_now, to_task_local
+                    _tz = str(task.get("timezone") or "")
+                    due = is_due_now(str(task.get("rrule")), _tz, now)
+                    if due is None:
+                        return False
+                    if task.get("last_run") is not None:
+                        if to_task_local(task["last_run"], _tz) >= due:
+                            return False
+                    return True
+                except Exception:  # noqa: BLE001 坏 rrule 不触发
+                    return False
             if "cron" in task:
                 c = task["cron"]
                 if c.get("day_of_week") is not None and now.weekday() != c["day_of_week"]:
@@ -1233,6 +1262,9 @@ class TaskScheduler:
                 # 计划任务指令投递（B1）：给 UI 排程/说明/脱敏预览，不吐完整 prompt
                 if "cron" in t:
                     entry["cron"] = t["cron"]
+                elif "rrule" in t:
+                    entry["rrule"] = t["rrule"]
+                    entry["timezone"] = t.get("timezone", "")
                 elif "interval" in t:
                     entry["interval_sec"] = t["interval"]
                 entry["mode"] = t.get("mode", "auto")

@@ -1,6 +1,6 @@
 name: schedule_create
 category: schedule
-description: '创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）到点新建会话并执行；排程二选一：interval_sec（每隔 N 秒）或 hour+minute（每日；可选 day_of_week 0=周一..6=周日）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.'
+description: '创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）到点新建会话并执行；排程三选一：interval_sec（每隔 N 秒）、hour+minute（每日；可选 day_of_week 0=周一..6=周日）或 rrule（RFC5545 子集，FREQ=DAILY/WEEKLY/MONTHLY/YEARLY，可配 BYHOUR/BYMINUTE/BYDAY 等；可选 timezone IANA 时区名）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.'
 deprecated: false
 version: 1.0.0
 location: remote
@@ -28,7 +28,7 @@ schema:
       description: 到点投递到新会话的指令（必填，≤8000 字符）
     interval_sec:
       type: integer
-      description: 每隔多少秒执行一次（1..2592000）；与 hour/minute 二选一
+      description: 每隔多少秒执行一次（1..2592000）；与 hour/minute、rrule 三选一
     hour:
       type: integer
       description: 每天几点（0-23）；需与 minute 同时提供
@@ -38,6 +38,12 @@ schema:
     day_of_week:
       type: integer
       description: 可选：每周几（0=周一..6=周日）；缺省=每天
+    rrule:
+      type: string
+      description: 可选：RFC5545 RRULE 子集（如 FREQ=DAILY;BYHOUR=9;BYMINUTE=30 或 FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0）；FREQ 仅 DAILY/WEEKLY/MONTHLY/YEARLY；与 interval_sec/hour/minute 互斥
+    timezone:
+      type: string
+      description: 可选：IANA 时区名（如 Asia/Shanghai），仅 rrule 可用；缺省=服务器本地时区
     mode:
       type: string
       description: 可选：auto/plain/retrieval/full/full_stream（默认 auto）

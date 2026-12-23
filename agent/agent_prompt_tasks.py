@@ -85,23 +85,29 @@ def _norm_cron(cron):
     return out
 
 
-def _validate_schedule(interval_sec, cron):
-    """返回规范化后的 (interval_sec, cron)。两者只能给一个。"""
+def _validate_schedule(interval_sec, cron, rrule=None, timezone=""):
+    """返回规范化后的 (interval_sec, cron, rrule, timezone)。三类排程只能给一个。"""
     has_cron = cron is not None
     has_interval = interval_sec is not None and str(interval_sec).strip() != ""
-    if has_cron and has_interval:
-        raise ValueError("interval_sec 与 cron 只能给一个")
-    if not has_cron and not has_interval:
-        raise ValueError("必须提供 interval_sec 或 cron")
+    has_rrule = rrule is not None and str(rrule).strip() != ""
+    if sum((bool(has_cron), bool(has_interval), bool(has_rrule))) > 1:
+        raise ValueError("interval_sec / cron / rrule 只能给一个")
+    if not has_cron and not has_interval and not has_rrule:
+        raise ValueError("必须提供 interval_sec、cron 或 rrule")
+    if timezone is not None and str(timezone).strip() and not has_rrule:
+        raise ValueError("timezone 只能与 rrule 搭配使用")
+    if has_rrule:
+        from agent.schedule_rrule import normalize_rrule, normalize_timezone
+        return None, None, normalize_rrule(rrule), normalize_timezone(timezone)
     if has_cron:
-        return None, _norm_cron(cron)
+        return None, _norm_cron(cron), None, ""
     try:
         sec = int(interval_sec)
     except (TypeError, ValueError):
         raise ValueError("interval_sec 必须是整数（秒）")
     if sec < MIN_INTERVAL_SEC or sec > MAX_INTERVAL_SEC:
         raise ValueError("interval_sec 需在 %d..%d 秒之间" % (MIN_INTERVAL_SEC, MAX_INTERVAL_SEC))
-    return sec, None
+    return sec, None, None, ""
 
 
 def _public(entry: dict) -> dict:
@@ -132,6 +138,7 @@ def _sync_add_to_scheduler(entry: dict, runner=None, prepare=None) -> bool:
         sched.add_agent_prompt_task(
             name=entry["name"], prompt=entry["prompt"],
             interval_sec=entry.get("interval_sec"), cron=entry.get("cron"),
+            rrule=entry.get("rrule"), timezone=entry.get("timezone", ""),
             mode=entry.get("mode", "auto"), task_id=entry.get("id", ""),
             enabled=bool(entry.get("enabled", True)),
             agent=entry.get("agent", ""), line=entry.get("line", ""),
@@ -145,6 +152,7 @@ def _sync_add_to_scheduler(entry: dict, runner=None, prepare=None) -> bool:
 
 
 def create_agent_prompt_task(name, prompt, *, interval_sec=None, cron=None,
+                             rrule=None, timezone="",
                              mode="auto", enabled=True, agent="", line="",
                              permission_mode="", timeout_sec=None,
                              runner=None, prepare=None):
@@ -158,7 +166,8 @@ def create_agent_prompt_task(name, prompt, *, interval_sec=None, cron=None,
             raise ValueError("prompt 不能为空")
         if len(prompt) > MAX_PROMPT_LEN:
             raise ValueError("prompt 超过 %d 字符上限" % MAX_PROMPT_LEN)
-        interval_sec, cron_norm = _validate_schedule(interval_sec, cron)
+        interval_sec, cron_norm, rrule_norm, tz_norm = _validate_schedule(
+            interval_sec, cron, rrule=rrule, timezone=timezone)
         mode = str(mode or "auto").strip().lower()
         if mode not in ALLOWED_MODES:
             raise ValueError("mode 必须是 %s 之一" % "/".join(ALLOWED_MODES))
@@ -202,6 +211,10 @@ def create_agent_prompt_task(name, prompt, *, interval_sec=None, cron=None,
     }
     if cron_norm is not None:
         entry["cron"] = cron_norm
+    elif rrule_norm is not None:
+        entry["rrule"] = rrule_norm
+        if tz_norm:
+            entry["timezone"] = tz_norm
     else:
         entry["interval_sec"] = interval_sec
     tasks.append(entry)
@@ -278,6 +291,7 @@ def _sync_replace_in_scheduler(entry: dict, *, schedule_changed: bool = False) -
         sched.add_agent_prompt_task(
             name=entry["name"], prompt=entry["prompt"],
             interval_sec=entry.get("interval_sec"), cron=entry.get("cron"),
+            rrule=entry.get("rrule"), timezone=entry.get("timezone", ""),
             mode=entry.get("mode", "auto"), task_id=_tid,
             enabled=bool(entry.get("enabled", True)),
             agent=entry.get("agent", ""), line=entry.get("line", ""),
@@ -315,7 +329,7 @@ def update_agent_prompt_task(task_id, **fields):
     if not tid:
         return {"ok": False, "error": "task_id 不能为空", "code": "invalid_task_id"}
     expected_version = fields.pop("expected_version", None)
-    allowed = {"name", "prompt", "interval_sec", "cron", "mode", "agent",
+    allowed = {"name", "prompt", "interval_sec", "cron", "rrule", "timezone", "mode", "agent",
                "line", "permission_mode", "timeout_sec", "enabled"}
     unknown = sorted(set(fields) - allowed)
     if unknown:
@@ -362,17 +376,50 @@ def update_agent_prompt_task(task_id, **fields):
             if len(prompt) > MAX_PROMPT_LEN:
                 raise ValueError("prompt 超过 %d 字符上限" % MAX_PROMPT_LEN)
             new["prompt"] = prompt
-        if "interval_sec" in fields and "cron" in fields:
-            raise ValueError("interval_sec 与 cron 只能给一个")
+        sched_keys = [k for k in ("interval_sec", "cron", "rrule") if k in fields]
+        tz_given = "timezone" in fields
+        if len(sched_keys) > 1:
+            raise ValueError("interval_sec / cron / rrule 只能给一个")
+        if tz_given and sched_keys and sched_keys[0] != "rrule" \
+                and str(fields.get("timezone") or "").strip():
+            raise ValueError("timezone 只能与 rrule 搭配使用")
         if "interval_sec" in fields:
-            iv, _c = _validate_schedule(fields["interval_sec"], None)
+            iv, _c, _r, _tz = _validate_schedule(fields["interval_sec"], None)
             new.pop("cron", None)
+            new.pop("rrule", None)
+            new.pop("timezone", None)
             new["interval_sec"] = iv
             schedule_changed = True
         elif "cron" in fields:
-            _i, cr = _validate_schedule(None, fields["cron"])
+            _i, cr, _r, _tz = _validate_schedule(None, fields["cron"])
             new.pop("interval_sec", None)
+            new.pop("rrule", None)
+            new.pop("timezone", None)
             new["cron"] = cr
+            schedule_changed = True
+        elif "rrule" in fields:
+            tz_in = fields["timezone"] if tz_given else (
+                new.get("timezone", "") if "rrule" in new else "")
+            _i, _c, rr, tz_n = _validate_schedule(None, None, rrule=fields["rrule"],
+                                                  timezone=tz_in)
+            new.pop("interval_sec", None)
+            new.pop("cron", None)
+            new["rrule"] = rr
+            if tz_n:
+                new["timezone"] = tz_n
+            else:
+                new.pop("timezone", None)
+            schedule_changed = True
+        elif tz_given:
+            if "rrule" not in new:
+                raise ValueError("timezone 只能用于 rrule 排程")
+            _i, _c, rr, tz_n = _validate_schedule(None, None, rrule=new["rrule"],
+                                                  timezone=fields["timezone"])
+            new["rrule"] = rr
+            if tz_n:
+                new["timezone"] = tz_n
+            else:
+                new.pop("timezone", None)
             schedule_changed = True
         if "mode" in fields:
             mode = str(fields["mode"] or "").strip().lower()
@@ -418,7 +465,7 @@ def register_agent_prompt_tasks(scheduler, runner=None, prepare=None) -> int:
             from agent.task_scheduler import missed_agent_prompt_delivery
             catch_up = bool(t.get("enabled", True)) and missed_agent_prompt_delivery(
                 str(t.get("id") or ""), interval_sec=t.get("interval_sec"),
-                cron=t.get("cron"))
+                cron=t.get("cron"), rrule=t.get("rrule"), timezone=t.get("timezone", ""))
         except Exception:  # noqa: BLE001 判定失败 ⇒ 不补投（按正常排程）
             catch_up = False
         if catch_up:
@@ -428,6 +475,7 @@ def register_agent_prompt_tasks(scheduler, runner=None, prepare=None) -> int:
             scheduler.add_agent_prompt_task(
                 name=str(t.get("name")), prompt=str(t.get("prompt")),
                 interval_sec=t.get("interval_sec"), cron=t.get("cron"),
+                rrule=t.get("rrule"), timezone=t.get("timezone", ""),
                 mode=str(t.get("mode") or "auto"), task_id=str(t.get("id") or ""),
                 enabled=bool(t.get("enabled", True)),
                 agent=str(t.get("agent") or ""), line=str(t.get("line") or ""),

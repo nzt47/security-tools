@@ -194,6 +194,96 @@ class TestSchedulerAgentPrompt:
         assert called == []
 
 
+class TestRruleSchedule:
+    def test_create_update_rrule_and_timezone(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import (create_agent_prompt_task,
+                                              update_agent_prompt_task)
+        r = create_agent_prompt_task(
+            name="RRULE任务", prompt="p",
+            rrule="RRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=30", timezone="Asia/Shanghai")
+        assert r["ok"] is True, r
+        t = r["task"]
+        assert t["rrule"] == "FREQ=DAILY;BYHOUR=9;BYMINUTE=30"
+        assert t["timezone"] == "Asia/Shanghai"
+        assert "interval_sec" not in t and "cron" not in t
+        bad = [
+            ({"name": "bad1", "prompt": "p", "interval_sec": 60,
+              "rrule": "FREQ=DAILY;BYHOUR=9;BYMINUTE=0"}, "只能给一个"),
+            ({"name": "bad2", "prompt": "p",
+              "cron": {"hour": 1, "minute": 0},
+              "rrule": "FREQ=DAILY;BYHOUR=9;BYMINUTE=0"}, "只能给一个"),
+            ({"name": "bad3", "prompt": "p", "rrule": "FREQ=HOURLY"}, "FREQ"),
+            ({"name": "bad4", "prompt": "p", "rrule": "FREQ=DAILY",
+              "timezone": "Mars/Olympus"}, "timezone"),
+            ({"name": "bad5", "prompt": "p", "interval_sec": 60,
+              "timezone": "Asia/Shanghai"}, "timezone"),
+        ]
+        for kw, needle in bad:
+            rr = create_agent_prompt_task(**kw)
+            assert rr["ok"] is False and needle in rr["error"], rr
+        tid = t["id"]
+        u = update_agent_prompt_task(tid, interval_sec=120)
+        assert u["ok"] and "interval_sec" in u["task"]
+        assert "rrule" not in u["task"] and "timezone" not in u["task"]
+        u = update_agent_prompt_task(
+            tid, rrule="FREQ=WEEKLY;BYDAY=MO;BYHOUR=8;BYMINUTE=15",
+            timezone="Asia/Shanghai")
+        assert u["ok"] and u["task"]["rrule"].startswith("FREQ=WEEKLY")
+        assert u["task"]["timezone"] == "Asia/Shanghai"
+        u = update_agent_prompt_task(tid, timezone="UTC")
+        assert u["ok"] and u["task"]["timezone"] == "UTC"
+        u = update_agent_prompt_task(tid, timezone="")
+        assert u["ok"] and "timezone" not in u["task"]
+        # 切回 cron 清掉 rrule/timezone；之后单独改 timezone 报错
+        u = update_agent_prompt_task(tid, cron={"hour": 7, "minute": 5})
+        assert u["ok"] and "cron" in u["task"] and "rrule" not in u["task"]
+        assert "timezone" not in u["task"]
+        badtz = update_agent_prompt_task(tid, timezone="Asia/Shanghai")
+        assert badtz["ok"] is False and "rrule" in badtz["error"]
+
+    def test_should_run_rrule_and_dedupe(self):
+        import agent.task_scheduler as ts
+        from datetime import datetime
+        from unittest.mock import patch
+        s = ts.TaskScheduler()
+        s.add_agent_prompt_task("rrule任务", "p", rrule="FREQ=DAILY;BYHOUR=9;BYMINUTE=30")
+        t = s.tasks[0]
+        class FakeDT(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 24, 9, 30, 15)
+        with patch.object(ts, "datetime", FakeDT):
+            assert s._should_run(t) is True
+            t["last_run"] = datetime(2026, 12, 24, 9, 30, 16)
+            assert s._should_run(t) is False
+        class FakeDT2(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 12, 24, 9, 31, 0)
+        with patch.object(ts, "datetime", FakeDT2):
+            t["last_run"] = datetime(2026, 12, 24, 9, 30, 16)
+            assert s._should_run(t) is False
+
+    def test_catch_up_rrule(self, prompt_file, sched):
+        import agent.task_scheduler as ts
+        from datetime import datetime, timedelta
+        from agent.agent_prompt_tasks import (create_agent_prompt_task,
+                                              register_agent_prompt_tasks,
+                                              list_agent_prompt_tasks)
+        create_agent_prompt_task(name="RRULE补投", prompt="p",
+                                 rrule="FREQ=DAILY;BYHOUR=4;BYMINUTE=44")
+        tid = list_agent_prompt_tasks()["tasks"][0]["id"]
+        old = (datetime.now() - timedelta(days=10)).isoformat()
+        ts.TASK_HISTORY_FILE.write_text(json.dumps({
+            "task_id": tid, "type": "agent_prompt", "status": "success",
+            "start_time": old,
+        }, ensure_ascii=False) + "\n", encoding="utf-8")
+        s2 = ts.TaskScheduler()
+        s2.running = True
+        assert register_agent_prompt_tasks(s2) == 1
+        assert s2.tasks[0].get("_catch_up") is True
+
+
 class TestRestartCatchUp:
     def _write_hist(self, records):
         import agent.task_scheduler as ts
@@ -505,3 +595,25 @@ class TestSchedulerApi:
         # 不过滤 task_id 时其他任务也照旧可见
         all_rows = client.get("/api/scheduler/history?type=agent_prompt&limit=10").get_json()["history"]
         assert [r["task_id"] for r in all_rows] == ["p1", "p2", "p1"]
+
+    def test_agent_prompt_rrule_api(self, prompt_file, sched, monkeypatch):
+        from agent.agent_prompt_tasks import get_agent_prompt_task
+        client = self._client(monkeypatch)
+        r = client.post("/api/scheduler/create", json={
+            "type": "agent_prompt", "name": "RRULE API", "prompt": "p",
+            "rrule": "FREQ=DAILY;BYHOUR=9;BYMINUTE=30", "timezone": "Asia/Shanghai"})
+        assert r.status_code == 201, r.get_data(as_text=True)
+        tid = r.get_json()["task"]["id"]
+        ov = client.get("/api/scheduler/overview").get_json()["data"]
+        row = [t for t in ov["tasks"] if t["task_id"] == tid][0]
+        assert row["kind"] == "rrule"
+        assert row["rrule"].startswith("FREQ=DAILY") and row["timezone"] == "Asia/Shanghai"
+        u = client.post("/api/scheduler/update", json={
+            "id": tid, "rrule": "FREQ=WEEKLY;BYDAY=MO;BYHOUR=8;BYMINUTE=0", "timezone": "UTC"})
+        assert u.status_code == 200, u.get_data(as_text=True)
+        assert get_agent_prompt_task(tid)["timezone"] == "UTC"
+        u2 = client.post("/api/scheduler/update", json={"id": tid, "interval_sec": 600})
+        assert u2.status_code == 200, u2.get_data(as_text=True)
+        saved = get_agent_prompt_task(tid)
+        assert "interval_sec" in saved and "rrule" not in saved and "timezone" not in saved
+        client.post("/api/scheduler/delete", json={"id": tid})

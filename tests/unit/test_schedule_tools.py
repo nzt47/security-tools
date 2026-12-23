@@ -173,6 +173,38 @@ class TestModuleUpdate:
         assert apt.get_agent_prompt_task("nope") is None
 
 
+class TestScheduleRrule:
+    def test_create_and_edit_rrule_timezone(self, env):
+        r = _create(name="RRULE任务", interval_sec=None,
+                    rrule="FREQ=DAILY;BYHOUR=9;BYMINUTE=30", timezone="Asia/Shanghai")
+        assert r["ok"] is True, r
+        t = r["task"]
+        assert t["rrule"] == "FREQ=DAILY;BYHOUR=9;BYMINUTE=30" and t["timezone"] == "Asia/Shanghai"
+        assert t["schedule_text"].startswith("RRULE FREQ=DAILY")
+        v = ST.schedule_view(task_id=t["id"])
+        assert v["task"]["rrule"].startswith("FREQ=DAILY") and v["task"]["timezone"] == "Asia/Shanghai"
+        tid = t["id"]
+        e = ST.schedule_edit(task_id=tid, interval_sec=120)
+        assert e["ok"] is True and "rrule" not in e["task"] and "timezone" not in e["task"]
+        e = ST.schedule_edit(task_id=tid, rrule="FREQ=WEEKLY;BYDAY=MO;BYHOUR=8;BYMINUTE=0",
+                             timezone="UTC")
+        assert e["ok"] is True and e["task"]["timezone"] == "UTC"
+        e = ST.schedule_edit(task_id=tid, timezone="Asia/Shanghai")
+        assert e["ok"] is True and e["task"]["timezone"] == "Asia/Shanghai"
+        e = ST.schedule_edit(task_id=tid, hour=7, minute=5)
+        assert e["ok"] is True and "cron" in e["task"] and "rrule" not in e["task"]
+
+    def test_rrule_validation(self, env):
+        r = _create(name="互斥", interval_sec=60, rrule="FREQ=DAILY;BYHOUR=9;BYMINUTE=0")
+        assert r["ok"] is False and "只能给一种" in r["error"]
+        r = _create(name="坏FREQ", interval_sec=None, rrule="FREQ=HOURLY")
+        assert r["ok"] is False and "FREQ" in r["error"]
+        r = _create(name="坏时区", interval_sec=None, rrule="FREQ=DAILY", timezone="Nope/Zone")
+        assert r["ok"] is False and "timezone" in r["error"]
+        r = _create(name="时区无rrule", interval_sec=60, timezone="Asia/Shanghai")
+        assert r["ok"] is False and "timezone" in r["error"]
+
+
 class TestDeclarations:
     def test_yaml_defaults_and_metadata(self):
         root = Path(__file__).resolve().parents[2]

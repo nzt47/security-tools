@@ -79,38 +79,67 @@ def _schedule_text(task: Dict[str, Any]) -> str:
             return "每 %d 秒" % int(task["interval_sec"])
         except (TypeError, ValueError):
             return "-"
+    if task.get("rrule"):
+        tz = str(task.get("timezone") or "")
+        return "RRULE %s%s" % (task.get("rrule"), ("（%s）" % tz) if tz else "")
     return "-"
 
 
 def _create_schedule_fields(kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    """create：interval_sec 或 hour+minute(+day_of_week) 二选一。"""
+    """create：interval_sec / hour+minute(+day_of_week) / rrule 三选一。"""
     iv = kwargs.get("interval_sec")
     has_iv = iv is not None and str(iv).strip() != ""
     cron_any = any(kwargs.get(k) is not None for k in ("hour", "minute", "day_of_week"))
-    if has_iv and cron_any:
-        return _err("invalid_schedule", "interval_sec 与 hour/minute/day_of_week 只能给一种")
+    rr = kwargs.get("rrule")
+    has_rr = rr is not None and str(rr).strip() != ""
+    if int(has_iv) + int(cron_any) + int(has_rr) > 1:
+        return _err("invalid_schedule", "interval_sec / hour+minute / rrule 只能给一种")
     if has_iv:
-        return {"ok": True, "interval_sec": iv, "cron": None}
+        if kwargs.get("timezone") is not None and str(kwargs.get("timezone") or "").strip():
+            return _err("invalid_schedule", "timezone 只能与 rrule 搭配使用")
+        return {"ok": True, "interval_sec": iv, "cron": None, "rrule": None, "timezone": ""}
+    if has_rr:
+        return {"ok": True, "interval_sec": None, "cron": None,
+                "rrule": rr, "timezone": str(kwargs.get("timezone") or "")}
     if not cron_any:
-        return _err("invalid_schedule", "必须提供 interval_sec 或 hour+minute（每日）")
+        return _err("invalid_schedule", "必须提供 interval_sec、hour+minute（每日）或 rrule")
     if kwargs.get("hour") is None or kwargs.get("minute") is None:
         return _err("invalid_schedule", "cron 需要同时提供 hour 与 minute")
-    return {"ok": True, "interval_sec": None,
+    if kwargs.get("timezone") is not None and str(kwargs.get("timezone") or "").strip():
+        return _err("invalid_schedule", "timezone 只能与 rrule 搭配使用")
+    return {"ok": True, "interval_sec": None, "rrule": None, "timezone": "",
             "cron": {"hour": kwargs.get("hour"), "minute": kwargs.get("minute"),
                      "day_of_week": kwargs.get("day_of_week")}}
 
 
 def _edit_schedule_fields(existing: Dict[str, Any], kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    """edit：缺省沿用原排程；改 cron 时未提供的 hour/minute/day_of_week 沿用原值。"""
-    has_any = any(kwargs.get(k) is not None for k in ("interval_sec", "hour", "minute", "day_of_week"))
+    """edit：缺省沿用原排程；改 cron 时未提供的 hour/minute/day_of_week 沿用原值；rrule(+timezone) 可切换。"""
+    has_any = any(kwargs.get(k) is not None for k in
+                  ("interval_sec", "hour", "minute", "day_of_week", "rrule", "timezone"))
     if not has_any:
         return {"ok": True, "fields": {}}
     iv = kwargs.get("interval_sec")
+    has_iv = iv is not None and str(iv).strip() != ""
     cron_any = any(kwargs.get(k) is not None for k in ("hour", "minute", "day_of_week"))
-    if iv is not None and str(iv).strip() != "" and cron_any:
-        return _err("invalid_schedule", "interval_sec 与 hour/minute/day_of_week 只能给一种")
-    if iv is not None and str(iv).strip() != "":
+    rrule_present = kwargs.get("rrule") is not None
+    tz_present = kwargs.get("timezone") is not None
+    if int(has_iv) + int(cron_any) + int(rrule_present) > 1:
+        return _err("invalid_schedule", "interval_sec / hour+minute / rrule 只能给一种")
+    if has_iv:
+        if tz_present and str(kwargs.get("timezone") or "").strip():
+            return _err("invalid_schedule", "timezone 只能与 rrule 搭配使用")
         return {"ok": True, "fields": {"interval_sec": iv}}
+    if rrule_present:
+        out = {"rrule": kwargs.get("rrule")}
+        if tz_present:
+            out["timezone"] = kwargs.get("timezone") or ""
+        return {"ok": True, "fields": out}
+    if not cron_any:
+        if tz_present:
+            return {"ok": True, "fields": {"timezone": kwargs.get("timezone") or ""}}
+        return {"ok": True, "fields": {}}
+    if tz_present and str(kwargs.get("timezone") or "").strip():
+        return _err("invalid_schedule", "timezone 只能与 rrule 搭配使用")
     base = existing.get("cron") if isinstance(existing.get("cron"), dict) else {}
     hour = kwargs.get("hour") if kwargs.get("hour") is not None else base.get("hour")
     minute = kwargs.get("minute") if kwargs.get("minute") is not None else base.get("minute")
@@ -139,6 +168,9 @@ def _audit_payload(task: Dict[str, Any]) -> Dict[str, Any]:
         out["cron"] = dict(task["cron"])
     if "interval_sec" in task:
         out["interval_sec"] = task.get("interval_sec")
+    if task.get("rrule"):
+        out["rrule"] = task.get("rrule")
+        out["timezone"] = task.get("timezone", "")
     return out
 
 
@@ -163,16 +195,18 @@ def _runtime_state(task_id: str) -> Dict[str, Any]:
 
 @_tools.register(
     "schedule_create",
-    "创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）到点新建会话并执行；排程二选一：interval_sec（每隔 N 秒）或 hour+minute（每日；可选 day_of_week 0=周一..6=周日）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.",
+    "创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）到点新建会话并执行；排程三选一：interval_sec（每隔 N 秒）、hour+minute（每日；可选 day_of_week 0=周一..6=周日）或 rrule（RFC5545 子集，FREQ=DAILY/WEEKLY/MONTHLY/YEARLY，可配 BYHOUR/BYMINUTE/BYDAY 等；可选 timezone IANA 时区名）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.",
     schema={
         "type": "object",
         "properties": {
             "name": {"type": "string", "description": "任务名称（必填，≤80 字符）"},
             "prompt": {"type": "string", "description": "到点投递到新会话的指令（必填，≤8000 字符）"},
-            "interval_sec": {"type": "integer", "description": "每隔多少秒执行一次（1..2592000）；与 hour/minute 二选一"},
+            "interval_sec": {"type": "integer", "description": "每隔多少秒执行一次（1..2592000）；与 hour/minute、rrule 三选一"},
             "hour": {"type": "integer", "description": "每天几点（0-23）；需与 minute 同时提供"},
             "minute": {"type": "integer", "description": "每小时的分钟（0-59）"},
             "day_of_week": {"type": "integer", "description": "可选：每周几（0=周一..6=周日）；缺省=每天"},
+            "rrule": {"type": "string", "description": "可选：RFC5545 RRULE 子集（如 FREQ=DAILY;BYHOUR=9;BYMINUTE=30 或 FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0）；FREQ 仅 DAILY/WEEKLY/MONTHLY/YEARLY；与 interval_sec/hour/minute 互斥"},
+            "timezone": {"type": "string", "description": "可选：IANA 时区名（如 Asia/Shanghai），仅 rrule 可用；缺省=服务器本地时区"},
             "mode": {"type": "string", "description": "可选：auto/plain/retrieval/full/full_stream（默认 auto）"},
             "agent": {"type": "string", "description": "可选：投递会话绑定的分身名（缺省=母体）"},
             "line": {"type": "string", "description": "可选：投递会话绑定的主线 id（缺省=全局）"},
@@ -201,6 +235,7 @@ def schedule_create(**kwargs: Any) -> Dict[str, Any]:
         res = create_agent_prompt_task(
             name=name, prompt=prompt,
             interval_sec=plan.get("interval_sec"), cron=plan.get("cron"),
+            rrule=plan.get("rrule"), timezone=str(plan.get("timezone") or ""),
             mode=str(kwargs.get("mode") or "auto"),
             enabled=_as_bool(kwargs.get("enabled"), True),
             agent=str(kwargs.get("agent") or ""),
@@ -285,7 +320,7 @@ def schedule_view(**kwargs: Any) -> Dict[str, Any]:
 
 @_tools.register(
     "schedule_edit",
-    "修改计划任务（指令投递；仅主会话）：task_id 必填；可改 enabled（暂停/恢复）、name、prompt、排程（interval_sec 或 hour/minute[/day_of_week]，改 cron 可只给要改的字段）、mode、agent、line、permission_mode、timeout_sec。至少给一个要改的字段。Edit a scheduled agent-prompt task.",
+    "修改计划任务（指令投递；仅主会话）：task_id 必填；可改 enabled（暂停/恢复）、name、prompt、排程（interval_sec 或 hour/minute[/day_of_week] 或 rrule[+timezone]，三类可互切；改 cron 可只给要改的字段）、mode、agent、line、permission_mode、timeout_sec。至少给一个要改的字段。Edit a scheduled agent-prompt task.",
     schema={
         "type": "object",
         "properties": {
@@ -293,10 +328,12 @@ def schedule_view(**kwargs: Any) -> Dict[str, Any]:
             "enabled": {"type": "boolean", "description": "暂停（false）/恢复（true）"},
             "name": {"type": "string", "description": "新名称（≤80）"},
             "prompt": {"type": "string", "description": "新指令（≤8000）"},
-            "interval_sec": {"type": "integer", "description": "改为间隔秒数（与 cron 互斥）"},
+            "interval_sec": {"type": "integer", "description": "改为间隔秒数（与 cron、rrule 互斥）"},
             "hour": {"type": "integer", "description": "每天几点（0-23）；可单独改（沿用原 minute）"},
             "minute": {"type": "integer", "description": "每分钟（0-59）"},
             "day_of_week": {"type": "integer", "description": "每周几（0=周一..6=周日）"},
+            "rrule": {"type": "string", "description": "改为 RFC5545 RRULE 子集（FREQ=DAILY/WEEKLY/MONTHLY/YEARLY 等，与 interval_sec/hour/minute 互斥）"},
+            "timezone": {"type": "string", "description": "IANA 时区名（如 Asia/Shanghai），仅 rrule 可用；修改 rrule 时可一起改，或单独改 rrule 任务的时区"},
             "mode": {"type": "string", "description": "auto/plain/retrieval/full/full_stream"},
             "agent": {"type": "string", "description": "投递会话绑定的分身名"},
             "line": {"type": "string", "description": "投递会话绑定的主线 id"},
@@ -322,7 +359,8 @@ def schedule_edit(**kwargs: Any) -> Dict[str, Any]:
         fields["expected_version"] = kwargs.get("expected_version")
     if kwargs.get("enabled") is not None:
         fields["enabled"] = _as_bool(kwargs.get("enabled"), False)
-    if any(kwargs.get(k) is not None for k in ("interval_sec", "hour", "minute", "day_of_week")):
+    if any(kwargs.get(k) is not None for k in
+           ("interval_sec", "hour", "minute", "day_of_week", "rrule", "timezone")):
         try:
             from agent.agent_prompt_tasks import get_agent_prompt_task
             existing = get_agent_prompt_task(tid)

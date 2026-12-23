@@ -175,4 +175,33 @@ describe('引擎 · 定时任务「零 token」三态', () => {
     expect(screen.getByText('收到')).toBeInTheDocument()
     expect(screen.getByText('boom')).toBeInTheDocument()
   })
+
+  it('计划任务：可新建 RRULE + 时区（载荷带 rrule/timezone）', async () => {
+    mocks.hubPost.mockReset()
+    mocks.hubPost.mockResolvedValue({ ok: true, task: { id: 'p-rrule' } })
+    mocks.getEnvelope.mockImplementation(async (url: string) => {
+      if (String(url).includes('scheduler/overview')) return { tasks: [] }
+      return { tasks: [], total: 0 }
+    })
+    render(<EngineScheduler />)
+    await screen.findByText('调度器里还没有任务')
+    fireEvent.click(screen.getByRole('button', { name: /新建计划任务/ }))
+    fireEvent.change(screen.getByLabelText('计划任务名称'), { target: { value: 'RRULE巡检' } })
+    fireEvent.change(screen.getByLabelText('计划任务提示词'), { target: { value: 'p' } })
+    fireEvent.change(screen.getByLabelText('计划任务调度方式'), { target: { value: 'rrule' } })
+    fireEvent.change(screen.getByLabelText('计划任务 RRULE'), {
+      target: { value: 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=8;BYMINUTE=0' },
+    })
+    fireEvent.change(screen.getByLabelText('计划任务时区'), { target: { value: 'Asia/Shanghai' } })
+    fireEvent.click(screen.getByRole('button', { name: /^创建$/ }))
+    await waitFor(() => expect(mocks.hubPost).toHaveBeenCalled())
+    const call = mocks.hubPost.mock.calls.find((c) => String(c[0]).includes('/api/scheduler/create'))
+    expect(call).toBeTruthy()
+    expect(call![0]).toBe('/api/scheduler/create')
+    expect(call![1]).toMatchObject({
+      type: 'agent_prompt', name: 'RRULE巡检', prompt: 'p',
+      rrule: 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=8;BYMINUTE=0', timezone: 'Asia/Shanghai',
+    })
+    expect((call![1] as Record<string, unknown>).cron).toBeUndefined()
+  })
 })

@@ -208,6 +208,14 @@ def api_scheduler_overview():
     tasks = []
     for item in scheduler.list_tasks():
         cron = item.get("cron") if isinstance(item.get("cron"), dict) else None
+        if cron:
+            _kind = "cron"
+        elif item.get("type") == "agent_prompt" and item.get("rrule"):
+            _kind = "rrule"
+        elif "interval_sec" in item:
+            _kind = "interval"
+        else:
+            _kind = "command"
         row = {
             "name": item.get("name", ""),
             "task_id": item.get("task_id", ""),
@@ -215,7 +223,7 @@ def api_scheduler_overview():
             "enabled": bool(item.get("enabled", True)),
             "last_run": item.get("last_run"),
             "schedule_text": item.get("schedule_text", "-"),
-            "kind": "cron" if cron else ("interval" if "interval_sec" in item else "command"),
+            "kind": _kind,
             "hour": (cron or {}).get("hour"),
             "minute": (cron or {}).get("minute"),
             "day_of_week": (cron or {}).get("day_of_week"),
@@ -235,6 +243,8 @@ def api_scheduler_overview():
             row["mode"] = item.get("mode", "auto")
             row["prompt_preview"] = item.get("prompt_preview", "")
             row["session_id"] = item.get("session_id", "")
+            row["rrule"] = item.get("rrule", "")
+            row["timezone"] = item.get("timezone", "")
         tasks.append(row)
     return _ok({"tasks": tasks, "count": len(tasks)})
 
@@ -365,6 +375,7 @@ def api_scheduler_create():
         result = create_agent_prompt_task(
             name=name, prompt=prompt,
             interval_sec=data.get("interval_sec"), cron=cron,
+            rrule=data.get("rrule"), timezone=str(data.get("timezone") or ""),
             mode=str(data.get("mode") or "auto"),
             enabled=data.get("enabled", True) is not False,
             agent=str(data.get("agent") or ""),
@@ -412,8 +423,9 @@ def api_scheduler_agent_prompt_detail(task_id):
 def api_scheduler_update():
     """修改计划任务（agent_prompt）：按 id 局部/整体更新（同 create 的校验）。
 
-    支持 name/prompt/interval_sec 或 cron（或 hour/minute[/day_of_week] 局部改）/
-    mode/agent/line/permission_mode/timeout_sec/enabled；interval ↔ cron 可互切。
+    支持 name/prompt/interval_sec 或 cron（或 hour/minute[/day_of_week] 局部改）或
+    rrule(+timezone)/ mode/agent/line/permission_mode/timeout_sec/enabled；
+    interval / cron / rrule 三类排程可互切（时区只随 rrule）。
     返回 {"ok": true, "task": ...}；任务不存在 404，校验失败 400。
     """
     from agent.agent_prompt_tasks import (get_agent_prompt_task,
@@ -427,7 +439,8 @@ def api_scheduler_update():
         return jsonify({"ok": False, "error": "任务不存在", "code": "task_not_found"}), 404
 
     fields = {}
-    for key in ("name", "prompt", "mode", "agent", "line", "permission_mode", "timeout_sec"):
+    for key in ("name", "prompt", "mode", "agent", "line", "permission_mode",
+                "timeout_sec", "rrule", "timezone"):
         if data.get(key) is not None:
             fields[key] = data[key]
     if data.get("expected_version") is not None:
@@ -440,11 +453,20 @@ def api_scheduler_update():
     cron = data.get("cron") if isinstance(data.get("cron"), dict) else None
     cron_any = cron is not None or any(
         data.get(k) is not None for k in ("hour", "minute", "day_of_week"))
+    rrule_present = data.get("rrule") is not None
     if has_iv and cron_any:
         return jsonify({"ok": False, "error": "interval_sec 与 cron 只能给一个",
                         "code": "invalid_field"}), 400
+    if has_iv and rrule_present:
+        return jsonify({"ok": False, "error": "interval_sec 与 rrule 只能给一个",
+                        "code": "invalid_field"}), 400
+    if cron_any and rrule_present:
+        return jsonify({"ok": False, "error": "cron 与 rrule 只能给一个",
+                        "code": "invalid_field"}), 400
     if has_iv:
         fields["interval_sec"] = iv
+    elif rrule_present:
+        fields["rrule"] = data.get("rrule")
     elif cron is not None:
         fields["cron"] = cron
     elif cron_any:

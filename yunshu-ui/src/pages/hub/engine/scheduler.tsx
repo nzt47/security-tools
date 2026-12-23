@@ -51,7 +51,7 @@ interface SchedTask {
   enabled: boolean
   last_run?: string | null
   schedule_text: string
-  kind: 'cron' | 'interval' | 'command'
+  kind: 'cron' | 'interval' | 'rrule' | 'command'
   hour?: number | null
   minute?: number | null
   zero_token?: boolean | null
@@ -67,6 +67,8 @@ interface SchedTask {
   mode?: string
   prompt_preview?: string
   session_id?: string
+  rrule?: string
+  timezone?: string
 }
 
 /** 计划任务「指令投递」（agent_prompt）完整配置（编辑预填来自详情接口）。 */
@@ -78,6 +80,8 @@ interface PromptTaskConfig {
   mode?: string
   interval_sec?: number
   cron?: { hour?: number; minute?: number; day_of_week?: number | null } | null
+  rrule?: string
+  timezone?: string
   timeout_sec?: number
   permission_mode?: string
   agent?: string
@@ -100,7 +104,7 @@ interface DeliveryRecord {
   [k: string]: unknown
 }
 
-type PromptSchedule = 'interval' | 'daily' | 'weekly'
+type PromptSchedule = 'interval' | 'daily' | 'weekly' | 'rrule'
 
 interface PromptFormState {
   name: string
@@ -110,6 +114,8 @@ interface PromptFormState {
   hour: string
   minute: string
   dayOfWeek: string
+  rrule: string
+  timezone: string
   mode: string
   permissionMode: string
   timeoutSec: string
@@ -141,12 +147,14 @@ const PROMPT_SCHEDULE_OPTIONS = [
   { label: '按间隔（每隔 N 秒）', value: 'interval' },
   { label: '每天定时', value: 'daily' },
   { label: '每周定时', value: 'weekly' },
+  { label: '自定义 RRULE（高级）', value: 'rrule' },
 ]
 
 function emptyPromptForm(): PromptFormState {
   return {
     name: '', prompt: '', schedule: 'daily', intervalSec: '3600',
     hour: '09', minute: '00', dayOfWeek: '0', mode: 'auto',
+    rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0', timezone: '',
     permissionMode: '', timeoutSec: '900', agent: '', line: '', enabled: true,
   }
 }
@@ -156,11 +164,14 @@ function promptFormFromTask(task: PromptTaskConfig): PromptFormState {
   return {
     name: task.name || '',
     prompt: task.prompt || '',
-    schedule: cron ? (cron.day_of_week == null ? 'daily' : 'weekly') : 'interval',
+    schedule: cron ? (cron.day_of_week == null ? 'daily' : 'weekly')
+      : (task.rrule ? 'rrule' : 'interval'),
     intervalSec: String(task.interval_sec ?? 3600),
     hour: String(cron?.hour ?? 9),
     minute: String(cron?.minute ?? 0),
     dayOfWeek: String(cron?.day_of_week ?? 0),
+    rrule: task.rrule || 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+    timezone: task.timezone || '',
     mode: task.mode || 'auto',
     permissionMode: task.permission_mode || '',
     timeoutSec: String(task.timeout_sec ?? 900),
@@ -184,6 +195,9 @@ function promptPayload(form: PromptFormState): Record<string, unknown> {
   }
   if (form.schedule === 'interval') {
     out.interval_sec = Number(form.intervalSec)
+  } else if (form.schedule === 'rrule') {
+    out.rrule = form.rrule.trim()
+    out.timezone = form.timezone.trim()
   } else {
     const cron: { hour: number; minute: number; day_of_week?: number | null } = {
       hour: Number(form.hour), minute: Number(form.minute),
@@ -465,7 +479,7 @@ export default function EngineScheduler() {
               { key: 'name', title: '任务', render: (r) => <span className="text-slate-200">{r.name}</span> },
               {
                 key: 'kind', title: '类型',
-                render: (r) => <span className="font-mono text-xs text-slate-400">{r.kind === 'cron' ? '每日' : r.kind === 'interval' ? '间隔' : '命令'}</span>,
+                render: (r) => <span className="font-mono text-xs text-slate-400">{r.kind === 'cron' ? '每日' : r.kind === 'interval' ? '间隔' : r.kind === 'rrule' ? 'RRULE' : '命令'}</span>,
               },
               { key: 'schedule_text', title: '排程', render: (r) => <span className="font-mono text-xs text-cyan-400">{r.schedule_text}</span> },
               {
@@ -644,6 +658,32 @@ export default function EngineScheduler() {
               />
               <span className="text-micro text-slate-500">1..2592000 秒；86400 = 每天一次（注册后先等一个间隔再首跑）</span>
             </label>
+          ) : promptForm.schedule === 'rrule' ? (
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="flex flex-col gap-1 text-caption text-slate-400">
+                RRULE（RFC5545 子集）*
+                <Input
+                  value={promptForm.rrule}
+                  onChange={(e) => patchPrompt({ rrule: e.target.value })}
+                  placeholder="FREQ=DAILY;BYHOUR=9;BYMINUTE=30"
+                  size="md"
+                  aria-label="计划任务 RRULE"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-caption text-slate-400">
+                时区（IANA，可选）
+                <Input
+                  value={promptForm.timezone}
+                  onChange={(e) => patchPrompt({ timezone: e.target.value })}
+                  placeholder="Asia/Shanghai；留空=本机时区"
+                  size="md"
+                  aria-label="计划任务时区"
+                />
+              </label>
+              <div className="text-micro text-slate-500 md:col-span-2">
+                支持 FREQ=DAILY/WEEKLY/MONTHLY/YEARLY，可配 INTERVAL、BYHOUR、BYMINUTE、BYDAY 等；不支持 HOURLY/MINUTELY/SECONDLY 与 BYSECOND。
+              </div>
+            </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-3">
               <label className="flex flex-col gap-1 text-caption text-slate-400">
