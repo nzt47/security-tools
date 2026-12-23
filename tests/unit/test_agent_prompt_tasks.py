@@ -78,6 +78,27 @@ class TestPersistence:
         r = create_agent_prompt_task(name="同名", prompt="b", interval_sec=60)
         assert r["ok"] is False and "已存在" in r["error"]
 
+    def test_update_version_conflict_and_increment(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import (create_agent_prompt_task, get_agent_prompt_task,
+                                              toggle_agent_prompt_task,
+                                              update_agent_prompt_task)
+        r = create_agent_prompt_task(name="版本任务", prompt="p", interval_sec=60)
+        assert r["ok"] is True and r["task"]["version"] == 1
+        tid = r["task"]["id"]
+        ok = update_agent_prompt_task(tid, expected_version=1, prompt="p2")
+        assert ok["ok"] is True and ok["task"]["version"] == 2
+        stale = update_agent_prompt_task(tid, expected_version=1, prompt="p3")
+        assert stale["ok"] is False and stale["code"] == "version_conflict"
+        assert stale["current_version"] == 2
+        assert get_agent_prompt_task(tid)["prompt"] == "p2"
+        # 不给 expected_version 兼容旧调用；成功保存版本继续递增
+        ok2 = update_agent_prompt_task(tid, prompt="p4")
+        assert ok2["ok"] is True and ok2["task"]["version"] == 3
+        assert toggle_agent_prompt_task(tid, False)["ok"] is True
+        assert get_agent_prompt_task(tid)["version"] == 4
+        bad = update_agent_prompt_task(tid, expected_version="abc", prompt="x")
+        assert bad["ok"] is False and bad["code"] == "invalid_version"
+
     def test_register_persisted_tasks_including_disabled(self, prompt_file, sched):
         from agent.agent_prompt_tasks import (create_agent_prompt_task,
                                              register_agent_prompt_tasks)
@@ -430,6 +451,13 @@ class TestSchedulerApi:
         saved = get_agent_prompt_task(tid)
         assert saved["cron"] == {"hour": 7, "minute": 30, "day_of_week": 2}
         assert "interval_sec" not in saved
+        # 乐观锁：拿旧版本号再更新 → 409 version_conflict（文件不被改写）
+        conflict = client.post("/api/scheduler/update", json={
+            "id": tid, "expected_version": 1, "prompt": "stale"})
+        assert conflict.status_code == 409, conflict.get_data(as_text=True)
+        cbody = conflict.get_json()
+        assert cbody.get("code") == "version_conflict" and cbody.get("current_version", 0) >= 2
+        assert get_agent_prompt_task(tid)["prompt"] == "新的指令"
         # 未知任务 / 互斥排程 / 缺 id
         assert client.post("/api/scheduler/update", json={"id": "nope", "prompt": "x"}).status_code == 404
         assert client.post("/api/scheduler/update", json={"id": tid}).status_code == 400

@@ -98,6 +98,18 @@ class TestScheduleEdit:
         assert r["ok"] is True and r["task"]["prompt"] == "新的指令"
         assert sched.get_task(tid)["enabled"] is True
 
+    def test_expected_version_conflict(self, env):
+        tid = _create()["task"]["id"]
+        assert ST.schedule_view(task_id=tid)["task"]["version"] == 1
+        r = ST.schedule_edit(task_id=tid, expected_version=1, prompt="p2")
+        assert r["ok"] is True and r["task"]["version"] == 2
+        stale = ST.schedule_edit(task_id=tid, expected_version=1, prompt="p3")
+        assert stale["ok"] is False and stale["code"] == "version_conflict"
+        assert stale.get("current_version") == 2
+        # 不带版本仍兼容旧调用
+        r2 = ST.schedule_edit(task_id=tid, prompt="p4")
+        assert r2["ok"] is True and r2["task"]["version"] == 3
+
     def test_schedule_switch_interval_to_cron_and_partial_edit(self, env):
         sched, f, apt = env
         tid = _create()["task"]["id"]

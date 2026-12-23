@@ -105,7 +105,18 @@ def _validate_schedule(interval_sec, cron):
 
 
 def _public(entry: dict) -> dict:
-    return {k: v for k, v in entry.items() if not str(k).startswith("_")}
+    out = {k: v for k, v in entry.items() if not str(k).startswith("_")}
+    out["version"] = _version_of(entry)
+    return out
+
+
+def _version_of(entry: dict) -> int:
+    """任务版本号（乐观锁；老数据缺字段按 1 处理）。"""
+    try:
+        v = int(entry.get("version") or 1)
+    except (TypeError, ValueError):
+        v = 1
+    return max(1, v)
 
 
 def list_agent_prompt_tasks():
@@ -178,6 +189,7 @@ def create_agent_prompt_task(name, prompt, *, interval_sec=None, cron=None,
         pass
     entry = {
         "id": "prompt_%d_%s" % (int(time.time() * 1000), uuid.uuid4().hex[:6]),
+        "version": 1,
         "name": name,
         "prompt": prompt,
         "mode": mode,
@@ -207,6 +219,7 @@ def toggle_agent_prompt_task(task_id, enabled):
     for t in data.get("tasks", []):
         if isinstance(t, dict) and str(t.get("id") or "") == str(task_id):
             t["enabled"] = bool(enabled)
+            t["version"] = _version_of(t) + 1
             _save(data)
             try:
                 from agent.task_scheduler import get_scheduler
@@ -294,11 +307,14 @@ def update_agent_prompt_task(task_id, **fields):
     """修改一条 agent_prompt 任务（名称/提示词/排程/mode/agent/line/permission_mode/timeout_sec/enabled）。
 
     与 create 同一套校验；排程可在 interval_sec 与 cron 之间切换（二者只能给一个）。
+    可选 expected_version（乐观锁）：与当前版本不一致时返回 code=version_conflict
+    （带 current_version），不改文件；成功保存后版本 +1。
     返回 {"ok": True, "task": ...} 或 {"ok": False, "error": ..., "code": ...}。
     """
     tid = str(task_id or "").strip()
     if not tid:
         return {"ok": False, "error": "task_id 不能为空", "code": "invalid_task_id"}
+    expected_version = fields.pop("expected_version", None)
     allowed = {"name", "prompt", "interval_sec", "cron", "mode", "agent",
                "line", "permission_mode", "timeout_sec", "enabled"}
     unknown = sorted(set(fields) - allowed)
@@ -313,7 +329,22 @@ def update_agent_prompt_task(task_id, **fields):
                   and str(t.get("id") or "") == tid), None)
     if entry is None:
         return {"ok": False, "error": "任务不存在", "code": "task_not_found"}
+    current_version = _version_of(entry)
+    if expected_version is not None and str(expected_version).strip() != "":
+        try:
+            expected = int(expected_version)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "expected_version 必须是整数",
+                    "code": "invalid_version"}
+        if expected != current_version:
+            return {
+                "ok": False,
+                "code": "version_conflict",
+                "error": "任务已被其他操作修改（当前版本 %d），请刷新后重试" % current_version,
+                "current_version": current_version,
+            }
     new = dict(entry)
+    new["version"] = current_version + 1
     schedule_changed = False
     try:
         if "name" in fields:

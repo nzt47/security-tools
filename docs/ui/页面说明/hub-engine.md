@@ -39,6 +39,7 @@
 - 计划任务会在后台新建会话；投递回合期间全局 current 会话临时指向投递会话、结束后恢复。既有「首条消息自动命名」逻辑可能把准备时的「计划任务·<name>」标题改成提示词前 28 字。
 - 若调度器未注入执行器（如单测/脚本直连），到点会记 `agent_prompt_runner_not_wired` 失败，不会静默成功。
 - 删除计划任务不可恢复；暂停（enabled=false）可以随时恢复。排程改动会重置 last_run，可能让当日已跑过的 cron 任务再跑一次。
+- 编辑带乐观锁版本号：若编辑期间任务被其他入口（模型工具 / API）改过，保存会报「任务已被其他操作修改（当前版本 N），请刷新后重试」，不会覆盖别人的修改；关闭弹窗重新打开即可刷新到最新配置再保存。
 - 模型侧 `schedule_create / schedule_list / schedule_view / schedule_edit` 是同一份底层配置的另一入口（默认停用，需在工具集启用）；模型只能暂停不能删除，删除只留界面/API。
 - 投递记录弹窗读 `GET /api/scheduler/history?type=agent_prompt&task_id=<id>&limit=20`（JSONL 中按任务 id 过滤）；一次投递会出现两条记录（running 初始回执 + 最终 success/failed），不是重复执行。
 - 「/api/schedules」那一族的 `action` 分支尚未实现：在旧「新建任务」表单里填 action 会被后端 400 NOT_IMPLEMENTED 拒绝，请留空或用计划任务。

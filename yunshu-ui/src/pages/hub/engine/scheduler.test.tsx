@@ -114,7 +114,7 @@ describe('引擎 · 定时任务「零 token」三态', () => {
       if (String(url).includes('/api/scheduler/agent-prompt/p1')) {
         return {
           task: {
-            id: 'p1', name: '每日巡检', prompt: '检查健康（完整提示词）', mode: 'auto',
+            id: 'p1', version: 3, name: '每日巡检', prompt: '检查健康（完整提示词）', mode: 'auto',
             cron: { hour: 9, minute: 0, day_of_week: null }, timeout_sec: 900,
             permission_mode: '', enabled: true,
           },
@@ -137,7 +137,7 @@ describe('引擎 · 定时任务「零 token」三态', () => {
     expect(updateCall).toBeTruthy()
     expect(updateCall![0]).toBe('/api/scheduler/update')
     expect(updateCall![1]).toMatchObject({
-      id: 'p1', name: '每日巡检', prompt: '新的巡检指令',
+      id: 'p1', expected_version: 3, name: '每日巡检', prompt: '新的巡检指令',
       cron: { hour: 9, minute: 0 },
     })
   })

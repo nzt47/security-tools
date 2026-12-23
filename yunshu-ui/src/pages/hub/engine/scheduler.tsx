@@ -72,6 +72,7 @@ interface SchedTask {
 /** 计划任务「指令投递」（agent_prompt）完整配置（编辑预填来自详情接口）。 */
 interface PromptTaskConfig {
   id: string
+  version?: number
   name: string
   prompt: string
   mode?: string
@@ -216,6 +217,7 @@ export default function EngineScheduler() {
   /** 计划任务（agent_prompt）新建/编辑弹窗 */
   const [promptOpen, setPromptOpen] = useState(false)
   const [promptEditingId, setPromptEditingId] = useState('')
+  const [promptVersion, setPromptVersion] = useState<number | undefined>(undefined)
   const [promptForm, setPromptForm] = useState<PromptFormState>(emptyPromptForm)
   const [promptBusy, setPromptBusy] = useState(false)
   const [promptError, setPromptError] = useState('')
@@ -288,6 +290,7 @@ export default function EngineScheduler() {
 
   const openPromptCreate = () => {
     setPromptEditingId('')
+    setPromptVersion(undefined)
     setPromptForm(emptyPromptForm())
     setPromptError('')
     setPromptOpen(true)
@@ -301,6 +304,7 @@ export default function EngineScheduler() {
       const task = d?.task
       if (!task) throw new Error('任务不存在或已被删除')
       setPromptEditingId(t.task_id)
+      setPromptVersion(typeof task.version === 'number' ? task.version : undefined)
       setPromptForm(promptFormFromTask(task))
       setPromptError('')
       setPromptOpen(true)
@@ -316,7 +320,9 @@ export default function EngineScheduler() {
     try {
       const payload = promptPayload(promptForm)
       if (promptEditingId) {
-        const r = await hubPost<{ ok?: boolean; error?: string }>(SCHEDULER_UPDATE, { id: promptEditingId, ...payload })
+        const r = await hubPost<{ ok?: boolean; error?: string }>(SCHEDULER_UPDATE, {
+          id: promptEditingId, expected_version: promptVersion, ...payload,
+        })
         if (r?.ok === false) throw new Error(r.error || '保存失败')
         setSchedMsg('计划任务「' + name + '」已保存')
       } else {

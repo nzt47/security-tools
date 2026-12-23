@@ -302,6 +302,7 @@ def schedule_view(**kwargs: Any) -> Dict[str, Any]:
             "line": {"type": "string", "description": "投递会话绑定的主线 id"},
             "permission_mode": {"type": "string", "description": "read_only/workspace/auto/full"},
             "timeout_sec": {"type": "integer", "description": "单次回合上限秒数（30..7200）"},
+            "expected_version": {"type": "integer", "description": "可选：乐观锁版本号（schedule_view 返回的 version）；与当前不一致时返回 version_conflict"},
         },
         "required": ["task_id"],
     },
@@ -317,6 +318,8 @@ def schedule_edit(**kwargs: Any) -> Dict[str, Any]:
     for key in ("name", "prompt", "mode", "agent", "line", "permission_mode", "timeout_sec"):
         if kwargs.get(key) is not None:
             fields[key] = kwargs[key]
+    if kwargs.get("expected_version") is not None:
+        fields["expected_version"] = kwargs.get("expected_version")
     if kwargs.get("enabled") is not None:
         fields["enabled"] = _as_bool(kwargs.get("enabled"), False)
     if any(kwargs.get(k) is not None for k in ("interval_sec", "hour", "minute", "day_of_week")):
@@ -341,7 +344,10 @@ def schedule_edit(**kwargs: Any) -> Dict[str, Any]:
         return _err("schedule_unavailable", "修改计划任务失败（详见服务日志）")
     if not res.get("ok"):
         code = str(res.get("code") or "invalid_field")
-        return _err(code, str(res.get("error") or "修改失败"), task_id=tid)
+        out = _err(code, str(res.get("error") or "修改失败"), task_id=tid)
+        if res.get("current_version") is not None:
+            out["current_version"] = res.get("current_version")
+        return out
     task = res.get("task") or {}
     _audit("schedule.edit", actor, tid, _audit_payload(task))
     out = dict(task)

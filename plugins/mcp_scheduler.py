@@ -430,6 +430,8 @@ def api_scheduler_update():
     for key in ("name", "prompt", "mode", "agent", "line", "permission_mode", "timeout_sec"):
         if data.get(key) is not None:
             fields[key] = data[key]
+    if data.get("expected_version") is not None:
+        fields["expected_version"] = data.get("expected_version")
     if "enabled" in data:
         fields["enabled"] = data.get("enabled") is not False
 
@@ -463,7 +465,8 @@ def api_scheduler_update():
                         "code": "no_fields"}), 400
     res = update_agent_prompt_task(task_id, **fields)
     if not res.get("ok"):
-        status = 404 if res.get("code") == "task_not_found" else 400
+        code = res.get("code")
+        status = 404 if code == "task_not_found" else (409 if code == "version_conflict" else 400)
         return jsonify(res), status
     return jsonify({"ok": True, "task": res.get("task")})
 
