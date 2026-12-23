@@ -291,6 +291,9 @@ class TaskScheduler:
         self._thread: Optional[threading.Thread] = None
         self._heartbeat_func: Optional[Callable] = None  # 由外部注入的心跳函数
         self._yunshu_ref = None  # DigitalLife 引用，供心跳使用
+        # agent_prompt 的执行器（app 层注入；见 add_agent_prompt_task）——任何创建路径都不必自带 callable
+        self._agent_prompt_runner = None
+        self._agent_prompt_prepare = None
         # 任务历史追加/裁剪互斥：agent_prompt 的完成记录由工作线程追加，需与调度线程串行
         self._history_lock = threading.Lock()
         logger.info(log_dict({'module_name': 'task_scheduler', 'action': 'log', 'msg': '[TaskScheduler] 初始化完成'}))
@@ -403,8 +406,8 @@ class TaskScheduler:
             "line": line or "",
             "permission_mode": permission_mode or "",
             "timeout_sec": int(timeout_sec or 900),
-            "runner": runner,
-            "prepare": prepare,
+            "runner": runner or getattr(self, "_agent_prompt_runner", None),
+            "prepare": prepare or getattr(self, "_agent_prompt_prepare", None),
         }
         if isinstance(cron, dict):
             task["cron"] = {
@@ -414,6 +417,8 @@ class TaskScheduler:
             }
         else:
             task["interval"] = int(interval_sec or 60)
+            # LLM 任务首跑不要立刻触发：注册/重启后先等一个间隔（cron 任务天然等下一次时刻）
+            task["last_run"] = datetime.now()
         task = _apply_override(task)
         self.tasks.append(task)
         logger.info(log_dict({'module_name': 'task_scheduler', 'action': 'agent_prompt',

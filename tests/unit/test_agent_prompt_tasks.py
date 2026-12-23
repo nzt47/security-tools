@@ -118,7 +118,8 @@ class TestSchedulerAgentPrompt:
             assert s._should_run(t) is False
         s.add_agent_prompt_task("间隔任务", "p", interval_sec=120)
         t2 = s.tasks[1]
-        assert s._should_run(t2) is True
+        # 注册后先等一个间隔（不立刻首跑；避免服务重启就触发 LLM）
+        assert s._should_run(t2) is False
         t2["last_run"] = datetime.now() - timedelta(seconds=30)
         assert s._should_run(t2) is False
         t2["last_run"] = datetime.now() - timedelta(seconds=121)

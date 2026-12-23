@@ -2953,6 +2953,16 @@ if __name__ == "__main__":
         # 为调度器注入心跳函数和 Yunshu 引用
         scheduler._heartbeat_func = perform_heartbeat_check
         scheduler._yunshu_ref = _Yunshu
+        # B1：agent_prompt 执行器（会话回合入口在 plugins/chat.py；agent 层不反向 import plugins）
+        try:
+            from plugins.chat import (
+                prepare_agent_prompt_session as _prepare_prompt,
+                run_agent_prompt_task as _run_prompt_turn,
+            )
+            scheduler._agent_prompt_runner = _run_prompt_turn
+            scheduler._agent_prompt_prepare = _prepare_prompt
+        except Exception as _apw:  # noqa: BLE001 注入失败时 agent_prompt 任务会如实记 runner_not_wired
+            logger.warning("[启动] agent_prompt 执行器注入失败: %s", _apw)
         # 注册内置 heartbeat 任务
         scheduler.add_interval_task(
             name="系统心跳",
