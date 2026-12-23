@@ -154,7 +154,7 @@ def working_directory(**_: Any) -> Dict[str, Any]:
 
 @_tools.register(
     "load_workspace_dependencies",
-    "报告当前会话工作目录，以及本机 Python 解释器与 Node 运行时的路径/可用性（只读；不安装依赖、不执行命令、"
+    "报告当前会话的工作目录，以及本机 Python 解释器与 Node 运行时的路径/可用性（只读；不安装依赖、不执行命令、"
     "不返回环境变量）。用于确认子任务/脚本该用哪个解释器与 Node。"
     "Report the session working directory and local Python/Node runtime paths (read-only)",
     schema={"type": "object", "properties": {}},
