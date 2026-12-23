@@ -87,6 +87,7 @@ flowchart LR
     end
     subgraph core [core]
         agent_ab_testing["agent.ab_testing"]
+        agent_agent_prompt_tasks["agent.agent_prompt_tasks"]:::crosslayer
         agent_api_envelope["agent.api_envelope"]:::crosslayer
         agent_api_gateway["agent.api_gateway"]
         agent_api_gateway_flask["agent.api_gateway_flask"]
@@ -902,6 +903,10 @@ flowchart LR
     agent_ab_testing --> agent_logging_utils
     agent_ab_testing -.-> agent_utils_bucketing
     agent_ab_testing -.-> agent_utils_singleton_manager
+    agent_agent_prompt_tasks --> agent_task_scheduler
+    agent_agent_prompt_tasks --> agent_task_scheduler
+    agent_agent_prompt_tasks --> agent_task_scheduler
+    agent_agent_prompt_tasks --> agent_task_scheduler
     agent_alarms --> agent_alarms_store
     agent_alarms_api --> agent_alarms_store
     agent_alarms_api -.-> agent_api_envelope
@@ -3117,12 +3122,12 @@ flowchart LR
     agent_task_scheduler -.-> agent_maintenance_zero_token_jobs
     agent_task_scheduler --> agent_weekly_report_generator
     agent_task_scheduler -.-> agent_extensions_channel_bridge
-    agent_task_scheduler -.-> agent_monitoring_observability_config
-    agent_task_scheduler -.-> agent_monitoring_observability_config
-    agent_task_scheduler -.-> agent_monitoring_observability_config
-    agent_task_scheduler -.-> agent_monitoring_observability_config
-    agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler --> agent_llm_idle_gate
+    agent_task_scheduler -.-> agent_monitoring_observability_config
+    agent_task_scheduler -.-> agent_monitoring_observability_config
+    agent_task_scheduler -.-> agent_monitoring_observability_config
+    agent_task_scheduler -.-> agent_monitoring_observability_config
+    agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_test_permission_system --> agent_permission_system
     agent_text_tools --> agent_logging_utils
@@ -3382,6 +3387,8 @@ flowchart LR
     agent_tools_task_tools -.-> agent_observability_escape
     agent_tools_task_tools -.-> agent_observability_escape
     agent_tools_task_tools -.-> agent_task_scheduler
+    agent_tools_task_tools -.-> agent_agent_prompt_tasks
+    agent_tools_task_tools -.-> agent_agent_prompt_tasks
     agent_tools_task_tools -.-> agent_task_scheduler
     agent_tools_task_tools -.-> agent_task_scheduler
     agent_tools_team_task_tools --> agent
@@ -3502,9 +3509,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 890
-- 模块节点数: 765
-- 依赖边数: 2595
-- 跨层调用数: 1657
+- 扫描文件数: 891
+- 模块节点数: 766
+- 依赖边数: 2601
+- 跨层调用数: 1659
 - 违规调用数: 0
 - 动态 import 数: 1
