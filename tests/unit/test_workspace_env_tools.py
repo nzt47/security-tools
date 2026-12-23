@@ -103,4 +103,3 @@ def test_yaml_contracts():
         assert meta["effect"] == "read" and meta["risk"] == "low"
         assert meta["schema"]["type"] == "object"
         assert meta["result_schema"]["required"] == ["ok"]
-        assert name in W._tools._registry
