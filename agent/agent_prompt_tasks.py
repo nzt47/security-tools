@@ -384,6 +384,16 @@ def register_agent_prompt_tasks(scheduler, runner=None, prepare=None) -> int:
         if not isinstance(t, dict) or not t.get("name") or not t.get("prompt"):
             continue
         try:
+            from agent.task_scheduler import missed_agent_prompt_delivery
+            catch_up = bool(t.get("enabled", True)) and missed_agent_prompt_delivery(
+                str(t.get("id") or ""), interval_sec=t.get("interval_sec"),
+                cron=t.get("cron"))
+        except Exception:  # noqa: BLE001 判定失败 ⇒ 不补投（按正常排程）
+            catch_up = False
+        if catch_up:
+            logger.info("[agent_prompt_tasks] 启动补投最近一次: %s（停机期间错过排程）",
+                        t.get("name"))
+        try:
             scheduler.add_agent_prompt_task(
                 name=str(t.get("name")), prompt=str(t.get("prompt")),
                 interval_sec=t.get("interval_sec"), cron=t.get("cron"),
@@ -392,6 +402,7 @@ def register_agent_prompt_tasks(scheduler, runner=None, prepare=None) -> int:
                 agent=str(t.get("agent") or ""), line=str(t.get("line") or ""),
                 permission_mode=str(t.get("permission_mode") or ""),
                 timeout_sec=t.get("timeout_sec") or DEFAULT_TIMEOUT_SEC,
+                catch_up=catch_up,
                 runner=runner, prepare=prepare)
             count += 1
         except Exception as e:  # noqa: BLE001 单条坏配置不阻断其它任务加载

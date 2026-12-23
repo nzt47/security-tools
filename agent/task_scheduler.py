@@ -18,7 +18,7 @@ import uuid
 import os
 import subprocess
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, List, Any, Optional
 from agent.logging_utils import log_dict
@@ -172,6 +172,101 @@ def _apply_override(task: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(minute, int) and 0 <= minute <= 59:
             cron["minute"] = minute
     return task
+
+
+def _history_datetime(value: Any) -> Optional[datetime]:
+    """解析 task_history 里的本地 ISO 时间串（坏值返回 None，不抛）。"""
+    if not value:
+        return None
+    try:
+        t = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    if t.tzinfo is not None:
+        t = t.astimezone().replace(tzinfo=None)
+    return t
+
+
+def _last_agent_prompt_delivery_time(task_id: str) -> Optional[datetime]:
+    """该任务在 task_history 里最近一次投递记录的时间（start_time/end_time 取最大）。"""
+    tid = str(task_id or "").strip()
+    if not tid:
+        return None
+    try:
+        if not TASK_HISTORY_FILE.exists():
+            return None
+        with open(TASK_HISTORY_FILE, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+    except Exception:  # noqa: BLE001 读不到历史 ⇒ 视为无记录（不补投，避免误触发 LLM）
+        return None
+    latest: Optional[datetime] = None
+    for line in lines:
+        try:
+            rec = json.loads(line.strip())
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(rec, dict):
+            continue
+        if str(rec.get("task_id") or "") != tid:
+            continue
+        if str(rec.get("type") or "") != "agent_prompt":
+            continue
+        for key in ("end_time", "start_time"):
+            t = _history_datetime(rec.get(key))
+            if t is not None and (latest is None or t > latest):
+                latest = t
+    return latest
+
+
+def _most_recent_cron_due(cron: Dict[str, Any], now: datetime) -> Optional[datetime]:
+    """最近一个已经到点的 cron 时刻（hour/minute[/day_of_week]；最多回溯 8 天）。"""
+    if not isinstance(cron, dict):
+        return None
+    try:
+        hour = int(cron.get("hour"))
+        minute = int(cron.get("minute"))
+        dow = cron.get("day_of_week")
+        dow = int(dow) if dow is not None else None
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    for back in range(0, 8):
+        day = (now - timedelta(days=back)).date()
+        if dow is not None and day.weekday() != dow:
+            continue
+        cand = datetime(day.year, day.month, day.day, hour, minute)
+        if cand <= now:
+            return cand
+    return None
+
+
+def missed_agent_prompt_delivery(task_id: str, *, interval_sec=None, cron=None,
+                                 now: Optional[datetime] = None) -> bool:
+    """B3 重启补最近一次：停机期间是否错过了最近一个排程时刻。
+
+    保守口径：
+      - 没有历史投递记录 ⇒ False（新任务/从未跑过不补，按正常排程等下一次）；
+      - 只补**最近一次**（多个错过也只跑一次）；
+      - 最近一次投递记录（含 running 初始回执）发生在该排程时刻之前才补；
+        进程在投递中途崩溃（最后一条是 running）不会把同一次排程重跑一遍。
+    """
+    now = now or datetime.now()
+    last = _last_agent_prompt_delivery_time(task_id)
+    if last is None:
+        return False
+    if isinstance(cron, dict):
+        due = _most_recent_cron_due(cron, now)
+        return bool(due is not None and due > last)
+    if interval_sec is not None:
+        try:
+            iv = int(interval_sec)
+        except (TypeError, ValueError):
+            return False
+        if iv <= 0:
+            return False
+        return (now - last).total_seconds() >= iv
+    return False
 
 # 默认配置（向后兼容常量，实际值应通过便捷函数从 Config 读取）
 DEFAULT_CHECK_INTERVAL = 10    # 向后兼容别名，实际值通过 get_scheduler_check_interval() 读取
@@ -384,7 +479,8 @@ class TaskScheduler:
                               description: str = "",
                               runner: Optional[Callable] = None,
                               prepare: Optional[Callable] = None,
-                              last_run: Optional[datetime] = None) -> None:
+                              last_run: Optional[datetime] = None,
+                              catch_up: bool = False) -> None:
         """添加计划任务「指令投递」（B1，agent_prompt）：到点新建会话并跑一轮。
 
         runner / prepare 由 app 层（plugins/chat.py）注入、只在内存里，不落盘：
@@ -423,6 +519,9 @@ class TaskScheduler:
             task["interval"] = int(interval_sec or 60)
             # LLM 任务首跑不要立刻触发：注册/重启后先等一个间隔（cron 任务天然等下一次时刻）
             task["last_run"] = last_run if last_run is not None else datetime.now()
+        if catch_up:
+            # B3 重启补最近一次：仅内存标记（不落盘）；真正投递前清掉，只补一次
+            task["_catch_up"] = True
         task = _apply_override(task)
         self.tasks.append(task)
         logger.info(log_dict({'module_name': 'task_scheduler', 'action': 'agent_prompt',
@@ -518,6 +617,9 @@ class TaskScheduler:
                 return elapsed >= task["interval"]
         elif task["type"] == "agent_prompt":
             # 与 python_func 同口径（cron 每日一次 / interval 按间隔）
+            if task.get("_catch_up"):
+                # 停机期间错过最近一次排程（B3 重启补最近一次）
+                return True
             if "cron" in task:
                 c = task["cron"]
                 if c.get("day_of_week") is not None and now.weekday() != c["day_of_week"]:
@@ -795,6 +897,7 @@ class TaskScheduler:
                     logger.error(log_dict({'module_name': 'task_scheduler', 'action': 'agent_prompt',
                                            'msg': f'[TaskScheduler] agent_prompt 未注入执行器: {task["name"]}'}))
                 elif task.get("_running"):
+                    task.pop("_catch_up", None)  # 已有一次投递在跑，本轮补投不再排队
                     result["status"] = "skipped"
                     result["error"] = "上一次投递仍在执行，本轮跳过"
                 else:
@@ -805,6 +908,7 @@ class TaskScheduler:
                         logger.warning(log_dict({'module_name': 'task_scheduler', 'action': 'llm_gate.defer',
                                                  'msg': f'[TaskScheduler] 任务顺延: {task["name"]}：{_defer_reason}'}))
                     else:
+                        task.pop("_catch_up", None)  # 真正开始投递（含 prepare 失败）后不再重试补投
                         try:
                             _session_id = _prepare(task)
                         except Exception as _pe:  # noqa: BLE001

@@ -173,6 +173,101 @@ class TestSchedulerAgentPrompt:
         assert called == []
 
 
+class TestRestartCatchUp:
+    def _write_hist(self, records):
+        import agent.task_scheduler as ts
+        ts.TASK_HISTORY_FILE.write_text(
+            "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n",
+            encoding="utf-8")
+
+    def test_missed_rules_cron_and_interval(self, tmp_path, monkeypatch):
+        import agent.task_scheduler as ts
+        from datetime import datetime, timedelta
+        monkeypatch.setattr(ts, "TASK_HISTORY_FILE", tmp_path / "hist.jsonl")
+        now = datetime(2026, 12, 24, 10, 0)
+        cron = {"hour": 9, "minute": 0, "day_of_week": None}
+        # 昨天 09:00 投递过：最近一次 due（今天 09:00）> last ⇒ 补
+        self._write_hist([{"task_id": "t1", "type": "agent_prompt", "status": "success",
+                           "start_time": "2026-12-23T09:00:00", "end_time": "2026-12-23T09:00:05"}])
+        assert ts.missed_agent_prompt_delivery("t1", cron=cron, now=now) is True
+        # 今天 09:00 已投递 ⇒ 不补
+        self._write_hist([{"task_id": "t1", "type": "agent_prompt", "status": "success",
+                           "start_time": "2026-12-24T09:00:00", "end_time": "2026-12-24T09:00:05"}])
+        assert ts.missed_agent_prompt_delivery("t1", cron=cron, now=now) is False
+        # 同一次排程中途崩溃（最后一条 running 开始于 09:00）⇒ 不重跑同一次
+        self._write_hist([{"task_id": "t1", "type": "agent_prompt", "status": "running",
+                           "start_time": "2026-12-24T09:00:00"}])
+        assert ts.missed_agent_prompt_delivery("t1", cron=cron, now=now) is False
+        # 无历史 ⇒ 不补（新任务按正常排程等下一次）
+        self._write_hist([])
+        assert ts.missed_agent_prompt_delivery("t1", cron=cron, now=now) is False
+        # interval：距上次 61s（间隔 60）⇒ 补；30s 内 ⇒ 不补
+        self._write_hist([{"task_id": "t2", "type": "agent_prompt", "status": "success",
+                           "start_time": (now - timedelta(seconds=61)).isoformat()}])
+        assert ts.missed_agent_prompt_delivery("t2", interval_sec=60, now=now) is True
+        assert ts.missed_agent_prompt_delivery("t2", interval_sec=120, now=now) is False
+        # 其它任务 / 其它类型的历史不算
+        self._write_hist([
+            {"task_id": "t3", "type": "agent_prompt", "status": "success",
+             "start_time": "2026-12-23T09:00:00"},
+            {"task_id": "t1", "type": "python_func", "status": "success",
+             "start_time": "2026-12-24T09:30:00"},
+        ])
+        assert ts.missed_agent_prompt_delivery("t1", cron=cron, now=now) is False
+
+    def test_register_marks_catch_up_and_runs_once(self, prompt_file, sched, tmp_path):
+        import agent.task_scheduler as ts
+        from datetime import datetime, timedelta
+        from agent.agent_prompt_tasks import (create_agent_prompt_task,
+                                              register_agent_prompt_tasks,
+                                              list_agent_prompt_tasks)
+        create_agent_prompt_task(name="补投任务", prompt="补一下",
+                                 cron={"hour": 4, "minute": 44, "day_of_week": None})
+        tid = list_agent_prompt_tasks()["tasks"][0]["id"]
+        old = (datetime.now() - timedelta(days=10)).isoformat()
+        ts.TASK_HISTORY_FILE.write_text(json.dumps({
+            "task_id": tid, "type": "agent_prompt", "status": "success",
+            "start_time": old,
+        }, ensure_ascii=False) + "\n", encoding="utf-8")
+        s2 = ts.TaskScheduler()
+        s2.running = True
+        ran = []
+        def runner(task, sid):
+            ran.append(sid)
+            return {"ok": True, "session_id": sid, "answer": "补投完成"}
+        assert register_agent_prompt_tasks(s2, runner=runner, prepare=lambda t: "sess-catch") == 1
+        task = s2.tasks[0]
+        assert task.get("_catch_up") is True
+        assert s2._should_run(task) is True
+        res = s2.run_task(task)
+        assert res["status"] == "running" and res["session_id"] == "sess-catch"
+        deadline = time.time() + 5
+        while task.get("_running") and time.time() < deadline:
+            time.sleep(0.02)
+        assert ran == ["sess-catch"]
+        assert task.get("_catch_up") is None
+        assert s2._should_run(task) is False
+        lines = [json.loads(x) for x in ts.TASK_HISTORY_FILE.read_text(encoding="utf-8").splitlines()]
+        assert lines[-1]["status"] == "success" and lines[-1]["task_id"] == tid
+
+    def test_disabled_task_not_marked_catch_up(self, prompt_file, sched):
+        import agent.task_scheduler as ts
+        from datetime import datetime, timedelta
+        from agent.agent_prompt_tasks import (create_agent_prompt_task,
+                                              register_agent_prompt_tasks)
+        r = create_agent_prompt_task(name="停用补投", prompt="p", interval_sec=60, enabled=False)
+        tid = r["task"]["id"]
+        ts.TASK_HISTORY_FILE.write_text(json.dumps({
+            "task_id": tid, "type": "agent_prompt", "status": "success",
+            "start_time": (datetime.now() - timedelta(hours=2)).isoformat(),
+        }, ensure_ascii=False) + "\n", encoding="utf-8")
+        s2 = ts.TaskScheduler()
+        s2.running = True
+        assert register_agent_prompt_tasks(s2) == 1
+        assert s2.tasks[0].get("_catch_up") is None
+        assert s2._should_run(s2.tasks[0]) is False
+
+
 class TestRunWorkbenchTurn:
     def test_wrapper_collects_answer(self, monkeypatch):
         from plugins import chat as C
