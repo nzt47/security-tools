@@ -89,11 +89,6 @@
       "verdict": "keep-ops",
       "evidence": "实时日志 SSE；运维手册 + tests/integration/test_observability_security.py"
     },
-    "/api/scheduler/create": {
-      "verdict": "keep",
-      "evidence": "scripts/persist_health_tasks.py:91 与 scripts/setup_health_schedule.py:12 仍在调用（原证据写\"无调用方\"有误，2026-10-20 复核更正）",
-      "decided_at": "2026-10-20"
-    },
     "/api/subagent/*/execute": {
       "verdict": "keep",
       "evidence": "tests/unit/test_subagent_delegate_route.py:281 验证容器链路（占位骨架不调 LLM）；routes_subagent.py 文档化为设计态，真执行走 /api/subagent/<name>/delegate",
