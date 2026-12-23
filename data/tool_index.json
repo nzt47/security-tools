@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T22:46:36",
+  "generated_at": "2026-12-24T03:40:18",
   "tool_count": 120,
   "categories": [
     "async",
@@ -1111,7 +1111,8 @@
         "agent",
         "line",
         "permission_mode",
-        "timeout_sec"
+        "timeout_sec",
+        "expected_version"
       ]
     },
     {
