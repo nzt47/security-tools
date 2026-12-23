@@ -516,9 +516,12 @@ def api_scheduler_history():
     limit = request.args.get("limit", 100, type=int)
     offset = request.args.get("offset", 0, type=int)
     task_type = request.args.get("type", "", type=str)
+    task_id = request.args.get("task_id", "", type=str)
     scheduler = get_scheduler()
-    history = scheduler.get_history(limit=limit, offset=offset, task_type=task_type)
-    return jsonify({"history": history, "limit": limit, "offset": offset})
+    history = scheduler.get_history(limit=limit, offset=offset, task_type=task_type,
+                                    task_id=task_id)
+    return jsonify({"history": history, "limit": limit, "offset": offset,
+                    "task_id": task_id})
 
 
 # ════════════════════════════════════════════════════════════

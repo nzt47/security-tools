@@ -954,8 +954,8 @@ class TaskScheduler:
             logger.error(log_dict({'module_name': 'task_scheduler', 'action': 'log', 'msg': f'[TaskScheduler] 裁剪历史失败: {e}'}))
 
     def get_history(self, limit: int = 100, offset: int = 0,
-                    task_type: str = "") -> List[Dict[str, Any]]:
-        """获取执行历史"""
+                    task_type: str = "", task_id: str = "") -> List[Dict[str, Any]]:
+        """获取执行历史（可按任务类型 / 任务 id 过滤；B3 每任务投递记录用）"""
         try:
             if not TASK_HISTORY_FILE.exists():
                 return []
@@ -969,6 +969,9 @@ class TaskScheduler:
                     continue
             if task_type:
                 records = [r for r in records if r.get("type") == task_type]
+            if task_id:
+                records = [r for r in records
+                           if str(r.get("task_id") or "") == str(task_id)]
             records.reverse()
             return records[offset:offset + limit]
         except Exception as e:

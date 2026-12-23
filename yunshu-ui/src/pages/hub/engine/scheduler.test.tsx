@@ -141,4 +141,38 @@ describe('引擎 · 定时任务「零 token」三态', () => {
       cron: { hour: 9, minute: 0 },
     })
   })
+
+  it('计划任务：行内「记录」按 task_id 拉投递记录并展示', async () => {
+    mocks.hubGet.mockReset()
+    mocks.hubGet.mockResolvedValue({
+      history: [
+        { task_id: 'p1', type: 'agent_prompt', status: 'success', start_time: '2026-12-24T02:00:00', end_time: '2026-12-24T02:00:05', duration_ms: 5000, session_id: 'sess-1', output: '收到' },
+        { task_id: 'p1', type: 'agent_prompt', status: 'failed', start_time: '2026-12-23T02:00:00', duration_ms: 100, error: 'boom' },
+      ],
+    })
+    const AP = {
+      name: '每日巡检', task_id: 'p1', type: 'agent_prompt', enabled: true,
+      schedule_text: '每天 09:00', kind: 'cron' as const, hour: 9, minute: 0,
+      day_of_week: null, mode: 'auto', prompt_preview: '检查健康', session_id: '',
+      zero_token: false, zero_token_note: '含 LLM', zero_token_conditional: false,
+      owner: 'agent_prompt', description: '计划任务指令投递：到点新建会话并执行：检查健康',
+    }
+    mocks.getEnvelope.mockImplementation(async (url: string) => {
+      if (String(url).includes('scheduler/overview')) return { tasks: [AP] }
+      return { tasks: [], total: 0 }
+    })
+    render(<EngineScheduler />)
+    await screen.findByText('每日巡检')
+    const row = screen.getByText('每日巡检').closest('tr') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: /记录/ }))
+    await screen.findByText('投递记录 · 每日巡检')
+    await waitFor(() => expect(mocks.hubGet).toHaveBeenCalled())
+    const call = mocks.hubGet.mock.calls.find((c) => String(c[0]).includes('/api/scheduler/history'))
+    expect(call).toBeTruthy()
+    expect(String(call![0])).toContain('type=agent_prompt')
+    expect(String(call![0])).toContain('task_id=p1')
+    expect(await screen.findByText('会话 sess-1')).toBeInTheDocument()
+    expect(screen.getByText('收到')).toBeInTheDocument()
+    expect(screen.getByText('boom')).toBeInTheDocument()
+  })
 })

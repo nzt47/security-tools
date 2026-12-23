@@ -365,3 +365,20 @@ class TestSchedulerApi:
         assert saved["cron"] == {"hour": 8, "minute": 15, "day_of_week": None}
         rt = sched.get_task(tid)
         assert rt["cron"]["hour"] == 8 and rt["cron"]["minute"] == 15
+
+    def test_history_filters_by_type_and_task_id(self, prompt_file, sched, monkeypatch):
+        import agent.task_scheduler as ts
+        ts.TASK_HISTORY_FILE.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
+            {"task_id": "p1", "name": "A", "type": "agent_prompt", "status": "running"},
+            {"task_id": "p2", "name": "B", "type": "agent_prompt", "status": "success"},
+            {"task_id": "p1", "name": "A", "type": "agent_prompt", "status": "success"},
+            {"task_id": "p1", "name": "A", "type": "python_func", "status": "success"},
+        ]) + "\n", encoding="utf-8")
+        client = self._client(monkeypatch)
+        body = client.get("/api/scheduler/history?type=agent_prompt&task_id=p1&limit=10").get_json()
+        rows = body["history"]
+        assert [r["status"] for r in rows] == ["success", "running"]
+        assert all(r["task_id"] == "p1" and r["type"] == "agent_prompt" for r in rows)
+        # 不过滤 task_id 时其他任务也照旧可见
+        all_rows = client.get("/api/scheduler/history?type=agent_prompt&limit=10").get_json()["history"]
+        assert [r["task_id"] for r in all_rows] == ["p1", "p2", "p1"]

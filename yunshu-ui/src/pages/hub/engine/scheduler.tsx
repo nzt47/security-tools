@@ -18,6 +18,7 @@ import {
   SCHEDULER_UPDATE,
   SCHEDULER_DELETE,
   schedulerAgentPromptDetail,
+  SCHEDULER_HISTORY,
   SCHEDULES_HISTORY,
 } from '@/api/endpoints';
 // 【P1-front 第三批】后端 GET /api/schedules 已带 X-Envelope: v2，改用显式信封解析。
@@ -81,6 +82,21 @@ interface PromptTaskConfig {
   agent?: string
   line?: string
   enabled?: boolean
+}
+
+/** GET /api/scheduler/history 的单条执行记录（投递记录按 task_id 过滤后展示）。 */
+interface DeliveryRecord {
+  task_id?: string
+  name?: string
+  type?: string
+  status?: string
+  start_time?: string
+  end_time?: string
+  duration_ms?: number
+  session_id?: string
+  output?: string
+  error?: string
+  [k: string]: unknown
 }
 
 type PromptSchedule = 'interval' | 'daily' | 'weekly'
@@ -203,6 +219,11 @@ export default function EngineScheduler() {
   const [promptForm, setPromptForm] = useState<PromptFormState>(emptyPromptForm)
   const [promptBusy, setPromptBusy] = useState(false)
   const [promptError, setPromptError] = useState('')
+  /** 每任务投递记录弹窗 */
+  const [recordTask, setRecordTask] = useState<SchedTask | null>(null)
+  const [recordRows, setRecordRows] = useState<DeliveryRecord[]>([])
+  const [recordBusy, setRecordBusy] = useState(false)
+  const [recordError, setRecordError] = useState('')
 
   const loadSched = () => {
     getEnvelope<{ tasks?: SchedTask[] }>(SCHEDULER_OVERVIEW).then((d) => {
@@ -317,6 +338,19 @@ export default function EngineScheduler() {
       setSchedMsg(t.name + '：已删除')
       loadSched()
     } catch (e) { setSchedMsg(String(e)) }
+  }
+
+  const openRecords = async (t: SchedTask) => {
+    if (!t.task_id) return
+    setRecordTask(t)
+    setRecordRows([])
+    setRecordError('')
+    setRecordBusy(true)
+    try {
+      const qs = new URLSearchParams({ type: 'agent_prompt', task_id: t.task_id, limit: '20' })
+      const r = await hubGet<{ history?: DeliveryRecord[] }>(SCHEDULER_HISTORY + '?' + qs.toString())
+      setRecordRows(Array.isArray(r?.history) ? r.history : [])
+    } catch (e) { setRecordError(String(e)) } finally { setRecordBusy(false) }
   }
 
   /** 另一族调度器（/api/schedules）的执行历史：点开才拉，避免每次进页面都打一遍。 */
@@ -464,6 +498,9 @@ export default function EngineScheduler() {
                     </Button>
                     {r.type === 'agent_prompt' && (
                       <>
+                        <Button type="button" onClick={() => void openRecords(r)} variant="default" size="xs">
+                          <HistoryIcon size={11} /> 记录
+                        </Button>
                         <Button type="button" onClick={() => void openPromptEdit(r)} variant="default" size="xs">
                           <Pencil size={11} /> 编辑
                         </Button>
@@ -709,6 +746,52 @@ export default function EngineScheduler() {
             />
             <span className="text-caption text-slate-400">启用（关闭则只保存配置，不执行）</span>
           </div>
+        </ModalBase>
+      )}
+
+      {recordTask && (
+        <ModalBase
+          open
+          onClose={() => setRecordTask(null)}
+          title={'投递记录 · ' + recordTask.name}
+          closeButton
+          width="max-w-3xl"
+          scrollable
+          bodyClassName="space-y-2"
+        >
+          <div className="text-micro text-slate-500">
+            每次投递先写一条 running 回执（新建会话），完成后追加一条 success / failed 记录；这里显示该任务最近的 20 条。
+          </div>
+          {recordError && <ErrorBox message={recordError} />}
+          {recordBusy ? <Loading text="读取中…" /> : (
+            recordRows.length === 0 ? (
+              <div className="text-caption text-slate-500">还没有投递记录（任务只创建未执行、或历史已裁剪）。</div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {recordRows.map((h, i) => {
+                  const st = String(h.status || '')
+                  const ok = st === 'success'
+                  const fail = st === 'failed'
+                  const text = String(h.error || h.output || '')
+                  return (
+                    <div key={String(h.start_time ?? i) + ':' + i} className="rounded-sm border border-slate-800 bg-slate-950/60 px-2 py-1.5 text-caption">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-micro text-slate-500">{String(h.end_time ?? h.start_time ?? '')}</span>
+                        <Badge color={ok ? 'green' : fail ? 'red' : st === 'running' ? 'cyan' : 'slate'}>
+                          {st === 'running' ? '投递中/运行中' : st === 'success' ? '成功' : st === 'failed' ? '失败' : st === 'skipped' ? '跳过' : (st || '未知')}
+                        </Badge>
+                        <span className="font-mono text-micro text-slate-600">{String(h.duration_ms ?? 0)}ms</span>
+                        {h.session_id && <span className="font-mono text-micro text-cyan-400">会话 {String(h.session_id)}</span>}
+                      </div>
+                      {text ? (
+                        <div className="mt-0.5 line-clamp-2 text-slate-400" title={text}>{text}</div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          )}
         </ModalBase>
       )}
     </div>
