@@ -909,6 +909,7 @@ flowchart LR
     agent_agent_prompt_tasks --> agent_task_scheduler
     agent_agent_prompt_tasks --> agent_task_scheduler
     agent_agent_prompt_tasks --> agent_task_scheduler
+    agent_agent_prompt_tasks --> agent_task_scheduler
     agent_alarms --> agent_alarms_store
     agent_alarms_api --> agent_alarms_store
     agent_alarms_api -.-> agent_api_envelope
@@ -3523,7 +3524,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 892
 - 模块节点数: 767
-- 依赖边数: 2612
+- 依赖边数: 2613
 - 跨层调用数: 1668
 - 违规调用数: 0
 - 动态 import 数: 1
