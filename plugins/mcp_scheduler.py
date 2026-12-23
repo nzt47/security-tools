@@ -208,7 +208,7 @@ def api_scheduler_overview():
     tasks = []
     for item in scheduler.list_tasks():
         cron = item.get("cron") if isinstance(item.get("cron"), dict) else None
-        tasks.append({
+        row = {
             "name": item.get("name", ""),
             "task_id": item.get("task_id", ""),
             "type": item.get("type", ""),
@@ -228,7 +228,14 @@ def api_scheduler_overview():
             # 等于前端永远拿不到** —— 2026-11-13 第一次上线就是这么丢的。
             "description": item.get("description", ""),
             "editable_time": bool(cron),
-        })
+        }
+        if item.get("type") == "agent_prompt":
+            # 计划任务「指令投递」（B3 UI）：给界面展示与编辑预填用的附加字段；
+            # 完整 prompt 不在总览里吐（列表只给摘要，编辑时按 id 取详情）。
+            row["mode"] = item.get("mode", "auto")
+            row["prompt_preview"] = item.get("prompt_preview", "")
+            row["session_id"] = item.get("session_id", "")
+        tasks.append(row)
     return _ok({"tasks": tasks, "count": len(tasks)})
 
 
@@ -243,14 +250,55 @@ def api_scheduler_configure():
     """
     from agent.task_scheduler import get_scheduler
 
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     name = str(data.get("name") or "").strip()
     if not name:
         return jsonify({"ok": False, "error": "缺少 name"}), 400
 
     scheduler = get_scheduler()
-    if scheduler.find_task_by_name(name) is None:
+    task = scheduler.find_task_by_name(name)
+    if task is None:
         return jsonify({"ok": False, "error": "任务不存在: " + name}), 404
+
+    # 计划任务（指令投递）的启停/时刻要同步 data/agent_prompt_tasks.json：
+    # 只写 scheduler_overrides 会让文件里的 enabled/时刻与界面长期分叉，
+    # 重启注册与模型侧 schedule_list 都会读到旧值。
+    if task.get("type") == "agent_prompt":
+        from agent.agent_prompt_tasks import update_agent_prompt_task
+        fields = {}
+        changed = {}
+        if "enabled" in data:
+            fields["enabled"] = data.get("enabled") is not False
+            changed["enabled"] = True
+        if "hour" in data or "minute" in data:
+            try:
+                hour = int(data.get("hour"))
+                minute = int(data.get("minute"))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": "hour/minute 必须是整数"}), 400
+            if not (0 <= hour <= 23 and 0 <= minute <= 59):
+                return jsonify({"ok": False, "error": "hour 需 0-23、minute 需 0-59"}), 400
+            base = task.get("cron") if isinstance(task.get("cron"), dict) else {}
+            fields["cron"] = {"hour": hour, "minute": minute,
+                              "day_of_week": base.get("day_of_week")}
+            changed["schedule"] = True
+        if not fields:
+            return jsonify({"ok": False, "error": "没有可改的字段（enabled / hour+minute）"}), 400
+        res = update_agent_prompt_task(str(task.get("task_id") or ""), **fields)
+        if not res.get("ok"):
+            return jsonify(res), 400
+        updated = res.get("task") or {}
+        cron_norm = updated.get("cron") if isinstance(updated.get("cron"), dict) else {}
+        return _ok({
+            "ok": True,
+            "changed": changed,
+            "task": {
+                "name": updated.get("name", name),
+                "enabled": bool(updated.get("enabled", True)),
+                "hour": cron_norm.get("hour"),
+                "minute": cron_norm.get("minute"),
+            },
+        })
 
     changed = {}
     if "enabled" in data:
@@ -340,6 +388,84 @@ def api_scheduler_create():
     result = create_scheduled_task(name, command, interval_sec,
                                    notify_on_complete=notify_on_complete)
     return jsonify(result)
+
+
+@bp.route("/api/scheduler/agent-prompt/<task_id>")
+@_require_token
+@_log_request(show_response=False)
+def api_scheduler_agent_prompt_detail(task_id):
+    """计划任务（agent_prompt）单条完整配置：UI 编辑弹窗预填（含完整 prompt）。
+
+    列表（/api/scheduler/overview）只给 prompt_preview；需要完整 prompt 的只有编辑，
+    故单独按 id 取且要求令牌。
+    """
+    from agent.agent_prompt_tasks import get_agent_prompt_task
+    task = get_agent_prompt_task(task_id)
+    if task is None:
+        return jsonify({"ok": False, "error": "任务不存在", "code": "task_not_found"}), 404
+    return _ok({"task": task})
+
+
+@bp.route("/api/scheduler/update", methods=["POST"])
+@_require_token
+@_log_request()
+def api_scheduler_update():
+    """修改计划任务（agent_prompt）：按 id 局部/整体更新（同 create 的校验）。
+
+    支持 name/prompt/interval_sec 或 cron（或 hour/minute[/day_of_week] 局部改）/
+    mode/agent/line/permission_mode/timeout_sec/enabled；interval ↔ cron 可互切。
+    返回 {"ok": true, "task": ...}；任务不存在 404，校验失败 400。
+    """
+    from agent.agent_prompt_tasks import (get_agent_prompt_task,
+                                         update_agent_prompt_task)
+    data = request.get_json(silent=True) or {}
+    task_id = str(data.get("id") or data.get("task_id") or "").strip()
+    if not task_id:
+        return jsonify({"ok": False, "error": "缺少 id", "code": "invalid_task_id"}), 400
+    existing = get_agent_prompt_task(task_id)
+    if existing is None:
+        return jsonify({"ok": False, "error": "任务不存在", "code": "task_not_found"}), 404
+
+    fields = {}
+    for key in ("name", "prompt", "mode", "agent", "line", "permission_mode", "timeout_sec"):
+        if data.get(key) is not None:
+            fields[key] = data[key]
+    if "enabled" in data:
+        fields["enabled"] = data.get("enabled") is not False
+
+    iv = data.get("interval_sec")
+    has_iv = iv is not None and str(iv).strip() != ""
+    cron = data.get("cron") if isinstance(data.get("cron"), dict) else None
+    cron_any = cron is not None or any(
+        data.get(k) is not None for k in ("hour", "minute", "day_of_week"))
+    if has_iv and cron_any:
+        return jsonify({"ok": False, "error": "interval_sec 与 cron 只能给一个",
+                        "code": "invalid_field"}), 400
+    if has_iv:
+        fields["interval_sec"] = iv
+    elif cron is not None:
+        fields["cron"] = cron
+    elif cron_any:
+        base = existing.get("cron") if isinstance(existing.get("cron"), dict) else {}
+        hour = data.get("hour") if data.get("hour") is not None else base.get("hour")
+        minute = data.get("minute") if data.get("minute") is not None else base.get("minute")
+        if "day_of_week" in data:
+            dow = data.get("day_of_week")
+        else:
+            dow = base.get("day_of_week")
+        if hour is None or minute is None:
+            return jsonify({"ok": False, "error": "修改 cron 需提供 hour+minute（或切换为 interval_sec）",
+                            "code": "invalid_field"}), 400
+        fields["cron"] = {"hour": hour, "minute": minute, "day_of_week": dow}
+
+    if not fields:
+        return jsonify({"ok": False, "error": "没有要修改的字段",
+                        "code": "no_fields"}), 400
+    res = update_agent_prompt_task(task_id, **fields)
+    if not res.get("ok"):
+        status = 404 if res.get("code") == "task_not_found" else 400
+        return jsonify(res), status
+    return jsonify({"ok": True, "task": res.get("task")})
 
 
 @bp.route("/api/scheduler/delete", methods=["POST"])

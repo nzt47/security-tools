@@ -3,8 +3,8 @@
  * 数据源：/api/schedules（列表/创建/暂停/恢复/删除）
  */
 import { useEffect, useState } from 'react'
-import { Plus, Trash2, Pause, Play, Zap, Loader2, History as HistoryIcon } from 'lucide-react'
-import { Badge, Button, Card, DataTable, ErrorBox, hubDelete, hubGet, hubPost, Input, Loading, SectionTitle, Select } from '../components/ui'
+import { Plus, Trash2, Pause, Play, Zap, Loader2, History as HistoryIcon, Pencil } from 'lucide-react'
+import { Badge, Button, Card, DataTable, ErrorBox, hubDelete, hubGet, hubPost, Input, Loading, ModalBase, SectionTitle, Select, Switch, Textarea } from '../components/ui'
 
 import {
   SCHEDULES,
@@ -14,6 +14,10 @@ import {
   SCHEDULER_OVERVIEW,
   SCHEDULER_CONFIGURE,
   SCHEDULER_EXECUTE_NOW,
+  SCHEDULER_CREATE,
+  SCHEDULER_UPDATE,
+  SCHEDULER_DELETE,
+  schedulerAgentPromptDetail,
   SCHEDULES_HISTORY,
 } from '@/api/endpoints';
 // 【P1-front 第三批】后端 GET /api/schedules 已带 X-Envelope: v2，改用显式信封解析。
@@ -58,6 +62,119 @@ interface SchedTask {
   zero_token_conditional?: boolean
   owner?: string
   editable_time?: boolean
+  /** 计划任务（agent_prompt）：执行模式 / prompt 摘要 / 最近投递会话（完整 prompt 走详情接口） */
+  mode?: string
+  prompt_preview?: string
+  session_id?: string
+}
+
+/** 计划任务「指令投递」（agent_prompt）完整配置（编辑预填来自详情接口）。 */
+interface PromptTaskConfig {
+  id: string
+  name: string
+  prompt: string
+  mode?: string
+  interval_sec?: number
+  cron?: { hour?: number; minute?: number; day_of_week?: number | null } | null
+  timeout_sec?: number
+  permission_mode?: string
+  agent?: string
+  line?: string
+  enabled?: boolean
+}
+
+type PromptSchedule = 'interval' | 'daily' | 'weekly'
+
+interface PromptFormState {
+  name: string
+  prompt: string
+  schedule: PromptSchedule
+  intervalSec: string
+  hour: string
+  minute: string
+  dayOfWeek: string
+  mode: string
+  permissionMode: string
+  timeoutSec: string
+  agent: string
+  line: string
+  enabled: boolean
+}
+
+const MODE_OPTIONS = [
+  { label: 'auto（自动）', value: 'auto' },
+  { label: 'plain', value: 'plain' },
+  { label: 'retrieval', value: 'retrieval' },
+  { label: 'full', value: 'full' },
+  { label: 'full_stream', value: 'full_stream' },
+]
+
+const PERMISSION_OPTIONS = [
+  { label: '默认（按系统）', value: '' },
+  { label: 'read_only', value: 'read_only' },
+  { label: 'workspace', value: 'workspace' },
+  { label: 'auto', value: 'auto' },
+  { label: 'full', value: 'full' },
+]
+
+const WEEKDAY_OPTIONS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+  .map((label, i) => ({ label, value: String(i) }))
+
+const PROMPT_SCHEDULE_OPTIONS = [
+  { label: '按间隔（每隔 N 秒）', value: 'interval' },
+  { label: '每天定时', value: 'daily' },
+  { label: '每周定时', value: 'weekly' },
+]
+
+function emptyPromptForm(): PromptFormState {
+  return {
+    name: '', prompt: '', schedule: 'daily', intervalSec: '3600',
+    hour: '09', minute: '00', dayOfWeek: '0', mode: 'auto',
+    permissionMode: '', timeoutSec: '900', agent: '', line: '', enabled: true,
+  }
+}
+
+function promptFormFromTask(task: PromptTaskConfig): PromptFormState {
+  const cron = task.cron || null
+  return {
+    name: task.name || '',
+    prompt: task.prompt || '',
+    schedule: cron ? (cron.day_of_week == null ? 'daily' : 'weekly') : 'interval',
+    intervalSec: String(task.interval_sec ?? 3600),
+    hour: String(cron?.hour ?? 9),
+    minute: String(cron?.minute ?? 0),
+    dayOfWeek: String(cron?.day_of_week ?? 0),
+    mode: task.mode || 'auto',
+    permissionMode: task.permission_mode || '',
+    timeoutSec: String(task.timeout_sec ?? 900),
+    agent: task.agent || '',
+    line: task.line || '',
+    enabled: task.enabled !== false,
+  }
+}
+
+/** 表单 → create/update 的字段（排程二选一，与后端校验同口径）。 */
+function promptPayload(form: PromptFormState): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    name: form.name.trim(),
+    prompt: form.prompt,
+    mode: form.mode,
+    permission_mode: form.permissionMode,
+    timeout_sec: Number(form.timeoutSec) || undefined,
+    agent: form.agent.trim(),
+    line: form.line.trim(),
+    enabled: form.enabled,
+  }
+  if (form.schedule === 'interval') {
+    out.interval_sec = Number(form.intervalSec)
+  } else {
+    const cron: { hour: number; minute: number; day_of_week?: number | null } = {
+      hour: Number(form.hour), minute: Number(form.minute),
+    }
+    if (form.schedule === 'weekly') cron.day_of_week = Number(form.dayOfWeek)
+    out.cron = cron
+  }
+  return out
 }
 
 export default function EngineScheduler() {
@@ -80,6 +197,12 @@ export default function EngineScheduler() {
   const [action, setAction] = useState('')
   const [interval, setInterval] = useState('30')
   const [cron, setCron] = useState('')
+  /** 计划任务（agent_prompt）新建/编辑弹窗 */
+  const [promptOpen, setPromptOpen] = useState(false)
+  const [promptEditingId, setPromptEditingId] = useState('')
+  const [promptForm, setPromptForm] = useState<PromptFormState>(emptyPromptForm)
+  const [promptBusy, setPromptBusy] = useState(false)
+  const [promptError, setPromptError] = useState('')
 
   const loadSched = () => {
     getEnvelope<{ tasks?: SchedTask[] }>(SCHEDULER_OVERVIEW).then((d) => {
@@ -138,6 +261,62 @@ export default function EngineScheduler() {
         : (t.name + '：已立即执行一次（未改动调度计划）'))
       loadSched()
     } catch (e) { setSchedMsg(String(e)) } finally { setBusyRun('') }
+  }
+
+  const patchPrompt = (patch: Partial<PromptFormState>) => setPromptForm((f) => ({ ...f, ...patch }))
+
+  const openPromptCreate = () => {
+    setPromptEditingId('')
+    setPromptForm(emptyPromptForm())
+    setPromptError('')
+    setPromptOpen(true)
+  }
+
+  /** 编辑预填要完整 prompt（总览只给 prompt_preview），所以先按 id 取详情。 */
+  const openPromptEdit = async (t: SchedTask) => {
+    if (!t.task_id) return
+    try {
+      const d = await getEnvelope<{ task?: PromptTaskConfig }>(schedulerAgentPromptDetail(t.task_id))
+      const task = d?.task
+      if (!task) throw new Error('任务不存在或已被删除')
+      setPromptEditingId(t.task_id)
+      setPromptForm(promptFormFromTask(task))
+      setPromptError('')
+      setPromptOpen(true)
+    } catch (e) { setSchedMsg(String(e)) }
+  }
+
+  const savePromptTask = async () => {
+    const name = promptForm.name.trim()
+    if (!name) { setPromptError('任务名称不能为空'); return }
+    if (!promptForm.prompt.trim()) { setPromptError('提示词不能为空'); return }
+    setPromptBusy(true)
+    setPromptError('')
+    try {
+      const payload = promptPayload(promptForm)
+      if (promptEditingId) {
+        const r = await hubPost<{ ok?: boolean; error?: string }>(SCHEDULER_UPDATE, { id: promptEditingId, ...payload })
+        if (r?.ok === false) throw new Error(r.error || '保存失败')
+        setSchedMsg('计划任务「' + name + '」已保存')
+      } else {
+        const r = await hubPost<{ ok?: boolean; error?: string }>(SCHEDULER_CREATE, { type: 'agent_prompt', ...payload })
+        if (r?.ok === false) throw new Error(r.error || '创建失败')
+        setSchedMsg('计划任务「' + name + '」已创建')
+      }
+      setPromptOpen(false)
+      loadSched()
+    } catch (e) { setPromptError(String(e)) } finally { setPromptBusy(false) }
+  }
+
+  const removePromptTask = async (t: SchedTask) => {
+    if (!t.task_id) return
+    if (!window.confirm('删除计划任务「' + t.name + '」？删除后不可恢复。')) return
+    try {
+      const r = await hubPost<{ ok?: boolean; deleted?: boolean; error?: string }>(SCHEDULER_DELETE, { id: t.task_id })
+      if (r?.deleted === false) throw new Error(r.error || '删除失败')
+      setSchedMsg(t.name + '：已删除')
+      loadSched()
+    } catch (e) { setSchedMsg(String(e)) }
   }
 
   /** 另一族调度器（/api/schedules）的执行历史：点开才拉，避免每次进页面都打一遍。 */
@@ -228,8 +407,11 @@ export default function EngineScheduler() {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <h3 className="text-body font-medium text-slate-200">调度器任务（真实执行）</h3>
           <span className="text-xs text-slate-500">
-            「零 token」= 调用链不含 LLM（悬浮看判据）；带「条件」= 取决于运行时开关（如 dry_run）；改时刻即时生效并写入 data/scheduler_overrides.json
+            「零 token」= 调用链不含 LLM（悬浮看判据）；带「条件」= 取决于运行时开关（如 dry_run）；改时刻即时生效并写入 data/scheduler_overrides.json。计划任务（含 LLM）可在此新建/编辑/删除。
           </span>
+          <Button type="button" variant="primary" size="xs" className="ml-auto" onClick={openPromptCreate}>
+            <Plus size={11} /> 新建计划任务
+          </Button>
         </div>
         {schedMsg && <div className="mb-2 text-xs text-cyan-400">{schedMsg}</div>}
         {sched.length === 0 ? <div className="text-xs text-slate-500">调度器里还没有任务</div> : (
@@ -280,6 +462,16 @@ export default function EngineScheduler() {
                     <Button onClick={() => void runNow(r)} disabled={!r.task_id || busyRun !== ''} aria-label={'立即执行 ' + r.name} variant="accent" size="xs">
                       {busyRun === r.task_id ? <Loader2 size={11} className="animate-spin" /> : <Zap size={11} />} 立即执行
                     </Button>
+                    {r.type === 'agent_prompt' && (
+                      <>
+                        <Button type="button" onClick={() => void openPromptEdit(r)} variant="default" size="xs">
+                          <Pencil size={11} /> 编辑
+                        </Button>
+                        <Button type="button" onClick={() => void removePromptTask(r)} variant="danger-outline" size="xs">
+                          <Trash2 size={11} /> 删除
+                        </Button>
+                      </>
+                    )}
                     {/* 不做「按 id 启停」：SCHEDULER_CONFIGURE 已能按名翻转 enabled，
                         同一调度器再给一条 id 基的同效通道，只会让人以为两者行为不同。 */}
                   </div>
@@ -336,6 +528,189 @@ export default function EngineScheduler() {
           </div>
         )}
       </Card>
+
+      {promptOpen && (
+        <ModalBase
+          open
+          onClose={() => { if (!promptBusy) setPromptOpen(false) }}
+          title={promptEditingId ? '编辑计划任务' : '新建计划任务'}
+          closeButton
+          width="max-w-2xl"
+          scrollable
+          bodyClassName="space-y-3"
+          footer={(
+            <>
+              <Button type="button" variant="default" size="sm" onClick={() => setPromptOpen(false)} disabled={promptBusy}>取消</Button>
+              <Button type="button" variant="primary" size="sm" onClick={() => void savePromptTask()} disabled={promptBusy}>
+                {promptBusy ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />} {promptEditingId ? '保存' : '创建'}
+              </Button>
+            </>
+          )}
+        >
+          <div className="text-micro text-slate-500">
+            到点会自动新建一个工作台会话并执行下面的提示词（会调用模型，记「含 LLM」）。
+            任务名称需唯一；投放目标留空 = 默认主线与母体。
+          </div>
+          {promptError && <ErrorBox message={promptError} />}
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-1 text-caption text-slate-400">
+              任务名称 *
+              <Input
+                value={promptForm.name}
+                onChange={(e) => patchPrompt({ name: e.target.value })}
+                placeholder="如：每日巡检"
+                size="md"
+                aria-label="计划任务名称"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-caption text-slate-400">
+              调度方式
+              <Select
+                size="md"
+                hidePlaceholder
+                value={promptForm.schedule}
+                onChange={(v) => patchPrompt({ schedule: v as PromptSchedule })}
+                aria-label="计划任务调度方式"
+                options={PROMPT_SCHEDULE_OPTIONS}
+              />
+            </label>
+          </div>
+          <div>
+            <div className="mb-1 text-caption text-slate-400">提示词 *（到点作为首条消息投递）</div>
+            <Textarea
+              size="md"
+              rows={6}
+              spellCheck={false}
+              value={promptForm.prompt}
+              onChange={(e) => patchPrompt({ prompt: e.target.value })}
+              placeholder="例如：检查服务健康并汇总异常项"
+              aria-label="计划任务提示词"
+            />
+          </div>
+          {promptForm.schedule === 'interval' ? (
+            <label className="flex max-w-xs flex-col gap-1 text-caption text-slate-400">
+              间隔秒数 *
+              <Input
+                type="number"
+                min={1}
+                max={2592000}
+                value={promptForm.intervalSec}
+                onChange={(e) => patchPrompt({ intervalSec: e.target.value })}
+                size="md"
+                aria-label="计划任务间隔秒数"
+              />
+              <span className="text-micro text-slate-500">1..2592000 秒；86400 = 每天一次（注册后先等一个间隔再首跑）</span>
+            </label>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-3">
+              <label className="flex flex-col gap-1 text-caption text-slate-400">
+                时（0-23）*
+                <Input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={promptForm.hour}
+                  onChange={(e) => patchPrompt({ hour: e.target.value })}
+                  size="md"
+                  aria-label="计划任务小时"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-caption text-slate-400">
+                分（0-59）*
+                <Input
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={promptForm.minute}
+                  onChange={(e) => patchPrompt({ minute: e.target.value })}
+                  size="md"
+                  aria-label="计划任务分钟"
+                />
+              </label>
+              {promptForm.schedule === 'weekly' && (
+                <label className="flex flex-col gap-1 text-caption text-slate-400">
+                  星期
+                  <Select
+                    size="md"
+                    hidePlaceholder
+                    value={promptForm.dayOfWeek}
+                    onChange={(v) => patchPrompt({ dayOfWeek: v })}
+                    aria-label="计划任务星期"
+                    options={WEEKDAY_OPTIONS}
+                  />
+                </label>
+              )}
+            </div>
+          )}
+          <div className="grid gap-3 md:grid-cols-3">
+            <label className="flex flex-col gap-1 text-caption text-slate-400">
+              执行模式
+              <Select
+                size="md"
+                hidePlaceholder
+                value={promptForm.mode}
+                onChange={(v) => patchPrompt({ mode: v })}
+                aria-label="计划任务执行模式"
+                options={MODE_OPTIONS}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-caption text-slate-400">
+              权限档
+              <Select
+                size="md"
+                hidePlaceholder
+                value={promptForm.permissionMode}
+                onChange={(v) => patchPrompt({ permissionMode: v })}
+                aria-label="计划任务权限档"
+                options={PERMISSION_OPTIONS}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-caption text-slate-400">
+              单次回合超时（秒）
+              <Input
+                type="number"
+                min={30}
+                max={7200}
+                value={promptForm.timeoutSec}
+                onChange={(e) => patchPrompt({ timeoutSec: e.target.value })}
+                size="md"
+                aria-label="计划任务超时秒数"
+              />
+            </label>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-1 text-caption text-slate-400">
+              分身（可选）
+              <Input
+                value={promptForm.agent}
+                onChange={(e) => patchPrompt({ agent: e.target.value })}
+                placeholder="留空 = 母体"
+                size="md"
+                aria-label="计划任务分身"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-caption text-slate-400">
+              主线（可选）
+              <Input
+                value={promptForm.line}
+                onChange={(e) => patchPrompt({ line: e.target.value })}
+                placeholder="留空 = 全局主线"
+                size="md"
+                aria-label="计划任务主线"
+              />
+            </label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch
+              checked={promptForm.enabled}
+              onCheckedChange={(v) => patchPrompt({ enabled: v })}
+              label="启用计划任务"
+              hint="关闭后任务保留，但到点不会投递"
+            />
+            <span className="text-caption text-slate-400">启用（关闭则只保存配置，不执行）</span>
+          </div>
+        </ModalBase>
+      )}
     </div>
   )
 }

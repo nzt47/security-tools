@@ -75,4 +75,70 @@ describe('引擎 · 定时任务「零 token」三态', () => {
       .toContain('健康端点')
     expect(within(rowOf('未声明任务')).getByText('—')).toBeInTheDocument()
   })
+
+  it('计划任务：可新建（每天定时 → cron 载荷）', async () => {
+    mocks.hubPost.mockReset()
+    mocks.hubPost.mockResolvedValue({ ok: true, task: { id: 'p-new' } })
+    mocks.getEnvelope.mockImplementation(async (url: string) => {
+      if (String(url).includes('scheduler/overview')) return { tasks: [] }
+      return { tasks: [], total: 0 }
+    })
+    render(<EngineScheduler />)
+    await screen.findByText('调度器里还没有任务')
+    fireEvent.click(screen.getByRole('button', { name: /新建计划任务/ }))
+    fireEvent.change(screen.getByLabelText('计划任务名称'), { target: { value: '周报巡检' } })
+    fireEvent.change(screen.getByLabelText('计划任务提示词'), { target: { value: '汇总本周异常' } })
+    // 默认「每天定时」09:00：载荷应是 cron，而不是 interval_sec
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    await waitFor(() => expect(mocks.hubPost).toHaveBeenCalled())
+    const createCall = mocks.hubPost.mock.calls.find((c) => String(c[0]).includes('/api/scheduler/create'))
+    expect(createCall).toBeTruthy()
+    expect(createCall![0]).toBe('/api/scheduler/create')
+    expect(createCall![1]).toMatchObject({
+      type: 'agent_prompt', name: '周报巡检', prompt: '汇总本周异常',
+      cron: { hour: 9, minute: 0 },
+    })
+    expect((createCall![1] as Record<string, unknown>).interval_sec).toBeUndefined()
+  })
+
+  it('计划任务：行内编辑取详情预填完整 prompt，保存走 /api/scheduler/update', async () => {
+    mocks.hubPost.mockReset()
+    const AP = {
+      name: '每日巡检', task_id: 'p1', type: 'agent_prompt', enabled: true,
+      schedule_text: '每天 09:00', kind: 'cron' as const, hour: 9, minute: 0,
+      day_of_week: null, mode: 'auto', prompt_preview: '检查健康', session_id: '',
+      zero_token: false, zero_token_note: '含 LLM', zero_token_conditional: false,
+      owner: 'agent_prompt', description: '计划任务指令投递：到点新建会话并执行：检查健康',
+    }
+    mocks.getEnvelope.mockImplementation(async (url: string) => {
+      if (String(url).includes('/api/scheduler/agent-prompt/p1')) {
+        return {
+          task: {
+            id: 'p1', name: '每日巡检', prompt: '检查健康（完整提示词）', mode: 'auto',
+            cron: { hour: 9, minute: 0, day_of_week: null }, timeout_sec: 900,
+            permission_mode: '', enabled: true,
+          },
+        }
+      }
+      if (String(url).includes('scheduler/overview')) return { tasks: [AP] }
+      return { tasks: [], total: 0 }
+    })
+    mocks.hubPost.mockResolvedValue({ ok: true, task: { id: 'p1' } })
+    render(<EngineScheduler />)
+    await screen.findByText('每日巡检')
+    const row = screen.getByText('每日巡检').closest('tr') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: /编辑/ }))
+    const ta = await screen.findByLabelText('计划任务提示词') as HTMLTextAreaElement
+    expect(ta.value).toBe('检查健康（完整提示词）')
+    fireEvent.change(ta, { target: { value: '新的巡检指令' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mocks.hubPost).toHaveBeenCalled())
+    const updateCall = mocks.hubPost.mock.calls.find((c) => String(c[0]).includes('/api/scheduler/update'))
+    expect(updateCall).toBeTruthy()
+    expect(updateCall![0]).toBe('/api/scheduler/update')
+    expect(updateCall![1]).toMatchObject({
+      id: 'p1', name: '每日巡检', prompt: '新的巡检指令',
+      cron: { hour: 9, minute: 0 },
+    })
+  })
 })

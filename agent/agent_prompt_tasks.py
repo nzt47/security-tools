@@ -270,6 +270,10 @@ def _sync_replace_in_scheduler(entry: dict, *, schedule_changed: bool = False) -
             agent=entry.get("agent", ""), line=entry.get("line", ""),
             permission_mode=entry.get("permission_mode", ""),
             timeout_sec=entry.get("timeout_sec", DEFAULT_TIMEOUT_SEC),
+            # 编辑重建任务时保留原执行器（实例默认也可能已注入，但显式保留更稳：
+            # 进程内若只给旧任务带过 runner/prepare，不保留会让编辑后变成 runner_not_wired）
+            runner=_old.get("runner") if isinstance(_old, dict) else None,
+            prepare=_old.get("prepare") if isinstance(_old, dict) else None,
             last_run=None if schedule_changed else _old_last_run)
         # 同步 UI 覆盖文件：否则重启后旧覆盖会把刚编辑的启停/时刻改回去
         try:

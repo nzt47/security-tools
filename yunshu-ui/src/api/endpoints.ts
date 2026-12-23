@@ -779,6 +779,12 @@ export const PROCESS_DISTILL = '/api/process-distill/distill';
 export const PROCESS_DISTILL_HEALTH = '/api/process-distill/health';
 // 按任务名启停 / 改「每天 时:分」（改动即时生效并落 data/scheduler_overrides.json）
 export const SCHEDULER_CONFIGURE = '/api/scheduler/configure';
+// 计划任务「指令投递」（agent_prompt）：创建（type=agent_prompt）/ 修改 / 删除 / 单条详情
+export const SCHEDULER_CREATE = '/api/scheduler/create';
+export const SCHEDULER_UPDATE = '/api/scheduler/update';
+export const SCHEDULER_DELETE = '/api/scheduler/delete';
+export const schedulerAgentPromptDetail = (id: string) =>
+  `/api/scheduler/agent-prompt/${encodeURIComponent(id)}`;
 export const DIAGNOSTICS_METRICS = '/api/diagnostics/metrics';
 export const DIAGNOSTICS_LLM_CHECK = '/api/diagnostics/llm-check';
 export const OBSERVABILITY_ALERTS = '/api/observability/alerts';

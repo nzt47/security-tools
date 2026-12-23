@@ -1,0 +1,51 @@
+# 引擎（工作台 · 系统管理 → 引擎）
+
+## 一句话
+一页看系统「在跑什么、什么时候跑、跑得怎么样」：心跳监测 / 定时任务 / 执行历史 / 任务队列 / 语义与规划 / 开关中心六个页签。
+
+## 设计目的（当初为什么这么设计）
+- 心跳是「观测产出」、定时任务是「调度配置」、执行历史是两者的交集，同属引擎域；合成一页并默认落在只读的心跳，写操作收在「定时任务」Tab。
+- 定时任务 Tab 同时面对两套调度器：`/api/schedules`（agent.scheduling，占位/历史）与 `/api/scheduler/*`（agent.task_scheduler，真实执行）。两块数据分开显示，不合成一张表，避免分不清记录是哪一族跑出来的。
+- 计划任务「指令投递」（agent_prompt）到点会新建一个工作台会话并执行提示词：写操作必须能在这里看见、新建、编辑、暂停、删除，而不是只靠 API 或模型工具。
+- 列表（`/api/scheduler/overview`）只给提示词摘要；完整提示词只在编辑弹窗按 id 取，减少总览载荷与无意暴露。
+
+## 能做什么
+| 动作 | 入口 | 结果 / 副作用 |
+|---|---|---|
+| 新建计划任务 | 「调度器任务（真实执行）」卡片右上角「新建计划任务」 | 弹窗填写任务名、提示词、排程（按间隔秒 / 每天定时 / 每周定时）、执行模式、权限档、单次超时、分身/主线、是否启用；创建后写入 `data/agent_prompt_tasks.json` 并注册进运行中的调度器；记「含 LLM」 |
+| 编辑计划任务 | 计划任务行「编辑」 | 先按 id 取完整配置预填（含完整提示词），保存走 `/api/scheduler/update`；排程可在间隔 ↔ 每天 ↔ 每周之间互切；排程改变会重置 last_run |
+| 暂停 / 恢复 | 计划任务行「暂停/恢复」（或在下方按名「保存时刻」区域改启停） | 同时写回 `data/agent_prompt_tasks.json` 与 `data/scheduler_overrides.json`，重启后保持；暂停的任务仍留在调度器列表里便于恢复 |
+| 立即执行 | 计划任务行「立即执行」 | 只触发一次、不改调度计划；计划任务会异步新建会话并跑一轮（初始回执 status=running，完成记录稍后追加到 task_history） |
+| 删除计划任务 | 计划任务行「删除」（二次确认） | 调 `/api/scheduler/delete`，从持久化文件与运行中的调度器一并移除，不可恢复 |
+| 调度器任务表 | 「调度器任务（真实执行）」 | 展示类型（每日/间隔/命令）、排程、说明、零 token 三态（零 token / 零 token（条件）/ 含 LLM / 未声明）、状态；计划任务另带 prompt 摘要说明 |
+| 改每日时刻 | 卡片下方按名选择 cron 任务 → 填时/分 →「保存时刻」 | 对 cron 型计划任务同样写回持久化配置与覆盖表；改时刻会清 last_run（当日可再跑） |
+| 其余页签 | 心跳监测 / 执行历史 / 任务队列 / 语义与规划 / 开关中心 | 只读观测或运行期配置开关（见各自页签就地说明） |
+
+## 操作指南
+1. 进入 系统管理 → 引擎 → 「定时任务」Tab。
+2. 新建：点「新建计划任务」→ 填任务名称与提示词 → 选调度方式：
+   - **按间隔**：填秒数（1..2592000；86400 = 每天一次）。注册后先等一个间隔再首跑，避免重启即烧一轮 LLM。
+   - **每天定时 / 每周定时**：填时（0-23）与分（0-59）；每周再选星期。
+   → 可选执行模式、权限档、单次超时（30..7200 秒，默认 900）、分身/主线（留空 = 母体 / 全局主线）→ 决定是否启用 → 「创建」。
+3. 编辑：在「调度器任务（真实执行）」表找到 `type=agent_prompt` 的任务，点「编辑」→ 弹窗预填完整提示词 → 修改 → 「保存」。
+4. 暂停/恢复：在任务行点「暂停」或「恢复」；需要立即验证一次用「立即执行」（不改调度计划）。
+5. 删除：点「删除」并在确认框确认；不可恢复。
+6. 失败怎么看：创建/保存校验失败会在弹窗内红框给出原因（名称重复、缺提示词、排程非法、周几越界等）；运行失败留在 `data/task_history.jsonl`（如 `agent_prompt_runner_not_wired`、LLM 失败）和会话消息里。
+
+## 边界与注意
+- 计划任务到点会真实调用模型（「含 LLM」），不是零 token 任务；间隔型首跑等一个间隔，cron 型等下一次时刻。
+- 计划任务会在后台新建会话；投递回合期间全局 current 会话临时指向投递会话、结束后恢复。既有「首条消息自动命名」逻辑可能把准备时的「计划任务·<name>」标题改成提示词前 28 字。
+- 若调度器未注入执行器（如单测/脚本直连），到点会记 `agent_prompt_runner_not_wired` 失败，不会静默成功。
+- 删除计划任务不可恢复；暂停（enabled=false）可以随时恢复。排程改动会重置 last_run，可能让当日已跑过的 cron 任务再跑一次。
+- 模型侧 `schedule_create / schedule_list / schedule_view / schedule_edit` 是同一份底层配置的另一入口（默认停用，需在工具集启用）；模型只能暂停不能删除，删除只留界面/API。
+- 「/api/schedules」那一族的 `action` 分支尚未实现：在旧「新建任务」表单里填 action 会被后端 400 NOT_IMPLEMENTED 拒绝，请留空或用计划任务。
+- `data/agent_prompt_tasks.json`、`data/scheduler_overrides.json`、`data/task_history.jsonl` 都是运行期数据，不入库。
+- 列表总览只给 prompt 摘要；完整 prompt 需点「编辑」按 id 取（GET `/api/scheduler/agent-prompt/<id>`，带令牌）。
+
+## 相关
+- 前端：`yunshu-ui/src/pages/hub/engine/hub.tsx`、`scheduler.tsx`、`scheduler.test.tsx`；接口常量 `yunshu-ui/src/api/endpoints.ts`
+- 后端接口：`plugins/mcp_scheduler.py`（`/api/scheduler/overview`、`/configure`、`/create`、`/update`、`/agent-prompt/<id>`、`/delete`、`/toggle`、`/execute-now`）
+- 调度与持久化：`agent/agent_prompt_tasks.py`、`agent/task_scheduler.py`、`plugins/chat.py`（`prepare_agent_prompt_session` / `run_agent_prompt_task`）
+- 模型工具：`agent/tools/schedule_tools.py`
+- 方案与验收记录：`docs/plan/2026-12-23-P1-组织调度补齐方案.md`（B0/B1/B2/B3）
+- 联机帮助：无（该页为低频运维配置页；每个动作就地有说明，表单字段有占位与取值范围）

@@ -244,6 +244,18 @@ class TestRunWorkbenchTurn:
 
 
 class TestSchedulerApi:
+    def _client(self, monkeypatch):
+        from flask import Flask
+        import plugins.mcp_scheduler as m
+        fake = types.ModuleType("app_server")
+        fake._safety_guard = types.SimpleNamespace(check=lambda x: {"level": "safe", "matches": []})
+        fake.require_token = lambda f: f
+        fake.log_request = lambda *a, **k: (lambda f: f)
+        monkeypatch.setitem(sys.modules, "app_server", fake)
+        app = Flask("sched_api_test_update")
+        app.register_blueprint(m.bp)
+        return app.test_client()
+
     def test_create_overview_delete_agent_prompt_via_api(self, prompt_file, sched, monkeypatch):
         from flask import Flask
         import plugins.mcp_scheduler as m
@@ -284,3 +296,72 @@ class TestSchedulerApi:
         app.register_blueprint(m.bp)
         r = app.test_client().post("/api/scheduler/create", json={"type": "agent_prompt", "name": "x"})
         assert r.status_code == 400
+
+    def test_update_detail_and_overview_fields(self, prompt_file, sched, monkeypatch):
+        from agent.agent_prompt_tasks import get_agent_prompt_task
+        client = self._client(monkeypatch)
+        r = client.post("/api/scheduler/create", json={
+            "type": "agent_prompt", "name": "UI 巡检", "prompt": "检查健康",
+            "interval_sec": 300, "mode": "full"})
+        assert r.status_code == 201, r.get_data(as_text=True)
+        tid = r.get_json()["task"]["id"]
+        # 详情接口给完整 prompt（列表只给摘要）
+        d = client.get("/api/scheduler/agent-prompt/" + tid)
+        assert d.status_code == 200
+        payload = d.get_json()["data"]
+        assert payload["task"]["prompt"] == "检查健康"
+        assert payload["task"]["mode"] == "full"
+        # 概览带出 mode / prompt_preview / session_id（B3 UI 字段）
+        ov = client.get("/api/scheduler/overview").get_json()["data"]
+        row = [t for t in ov["tasks"] if t["task_id"] == tid][0]
+        assert row["mode"] == "full" and row["prompt_preview"] == "检查健康"
+        assert row["session_id"] == ""
+        # 更新：prompt / enabled / interval
+        u = client.post("/api/scheduler/update", json={
+            "id": tid, "prompt": "新的指令", "enabled": False, "interval_sec": 600})
+        assert u.status_code == 200, u.get_data(as_text=True)
+        body = u.get_json()
+        assert body["ok"] is True and body["task"]["prompt"] == "新的指令"
+        saved = get_agent_prompt_task(tid)
+        assert saved["enabled"] is False and saved["interval_sec"] == 600
+        assert sched.get_task(tid)["enabled"] is False
+        # 编辑重建任务后执行器不丢（否则会变成 agent_prompt_runner_not_wired）
+        assert sched.get_task(tid).get("runner") is not None
+        assert sched.get_task(tid).get("prepare") is not None
+        # 局部改 cron（interval → cron 切换，day_of_week 给 2）
+        u2 = client.post("/api/scheduler/update", json={
+            "id": tid, "hour": 7, "minute": 30, "day_of_week": 2})
+        assert u2.status_code == 200, u2.get_data(as_text=True)
+        saved = get_agent_prompt_task(tid)
+        assert saved["cron"] == {"hour": 7, "minute": 30, "day_of_week": 2}
+        assert "interval_sec" not in saved
+        # 未知任务 / 互斥排程 / 缺 id
+        assert client.post("/api/scheduler/update", json={"id": "nope", "prompt": "x"}).status_code == 404
+        assert client.post("/api/scheduler/update", json={"id": tid}).status_code == 400
+        assert client.post("/api/scheduler/update", json={
+            "id": tid, "interval_sec": 60, "hour": 1, "minute": 2}).status_code == 400
+        assert client.post("/api/scheduler/update", json={"prompt": "x"}).status_code == 400
+        assert client.get("/api/scheduler/agent-prompt/nope").status_code == 404
+        client.post("/api/scheduler/delete", json={"id": tid})
+
+    def test_configure_agent_prompt_syncs_persisted_file(self, prompt_file, sched, monkeypatch):
+        from agent.agent_prompt_tasks import get_agent_prompt_task
+        client = self._client(monkeypatch)
+        r = client.post("/api/scheduler/create", json={
+            "type": "agent_prompt", "name": "同步任务", "prompt": "p",
+            "hour": 9, "minute": 5})
+        assert r.status_code == 201, r.get_data(as_text=True)
+        tid = r.get_json()["task"]["id"]
+        # 按名启停：既改运行态，也写回 data/agent_prompt_tasks.json
+        c = client.post("/api/scheduler/configure", json={"name": "同步任务", "enabled": False})
+        assert c.status_code == 200, c.get_data(as_text=True)
+        assert get_agent_prompt_task(tid)["enabled"] is False
+        assert sched.get_task(tid)["enabled"] is False
+        # 按名改时刻：持久化文件与运行态一致
+        c2 = client.post("/api/scheduler/configure", json={
+            "name": "同步任务", "hour": 8, "minute": 15})
+        assert c2.status_code == 200, c2.get_data(as_text=True)
+        saved = get_agent_prompt_task(tid)
+        assert saved["cron"] == {"hour": 8, "minute": 15, "day_of_week": None}
+        rt = sched.get_task(tid)
+        assert rt["cron"]["hour"] == 8 and rt["cron"]["minute"] == 15
