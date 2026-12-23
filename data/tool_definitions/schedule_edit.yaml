@@ -59,6 +59,9 @@ schema:
     timeout_sec:
       type: integer
       description: 单次回合上限秒数（30..7200）
+    expected_version:
+      type: integer
+      description: 可选：乐观锁版本号（schedule_view 返回的 version）；与当前不一致时返回 version_conflict
   required:
   - task_id
 result_schema:
