@@ -834,6 +834,7 @@ flowchart LR
         agent_tools_ui_guard_tools["agent.tools.ui_guard_tools"]:::crosslayer
         agent_tools_web_tools["agent.tools.web_tools"]:::crosslayer
         agent_tools_win_bash["agent.tools.win_bash"]
+        agent_tools_workspace_env_tools["agent.tools.workspace_env_tools"]:::crosslayer
         agent_tools_workspace_tools["agent.tools.workspace_tools"]:::crosslayer
         agent_tools_xlsx_tools["agent.tools.xlsx_tools"]:::crosslayer
     end
@@ -1979,6 +1980,7 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_skill_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_skill_node_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_collab_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_workspace_env_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_core_tools
     agent_orchestrator_lifecycle_manager -.-> agent_utils_compatibility
     agent_orchestrator_lifecycle_manager -.-> agent_system_prompt_config
@@ -3395,6 +3397,9 @@ flowchart LR
     agent_tools_web_tools -.-> agent_network_config
     agent_tools_web_tools -.-> agent_search_aggregator
     agent_tools_win_bash -.-> agent_utils
+    agent_tools_workspace_env_tools --> agent
+    agent_tools_workspace_env_tools -.-> agent_context
+    agent_tools_workspace_env_tools -.-> agent_skills_mgmt
     agent_tools_workspace_tools -.-> agent_sandbox_fs_fence
     agent_tools_workspace_tools -.-> agent_sandbox_fs_fence
     agent_tools_xlsx_tools --> agent
@@ -3492,9 +3497,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 888
-- 模块节点数: 763
-- 依赖边数: 2587
-- 跨层调用数: 1651
+- 扫描文件数: 889
+- 模块节点数: 764
+- 依赖边数: 2591
+- 跨层调用数: 1654
 - 违规调用数: 0
 - 动态 import 数: 1
