@@ -586,9 +586,12 @@ class TestIndexCacheMainTrack:
         assert index["main-only"]["tags"] == ["x", "y"]  # 字符串按逗号切分
         # 大字段不进索引（否则 cache.json 会膨胀）
         assert "content" not in index["main-only"]
-        # 文件轨优先：重合 id 不得被主轨覆盖（现有 Layer-1 语义零变化）
+        # 文件轨优先：重合 id 的**描述/标签等字段**不得被主轨覆盖（G1 描述唯一事实源）
         assert index["overlap"]["description"] == "文件轨版本描述"
-        assert index["overlap"]["enabled"] is True
+        # 【2026-12-24 双轨启停对齐】启用状态是例外：主轨权威（技能中心开关写主轨；
+        #   与 SkillRegistry.is_enabled / as_legacy_rows 同源）。此处主轨 overlap
+        #   是 enabled=False（见 _sandbox），文件轨 front matter 没有 enabled 字段。
+        assert index["overlap"]["enabled"] is False
         assert cache.get_main_track_metadata()["overlap"]["description"].startswith("主轨版本")
 
     def test_persisted_cache_keeps_partitions_separate(self, tmp_path):
