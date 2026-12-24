@@ -1177,8 +1177,10 @@ flowchart LR
     agent_digital_life_persona -.-> agent_skills_mgmt
     agent_digital_life_persona -.-> agent_tools
     agent_digital_life_persona --> agent_performance_monitor
+    agent_digital_life_persona -.-> agent_skills_mgmt_registry
     agent_digital_life_persona -.-> agent_extensions_store
     agent_digital_life_persona -.-> agent_extensions_base
+    agent_digital_life_persona --> agent_state_manager
     agent_digital_life_persona --> agent_state_manager
     agent_digital_life_persona -.-> agent_skills_mgmt_registry
     agent_digital_life_state --> agent_state_manager
@@ -3531,7 +3533,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 893
 - 模块节点数: 768
-- 依赖边数: 2619
-- 跨层调用数: 1670
+- 依赖边数: 2621
+- 跨层调用数: 1671
 - 违规调用数: 0
 - 动态 import 数: 1
