@@ -1144,6 +1144,11 @@ _c("CP_SUBAGENT_CALLBACK_ALLOW", CAT_SELF_HEALING, "",
        "置 0/false/off 关闭 = 工具回 disabled、路由 404",
        owner="agent/subagent/runs.py",
        impact="影响面：开启后模型/界面可给运行中的子代理追加指令或协作式打断（写动作按治理轴审批）"),
+    _b("CP_SUBAGENT_PERSIST_ENABLED", CAT_SELF_HEALING, False,
+        "子代理运行记录落盘（P2-4 P0a；默认关）：开时 register/finish 写 data/subagent_runs/<run_id>/meta.json，"
+        "启动读回只读历史（上次 running → interrupted，不自动恢复；不能 send/interrupt）",
+        owner="agent/subagent/runs.py",
+        impact="影响面：开启后子代理运行历史跨重启可读；只读，不改变执行/恢复语义"),
     _a("CP_SUBAGENT_LOCAL_ENABLED", CAT_SELF_HEALING, False,
        "子代理本地推理档总开关；开启即允许执行器使用本地 Ollama（断网可跑），"
        "默认关闭 = 通道选择与改动前逐字相同",

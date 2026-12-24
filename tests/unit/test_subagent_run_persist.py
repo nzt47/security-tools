@@ -1,0 +1,98 @@
+# -*- coding: utf-8 -*-
+"""P2-4 P0a：子代理运行记录落盘 + 启动读回只读历史（默认关闭；running→interrupted，不自动恢复）"""
+from __future__ import annotations
+
+import os
+
+import pytest
+
+from agent.subagent import runs
+from agent.tools import subagent_control as sc
+
+
+def _reg(tmp_path, monkeypatch, enabled=True):
+    monkeypatch.setenv(runs.PERSIST_ENV, "1" if enabled else "0")
+    monkeypatch.delenv(runs.ENABLED_ENV, raising=False)
+    return runs.RunRegistry(root=str(tmp_path / "runs"),
+                            snapshot_path=str(tmp_path / "runs.json"))
+
+
+def test_meta_written_and_running_becomes_interrupted_after_restart(tmp_path, monkeypatch):
+    reg = _reg(tmp_path, monkeypatch)
+    h = reg.register(subagent="alpha", delegation_id="d-1")
+    meta = reg._meta_path(h.run_id)
+    assert os.path.isfile(meta)
+    h.rounds = 3
+    h.last_output = "部分结果"
+    # 模拟进程崩溃：running 的 meta 没走 finish；新进程读回
+    reg2 = _reg(tmp_path, monkeypatch)
+    rows = reg2.list_runs(status="all")
+    row = next(r for r in rows if r["run_id"] == h.run_id)
+    assert row["status"] == "interrupted" and row["persisted"] is True
+    assert "不自动恢复" in row["reason"]
+    assert reg2.get(h.run_id).persisted is True
+    assert reg2.list_runs(status="running") == []
+
+
+def test_finished_status_persists_and_reloads(tmp_path, monkeypatch):
+    reg = _reg(tmp_path, monkeypatch)
+    h = reg.register(subagent="beta", delegation_id="d-2")
+    h.set_output("最终摘要")
+    reg.finish(h, "done", "ok")
+    reg2 = _reg(tmp_path, monkeypatch)
+    row = next(r for r in reg2.list_runs(status="all") if r["run_id"] == h.run_id)
+    assert row["status"] == "done" and row["last_output"] == "最终摘要"
+    assert row["persisted"] is True
+
+
+def test_persist_default_off_keeps_old_behavior(tmp_path, monkeypatch):
+    monkeypatch.delenv(runs.PERSIST_ENV, raising=False)
+    reg = runs.RunRegistry(root=str(tmp_path / "runs"), snapshot_path=str(tmp_path / "runs.json"))
+    h = reg.register(subagent="alpha", delegation_id="d-1")
+    assert not os.path.exists(reg._meta_path(h.run_id))
+    reg2 = runs.RunRegistry(root=str(tmp_path / "runs"), snapshot_path=str(tmp_path / "runs.json"))
+    assert reg2.list_runs(status="all") == []
+
+
+def test_persisted_history_is_read_only_for_control(tmp_path, monkeypatch):
+    reg = _reg(tmp_path, monkeypatch)
+    h = reg.register(subagent="alpha", delegation_id="d-1")
+    reg2 = _reg(tmp_path, monkeypatch)
+    monkeypatch.setattr(runs, "run_registry", reg2)
+    send = sc.run_send(h.run_id, "x")
+    interrupt = sc.run_interrupt(h.run_id, "y")
+    assert send["ok"] is False and send["code"] == "run_not_live"
+    assert interrupt["ok"] is False and interrupt["code"] == "run_not_live"
+    wait = sc.run_wait(h.run_id, 0)
+    assert wait["ok"] is True and wait["status"] == "interrupted" and wait["finished"] is True
+    listed = sc.run_list(status="all")
+    assert listed["count"] == 1 and listed["runs"][0]["persisted"] is True
+
+
+def test_corrupt_meta_is_skipped(tmp_path, monkeypatch):
+    reg = _reg(tmp_path, monkeypatch)
+    h = reg.register(subagent="alpha", delegation_id="d-1")
+    with open(reg._meta_path(h.run_id), "w", encoding="utf-8") as fh:
+        fh.write("{not json")
+    reg2 = _reg(tmp_path, monkeypatch)
+    assert reg2.list_runs(status="all") == []
+
+
+def test_prune_keeps_persisted_history_longer(tmp_path, monkeypatch):
+    reg = _reg(tmp_path, monkeypatch)
+    h = reg.register(subagent="alpha", delegation_id="d-1")
+    reg.finish(h, "done")
+    # 本进程 live 记录仍按 900s 清内存；meta 不删 → 重启后历史仍可读
+    h.started_at = h.started_at - (runs.FINISHED_TTL_SECONDS + 100)
+    assert reg.prune() == 1
+    assert reg.get(h.run_id) is None
+    assert os.path.exists(reg._meta_path(h.run_id))
+    reg2 = _reg(tmp_path, monkeypatch)
+    row = next(r for r in reg2.list_runs(status="all") if r["run_id"] == h.run_id)
+    assert row["status"] == "done" and row["persisted"] is True
+    # 读回的历史超过 7 天 → prune 删内存 + meta
+    target = reg2.get(h.run_id)
+    target.started_at = target.started_at - runs.PERSIST_TTL_SECONDS
+    assert reg2.prune() == 1
+    assert reg2.get(h.run_id) is None
+    assert not os.path.exists(reg2._meta_path(h.run_id))

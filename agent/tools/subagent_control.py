@@ -68,6 +68,9 @@ def run_send(run_id: str, message: str, source: str = "tool") -> dict:
     if handle is None:
         return {"ok": False, "action": "send", "code": "run_not_found",
                 "error": "没有这个 run（可能已结束；先 action=list 看正在跑的）"}
+    if getattr(handle, "persisted", False):
+        return {"ok": False, "action": "send", "code": "run_not_live",
+                "error": "这是上次进程留下的只读历史 run（未运行，不能追加指令）"}
     row = run_registry.append_inbox(handle.run_id, body, source=source)
     if row is None:
         return {"ok": False, "action": "send", "code": "inbox_write_failed",
@@ -86,6 +89,9 @@ def run_interrupt(run_id: str, reason: str = "") -> dict:
     if handle is None:
         return {"ok": False, "action": "interrupt", "code": "run_not_found",
                 "error": "没有这个 run（可能已结束）"}
+    if getattr(handle, "persisted", False):
+        return {"ok": False, "action": "interrupt", "code": "run_not_live",
+                "error": "这是上次进程留下的只读历史 run（未运行，不能打断）"}
     if handle.status != "running":
         return {"ok": True, "action": "interrupt", "run_id": handle.run_id,
                 "status": handle.status, "already_finished": True}

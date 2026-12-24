@@ -43,6 +43,12 @@ DEFAULT_SNAPSHOT_PATH = os.path.join(_REPO_ROOT, "data", "subagent_runs.json")
 #: 开关（默认开；=0 关闭）
 ENABLED_ENV = "CP_SUBAGENT_CONTROL_ENABLED"
 
+#: 【2026-12-25 P2-4 P0a】运行记录落盘（默认关闭；开时运行历史跨重启可读，不自动恢复）
+PERSIST_ENV = "CP_SUBAGENT_PERSIST_ENABLED"
+
+#: 落盘历史保留（秒）：默认 7 天；进程重启后读回的 running 一律标 interrupted
+PERSIST_TTL_SECONDS = 7 * 24 * 3600
+
 #: 状态取值（供工具/路由/用例对拍，防口径漂移）
 STATUSES = ("running", "done", "interrupted", "failed")
 
@@ -60,6 +66,12 @@ def enabled() -> bool:
     """运行中控制是否开启（`=0/false/off` 关闭；缺省开）"""
     raw = str(os.environ.get(ENABLED_ENV, "") or "").strip().lower()
     return raw not in ("0", "false", "no", "off")
+
+
+def persist_enabled() -> bool:
+    """运行记录落盘开关（`CP_SUBAGENT_PERSIST_ENABLED=1/true/on` 才开；缺省关）。"""
+    raw = str(os.environ.get(PERSIST_ENV, "") or "").strip().lower()
+    return raw in ("1", "true", "yes", "on")
 
 
 def _now() -> float:
@@ -84,6 +96,7 @@ class RunHandle:
     reason: str = ""
     cancel_event: threading.Event = field(default_factory=threading.Event)
     inbox_path: str = ""
+    persisted: bool = False
     _cursor: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -108,6 +121,7 @@ class RunHandle:
             "last_output": self.last_output,
             "reason": self.reason,
             "cancelled": bool(self.cancel_event.is_set()),
+            "persisted": bool(self.persisted),
         }
 
 
@@ -120,8 +134,89 @@ class RunRegistry:
         self._runs: Dict[str, RunHandle] = {}
         self._lock = threading.Lock()
         self._local = threading.local()
+        self.load_persisted()
 
     # ── 生命周期 ──
+
+    def _meta_path(self, run_id: str) -> str:
+        return os.path.join(self._root, str(run_id), "meta.json")
+
+    def _write_meta_safe(self, handle: RunHandle) -> None:
+        """落盘单条 run meta（失败只告警，不影响委派）；persisted=True 的记录不回写。"""
+        if not persist_enabled() or handle.persisted:
+            return
+        try:
+            path = self._meta_path(handle.run_id)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            payload = {"version": 1, "started_at": handle.started_at,
+                       "persisted_at": _now(), "record": handle.to_dict()}
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, ensure_ascii=False, indent=2)
+            os.replace(tmp, path)
+        except Exception as e:  # noqa: BLE001
+            logger.debug("[RunRegistry] meta 落盘失败（不影响委派）: %s", e)
+
+    def _remove_meta_safe(self, run_id: str) -> None:
+        try:
+            os.remove(self._meta_path(run_id))
+        except OSError:
+            pass
+
+    def load_persisted(self) -> int:
+        """启动时读回历史 meta（P2-4 P0a；默认关）。
+
+        只恢复**只读历史**：上次进程遗留 running → interrupted，绝不自动重跑；
+        读回的 handle 不参与 send/interrupt（工具侧按 persisted 拒绝），inbox 可只读。"""
+        if not persist_enabled() or not os.path.isdir(self._root):
+            return 0
+        count = 0
+        try:
+            names = sorted(os.listdir(self._root))
+        except OSError:
+            return 0
+        for run_id in names:
+            path = self._meta_path(run_id)
+            if not os.path.isfile(path):
+                continue
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    raw = json.load(fh)
+                record = raw.get("record") if isinstance(raw, dict) else None
+                if not isinstance(record, dict):
+                    continue
+                status = str(record.get("status") or "done")
+                if status == "running":
+                    status = "interrupted"
+                    record["reason"] = "进程重启：运行中的 run 已标记 interrupted（不自动恢复）"
+                started = raw.get("started_at")
+                try:
+                    started_f = float(started)
+                except (TypeError, ValueError):
+                    try:
+                        started_f = datetime.fromisoformat(str(record.get("started_at") or "")).timestamp()
+                    except Exception:  # noqa: BLE001
+                        started_f = _now()
+                handle = RunHandle(
+                    run_id=str(record.get("run_id") or run_id),
+                    subagent=str(record.get("subagent") or ""),
+                    delegation_id=str(record.get("delegation_id") or ""),
+                    started_at=started_f, status=status,
+                    rounds=int(record.get("rounds") or 0),
+                    last_output=str(record.get("last_output") or ""),
+                    reason=str(record.get("reason") or ""),
+                    inbox_path=os.path.join(self._root, str(record.get("run_id") or run_id), "inbox.jsonl"),
+                    persisted=True,
+                )
+                with self._lock:
+                    if handle.run_id not in self._runs:
+                        self._runs[handle.run_id] = handle
+                        count += 1
+            except Exception as e:  # noqa: BLE001 单条损坏跳过，不影响其余历史
+                logger.debug("[RunRegistry] 读取历史 meta 失败 %s: %s", run_id, e)
+        if count:
+            logger.info("[RunRegistry] 已读回 %d 条子代理历史（只读；running 已标 interrupted）", count)
+        return count
 
     def register(self, subagent: str = "", delegation_id: str = "",
                  run_id: str = "") -> RunHandle:
@@ -139,6 +234,7 @@ class RunRegistry:
             )
             self._runs[rid] = handle
         self._snapshot_safe()
+        self._write_meta_safe(handle)
         return handle
 
     def ensure(self, delegation_id: str, subagent: str = "") -> RunHandle:
@@ -174,10 +270,14 @@ class RunRegistry:
         handle.status = status if status in STATUSES else "failed"
         handle.reason = str(reason or "")
         self._snapshot_safe()
+        self._write_meta_safe(handle)
 
     def remove(self, run_id: str) -> bool:
         with self._lock:
-            return self._runs.pop(str(run_id or ""), None) is not None
+            removed = self._runs.pop(str(run_id or ""), None) is not None
+        if removed and persist_enabled():
+            self._remove_meta_safe(str(run_id or ""))
+        return removed
 
     def prune(self, ttl_seconds: float = FINISHED_TTL_SECONDS) -> int:
         """清掉过期或进程重启前遗留的已结束 run（只清已结束的）"""
@@ -186,8 +286,11 @@ class RunRegistry:
         with self._lock:
             for rid in list(self._runs):
                 handle = self._runs[rid]
-                if handle.status != "running" and now - handle.started_at > ttl_seconds:
+                ttl = PERSIST_TTL_SECONDS if handle.persisted else ttl_seconds
+                if handle.status != "running" and now - handle.started_at > ttl:
                     self._runs.pop(rid, None)
+                    if handle.persisted:
+                        self._remove_meta_safe(rid)
                     removed += 1
         return removed
 
