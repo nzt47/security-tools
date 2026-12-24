@@ -3398,6 +3398,7 @@ flowchart LR
     agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_control -.-> agent_subagent_runs
+    agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_tools --> agent
     agent_tools_subagent_tools -.-> agent_subagent_default_tools
     agent_tools_subagent_tools -.-> agent_subagent_delegation
@@ -3544,7 +3545,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 895
 - 模块节点数: 769
-- 依赖边数: 2631
-- 跨层调用数: 1679
+- 依赖边数: 2632
+- 跨层调用数: 1680
 - 违规调用数: 0
 - 动态 import 数: 1
