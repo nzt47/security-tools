@@ -447,6 +447,7 @@
 | 2026-12-23 | `beaf943` | 90.9% (10/11) | 0 | 1 | 79.38 | — | 0 | ↑ | fix(schedule): 同步 schedule_edit YAML schema(expected_version) + 重派生能力清单/盘点表 |
 | 2026-12-23 | `9490adc` | 90.9% (10/11) | 0 | 1 | 60.51 | — | 0 | ↑ | fix(routing): tool_index 增 expected_version 后重派生 BM25 S0 产物（6.14→6.1403）与路由报告 |
 | 2026-12-23 | `0f56770` | 100.0% (10/10) | 0 | 0 | 68.01 | — | 0 | ↑ | feat(schedule): B3 RRULE + IANA 时区计划任务（模型工具/调度/UI + 派生 S0 6.1499） |
+| 2026-12-24 | `181d530` | 100.0% (10/10) | 0 | 0 | 45.73 | — | 0 | ↑ | feat(tools): 开通 skill_script_run（engineering boost/max_tools 43）+ 身份技能注入记入使用台账 + |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
