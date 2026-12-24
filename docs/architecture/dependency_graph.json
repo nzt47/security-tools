@@ -1311,7 +1311,7 @@
       "layer": "core",
       "file_path": "agent/digital_life_persona.py",
       "in_degree": 0,
-      "out_degree": 11
+      "out_degree": 12
     },
     {
       "path": "agent.tools_prompt_guard",
@@ -1336,6 +1336,14 @@
       "file_path": "",
       "in_degree": 1,
       "out_degree": 1
+    },
+    {
+      "path": "agent.skills_mgmt",
+      "name": "skills_mgmt",
+      "layer": "skills_mgmt",
+      "file_path": "",
+      "in_degree": 18,
+      "out_degree": 0
     },
     {
       "path": "agent.performance_monitor",
@@ -2032,14 +2040,6 @@
       "file_path": "",
       "in_degree": 8,
       "out_degree": 16
-    },
-    {
-      "path": "agent.skills_mgmt",
-      "name": "skills_mgmt",
-      "layer": "skills_mgmt",
-      "file_path": "",
-      "in_degree": 17,
-      "out_degree": 0
     },
     {
       "path": "agent.skills_mgmt.cleanup",
@@ -9676,7 +9676,20 @@
       "source_layer": "core",
       "target_layer": "skills_mgmt",
       "import_type": "from_import",
-      "line": 520,
+      "line": 521,
+      "source_file": "agent/digital_life_persona.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.digital_life_persona",
+      "target": "agent.skills_mgmt",
+      "source_layer": "core",
+      "target_layer": "skills_mgmt",
+      "import_type": "from_import",
+      "line": 559,
       "source_file": "agent/digital_life_persona.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -9689,7 +9702,7 @@
       "source_layer": "core",
       "target_layer": "tools",
       "import_type": "from_import",
-      "line": 555,
+      "line": 579,
       "source_file": "agent/digital_life_persona.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -9702,7 +9715,7 @@
       "source_layer": "core",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 600,
+      "line": 624,
       "source_file": "agent/digital_life_persona.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -40159,8 +40172,8 @@
   "stats": {
     "total_files": 893,
     "total_nodes": 768,
-    "total_edges": 2616,
-    "cross_layer_edges": 1668,
+    "total_edges": 2617,
+    "cross_layer_edges": 1669,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
