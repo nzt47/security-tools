@@ -93,11 +93,71 @@ describe('需求③：LLM 通信监控（折叠面板 / Token 替代时间 / 会
     expect(head.textContent).toContain('1.2k')
     expect(head.textContent).toContain('340')
 
-    // 需求（2026-10-13）：每条记录标上时间；悬浮给完整日期时间
+    // 需求（2026-10-13）：每条记录标上时间；2026-12-24 QuickNote 126：行头时间直接含日期
     const time = head.querySelector('.lm-time') as HTMLElement
     expect(time).toBeTruthy()
-    expect(time.textContent).toBe('23:00:00')
+    expect(time.textContent).toBe('2026-09-19 23:00:00')
     expect(time.getAttribute('title')).toBe('2026-09-19 23:00:00')
+  })
+
+  it('每条记录显示 Session ID 与提问（QuickNote 126）', async () => {
+    h.records = [{
+      ...RECORD,
+      session_id: 'sess-20261224-0001',
+      question: '请只回复「S40OK」',
+      timestamp_full: '2026-12-24 18:57:15',
+    }]
+    render(<LlmMonitorPanel />)
+    await waitFor(() => expect(rowHead()).toBeTruthy())
+    expect(screen.getByText('Session ID：sess-20261224-0001')).toBeTruthy()
+    expect(screen.getByText('提问：请只回复「S40OK」')).toBeTruthy()
+    expect((rowHead().querySelector('.lm-time') as HTMLElement).textContent)
+      .toBe('2026-12-24 18:57:15')
+  })
+
+  it('旧记录没有 question 字段时退回最后一条 user 消息末段（不显示易变上下文块）', async () => {
+    h.records = [{
+      ...RECORD,
+      messages: [{ role: 'user', content: '## 与 DSH 协作（易变上下文块）\n\n请只回复「S40OK」' }],
+    }]
+    render(<LlmMonitorPanel />)
+    await waitFor(() => expect(rowHead()).toBeTruthy())
+    expect(screen.getByText('提问：请只回复「S40OK」')).toBeTruthy()
+  })
+
+  it('Token 数优先取模型 API usage 真值（QuickNote 127）', async () => {
+    h.records = [{
+      ...RECORD,
+      request_tokens: 1200,
+      response_tokens: 0,
+      usage_available: true,
+      usage_prompt_tokens: 11564,
+      usage_completion_tokens: 31,
+    }]
+    render(<LlmMonitorPanel />)
+    await waitFor(() => expect(rowHead()).toBeTruthy())
+    const tokens = rowHead().querySelector('.lm-tokens') as HTMLElement
+    expect(tokens.getAttribute('title')).toBe('本次通信 Token：发送 11564 / 接收 31（模型 API usage 真值）')
+    expect(tokens.textContent).toContain('11.6k')
+    expect(tokens.textContent).toContain('31')
+    fireEvent.click(rowHead())
+    await waitFor(() => expect(screen.getByText(/📤 发送到 LLM（11\.6k tokens · API usage）/)).toBeTruthy())
+    expect(screen.getByText(/📥 LLM 返回（31 tokens · API usage）/)).toBeTruthy()
+  })
+
+  it('长 system prompt 默认中段省略，可展开全文（QuickNote 125）', async () => {
+    const longSys = 'HEAD-' + 'A'.repeat(1300) + '-TAIL'
+    h.records = [{ ...RECORD, system_prompt: longSys }]
+    render(<LlmMonitorPanel />)
+    await waitFor(() => expect(rowHead()).toBeTruthy())
+    fireEvent.click(rowHead())
+    await waitFor(() => expect(screen.getByText(/中间省略/)).toBeTruthy())
+    expect(screen.getByText(/省略仅为显示截断，不改变实际发送内容/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /展开全文/ }))
+    await waitFor(() => expect(screen.queryByText(/中间省略/)).toBeNull())
+    expect(screen.getByText(longSys)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /收起 system/ }))
+    await waitFor(() => expect(screen.getByText(/中间省略/)).toBeTruthy())
   })
 
   it('折叠面板：点击行头展开当次详细收发内容，再点收起', async () => {

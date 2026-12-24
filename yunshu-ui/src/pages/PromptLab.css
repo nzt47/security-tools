@@ -947,6 +947,35 @@
   text-align: left;
   cursor: pointer;
 }
+.lm-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 6px 10px 0;
+  font-size: var(--text-micro);
+  color: var(--wb-text-dim);
+}
+.lm-session {
+  flex-shrink: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pl-text-muted) 12%, transparent);
+  font-family: var(--wb-mono);
+  color: var(--wb-text-dim);
+}
+.lm-question {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pl-text-secondary);
+}
 .lm-record-head:hover {
   background: color-mix(in srgb, var(--pl-accent) 6%, transparent);
 }

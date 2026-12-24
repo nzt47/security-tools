@@ -197,6 +197,13 @@ def api_chat():
         _set_sess_ctx2(session_id)
     except Exception:  # noqa: BLE001
         pass
+    # 【2026-12-24 QuickNote 126】监控记录要显示本次提问（messages 里最后一条用户消息前
+    #   可能拼了易变上下文，直接从 messages 取会取到那堆块）⇒ 请求入口把真实 user_input 带进上下文。
+    try:
+        from agent.llm_monitor import set_question_context as _set_q_ctx
+        _set_q_ctx(user_input)
+    except Exception:  # noqa: BLE001
+        pass
 
     # 安全检查（受技能开关控制）
     safety_start = time.time()
@@ -3928,6 +3935,13 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
         from app_server import logger as _turn_log
     except Exception:  # noqa: BLE001 取不到宿主 logger 时退回模块 logger
         _turn_log = _log
+
+    # 【2026-12-24 QuickNote 126】把本轮真实提问带进 LLM 监控记录（与 /api/chat 同口径）
+    try:
+        from agent.llm_monitor import set_question_context as _set_q_ctx
+        _set_q_ctx(question)
+    except Exception:  # noqa: BLE001 标记失败只影响监控展示，不影响对话
+        pass
 
     # 【2026-11-20】LLM 禁用时段：在开流前直接回一条 error + done，
     # 避免把整个对话链路（含 LLM 调用）跑起来后才在 SDK 层抛错。

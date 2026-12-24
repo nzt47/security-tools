@@ -69,8 +69,10 @@ PERSIST_MIN_INTERVAL_S = 60.0
 try:
     from contextvars import ContextVar as _ContextVar
     _SESSION_CTX = _ContextVar("llm_monitor_session", default="")
+    _QUESTION_CTX = _ContextVar("llm_monitor_question", default="")
 except Exception:  # noqa: BLE001 极端环境没有 contextvars：退化为进程级变量
     _SESSION_CTX = None
+    _QUESTION_CTX = None
 
 
 def set_session_context(session_id: str) -> None:
@@ -95,12 +97,42 @@ def current_session_context() -> str:
         return ""
 
 
+def set_question_context(question: str) -> None:
+    """在请求入口标记"这次调用在回答什么提问"（供监控记录显示，空串=清除）。
+
+    【为什么要有】Owner QuickNote 126（2026-12-24）：监控每条记录只看得到时间和
+    Token，认不出是哪次对话。提问本身就在 messages 里，但工作台会把易变上下文
+    （检索/技能/协作块）拼在最后一条用户消息前面，直接从 messages 取会取到那堆块。
+    请求入口知道真正的 question ⇒ 用 ContextVar 带进记录，跨线程各自独立。
+    """
+    if _QUESTION_CTX is None:
+        return
+    try:
+        _QUESTION_CTX.set(str(question or "")[:2000])
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def clear_question_context() -> None:
+    set_question_context("")
+
+
+def current_question_context() -> str:
+    if _QUESTION_CTX is None:
+        return ""
+    try:
+        return str(_QUESTION_CTX.get() or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 @dataclass
 class LLMInteraction:
     """单次 LLM 交互的完整记录"""
     id: str = ""
     timestamp: float = 0.0
     session_id: str = ""
+    question: str = ""                    # 本次调用服务的用户提问（请求入口 ContextVar 带进来）
     source: str = ""                     # chat / summarize / tool_calling
     model: str = ""
     provider: str = ""
@@ -635,6 +667,7 @@ class LLMMonitor:
         model: str = "",
         provider: str = "",
         session_id: str = "",
+        question: str = "",
         source: str = "",
         round_num: int = 0,
         duration_ms: float = 0.0,
@@ -696,6 +729,30 @@ class LLMMonitor:
                                     "arguments": json.dumps(block.input) if hasattr(block, "input") else "{}",
                                 }
                             })
+                # 流式聚合载体（_MonitoredStream 传 {"usage":..., "choices":[...]}，与 OpenAI 响应同形）：
+                # 之前载体只有 usage ⇒ response_text 恒空、response_tokens 恒 0（QuickNote 127，2026-12-24）。
+                elif isinstance(response_obj, dict):
+                    for choice in (response_obj.get("choices") or []):
+                        msg = (choice or {}).get("message") or {} if isinstance(choice, dict) else {}
+                        if not isinstance(msg, dict):
+                            continue
+                        if msg.get("content"):
+                            response_text += str(msg.get("content"))
+                        _rc = msg.get("reasoning_content") or msg.get("reasoning")
+                        if _rc:
+                            reasoning += str(_rc)
+                        for tc in (msg.get("tool_calls") or []):
+                            if not isinstance(tc, dict):
+                                continue
+                            fn = tc.get("function") or {}
+                            tool_calls.append({
+                                "id": tc.get("id", ""),
+                                "type": tc.get("type", "function"),
+                                "function": {
+                                    "name": fn.get("name", "") if isinstance(fn, dict) else str(fn),
+                                    "arguments": fn.get("arguments", "") if isinstance(fn, dict) else "",
+                                },
+                            })
             except Exception as e:
                 logger.debug("提取响应内容失败: %s", e)
 
@@ -753,6 +810,7 @@ class LLMMonitor:
 
         return LLMInteraction(
             session_id=session_id,
+            question=str(question or "")[:2000],
             source=source,
             model=model,
             provider=provider,
@@ -930,6 +988,8 @@ def install_hooks():
                         #   值来自 LLMService 实例上的 _active_session_id（plugins/chat.py 每轮设置）；
                         #   没有就是空串（全局），不编造。
                         session_id=str(getattr(self, "_active_session_id", "") or ""),
+                        # 提问上下文（QuickNote 126）：由请求入口 set_question_context 带入
+                        question=current_question_context(),
                         duration_ms=duration,
                         error=error,
                     )
@@ -1030,6 +1090,15 @@ def _usage_payload(usage):
     return usage
 
 
+def _attr_or_key(obj, name, default=None):
+    """统一读 pydantic 对象 / dict 字段（流式 delta 两种形状都见过）"""
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(name, default)
+    return getattr(obj, name, default)
+
+
 class _MonitoredStream:
     """流式响应代理：透明转发 chunk，并在流结束时补一条带 usage 的监控记录
 
@@ -1053,6 +1122,12 @@ class _MonitoredStream:
         self._ys_recorded = False
         self._ys_aborted = False
         self._ys_error = ""
+        # 【2026-12-24 QuickNote 127】流式正文/推理/工具调用增量：此前只收 usage ⇒
+        #   response_text/reasoning/tool_calls 恒空、response_tokens 恒 0（面板显示 0 tok）。
+        #   这里按 delta 累积，finalize 时与 usage 一起交给 create_from_api_call。
+        self._ys_content_parts: list = []
+        self._ys_reasoning_parts: list = []
+        self._ys_tool_calls: dict = {}
 
     # ── 透明转发：任何本类没定义的属性都交回真正的 Stream ──
     def __getattr__(self, name):
@@ -1074,7 +1149,18 @@ class _MonitoredStream:
                     self._ys_usage = _u
                 _choices = getattr(chunk, "choices", None)
                 if _choices:
-                    _fr = getattr(_choices[0], "finish_reason", None)
+                    _c0 = _choices[0]
+                    _delta = _attr_or_key(_c0, "delta")
+                    if _delta is not None:
+                        _ct = _attr_or_key(_delta, "content")
+                        if _ct:
+                            self._ys_content_parts.append(str(_ct))
+                        _rc = _attr_or_key(_delta, "reasoning_content") or _attr_or_key(_delta, "reasoning")
+                        if _rc:
+                            self._ys_reasoning_parts.append(str(_rc))
+                        for _tc in (_attr_or_key(_delta, "tool_calls") or []):
+                            self._merge_tool_delta(_tc)
+                    _fr = getattr(_c0, "finish_reason", None)
                     if _fr:
                         self._ys_finish_reason = _fr
                 yield chunk
@@ -1139,23 +1225,59 @@ class _MonitoredStream:
             except Exception as e:  # noqa: BLE001
                 logger.debug("中断后关闭流式响应失败: %s", e)
         try:
+            _content = "".join(self._ys_content_parts)
+            _reasoning = "".join(self._ys_reasoning_parts)
+            _tool_calls = [self._ys_tool_calls[k] for k in sorted(self._ys_tool_calls)] or None
+            _payload = ({"usage": _usage} if _usage is not None else {})
+            if _content or _reasoning or _tool_calls:
+                _payload["choices"] = [{"message": {
+                    "role": "assistant",
+                    "content": _content,
+                    "reasoning_content": _reasoning,
+                    "tool_calls": _tool_calls or [],
+                }}]
             record = LLMMonitor.create_from_api_call(
                 system_prompt=self._ys_meta.get("system_prompt", ""),
                 messages=self._ys_meta.get("messages", []),
                 tools=self._ys_meta.get("tools", []),
-                # 只把 usage 当"响应载荷"传进去：extract_usage 同时支持 dict 载体，
-                # 于是流式记录与主线的记录**走同一套解析/同一张表**。
-                response_obj=({"usage": _usage} if _usage is not None else None),
+                # 载荷 = usage + 增量聚合出的正文/推理/工具调用（字典）⇒ 与主线记录走同一套解析/同一张表。
+                response_obj=(_payload or None),
                 model=self._ys_meta.get("model", ""),
                 provider=self._ys_meta.get("provider", ""),
                 source=self._ys_meta.get("source", "tool_calling"),
                 session_id=str(self._ys_meta.get("session_id", "") or ""),
+                question=str(self._ys_meta.get("question", "") or ""),
                 duration_ms=(time.time() - self._ys_start) * 1000.0,
                 error=self._ys_error,
             )
             self._ys_monitor.record(record)
         except Exception as e:  # noqa: BLE001 计量失败绝不影响主链路
             logger.debug("记录流式 LLM 调用失败: %s", e)
+
+    def _merge_tool_delta(self, tc) -> None:
+        """把流式 tool_calls 增量（arguments 分片）按 index 合并成完整调用"""
+        try:
+            idx = int(_attr_or_key(tc, "index", 0) or 0)
+        except Exception:  # noqa: BLE001
+            idx = 0
+        cur = self._ys_tool_calls.setdefault(idx, {
+            "id": "", "type": "function",
+            "function": {"name": "", "arguments": ""},
+        })
+        _id = _attr_or_key(tc, "id")
+        if _id:
+            cur["id"] = str(_id)
+        _type = _attr_or_key(tc, "type")
+        if _type:
+            cur["type"] = str(_type)
+        _fn = _attr_or_key(tc, "function")
+        if _fn is not None:
+            _name = _attr_or_key(_fn, "name")
+            if _name and not cur["function"]["name"]:
+                cur["function"]["name"] = str(_name)
+            _args = _attr_or_key(_fn, "arguments")
+            if _args:
+                cur["function"]["arguments"] += str(_args)
 
 
 def _wrap_get_client_for_tool_calling(monitor):
@@ -1201,6 +1323,7 @@ def _wrap_get_client_for_tool_calling(monitor):
                         "source": "tool_calling",
                         # 会话归属：面板按会话统计时要靠它（没设置就是空串=全局）
                         "session_id": str(getattr(self, "_active_session_id", "") or ""),
+                        "question": current_question_context(),
                     }
 
                 def _record_call(meta, response_obj, error, duration_ms):
@@ -1215,6 +1338,7 @@ def _wrap_get_client_for_tool_calling(monitor):
                             provider=meta.get("provider", ""),
                             source=meta.get("source", "tool_calling"),
                             session_id=str(meta.get("session_id", "") or ""),
+                            question=str(meta.get("question", "") or ""),
                             duration_ms=duration_ms,
                             error=error,
                         )

@@ -57,6 +57,10 @@ interface LlmMessage {
 
 interface LlmRecord {
   id: string
+  /** 本次调用所属会话（QuickNote 126：每条记录要能看到 Session ID） */
+  session_id?: string
+  /** 本次调用的用户提问（后端请求入口记录；旧记录可能没有 ⇒ 前端退回最后一条 user 消息） */
+  question?: string
   timestamp?: number
   timestamp_str?: string
   timestamp_full?: string
@@ -66,6 +70,11 @@ interface LlmRecord {
   duration_ms?: number
   request_tokens?: number
   response_tokens?: number
+  /** 模型 API 上报的 usage 真值（有则优先显示，与统计卡/费用同源；QuickNote 127） */
+  usage_available?: boolean
+  usage_prompt_tokens?: number
+  usage_completion_tokens?: number
+  reasoning_tokens?: number
   total_tokens?: number
   system_prompt?: string
   messages?: LlmMessage[]
@@ -109,6 +118,31 @@ function contentToText(content: unknown): string {
   }
 }
 
+/** Token 读数：模型上报了 usage 就用真值（与统计卡/费用同源），否则退回本地估算 */
+function tokenView(r: LlmRecord): { sent: number; recv: number; truth: boolean } {
+  const truth = Boolean(r.usage_available)
+  const sent = Number((truth ? r.usage_prompt_tokens : r.request_tokens) ?? 0) || 0
+  const recv = Number((truth ? r.usage_completion_tokens : r.response_tokens) ?? 0) || 0
+  return { sent, recv, truth }
+}
+
+/** 每条记录的提问：优先用后端记录的 question；旧记录退回最后一条 user 消息的末段。
+ *  【为什么取末段】工作台会把易变上下文（检索/技能/协作块）拼在最后一条用户消息前面
+ *  （plugins/chat.py：_volatile_ctx + "\n\n" + 提问）⇒ 整段取会显示成那堆块。 */
+function firstQuestion(r: LlmRecord): string {
+  const q = String(r.question ?? '').trim()
+  if (q) return q
+  const msgs = r.messages ?? []
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    if (String(msgs[i]?.role ?? '') !== 'user') continue
+    const text = contentToText(msgs[i]?.content).trim()
+    if (!text) continue
+    const parts = text.split(/\n{2,}/)
+    return (parts[parts.length - 1] || text).trim()
+  }
+  return ''
+}
+
 /** 复制纯文本到剪贴板（含非 https 环境的降级路径） */
 function copyText(text: string, done: (msg: string) => void) {
   const fallback = () => {
@@ -149,6 +183,8 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
   const [source, setSource] = useState('')
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  /** 展开完整 system prompt（默认中段截断显示；QuickNote：省略只是显示，不改变发送内容） */
+  const [fullSystem, setFullSystem] = useState<Record<string, boolean>>({})
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // 【2026-12-02 深链】按会话过滤 + 定位（展开并短暂高亮）该会话最近一次调用。
   // 只影响本面板的读面：不过滤时行为与之前完全一致（全部会话）。
@@ -280,7 +316,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
     if (!q) return records
     const hit = (r: LlmRecord) => {
       const parts = [
-        r.model, r.provider, r.source, r.response_text, r.reasoning, r.error, r.system_prompt,
+        r.model, r.provider, r.source, r.question, r.session_id, r.response_text, r.reasoning, r.error, r.system_prompt,
         ...(r.messages ?? []).map((m) => contentToText(m.content)),
         ...(r.messages ?? []).flatMap((m) => (m.tool_calls ?? []).map((t) => t.function?.name)),
         ...(r.tools ?? []).map((t) => t.function?.name ?? t.name),
@@ -321,6 +357,8 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
         <br />
         记录里的 <b>system</b> 是后端<b>实际发送的完整 system prompt</b> = 身份提示词各节 + 主线片段 + 已启用技能的提示词片段（如情感表达、语音交互等）；
         比「身份提示词」Tab 的配置节多出的是技能/主线注入内容，不是配置不一致（展开任一条记录，system 上方也有同样注明）。
+        每条记录还显示 <b>Session ID</b> 与<b>提问</b>，行头时间含日期；Token 数优先取模型 API 上报的 <b>usage 真值</b>（未上报时退回本地估算，悬浮可见口径）。
+        流式响应的正文 / 推理 / 工具调用自 2026-12-24 起按增量累计进记录；更早的流式记录只有 usage、正文显示「无响应内容」，属历史记录限制。
         {stats?.persisted?.persisted_at && (
           <> 服务关闭时会自动保存<b>会话最后一条通信</b>（快照 {stats.persisted.persisted_at}）。</>
         )}
@@ -395,12 +433,26 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
             const isError = Boolean(r.error)
             const tcCount = r.tool_calls?.length ?? 0
             const hasReasoning = Boolean(r.reasoning)
+            const t = tokenView(r)
+            const q = firstQuestion(r)
+            const sp = String(r.system_prompt ?? '')
+            const spOpen = Boolean(fullSystem[r.id])
+            const spShown = spOpen ? sp : truncateMid(sp, 1200)
             return (
               <div
                 key={r.id}
                 data-lm-record={r.id}
                 className={`lm-record ${isError ? 'error' : ''}${highlightId === r.id ? ' focus' : ''}`}
               >
+                {/* QuickNote 126：每条记录都要能认出是哪个会话、问了什么 */}
+                <div className="lm-record-meta">
+                  <span className="lm-session" title={String(r.session_id ?? '') || '未记录会话 ID'}>
+                    Session ID：{String(r.session_id ?? '') || '（无）'}
+                  </span>
+                  <span className="lm-question" title={q || '（没有用户消息）'}>
+                    {q ? `提问：${q}` : '提问：（无用户消息）'}
+                  </span>
+                </div>
                 <Button variant="plain" size="bare"
                   type="button"
                   className="lm-record-head"
@@ -411,16 +463,19 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                   <span className="lm-ico">{SOURCE_ICON[String(r.source ?? 'chat')] ?? '💬'}</span>
                   <span className="lm-model">{r.model || r.provider || '?'}</span>
                   <span className={`lm-badge ${String(r.source ?? 'chat')}`}>{r.source || 'chat'}</span>
-                  {/* 需求（2026-10-13）：每条记录标上时间；悬浮显示完整日期时间 */}
+                  {/* 需求（2026-10-13）：每条记录标上时间；2026-12-24 QuickNote 126：行头直接显示日期 */}
                   <span
                     className="lm-time"
                     title={r.timestamp_full || r.timestamp_str || ''}
                     data-testid={`lm-time-${r.id}`}
                   >
-                    {r.timestamp_str || r.timestamp_full || '—'}
+                    {r.timestamp_full || r.timestamp_str || '—'}
                   </span>
-                  <span className="lm-tokens" title={`本次通信 Token：发送 ${r.request_tokens ?? 0} / 接收 ${r.response_tokens ?? 0}`}>
-                    ▲{formatNum(r.request_tokens ?? 0)} ▾{formatNum(r.response_tokens ?? 0)}
+                  <span
+                    className="lm-tokens"
+                    title={`本次通信 Token：发送 ${t.sent} / 接收 ${t.recv}${t.truth ? '（模型 API usage 真值）' : ''}`}
+                  >
+                    ▲{formatNum(t.sent)} ▾{formatNum(t.recv)}
                     <em>tok</em>
                   </span>
                   {tcCount > 0 && <span className="lm-flag" title={`${tcCount} 个工具调用`}>🛠{tcCount}</span>}
@@ -435,7 +490,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                     {/* 请求看板 */}
                     <div className="lm-panel">
                       <div className="lm-panel-head">
-                        <span>📤 发送到 LLM（{formatNum(r.request_tokens ?? 0)} tokens）</span>
+                        <span>📤 发送到 LLM（{formatNum(t.sent)} tokens{t.truth ? ' · API usage' : ''}）</span>
                         <Button
                           type="button"
                           variant="default" size="sm"
@@ -453,8 +508,18 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                                 比「身份提示词」Tab 的配置节多；这里就地说明来源，避免被当成配置漏配/不一致。 */}
                             <div className="mb-1 text-micro text-slate-500">
                               实际发送的完整 system prompt = 身份提示词各节 + 主线片段 + 已启用技能的提示词片段（如情感表达、语音交互等）；比「身份提示词」Tab 多出的是技能/主线注入内容。
+                              下方默认只显示首尾各 600 字（共 {sp.length} 字符，当前省略 {Math.max(0, sp.length - 1200)} 字符）；<b>省略仅为显示截断，不改变实际发送内容</b>，点「展开全文」看完整原文。
                             </div>
-                            <pre className="lm-content">{truncateMid(String(r.system_prompt), 1200)}</pre>
+                            <pre className="lm-content">{spShown}</pre>
+                            {sp.length > 1200 && (
+                              <Button
+                                type="button"
+                                variant="default" size="sm"
+                                onClick={() => setFullSystem((prev) => ({ ...prev, [r.id]: !spOpen }))}
+                              >
+                                {spOpen ? '收起 system' : `展开全文（共 ${sp.length} 字符）`}
+                              </Button>
+                            )}
                           </div>
                         )}
                         {(r.messages ?? []).map((m, i) => (
@@ -487,7 +552,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                     {/* 响应看板 */}
                     <div className="lm-panel">
                       <div className="lm-panel-head">
-                        <span>📥 LLM 返回（{formatNum(r.response_tokens ?? 0)} tokens）</span>
+                        <span>📥 LLM 返回（{formatNum(t.recv)} tokens{t.truth ? ' · API usage' : ''}）</span>
                         <Button
                           type="button"
                           variant="default" size="sm"
@@ -522,7 +587,11 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                           </div>
                         )}
                         {!r.reasoning && !r.response_text && (r.tool_calls ?? []).length === 0 && !r.error && (
-                          <div className="lm-empty">（无响应内容）</div>
+                          <div className="lm-empty">
+                            {t.truth && t.recv > 0
+                              ? '（无响应内容：该记录产生于 2026-12-24 流式正文采集修复之前，只有 usage 真值；新记录会带正文/推理/工具调用）'
+                              : '（无响应内容）'}
+                          </div>
                         )}
                       </div>
                     </div>

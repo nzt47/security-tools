@@ -32,9 +32,10 @@ def _delta(content=None, tool_calls=None, reasoning_content=None):
                                  reasoning_content=reasoning_content)
 
 
-def _chunk(content=None, finish=None, usage=None, empty_choices=False):
+def _chunk(content=None, finish=None, usage=None, empty_choices=False, reasoning_content=None):
     choices = [] if empty_choices else [
-        types.SimpleNamespace(delta=_delta(content), finish_reason=finish, index=0)]
+        types.SimpleNamespace(delta=_delta(content, reasoning_content=reasoning_content),
+                              finish_reason=finish, index=0)]
     return types.SimpleNamespace(choices=choices, usage=usage)
 
 
@@ -161,6 +162,50 @@ class TestStreamUsageLandsInTheSameMonitorRecord:
         assert rec["usage_available"] is False     # 不猜、不编
         assert rec["prompt_cache_hit_tokens"] == 0
         assert rec["error"] == ""                  # 降级不是错误
+        # QuickNote 127（2026-12-24）：流式正文也要进记录（此前只有 usage，正文恒空、
+        # response_tokens 恒 0 ⇒ 面板一直显示「返回 0 tok / 无响应内容」）
+        assert rec["response_text"] == "好的"
+        assert rec["response_tokens"] > 0
+
+    def test_流式正文推理与工具调用增量都进记录(self, monitor):
+        """QuickNote 127：_MonitoredStream 按 delta 聚合 content / reasoning / tool_calls"""
+        tc1 = types.SimpleNamespace(index=0, id="call_1", type="function",
+                                    function=types.SimpleNamespace(name="read_file", arguments='{"path":'))
+        tc2 = types.SimpleNamespace(index=0, id=None, type=None,
+                                    function=types.SimpleNamespace(name=None, arguments='"a.txt"}'))
+        c_tc1 = types.SimpleNamespace(choices=[types.SimpleNamespace(
+            delta=_delta(tool_calls=[tc1]), finish_reason=None, index=0)], usage=None)
+        c_tc2 = types.SimpleNamespace(choices=[types.SimpleNamespace(
+            delta=_delta(tool_calls=[tc2]), finish_reason="tool_calls", index=0)], usage=None)
+        chunks = [
+            _chunk(reasoning_content="先读文件"),
+            _chunk(content="嗯"),
+            c_tc1, c_tc2,
+            _chunk(empty_choices=True, usage=_usage()),
+        ]
+        create = _FakeCreate(stream=_FakeStream(chunks))
+        svc = _service(create)
+        "".join(svc.chat_stream([{"role": "user", "content": "hi"}], system_prompt="sys"))
+        rec = _only_record(monitor)
+        assert rec["response_text"] == "嗯"
+        assert rec["reasoning"] == "先读文件"
+        assert rec["tool_calls"][0]["id"] == "call_1"
+        assert rec["tool_calls"][0]["function"]["name"] == "read_file"
+        assert rec["tool_calls"][0]["function"]["arguments"] == '{"path":"a.txt"}'
+        assert rec["response_tokens"] > 0
+
+    def test_提问上下文进记录(self, monitor):
+        """QuickNote 126：请求入口 set_question_context 的提问要落进记录"""
+        lm.set_question_context("请只回复OK")
+        try:
+            create = _FakeCreate(stream=_FakeStream([
+                _chunk(content="OK", finish="stop", usage=_usage())]))
+            svc = _service(create)
+            "".join(svc.chat_stream([{"role": "user", "content": "hi"}], system_prompt="sys"))
+            rec = _only_record(monitor)
+            assert rec["question"] == "请只回复OK"
+        finally:
+            lm.clear_question_context()
 
     def test_客户端中断仍落记录且不抛异常(self, monitor):
         stream = _FakeStream([_chunk(content="部分"), _chunk(content="内容"),
