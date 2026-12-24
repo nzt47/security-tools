@@ -310,7 +310,7 @@
       "name": "async_executor",
       "layer": "core",
       "file_path": "agent/async_executor.py",
-      "in_degree": 4,
+      "in_degree": 5,
       "out_degree": 4
     },
     {
@@ -326,7 +326,7 @@
       "name": "tool_gate",
       "layer": "core",
       "file_path": "",
-      "in_degree": 18,
+      "in_degree": 20,
       "out_degree": 22
     },
     {
@@ -3543,7 +3543,7 @@
       "layer": "tools",
       "file_path": "",
       "in_degree": 7,
-      "out_degree": 10
+      "out_degree": 12
     },
     {
       "path": "agent.tools.fan_out_tools",
@@ -3687,7 +3687,7 @@
       "layer": "tools",
       "file_path": "",
       "in_degree": 1,
-      "out_degree": 3
+      "out_degree": 6
     },
     {
       "path": "agent.tools.mcp_resource_tools",
@@ -5126,7 +5126,7 @@
       "name": "llm_factory",
       "layer": "subagent",
       "file_path": "",
-      "in_degree": 8,
+      "in_degree": 9,
       "out_degree": 2
     },
     {
@@ -5134,7 +5134,7 @@
       "name": "role_templates",
       "layer": "subagent",
       "file_path": "",
-      "in_degree": 8,
+      "in_degree": 9,
       "out_degree": 1
     },
     {
@@ -36139,7 +36139,7 @@
       "source_layer": "core",
       "target_layer": "observability",
       "import_type": "from_import",
-      "line": 338,
+      "line": 343,
       "source_file": "agent/tool_router_hybrid.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -36152,7 +36152,7 @@
       "source_layer": "core",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 344,
+      "line": 349,
       "source_file": "agent/tool_router_hybrid.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -36165,7 +36165,7 @@
       "source_layer": "core",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 2185,
+      "line": 2190,
       "source_file": "agent/tool_router_hybrid.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -36178,7 +36178,7 @@
       "source_layer": "core",
       "target_layer": "orchestrator",
       "import_type": "from_import",
-      "line": 2204,
+      "line": 2209,
       "source_file": "agent/tool_router_hybrid.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -37829,7 +37829,7 @@
       "source_layer": "tools",
       "target_layer": "orchestration",
       "import_type": "from_import",
-      "line": 88,
+      "line": 93,
       "source_file": "agent/tools/orchestration_tools.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -37842,7 +37842,46 @@
       "source_layer": "tools",
       "target_layer": "context",
       "import_type": "from_import",
-      "line": 93,
+      "line": 98,
+      "source_file": "agent/tools/orchestration_tools.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tools.orchestration_tools",
+      "target": "agent.async_executor",
+      "source_layer": "tools",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 107,
+      "source_file": "agent/tools/orchestration_tools.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tools.orchestration_tools",
+      "target": "agent.tool_gate",
+      "source_layer": "tools",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 108,
+      "source_file": "agent/tools/orchestration_tools.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tools.orchestration_tools",
+      "target": "agent.tool_gate",
+      "source_layer": "tools",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 109,
       "source_file": "agent/tools/orchestration_tools.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -38622,7 +38661,7 @@
       "source_layer": "tools",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 480,
+      "line": 525,
       "source_file": "agent/tools/subagent_tools.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -38674,7 +38713,33 @@
       "source_layer": "tools",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 484,
+      "line": 529,
+      "source_file": "agent/tools/subagent_tools.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tools.subagent_tools",
+      "target": "agent.subagent.role_templates",
+      "source_layer": "tools",
+      "target_layer": "subagent",
+      "import_type": "from_import",
+      "line": 487,
+      "source_file": "agent/tools/subagent_tools.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tools.subagent_tools",
+      "target": "agent.subagent.llm_factory",
+      "source_layer": "tools",
+      "target_layer": "subagent",
+      "import_type": "from_import",
+      "line": 504,
       "source_file": "agent/tools/subagent_tools.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -40297,8 +40362,8 @@
   "stats": {
     "total_files": 895,
     "total_nodes": 769,
-    "total_edges": 2626,
-    "cross_layer_edges": 1674,
+    "total_edges": 2631,
+    "cross_layer_edges": 1679,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {

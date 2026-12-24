@@ -3341,6 +3341,9 @@ flowchart LR
     agent_tools_orchestration_tools --> agent
     agent_tools_orchestration_tools -.-> agent_orchestration
     agent_tools_orchestration_tools -.-> agent_context
+    agent_tools_orchestration_tools -.-> agent_async_executor
+    agent_tools_orchestration_tools -.-> agent_tool_gate
+    agent_tools_orchestration_tools -.-> agent_tool_gate
     agent_tools_pdf_tools --> agent
     agent_tools_pdf_tools -.-> agent_logging_utils
     agent_tools_pdf_tools -.-> agent_pdf_tools
@@ -3405,6 +3408,8 @@ flowchart LR
     agent_tools_subagent_tools -.-> agent_subagent_fork_context
     agent_tools_subagent_tools -.-> agent_monitoring_tracing
     agent_tools_subagent_tools -.-> agent_subagent_local_inference
+    agent_tools_subagent_tools -.-> agent_subagent_role_templates
+    agent_tools_subagent_tools -.-> agent_subagent_llm_factory
     agent_tools_system_tools --> agent
     agent_tools_system_tools --> agent_tools_shell_tools
     agent_tools_system_tools -.-> agent_system_tools
@@ -3539,7 +3544,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 895
 - 模块节点数: 769
-- 依赖边数: 2626
-- 跨层调用数: 1674
+- 依赖边数: 2631
+- 跨层调用数: 1679
 - 违规调用数: 0
 - 动态 import 数: 1
