@@ -48,6 +48,10 @@ SCHEMA: Dict[str, Any] = {
             "type": "integer",
             "description": "本次工具调用次数上限（只能小于服务端上限，缺省 50）",
         },
+        "run_in_background": {
+            "type": "boolean",
+            "description": "是否后台运行（默认 false）：true 时提交异步任务并立即返回 task_id；用 get_task_status / get_task_result / cancel_task / list_async_tasks 查询；脚本内会话状态保持当前会话",
+        },
     },
     "required": ["script"],
 }
@@ -81,6 +85,7 @@ def register_all(*_args, **_kwargs) -> int:
         "（无 require/process、无网络），工具由宿主执行并过全部闸门；"
         "白名单 = 主线装配集 ∩ 只读静态清单 ∩ allow_tools。"
         "需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。"
+        "run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。"
         "Run a JavaScript orchestration script in an isolated node subprocess",
         schema=SCHEMA,
     )
@@ -95,6 +100,44 @@ def register_all(*_args, **_kwargs) -> int:
             session_id = _session_bind.current()
         except Exception:  # noqa: BLE001 绑定不可用不影响本次 run
             session_id = ""
+        if bool(kwargs.get("run_in_background")):
+            # 【2026-12-25 P2】后台化：复用既有 AsyncExecutor（get_task_status / get_task_result /
+            #   cancel_task / list_async_tasks 同族），不新造第二套任务表。
+            try:
+                from agent.async_executor import get_async_executor
+                from agent.tool_gate import current_session_source as _cur_src
+                from agent.tool_gate import current_execution_identity as _cur_ident
+            except Exception as _ie:  # noqa: BLE001
+                return {"ok": False, "code": "async_unavailable",
+                        "error": "后台执行器不可用：%s" % type(_ie).__name__}
+            try:
+                _src = str(_cur_src() or "").strip() or "api"
+                _ident = str(_cur_ident() or "").strip().lower() or "llm"
+            except Exception:  # noqa: BLE001
+                _src, _ident = "api", "llm"
+            _params = {k: v for k, v in kwargs.items()
+                       if k not in ("run_in_background", "session_source", "identity")}
+            if session_id:
+                _params["_session_id"] = session_id  # 工作线程不继承 contextvars，显式带给同一会话
+            _to = kwargs.get("timeout_seconds")
+            try:
+                _timeout = int(_to) + 60 if _to is not None else None
+            except (TypeError, ValueError):
+                _timeout = None
+            try:
+                _sub = get_async_executor().submit(
+                    name="脚本编排", tool_name="run_orchestration_script", params=_params,
+                    timeout=_timeout, session_source=_src, identity=_ident)
+            except Exception as _se:  # noqa: BLE001
+                return {"ok": False, "code": "async_submit_failed",
+                        "error": "后台提交失败：%s" % type(_se).__name__}
+            if not isinstance(_sub, dict) or not _sub.get("ok"):
+                return _sub if isinstance(_sub, dict) else {"ok": False, "error": "后台提交失败"}
+            return {"ok": True, "background": True, "task_id": _sub.get("task_id", ""),
+                    "status": _sub.get("status", "pending"),
+                    "hint": "用 get_task_status / get_task_result / cancel_task / list_async_tasks 查询"}
+        if kwargs.get("_session_id"):
+            session_id = str(kwargs.get("_session_id") or "")
         return runtime.run(
             str(kwargs.get("script") or ""),
             line=str(kwargs.get("line") or ""),

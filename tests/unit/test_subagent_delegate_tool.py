@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import types
 from unittest.mock import MagicMock
 
 import pytest
@@ -139,6 +140,7 @@ class TestRegistrationAndSchema:
         assert extras == [
             "fork", "fork_messages", "fork_summary",
             "ralph", "ralph_rounds", "acceptance",
+            "model_id", "role_template", "temperature",
         ], f"可选控制参数未登记或顺序漂移: {extras}"
 
     def test_required_derived_from_real_validator(self, make_tool):
@@ -337,6 +339,69 @@ class TestSuccessPath:
         assert result["artifacts"] == [{"path": "out/a.jsonl", "size": 12}]
         assert "error" not in result and "error_code" not in result
         assert manager.delegate.called
+
+
+class TestPerCallModelRoleTemperature:
+    """2026-12-25 P2：delegate 按次选模型 / 角色模板 / 温度（缺省逐字旧行为）"""
+
+    def test_model_and_role_template_are_passed_to_config_and_llm(self, make_tool):
+        manager = MagicMock()
+        manager.delegate.return_value = _outcome()
+        llm = MagicMock()
+        llm.model = "parent-model"
+        child = types.SimpleNamespace(model="cheap-model", provider="p")
+        llm.with_model.return_value = child
+        subagent_tools.register_all(_make_dl(manager, llm))
+        handler = _tools._registry["delegate"]["handler"]
+        result = handler(**_kwargs(model_id="cheap-model", role_template="code_review"))
+        assert result["ok"] is True, result
+        config, _ctx = manager.delegate.call_args.args
+        assert config.model_id == "cheap-model"
+        assert config.role_template == "code_review"
+        assert manager.delegate.call_args.kwargs["llm"] is child
+        assert result["llm"] == {"requested": "cheap-model", "model": "cheap-model",
+                                 "source": "explicit", "error": "", "temperature": None}
+
+    def test_temperature_is_pinned_and_visible(self, make_tool):
+        handler, manager, llm = make_tool(outcome=_outcome())
+        result = handler(**_kwargs(temperature=0.2))
+        assert result["ok"] is True, result
+        config, _ctx = manager.delegate.call_args.args
+        assert config.llm_temperature == 0.2
+        used = manager.delegate.call_args.kwargs["llm"]
+        assert used is not llm and used.temperature == 0.2
+        assert result["llm"]["source"] == "inherit" and result["llm"]["temperature"] == 0.2
+
+    def test_defaults_do_not_touch_parent_llm_or_add_llm_result(self, make_tool):
+        handler, manager, llm = make_tool(outcome=_outcome())
+        result = handler(**_kwargs())
+        assert manager.delegate.call_args.kwargs["llm"] is llm
+        config, _ctx = manager.delegate.call_args.args
+        assert config.role_template == "" and config.llm_temperature is None
+        assert "llm" not in result
+
+    def test_unknown_role_template_rejected_before_execution(self, make_tool):
+        handler, manager, _ = make_tool()
+        result = handler(**_kwargs(role_template="not_a_real_template"))
+        assert result["ok"] is False and result["error_code"] == "E_UNKNOWN_ROLE_TEMPLATE"
+        manager.delegate.assert_not_called()
+
+    @pytest.mark.parametrize("temperature", [-0.1, 2.1, "hot", True])
+    def test_invalid_temperature_rejected(self, make_tool, temperature):
+        handler, manager, _ = make_tool()
+        result = handler(**_kwargs(temperature=temperature))
+        assert result["ok"] is False and result["error_code"] == "E_DELEGATE_INVALID_TEMPERATURE"
+        manager.delegate.assert_not_called()
+
+    def test_model_lookup_failure_falls_back_with_error(self, make_tool):
+        handler, manager, llm = make_tool(outcome=_outcome())
+        llm.model = "parent-model"
+        llm.with_model.side_effect = RuntimeError("boom")
+        result = handler(**_kwargs(model_id="cheap-model"))
+        assert result["ok"] is True, result
+        assert manager.delegate.call_args.kwargs["llm"] is llm
+        assert result["llm"]["source"] == "fallback-after-error"
+        assert "boom" in result["llm"]["error"]
 
     def test_delegate_called_with_config_ctx_llm_destroy_after(self, make_tool):
         handler, manager, llm = make_tool(outcome=_outcome())

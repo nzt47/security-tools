@@ -362,7 +362,15 @@ class TestS0Provenance:
             # 【2026-12-25 P2】session_send_message ⇒ 索引 122 篇
             #   （calib n=11，p10 3.103 / p50 6.1902 / p90 12.0172 / max 12.2508；
             #    S0=6.1902 与 _BM25_HALF_SATURATION 同源）
-            11, 3.103, 6.1902, 12.0172, 12.2508), f"注释引用的分位数与产物不符：{st}"
+            # 【2026-12-25 P2】delegate 增可选 model_id/role_template/temperature ⇒ 描述变
+            #   （calib n=11，p10 3.1159 / p50 6.2078 / p90 12.044 / max 12.2747；
+            #    S0=6.2078 与 _BM25_HALF_SATURATION 同源）
+            #   参数名入索引后复算（calib n=11，p10 3.1166 / p50 6.2087 / p90 12.0455 / max 12.276；
+            #    S0=6.2087 与 _BM25_HALF_SATURATION 同源）
+            #   run_orchestration_script 增 run_in_background ⇒ 十七度重标定
+            #   （calib n=11，p10 3.1192 / p50 6.2122 / p90 12.0508 / max 12.2807；
+            #    S0=6.2122 与 _BM25_HALF_SATURATION 同源）
+            11, 3.1192, 6.2122, 12.0508, 12.2807), f"注释引用的分位数与产物不符：{st}"
 
     def test_uni_log_caliber_is_also_reproducible(self, artifact, monkeypatch):
         """提交1（仅对数 idf、单字分词）口径同样可复算（A1-b-prime 需要该口径的 S0）"""

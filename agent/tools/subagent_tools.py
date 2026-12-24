@@ -462,7 +462,52 @@ def _run_delegate(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
     from agent.subagent.container import SubagentConfig
 
     llm = getattr(dl, "_llm", None)
-    config = SubagentConfig(name=f"delegate-{short}", model_id=_model_id(llm))
+    # 【2026-12-25 P2】按次选型/角色/温度：可选 model_id（同 provider）、role_template、temperature；
+    #   缺省逐字旧行为（跟随母体、无角色模板、不干预温度）。派生失败不击穿委派，结果 llm.error 如实可见。
+    _model = str(kwargs.get("model_id") or "").strip()
+    _role = str(kwargs.get("role_template") or "").strip()
+    _temp = None
+    _raw_temp = kwargs.get("temperature")
+    if _raw_temp is not None and str(_raw_temp).strip() != "":
+        try:
+            if isinstance(_raw_temp, bool):
+                raise ValueError("bool")
+            _temp = float(_raw_temp)
+        except (TypeError, ValueError):
+            return {"ok": False, "error_code": "E_DELEGATE_INVALID_TEMPERATURE",
+                    "error": "temperature 必须是 0.0–2.0 的数字"}
+        if not (0.0 <= _temp <= 2.0):
+            return {"ok": False, "error_code": "E_DELEGATE_INVALID_TEMPERATURE",
+                    "error": "temperature 超出范围（0.0–2.0）"}
+    if len(_model) > 120:
+        return {"ok": False, "error_code": "E_DELEGATE_INVALID_MODEL",
+                "error": "model_id 过长（≤120 字符）"}
+    if _role:
+        try:
+            from agent.subagent.role_templates import is_known_template
+            if not is_known_template(_role):
+                return {"ok": False, "error_code": "E_UNKNOWN_ROLE_TEMPLATE",
+                        "error": "未知角色模板：%s（受控词表见 agent/subagent/role_templates.py）" % _role}
+        except Exception:  # noqa: BLE001 词表不可用 ⇒ fail-closed（不放行任意角色文本）
+            return {"ok": False, "error_code": "E_UNKNOWN_ROLE_TEMPLATE",
+                    "error": "角色模板词表不可用，已拒绝本次委派"}
+    config = SubagentConfig(name=f"delegate-{short}", model_id=_model or _model_id(llm),
+                             role_template=_role)
+    if _temp is not None:
+        config.llm_temperature = _temp
+    # 同 provider 按次选型/温度：复用唯一构造入口 resolve_subagent_llm（with_model + 温度钉住）；
+    #   没有指定 model/temperature 时完全不碰母体 LLM（旧行为零变化）。
+    _llm_resolution = None
+    _run_llm = llm
+    if _model or _temp is not None:
+        try:
+            from agent.subagent.llm_factory import resolve_subagent_llm
+            _llm_resolution = resolve_subagent_llm(_model, parent_llm=llm, temperature=_temp)
+            if _llm_resolution.llm is not None:
+                _run_llm = _llm_resolution.llm
+        except Exception as _le:  # noqa: BLE001 解析失败退回母体（结果里如实标 error，不静默换模型）
+            logger.warning("[delegate] 按次选型解析失败（退回母体）: %s", type(_le).__name__)
+            _llm_resolution = None
 
     # ── 步骤 5：取**既有**生命周期管理器（绝不 new 第二实例）──
     manager = getattr(dl, "_subagent_mgr", None)
@@ -504,18 +549,24 @@ def _run_delegate(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
         if not acceptance:
             return {"ok": False, "error_code": "E_RALPH_NO_ACCEPTANCE",
                     "error": "ralph=true 时必须给 acceptance（明确怎样算完成）"}
-        return run_ralph(
-            manager, config, ctx, llm=llm, tools=_granted_tools,
+        _ralph_result = run_ralph(
+            manager, config, ctx, llm=_run_llm, tools=_granted_tools,
             acceptance=acceptance,
             max_rounds=_clamp_ralph_rounds(kwargs.get("ralph_rounds")),
             result_mapper=_result_from_outcome, source="tool")
+        if _llm_resolution is not None and isinstance(_ralph_result, dict):
+            _ralph_result["llm"] = _llm_resolution.to_dict()
+        return _ralph_result
 
     outcome = manager.delegate(
-        config, ctx, llm=llm, destroy_after=True,
+        config, ctx, llm=_run_llm, destroy_after=True,
         tools=_granted_tools, authorized_capabilities=_granted_tools,
         source="tool",
     )
-    return _result_from_outcome(outcome, ctx)
+    result = _result_from_outcome(outcome, ctx)
+    if _llm_resolution is not None:
+        result["llm"] = _llm_resolution.to_dict()
+    return result
 
 
 # ════════════════════════════════════════════════════════════
@@ -539,6 +590,9 @@ def register_all(dl):
         "③已有成果与④禁止事项确实没有内容时传空列表 []（「声明为空」与「未声明」是两件事）；"
         "②约束不得为空列表。执行器按⑤核对交付形态、按⑥记账、按⑦设执行超时并据此回收分身；"
         "无③时的首次委派是合法的，纯探索委派无④也是合法的。"
+        "可选控制：model_id（同 provider 模型名，缺省跟随母体；派生失败回退母体并在结果 llm.error 如实说明）、"
+        "role_template（受控角色模板 id：generic_readonly/code_review/doc_extract/test_author/research/network_engineer）、"
+        "temperature（0.0–2.0，钉在本次委派调用面）。"
         "Dispatch a task to an independent subagent under the eight-element delegation contract.",
         schema={
             "type": "object",
@@ -557,6 +611,9 @@ def register_all(dl):
                 "ralph": {"type": "boolean", "description": "Ralph 循环开关（默认 false）：同一目标反复委派直到满足 acceptance；最多 ralph_rounds 轮，连续 2 轮无新证据即止损"},
                 "ralph_rounds": {"type": "integer", "minimum": 2, "maximum": 8, "description": "Ralph 轮次上限（默认 4，最少 2、最多 8）"},
                 "acceptance": {"type": "string", "description": "Ralph 必填：怎样算完成（可判定的一句话；会进每轮约束与验收判定）"},
+                "model_id": {"type": "string", "description": "可选：同 provider 的模型名（缺省跟随母体；不改变 provider/密钥/base_url；派生失败回退母体并在结果 llm.error 如实说明）"},
+                "role_template": {"type": "string", "description": "可选：受控角色模板 id（generic_readonly / code_review / doc_extract / test_author / research / network_engineer）"},
+                "temperature": {"type": "number", "minimum": 0, "maximum": 2, "description": "可选：本次委派的生成温度（0.0–2.0；缺省不干预）"},
             },
             "required": [
                 "goal", "constraints", "prior_artifacts", "prohibitions",

@@ -1,6 +1,6 @@
 name: delegate
 category: async
-description: 把任务委派给一个独立的子代理执行（delegate / subagent / dispatch task）。调用前必须写全八要素——①目标 ②约束 ③已有成果 ④禁止事项 ⑤产物格式 ⑥预算令牌 ⑦超时 ⑧回调地址：八要素全部必填，缺一即拒且不会被默认补齐。③已有成果与④禁止事项确实没有内容时传空列表 []（「声明为空」与「未声明」是两件事）；②约束不得为空列表。执行器按⑤核对交付形态、按⑥记账、按⑦设执行超时并据此回收分身；无③时的首次委派是合法的，纯探索委派无④也是合法的。Dispatch a task to an independent subagent under the eight-element delegation contract.
+description: 把任务委派给一个独立的子代理执行（delegate / subagent / dispatch task）。调用前必须写全八要素——①目标 ②约束 ③已有成果 ④禁止事项 ⑤产物格式 ⑥预算令牌 ⑦超时 ⑧回调地址：八要素全部必填，缺一即拒且不会被默认补齐。③已有成果与④禁止事项确实没有内容时传空列表 []（「声明为空」与「未声明」是两件事）；②约束不得为空列表。执行器按⑤核对交付形态、按⑥记账、按⑦设执行超时并据此回收分身；无③时的首次委派是合法的，纯探索委派无④也是合法的。可选控制：model_id（同 provider 模型名，缺省跟随母体；派生失败回退母体并在结果 llm.error 如实说明）、role_template（受控角色模板 id：generic_readonly/code_review/doc_extract/test_author/research/network_engineer）、temperature（0.0–2.0，钉在本次委派调用面）。Dispatch a task to an independent subagent under the eight-element delegation contract.
 deprecated: false
 version: 1.0.0
 location: local
@@ -70,6 +70,17 @@ schema:
     acceptance:
       type: string
       description: Ralph 必填：怎样算完成（可判定的一句话；会进每轮约束与验收判定）
+    model_id:
+      type: string
+      description: 可选：同 provider 的模型名（缺省跟随母体；不改变 provider/密钥/base_url；派生失败回退母体并在结果 llm.error 如实说明）
+    role_template:
+      type: string
+      description: 可选：受控角色模板 id（generic_readonly / code_review / doc_extract / test_author / research / network_engineer）
+    temperature:
+      type: number
+      minimum: 0
+      maximum: 2
+      description: 可选：本次委派的生成温度（0.0–2.0；缺省不干预）
   required:
   - goal
   - constraints

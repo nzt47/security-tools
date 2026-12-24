@@ -333,6 +333,43 @@ class TestToolSurface:
             "read_file", "grep", "docx_read"]
         assert _normalize_tools(None) == []
 
+    def test_后台模式提交异步任务_不递归(self, monkeypatch):
+        """2026-12-25 P2：run_in_background=true 走既有 AsyncExecutor；工作参不含开关"""
+        from agent import tools as _tools
+        from agent.tools.orchestration_tools import register_all
+        calls = {}
+
+        class _FakeExec:
+            def submit(self, **kw):
+                calls.update(kw)
+                return {"ok": True, "task_id": "task_x", "status": "pending"}
+
+        import agent.async_executor as _ae
+        monkeypatch.setattr(_ae, "get_async_executor", lambda *a, **k: _FakeExec())
+        register_all(None)
+        handler = _tools._registry["run_orchestration_script"]["handler"]
+        out = handler(script="return 1", run_in_background=True, timeout_seconds=30)
+        assert out["ok"] is True and out["background"] is True
+        assert out["task_id"] == "task_x" and out["status"] == "pending"
+        assert calls["tool_name"] == "run_orchestration_script"
+        assert "run_in_background" not in calls["params"]
+        assert calls["params"]["script"] == "return 1"
+        assert calls["timeout"] == 90
+        assert calls["session_source"] in ("api", "web", "cli", "scheduled", "") or calls["session_source"]
+
+    def test_前台模式不受后台参数影响(self, monkeypatch):
+        from agent import tools as _tools
+        from agent.tools.orchestration_tools import register_all
+        from agent.orchestration import runtime
+        seen = {}
+        monkeypatch.setattr(runtime, "run", lambda script, **kw: (
+            seen.update(kw) or {"ok": True, "script": script}))
+        register_all(None)
+        handler = _tools._registry["run_orchestration_script"]["handler"]
+        out = handler(script="return 2", _session_id="sess-bg")
+        assert out == {"ok": True, "script": "return 2"}
+        assert seen["session_id"] == "sess-bg"
+
 
 # ════════════════════════════════════════════════════════════
 #  7. 跨轮次显式状态（E4-2③）
@@ -398,4 +435,3 @@ class TestCrossRunState:
         runtime._prune_runs(keep=0)
         assert (runtime.RUN_ROOT / "state").is_dir()
         assert not (runtime.RUN_ROOT / "run-old").exists()
-

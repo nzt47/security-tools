@@ -1,6 +1,6 @@
 name: run_orchestration_script
 category: async
-description: "脚本编排（E4-1）：把一段 JavaScript 当程序跑，用 tools.call(名, 参数) 调工具、spawn(tasks) 派子代理，一次 run 内变量保留。脚本跑在独立 node 子进程的 vm 沙箱里（无 require/process、无网络），工具由宿主执行并过全部闸门；白名单 = 主线装配集 ∩ 只读静态清单 ∩ allow_tools。需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。Run a JavaScript orchestration script in an isolated node subprocess"
+description: "脚本编排（E4-1）：把一段 JavaScript 当程序跑，用 tools.call(名, 参数) 调工具、spawn(tasks) 派子代理，一次 run 内变量保留。脚本跑在独立 node 子进程的 vm 沙箱里（无 require/process、无网络），工具由宿主执行并过全部闸门；白名单 = 主线装配集 ∩ 只读静态清单 ∩ allow_tools。需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。Run a JavaScript orchestration script in an isolated node subprocess"
 deprecated: false
 version: 1.0.0
 location: remote
@@ -40,6 +40,9 @@ schema:
     max_calls:
       type: integer
       description: 本次工具调用次数上限（只能小于服务端上限，缺省 50）
+    run_in_background:
+      type: boolean
+      description: 是否后台运行（默认 false）：true 时提交异步任务并立即返回 task_id；用 get_task_status / get_task_result / cancel_task / list_async_tasks 查询；脚本内会话状态保持当前会话
   required:
   - script
 # 【result_schema】按实现 return 字面量声明（agent/orchestration/runtime.py::run）：
