@@ -42,6 +42,12 @@ describe('DistillPanel', () => {
     gets()
     render(<DistillPanel />)
     await screen.findByLabelText('蒸馏 query')
+    // 【2026-12-24 CI flake 实伤】健康检查（busy='load'）返回前「执行蒸馏」按钮是 disabled 的；
+    //   测试原先一找到输入框就点，微任务竞速下点击被 disabled 吞掉 ⇒ 错误文案永远不出现
+    //   （本机 5/5 过，CI 偶发红）。先等健康读取完成、按钮可用，再点，钉住这个前置条件。
+    await waitFor(() => expect(
+      screen.getByRole('button', { name: '执行蒸馏' }),
+    ).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: '执行蒸馏' }))
     expect(await screen.findByText(/至少提供一个/)).toBeTruthy()
     expect(api.hubPost).not.toHaveBeenCalled()
