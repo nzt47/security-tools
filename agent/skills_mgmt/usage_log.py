@@ -213,20 +213,24 @@ def _iter_events(days: int) -> Iterable[Dict[str, Any]]:
 def stats(days: int = 7) -> Dict[str, Any]:
     """按技能与工具聚合最近 N 天。
 
-    技能：hits / loads / loads_inject / execs / exec_ok / exec_fail / last_used_at；
+    技能：hits / loads / loads_inject / loads_identity / execs / exec_ok / exec_fail / last_used_at；
+    （loads_identity = 身份技能常驻注入，见 digital_life_persona._build_skill_instructions；
+    它计入 loads_inject，但命中恒为 0 —— 这 7 个身份技能不走语义检索）
     工具（stage=tool）：calls / ok / fail / avg_ms / max_ms / last_error / last_used_at。
     两段共用同一次文件扫描 —— 工具台账不是第二份文件，避免两份口径漂移。
     """
     per: Dict[str, Dict[str, Any]] = {}
     tools: Dict[str, Dict[str, Any]] = {}
     totals = {"match_calls": 0, "hit_calls": 0, "load_calls": 0,
-              "load_inject_calls": 0, "load_ui_calls": 0, "load_legacy_calls": 0,
+              "load_inject_calls": 0, "load_inject_identity_calls": 0,
+              "load_ui_calls": 0, "load_legacy_calls": 0,
               "exec_calls": 0, "exec_ok": 0, "exec_fail": 0,
               "tool_calls": 0, "tool_ok": 0, "tool_fail": 0}
 
     def _row(sid: str) -> Dict[str, Any]:
         return per.setdefault(sid, {"skill_id": sid, "hits": 0,
                                     "loads": 0, "loads_inject": 0,
+                                    "loads_identity": 0,
                                     "execs": 0,
                                     "exec_ok": 0, "exec_fail": 0, "last_used_at": ""})
 
@@ -245,8 +249,15 @@ def stats(days: int = 7) -> Dict[str, Any]:
             totals["load_calls"] += 1
             src = str(ev.get("source") or "")
             injected = src in LOAD_INJECT_SOURCES
+            # 身份技能常驻注入（digital_life_persona._build_skill_instructions）：
+            # 不经过语义命中，按每次 LLM 调用记一条 load(source=inject,
+            # extra.channel=identity_prompt)。单列一个数，UI 才能解释「命中 0 但有注入」。
+            identity = (src == "inject" and str(((ev.get("extra") or {}) or {})
+                                                .get("channel") or "") == "identity_prompt")
             if injected:
                 totals["load_inject_calls"] += 1
+                if identity:
+                    totals["load_inject_identity_calls"] += 1
             elif src in LOAD_UI_SOURCES:
                 totals["load_ui_calls"] += 1
             else:
@@ -256,6 +267,8 @@ def stats(days: int = 7) -> Dict[str, Any]:
             r["loads"] += 1
             if injected:
                 r["loads_inject"] += 1
+            if identity:
+                r["loads_identity"] += 1
             r["last_used_at"] = max(r["last_used_at"], ts)
         elif stage == "exec" and sid:
             totals["exec_calls"] += 1

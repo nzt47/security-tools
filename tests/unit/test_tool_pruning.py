@@ -206,8 +206,9 @@ class Test真实数据两个口径:
         # 【2026-11-28 E3-1 开通】36 → 37：terminal 进 boost（execute/high ⇒ 受保护）
         # 【2026-12-15】37 → 38：collab_write 进 engineering boost（write/low）
         # 【2026-12-23 B2】38 → 42：schedule_create/edit/list/view 进 engineering boost（act/write 与 perceive/read low）
+        # 【2026-12-24】42 → 43：skill_script_run 进 engineering boost（Owner 拍板开通；execute/high ⇒ 受保护）
         assert res.max_tools == prof.max_tools
-        assert len(res.tools) == res.max_tools == 42
+        assert len(res.tools) == res.max_tools == 43
         # 【2026-11-05 复核】仍是 8：两条 software_* 不在 engineering 线的名额里
         # （本机有运行时登记工具时会多 —— 那是本机噪音，判绿以干净 worktree 为准）
         # 【2026-11-20】8 → 9：ui_guard_fix（write/high）进入 engineering 线并受保护
@@ -218,7 +219,8 @@ class Test真实数据两个口径:
         #   ask_user_question / present 是装配后追加的交互原语，不在 res.tools 里）
         # 【2026-12-10】13 → 14：read_spill 进永不裁名单（它是大输出落盘的**唯一读回入口**，
         #   被裁 = 模型读不回自己溢出的结果；实测 37 工具 9033 tok、预算 7000 时它正好在 would_drop 里）
-        assert len(in_line) == 14
+        # 【2026-12-24】14 → 15：skill_script_run 进入 engineering 线并受保护（execute/high）
+        assert len(in_line) == 15
         assert res.truncated == []
         assert res.token_pruned == []
 
@@ -372,7 +374,8 @@ class Test装配层裁剪:
         # 36 → 37（2026-11-28 E3-1 开通：terminal 进 boost）
         # 37 → 38（2026-12-15：collab_write 进 boost）
         # 38 → 42（2026-12-23 B2：schedule_create/edit/list/view 进 boost）
-        assert len(res.tools) == res.max_tools == 42
+        # 42 → 43（2026-12-24：skill_script_run 进 boost）
+        assert len(res.tools) == res.max_tools == 43
 
     def test_装配层_shadow只看不裁(self, meta, monkeypatch):
         """CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW=1：账照记、工具集不动"""

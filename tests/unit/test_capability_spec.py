@@ -463,7 +463,9 @@ class TestMainLine:
         # 【2026-12-15】37 → 38：collab_write 进 engineering 线 boost（max_tools 37→38，离线装配零丢失）
         # 【2026-12-23 B2】38 → 42：schedule_create/edit/list/view 进 engineering 线 boost
         #   （max_tools 38→42；离线装配实测 38..41 均会丢失 run_lint/run_sandbox/run_tests，42 时 added=4、lost=[]）
-        assert len(line["visible"]) == 42, f"engineering 主线可见集应为 42 条，实得 {len(line['visible'])}"
+        # 【2026-12-24】42 → 43：skill_script_run 进 engineering 线 boost（Owner 拍板开通；
+        #   预览实测 42 会挤掉 run_tests，43 时 added=[skill_script_run]、lost=[]）
+        assert len(line["visible"]) == 43, f"engineering 主线可见集应为 43 条，实得 {len(line['visible'])}"
         assert set(line["muted"]) == {"web_extract", "web_search", "web_batch"}
         assert "connect_mcp" in line["denied_by_effect"]
 

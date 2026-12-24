@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-24T04:51:40",
+  "generated_at": "2026-12-24T18:16:51",
   "scope": "仓库可复现口径：data/tool_definitions/*.yaml + data/skill_callability.yaml + data/skills_repo/*/skill.md + data/permission_policies.json + 注册点静态扫描（不含 .gitignore 里的运行时技能目录/台账）",
   "runtime_only_declarations": [
     "global-core-principles",
@@ -344,6 +344,7 @@
       "schedule_list",
       "schedule_view",
       "shell_execute",
+      "skill_script_run",
       "submit_task",
       "terminal",
       "ui_guard_check",
@@ -380,6 +381,7 @@
       "ui_guard_fix",
       "write_file",
       "shell_execute",
+      "skill_script_run",
       "terminal",
       "apply_patch",
       "decompress",
@@ -387,7 +389,7 @@
       "git",
       "run_sandbox"
     ],
-    "max_tools": 42,
+    "max_tools": 43,
     "note": ""
   },
   "performance_note": "性能列（avg_ms / p99_ms / dpm）**一律未采集**：仓库现有实测只有一次 HTTP 压测（p50=15.84s），且进程内计时冒充压测的产物已确认不可引用（见 TASK-00 §0.2b）。清单**不提供估算值**；采集方案与 TASK-08 对接。",
@@ -460,9 +462,9 @@
       "planning": 0
     },
     "by_main_line_status": {
-      "not_assembled": 68,
+      "not_assembled": 67,
       "n/a": 50,
-      "visible": 42,
+      "visible": 43,
       "denied_by_effect": 8,
       "muted": 3
     },
@@ -11103,7 +11105,7 @@
       "confirm_level_reason": "",
       "internal": false,
       "enabled": true,
-      "main_line_status": "not_assembled"
+      "main_line_status": "visible"
     },
     {
       "tool_name": "software_install",
@@ -28475,7 +28477,7 @@
       "confirm_level_reason": "",
       "internal": false,
       "enabled": true,
-      "main_line_status": "not_assembled"
+      "main_line_status": "visible"
     },
     {
       "tool_name": "software_install",

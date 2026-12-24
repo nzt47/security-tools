@@ -514,6 +514,7 @@ class DigitalLifePersonaMixin:
         if hit is not None:
             text, ids = hit
             self._loaded_skill_ids = list(ids)   # 命中也要回填，否则与文本不一致
+            self._record_identity_skill_injection(ids)
             return text
 
         try:
@@ -538,7 +539,30 @@ class DigitalLifePersonaMixin:
         self._loaded_skill_ids = loaded_ids  # [护栏集成] 供 orchestrator 校验幻觉
         result = "\n\n".join(parts)
         cache[key] = (result, tuple(loaded_ids))
+        self._record_identity_skill_injection(loaded_ids)
         return result
+
+    def _record_identity_skill_injection(self, skill_ids) -> None:
+        """把「身份技能随系统提示词注入」记进技能使用台账（stage=load, source=inject）。
+
+        【为什么必须记】`_PERSONA_SKILL_IDS` 里的 7 个身份技能（情感表达、语音交互、
+        自省反思、记忆摘要、主动建议、上下文感知、安全守护）不经过
+        `SkillLoader.match` / `load_instruction`，而是由本方法直接拼进系统提示词。
+        不记的话技能中心「近 7 日」对它们恒为「未调用」，Owner 会以为能力没在用
+        （QuickNote 125，2026-12-24：情感表达/语音交互看不到调用记录）。
+        【口径】记的是**真正注入**的 id（`_loaded_skill_ids` 只含正文非空且本线允许的）；
+        每次构建（即每次 LLM 调用前）记一次，缓存命中同样记 —— 它们确实每次都被发出。
+        extra.channel="identity_prompt" 供 usage_log.stats 区分「身份常驻注入」与
+        「语义命中后注入」；best-effort，写失败绝不拖垮提示词构建。
+        """
+        try:
+            from agent.skills_mgmt import usage_log
+
+            for sid in skill_ids or ():
+                usage_log.record("load", str(sid), source="inject",
+                                 extra={"channel": "identity_prompt"})
+        except Exception:  # noqa: BLE001 观测失败不影响提示词
+            logger.debug("[persona] 身份技能注入台账写入失败", exc_info=True)
 
     def _get_enabled_tools_whitelist(self) -> list | None:
         """读取已启用的工具名称列表"""

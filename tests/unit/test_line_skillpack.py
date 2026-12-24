@@ -539,6 +539,29 @@ class TestSkillInjection:
             if sid in {"self_reflection", "memory_summary", "voice_interaction"}]
         assert "自省反思" in text and "语音交互" in text
 
+    def test_身份技能注入写入使用台账(self, tmp_path, monkeypatch, tmp_lines, force_enabled):
+        """每次构建（含缓存命中）都给真正注入的身份技能记 load(source=inject)。
+
+        背景（QuickNote 125，2026-12-24）：这些技能不走 SkillLoader，技能中心「近 7 日」
+        因此恒为「未调用」。台账必须如实反映注入，且缓存命中也要记（它们真的每次都被发出）。
+        """
+        from agent.skills_mgmt import usage_log
+
+        ledger = tmp_path / "usage.jsonl"
+        monkeypatch.setenv(usage_log._ENV_PATH, str(ledger))
+        force_enabled(["self_reflection", "voice_interaction"])
+        tmp_lines.set_active(None)
+        p = self._mix()
+        p._build_skill_instructions()          # 首次构建（miss）
+        p._build_skill_instructions()          # 缓存命中：仍要记
+        s = usage_log.stats(7)
+        for sid in ("self_reflection", "voice_interaction"):
+            row = s["skills"][sid]
+            assert row["loads"] == 2 and row["loads_inject"] == 2, row
+            assert row["loads_identity"] == 2, row
+            assert row["hits"] == 0, "身份技能不经语义命中"
+            assert row["last_used_at"]
+
     def test_只注入本线允许的技能(self, monkeypatch, force_enabled):
         """本线没声明的技能不注入 —— 这就是「身份减法落在注入侧」"""
         from agent.lines import integration as I

@@ -23,6 +23,7 @@
 | 维护（低频） | 工具栏「维护」菜单：全量自动评审-评估 / 批量审核 / 自动处置冲突 / 登记仅运行时技能(N) | 全量只评估尚无评审记录的（已有记录不重跑）；批量审核只审 pending_review；冲突处置先出计划可回滚（原生重叠由系统判定有/无增量：有增量→打标保留、无增量且未使用→建议停用）；补登记只补主轨 |
 | 按分类折叠 / 一键归类未分类 | 工具栏 | 写：分类视图折叠；自动归类同时驱动运行时+资产两个命名空间 |
 | 启用 / 停用 | 统一表行内开关 | 写：启用后才进模型上下文；停用即回滚 |
+| 看近 7 日使用 | 统一表「近 7 日」列 | 只读：命中（语义层 top1）/ 注入（模型取用）/ 执行（有 `scripts/*.py` 才显示，否则「—」）；**身份技能**（情感表达、语音交互、自省反思、记忆摘要、主动建议、上下文感知、安全守护）按启用随每次 LLM 调用注入系统提示词，计入注入但命中恒 0 ⇒ 显示「已注入·常驻」 |
 | 把未入轨技能提交进 git | 页头「入轨助手 · N」（仅有未入轨项时出现） | 写：只处理未入轨项 |
 | 去草稿评审 / 转化队列 | 统一表与空态里的引导 | 跳转：草稿的放行与登记**不在本页**，唯一入口是「能力获取 · 草稿评审」 |
 | 试运行技能的 Node 脚本（.mjs/.cjs/.js） | 行内「详情」→「脚本 / 执行」Tab → Node 脚本试运行 | 写：先列资产白名单（GET node-assets），勾选确认后才 POST node-run；Node 权限沙箱只读写临时目录，不改技能状态 |
@@ -41,6 +42,7 @@
 ## 边界与注意
 
 - **登记 ≠ 启用**：新建/入轨只让技能"存在于系统里"；启用才进每次 LLM 调用。
+- **「没有命中」不等于「没在用」**（2026-12-24，QuickNote 125）：上述 7 个身份技能不走 `SkillLoader.match` / `load_instruction`，而是由 `digital_life_persona._build_skill_instructions` 直接拼进系统提示词；此前这条路径不写使用台账，技能中心对情感表达/语音交互等恒显示「未调用」。现每次 LLM 调用前把真正注入的技能记入 `data/skill_usage_events.jsonl`（`stage=load, source=inject, extra.channel=identity_prompt`），`usage/stats` 单列 `loads_identity`，表格据此显示「已注入·常驻」。
 - **能力卡只读**：它不写任何文件、不改变启用状态；派生只从正文既有标题与段落取，不编造（`agent/skills_mgmt/capability_cards.py`）。
 - **能力卡弹窗目前是页面自绘遮罩**（`components/SkillCardsDialog.tsx`），不是 `ui/ModalBase`；`Esc` 关闭与焦点锁定按 ModalBase 口径**尚未统一**，属已知缺口（见交接 §11.132）。
 - **手动建类**：`POST /api/skills-mgmt/classes/move {skill_id, class_name, create:true}` —— 名字不在已知类（13 种子 / 自动类 / manual_classes / 未分类）时，先登记 `manual_classes` 再钉住；不带 `create` 时未知类仍 400（原契约）。

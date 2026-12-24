@@ -101,6 +101,10 @@ export default function IdentityPromptPanel(props: IdentityPromptPanelProps) {
         不在模板里的节（含未启用的，右侧会标注「未启用（不发出）」）也在右侧单列，写明各自实际走的通道/发出说明，悬停或聚焦同样高亮对应说明。
         <b>保存配置</b>只写配置库；<b>应用到运行时</b>才按 registry 顺序组装并写入
         <code>data/system_prompt.txt</code>，后续每次 LLM 调用立即生效。
+        <br />
+        <b>实际发送的完整 system prompt</b> = 本节身份提示词各节 + 主线片段（prompt_note）+ 已启用技能的提示词片段
+        （情感表达、语音交互等，按启用随每次 LLM 调用注入）；比本节多出的部分见「LLM 通信监控」的 system 区
+        （system 上方有同样说明），不是漏配。
       </p>
 
       {!loading && summary && (

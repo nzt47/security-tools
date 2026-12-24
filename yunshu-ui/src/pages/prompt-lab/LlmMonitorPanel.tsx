@@ -318,6 +318,9 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
       <p className="pl-category-desc">
         查看每次 LLM 调用的完整收发内容：请求 = 发给 LLM 的全部消息 + 工具定义，响应 = LLM 返回文本 + 工具调用。
         记录行显示<b>时间</b>与<b>本次通信的 Token 数量</b>（▲发送 ▾接收，时间悬浮可见完整日期），点击行即可<b>展开</b>当次详细通信信息。
+        <br />
+        记录里的 <b>system</b> 是后端<b>实际发送的完整 system prompt</b> = 身份提示词各节 + 主线片段 + 已启用技能的提示词片段（如情感表达、语音交互等）；
+        比「身份提示词」Tab 的配置节多出的是技能/主线注入内容，不是配置不一致（展开任一条记录，system 上方也有同样注明）。
         {stats?.persisted?.persisted_at && (
           <> 服务关闭时会自动保存<b>会话最后一条通信</b>（快照 {stats.persisted.persisted_at}）。</>
         )}

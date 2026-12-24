@@ -70,6 +70,28 @@ def test_load_with_unknown_source_is_not_counted_as_inject(log_path):
     assert s["skills"]["b"]["loads_inject"] == 0
 
 
+def test_identity_prompt_injection_is_counted_as_identity(log_path):
+    """身份技能常驻注入（digital_life_persona）单列：loads_identity 计入 loads_inject。
+
+    背景（QuickNote 125，2026-12-24）：情感表达/语音交互等 7 个 persona 技能直接拼进
+    系统提示词，不经过 match/load_instruction ⇒ 台账没记录，技能中心显示「未调用」。
+    现在按每次 LLM 调用记 load(source=inject, extra.channel=identity_prompt)。
+    """
+    usage_log.record("load", "emotion_expression", source="inject",
+                     extra={"channel": "identity_prompt"})
+    usage_log.record("load", "emotion_expression", source="inject",
+                     extra={"channel": "identity_prompt"})
+    usage_log.record("load", "other", source="inject")   # 普通注入：不算 identity
+    s = usage_log.stats(7)
+    tot = s["totals"]
+    assert tot["load_inject_calls"] == 3
+    assert tot["load_inject_identity_calls"] == 2
+    emo = s["skills"]["emotion_expression"]
+    assert (emo["hits"], emo["loads"], emo["loads_inject"], emo["loads_identity"]) == (0, 2, 2, 2)
+    assert s["skills"]["other"]["loads_identity"] == 0
+    assert s["skills"]["other"]["loads_inject"] == 1
+
+
 def test_miss_is_counted_but_not_a_hit(log_path):
     usage_log.record("match", None, extra={"top_ids": [], "count": 0})
     usage_log.record("match", "beta", extra={"top_ids": ["beta"], "count": 1})

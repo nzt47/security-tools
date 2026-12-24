@@ -118,6 +118,8 @@ interface UsageRow {
   hits?: number; loads?: number; execs?: number; exec_ok?: number; exec_fail?: number
   /** 注入类加载（命中后真正进上下文的次数）；`loads` 含「人点开详情读一眼」 */
   loads_inject?: number
+  /** 身份技能常驻注入次数（情感表达/语音交互等按启用随每次 LLM 调用进系统提示词；计入 loads_inject） */
+  loads_identity?: number
   last_used_at?: string
 }
 interface UsageStatsResp { ok?: boolean; error?: string; days?: number; skills?: Record<string, UsageRow>; totals?: Record<string, number> }
@@ -723,6 +725,8 @@ export default function SkillAssessManager() {
             const hits = u.hits ?? 0
             // 注入 = 命中后真正进了上下文；loads 还包含「人点开详情读一眼」
             const injected = u.loads_inject ?? 0
+            // 身份技能（情感表达/语音交互等）不走语义检索，按启用随每次 LLM 调用注入（命中恒 0）
+            const identity = u.loads_identity ?? 0
             const browsed = Math.max(0, (u.loads ?? 0) - injected)
             const ok = u.exec_ok ?? 0
             const bad = u.exec_fail ?? 0
@@ -730,11 +734,12 @@ export default function SkillAssessManager() {
             return (
               <span className="flex flex-wrap items-center gap-1"
                 title={`近 7 日 命中 ${hits} · 注入（模型取用）${injected} 次`
+                  + (identity > 0 ? `（其中身份技能常驻注入 ${identity} 次：情感表达/语音交互等按启用随每次 LLM 调用进系统提示词，不经语义命中，命中为 0 属正常）` : '')
                   + `${browsed ? ` · 另有 ${browsed} 次说明读取未计入（详情查看，或 2026-11-09 之前的旧记录未分源）` : ''}`
                   + ` · ${execTip}`}>
                 {hits > 0
                   ? chip(`已调用·命中 ${hits}`, 'bg-emerald-500/10 text-emerald-400 border-emerald-800/60')
-                  : chip(injected > 0 ? '已注入·未命中' : '未调用',
+                  : chip(identity > 0 ? '已注入·常驻' : (injected > 0 ? '已注入·未命中' : '未调用'),
                     injected > 0 ? 'bg-amber-500/10 text-amber-300 border-amber-800/60'
                       : 'bg-slate-500/10 text-slate-400 border-slate-700')}
                 <span className={`font-mono text-micro ${tone}`}>{hits}/{injected}/{execTxt}</span>
@@ -999,7 +1004,7 @@ export default function SkillAssessManager() {
                 <th className="px-2 py-1.5 font-medium">状态</th>
                 <th className="px-2 py-1.5 font-medium">评审</th>
                 <th className="px-2 py-1.5 font-medium">安全/质量/兼容</th>
-                <th className="px-2 py-1.5 font-medium" title="近 7 天：命中（语义层 top1）/ 注入（命中后进上下文；不含人点开详情查看）/ 脚本执行（无 scripts/*.py 的技能显示「—」=不适用）">近 7 日<ColResizer onStart={startColDrag('usage')} onReset={() => resetCol('usage')} /></th>
+                <th className="px-2 py-1.5 font-medium" title="近 7 天：命中（语义层 top1）/ 注入（模型取用；含情感表达/语音交互等身份技能按启用随每次 LLM 调用常驻注入，不含人点开详情查看）/ 脚本执行（无 scripts/*.py 的技能显示「—」=不适用）">近 7 日<ColResizer onStart={startColDrag('usage')} onReset={() => resetCol('usage')} /></th>
                 <th className="px-2 py-1.5 font-medium">操作<ColResizer onStart={startColDrag('ops')} onReset={() => resetCol('ops')} /></th>
               </tr>
             </thead>
