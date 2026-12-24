@@ -822,6 +822,7 @@ flowchart LR
         agent_tools_process_tools["agent.tools.process_tools"]:::crosslayer
         agent_tools_schedule_tools["agent.tools.schedule_tools"]:::crosslayer
         agent_tools_search_tools["agent.tools.search_tools"]:::crosslayer
+        agent_tools_session_message_tools["agent.tools.session_message_tools"]:::crosslayer
         agent_tools_session_tools["agent.tools.session_tools"]:::crosslayer
         agent_tools_shell_tools["agent.tools.shell_tools"]:::crosslayer
         agent_tools_skill_node_tools["agent.tools.skill_node_tools"]:::crosslayer
@@ -1999,6 +2000,7 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_workspace_env_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_team_task_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_schedule_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_session_message_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_core_tools
     agent_orchestrator_lifecycle_manager -.-> agent_utils_compatibility
     agent_orchestrator_lifecycle_manager -.-> agent_system_prompt_config
@@ -3364,6 +3366,10 @@ flowchart LR
     agent_tools_schedule_tools -.-> agent_agent_prompt_tasks
     agent_tools_search_tools --> agent
     agent_tools_search_tools -.-> agent_sandbox_fs_fence
+    agent_tools_session_message_tools --> agent
+    agent_tools_session_message_tools --> agent
+    agent_tools_session_message_tools -.-> agent_context
+    agent_tools_session_message_tools -.-> agent_audit_facade
     agent_tools_session_tools --> agent_tools
     agent_tools_session_tools -.-> agent_context
     agent_tools_session_tools -.-> agent_context
@@ -3531,9 +3537,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 894
-- 模块节点数: 768
-- 依赖边数: 2621
-- 跨层调用数: 1671
+- 扫描文件数: 895
+- 模块节点数: 769
+- 依赖边数: 2626
+- 跨层调用数: 1674
 - 违规调用数: 0
 - 动态 import 数: 1
