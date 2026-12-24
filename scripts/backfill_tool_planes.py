@@ -231,6 +231,8 @@ PLANE_MAP: dict[str, tuple[str, str, str, list[str]]] = {
 
     # ── team_task_tools.py（4，2026-12-23 A1 共享任务板模型工具）──────
     "team_task_create": ("resident", "write", "low", ["team", "task", "board"]),
+    # 【2026-12-25 P2】跨会话消息：本机会话收件箱写入（启动另一会话的回合）；默认停用
+    "session_send_message": ("act", "write", "medium", ["session", "message", "collab"]),
     "team_task_list": ("resident", "read", "low", ["team", "task", "board"]),
     "team_task_get": ("resident", "read", "low", ["team", "task", "board"]),
     "team_task_update": ("resident", "write", "low", ["team", "task", "board"]),

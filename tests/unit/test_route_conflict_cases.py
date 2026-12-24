@@ -554,7 +554,9 @@ class TestCasesVersionSelection:
         #   且 S0 十三度重标定 6.1403 → 6.1499；决策层仍 28/50、下发层仍 40/50
         # 【2026-12-25】0.0434 → 0.0431：schedule_create/edit 增 target（this_session；描述/参数变）
         #   且 S0 十四度重标定 6.1499 → 6.1651；决策层 28/50、下发层 40/50
-        assert "τ 建议   : 0.0431" in out
+        # 【2026-12-25 P2】0.0431 → 0.0291：新增 session_send_message（索引 121→122 篇）
+        #   且 S0 十五度重标定 6.1651 → 6.1902；决策层仍 28/50、下发层仍 40/50
+        assert "τ 建议   : 0.0291" in out
         # 【2026-11-26】0.0563 → 0.0297：新增 subagent_control 后索引 101→102 篇（E2-1）；
         #   决策层 27→28/50（同一处检索排序变化带来的**提升**），τ 随索引重标定，判据不变
 
@@ -573,7 +575,7 @@ class TestEvalRunsV2:
                 assert isinstance(r["passed"], bool)
 
     def test_基线可复现(self, eval_run_v2):
-        """E1-B 基线（bm25_only，v2）：决策层 48/111 正样本，下发层 expected 87/111。
+        """E1-B 基线（bm25_only，v2）：决策层 49/111 正样本（2026-12-25 session_send_message 进池后 48→49），下发层 expected 86/111。
         低分是现状（新样本刻意压测难的一侧），这条断言守的是「数字有没有漂」。"""
         base = EV.BASELINE_BY_VERSION["v2"]["bm25_only"]
         s = eval_run_v2["summary"]

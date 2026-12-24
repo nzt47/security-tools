@@ -184,13 +184,15 @@ class TestQuery:
         # 【2026-12-22】160 → 161：skill_node_run（assets .mjs 受控试运行）
         # 【2026-12-23】161 → 163：working_directory / load_workspace_dependencies（E5-2）
         # 【2026-12-23 A1】163 → 167：team_task_create/list/get/update
-        assert st["total"] == 171, f"能力总数应为 171，实际 {st['total']}"
+        # 【2026-12-25 P2】171 → 172：session_send_message（跨会话消息）
+        assert st["total"] == 172, f"能力总数应为 172，实际 {st['total']}"
         # 【2026-11-09】tool 93 → 94：skill_script_run（技能 L3 显式执行点）
         # 【2026-11-27 E4-3】tool 108 → 109：mcp_resource
         # 【2026-12-15】tool 109 → 110：collab_write
         # 【2026-12-23】tool 111 → 113：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】tool 113 → 117：team_task_create/list/get/update
-        assert st["by_kind"] == {"skill": 50, "tool": 121}
+        # 【2026-12-25 P2】tool 121 → 122：session_send_message
+        assert st["by_kind"] == {"skill": 50, "tool": 122}
         # 【2026-11-09】remote 22 → 23：skill_script_run（子进程执行 ⇒ remote）
         # 【2026-11-27】local 132 / remote 24：terminal 是 remote、docx/xlsx_read 是 local
         # 【2026-11-27】local 132 → 133：pptx_read（local）
@@ -199,7 +201,8 @@ class TestQuery:
         # 【2026-12-15】local 133 → 134：collab_write（local）
         # 【2026-12-23】local 134 → 136：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】local 136 → 140：team_task_create/list/get/update
-        assert st["by_location"] == {"local": 141, "remote": 30}
+        # 【2026-12-25 P2】local 141 → 142：session_send_message（local）
+        assert st["by_location"] == {"local": 142, "remote": 30}
         assert st["degraded"] is False
 
     def test_主键索引_tenant_name(self, real_registry):
@@ -227,7 +230,8 @@ class TestQuery:
         # 【2026-12-15】109 → 110：collab_write（协作台账写入，local/low）
         # 【2026-12-23】111 → 113：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】tools 113 → 117：team_task_create/list/get/update
-        assert len(tools) == 121
+        # 【2026-12-25 P2】tools 121 → 122：session_send_message
+        assert len(tools) == 122
         assert len(skills) == 46
         remote = real_registry.query(location="remote")
         # 【2026-11-05】21 -> 22：software_install（subprocess.run ⇒ location=remote）
@@ -254,7 +258,8 @@ class TestQuery:
         # 【2026-12-15】159 → 160：collab_write
         # 【2026-12-23】161 → 163：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】primary 163 → 167：team_task_create/list/get/update
-        assert idx["primary"] == 171
+        # 【2026-12-25 P2】171 → 172：session_send_message
+        assert idx["primary"] == 172
         assert idx["facet"] >= 1
 
 
@@ -313,7 +318,8 @@ class TestModelCapabilityProbe:
         # 【2026-12-22】156 → 157：skill_node_run
         # 【2026-12-23】157 → 159：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】159 → 163：team_task_create/list/get/update
-        assert env["data"]["returned"] == env["data"]["total"] == 167
+        # 【2026-12-25 P2】167 → 168：session_send_message（默认停用仍计入 total）
+        assert env["data"]["returned"] == env["data"]["total"] == 168
         assert env["data"]["model_capability"]["supports_tool_calling"] is True
 
     @pytest.mark.parametrize("sentinel", ["none", "off", "-", "no-tools"])
@@ -333,7 +339,7 @@ class TestModelCapabilityProbe:
         # 【2026-12-22】156 → 157：skill_node_run
         # 【2026-12-23】157 → 159：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】159 → 163：team_task_create/list/get/update
-        assert env["data"]["total"] == 167
+        assert env["data"]["total"] == 168
 
     def test_不支持前缀被识别(self):
         ok, why = modelcaps.supports_tool_calling("text-davinci-003")

@@ -82,7 +82,9 @@ BASELINE_BY_VERSION: Dict[str, Dict[str, Optional[Dict[str, int]]]] = {
         # （决策层仍 48/111；这是"数字有没有漂"的基线，不是及格线）
         # 【2026-12-15】collab_write 进候选池（system 类）后下发层 expected 命中 87 → 86
         #   （决策层仍 48/111；payload 期望命中少 1 条是新增候选稀释所致，判据不变）
-        "bm25_only": {"cases": 121, "positives": 111, "decision_pass": 48,
+        # 【2026-12-25】session_send_message 进候选池（system 类）后决策层 48 → 49（提升），
+        #   下发层 expected 仍 86/111；τ 随索引重标定（0.0431 → 0.0291，派生值）。
+        "bm25_only": {"cases": 121, "positives": 111, "decision_pass": 49,
                       "payload_expect_pass": 86},
         "hybrid": None,
     },

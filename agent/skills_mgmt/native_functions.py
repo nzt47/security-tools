@@ -20,17 +20,11 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 #: 常驻机制（不是工具）—— 手工维护的只读盘点清单，**不是运行时开关**。
-#: 两类混在一起（2026-12-25 Owner 追问后改正文案）：
-#:   · 始终在运行的子系统：memory / knowledge / workflow / scheduler / audit；
-#:   · 主轨独有技能：global-core-principles / skill —— **没有文件轨，但仍会进服务形态的
-#:     合并索引**，启用后按语义命中注入，**不是始终生效**，也不该被说成「常驻」。
-#: 旧文案把两条主轨技能写成「始终生效 / 不参与语义检索」，与实测不符（实测两条都可被
-#: 工程类 intent 在 /api/skills-mgmt/match 召回）。
+#: 2026-12-25 Owner 追问「常驻准则与易之三义是否与技能中心技能有重复」后收口：
+#: 只列**始终运行的子系统**（memory / knowledge / workflow / scheduler / audit）。
+#: global-core-principles（常驻准则）与 skill（易之三义）是技能中心里的**主轨独有技能**，
+#: 不在本清单重复列出（它们按语义命中注入，不是常驻；去技能中心开关/管理）。
 RESIDENT_MECHANISMS = (
-    {"id": "global-core-principles", "name": "常驻准则",
-     "summary": "主轨独有技能（无文件轨）；启用后按语义命中注入，不是始终生效（以 /api/skills 的 enabled 为准）"},
-    {"id": "skill", "name": "易之三义",
-     "summary": "主轨独有技能（无文件轨）；实测可被语义召回按需注入，不是常驻（以 /api/skills 的 enabled 为准）"},
     {"id": "memory", "name": "记忆",
      "summary": "短期消息 + 长期记忆 + 向量检索（技能若教模型「怎么记」就是重复）"},
     {"id": "knowledge", "name": "知识库",
@@ -201,7 +195,7 @@ def native_functions() -> Dict[str, object]:
              "desc": "模型可直接调用；技能若把同一件事再写一遍就是重复",
              "count": len(tools), "items": tools},
             {"kind": "resident", "title": "常驻机制",
-             "desc": "只读盘点清单（不是开关）：始终运行的子系统 + 主轨独有技能（后者按语义命中注入，非始终生效）",
+             "desc": "只读盘点清单（不是开关）：始终运行的子系统；主轨独有技能在技能中心管理，不在此重复",
              "count": len(RESIDENT_MECHANISMS), "items": list(RESIDENT_MECHANISMS)},
         ],
         "overlaps": hints,

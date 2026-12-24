@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-25T01:04:16",
-  "tool_count": 120,
+  "generated_at": "2026-12-25T01:14:42",
+  "tool_count": 121,
   "categories": [
     "async",
     "code",
@@ -1239,6 +1239,17 @@
         "program",
         "args",
         "cwd"
+      ]
+    },
+    {
+      "name": "session_send_message",
+      "category": "system",
+      "description": "把一条消息投进另一个会话的收件箱（跨会话通信）：target_session_id（必填，目标会话 id）、message（必填，≤4000 字）。默认停用（YAML enabled=false）；只投本机会话收件箱、不新建会话、不外发；目标会话空闲后由 drainer 执行一轮；最多 4 跳防循环，同一发送会话 20 条/60 秒限速；仅主会话可调用。Send a message to another session's inbox (local only).",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "target_session_id",
+        "message"
       ]
     },
     {

@@ -1196,6 +1196,8 @@ class LifecycleManager:
         from agent.tools.team_task_tools import register_all as reg_team_task
         # B2 计划任务模型工具（schedule_create/list/view/edit；YAML 默认停用，操作者启用后模型可见）
         from agent.tools.schedule_tools import register_all as reg_schedule_tools
+        # P2 跨会话消息（session_send_message；YAML 默认停用，操作者启用后模型可见）
+        from agent.tools.session_message_tools import register_all as reg_session_message
         # 过程蒸馏工具（知识库 → 可复现步骤 → workflow/skill 固化）
         # 失败仅记日志，不影响其余内置工具注册（守主链路稳定）
         try:
@@ -1242,6 +1244,7 @@ class LifecycleManager:
         reg_workspace_env(self)
         reg_team_task(self)
         reg_schedule_tools(self)
+        reg_session_message(self)
         reg_ui_guard(self)
         reg_terminal(self)
         reg_docx(self)

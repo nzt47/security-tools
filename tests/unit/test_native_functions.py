@@ -23,20 +23,13 @@ FAKE_TOOLS = [
 ]
 
 
-def test_常驻机制含_H3_两条():
+def test_常驻机制只列始终运行子系统():
+    """2026-12-25 Owner 追问「常驻准则与易之三义是否与技能中心技能有重复」：
+    global-core-principles / skill 是技能中心里的主轨独有技能（按语义命中注入、不是常驻），
+    不再在元生功能「常驻机制」清单里重复列出；这里只保留 5 个始终运行子系统。"""
     ids = {m["id"] for m in nf.RESIDENT_MECHANISMS}
-    assert {"global-core-principles", "skill"} <= ids
-    assert len(ids) >= 5
-
-
-def test_常驻机制文案不把主轨技能说成始终生效():
-    """2026-12-25 Owner 追问「常驻机制各项是否有发挥作用」：
-    global-core-principles / skill 是主轨独有技能，走合并索引按语义命中注入，
-    旧文案「始终生效 / 不参与语义检索」与实测不符，必须如实写成「不是始终生效/不是常驻」。
-    """
-    by_id = {m["id"]: m for m in nf.RESIDENT_MECHANISMS}
-    assert "不是始终生效" in by_id["global-core-principles"]["summary"]
-    assert "不是常驻" in by_id["skill"]["summary"]
+    assert ids == {"memory", "knowledge", "workflow", "scheduler", "audit"}
+    assert "global-core-principles" not in ids and "skill" not in ids
 
 
 def test_containment_与_jaccard_的区别():

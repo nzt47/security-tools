@@ -177,6 +177,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             "collab_write",
             # 【2026-12-23 E5-2】会话级工作目录/依赖信息（只读；YAML 默认停用）
             "working_directory", "load_workspace_dependencies",
+            # 【2026-12-25 P2】跨会话消息（默认停用；投本机会话收件箱，带 hop/限速/审计）
+            "session_send_message",
         ],
     },
     "extension": {

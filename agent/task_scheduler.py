@@ -1277,6 +1277,9 @@ class TaskScheduler:
                 entry["mode"] = t.get("mode", "auto")
                 entry["prompt_preview"] = str(t.get("prompt") or "")[:120]
                 entry["session_id"] = (t.get("last_result") or {}).get("session_id", "")
+                # 【2026-12-25 B3 续】投递目标必须随概览带出（否则 UI/验证只看到默认 new_session）
+                entry["target"] = t.get("target", "new_session")
+                entry["target_session_id"] = t.get("target_session_id", "")
             elif t["type"] == "python_func":
                 if "cron" in t:
                     entry["cron"] = t["cron"]

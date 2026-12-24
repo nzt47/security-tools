@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import contextvars
 import threading
 import time
 import uuid
@@ -39,6 +40,8 @@ _active: Dict[str, int] = {}          # session_id -> 进行中的回合数（�
 _draining: set = set()                 # 正在 drain 的会话
 _results: Dict[str, Dict[str, Any]] = {}
 _events: Dict[str, threading.Event] = {}
+#: 当前正在执行的收件箱条目 hop 数（跨会话消息防无限流转；由 drainer 设置）
+_HOP: contextvars.ContextVar[int] = contextvars.ContextVar("session_inbox_hop", default=0)
 _runner = None
 _worker: Optional[threading.Thread] = None
 _worker_lock = threading.Lock()
@@ -97,6 +100,8 @@ def enqueue(session_id: str, item: Dict[str, Any]) -> Dict[str, Any]:
             "timeout_sec": int(item.get("timeout_sec") or 900),
             "task_id": str(item.get("task_id") or ""),
             "task_name": str(item.get("task_name") or ""),
+            "hop": int(item.get("hop") or 0),
+            "sender_session_id": str(item.get("sender_session_id") or ""),
             "created_at": time.time(),
         }
         items.append(entry)
@@ -182,6 +187,14 @@ def is_active(session_id: str) -> bool:
         return int(_active.get(str(session_id or ""), 0)) > 0
 
 
+def current_hop() -> int:
+    """当前收件箱回合的 hop（手工回合/普通工具调用为 0）。"""
+    try:
+        return int(_HOP.get() or 0)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def record_result(item_id: str, result: Dict[str, Any]) -> None:
     iid = str(item_id or "")
     if not iid:
@@ -259,12 +272,14 @@ def _drain_session(session_id: str) -> None:
             if item is None:
                 return
             begin_turn(session_id)
+            _hop_token = _HOP.set(int(item.get("hop") or 0))
             try:
                 res = _runner(item)  # type: ignore[misc]
             except Exception as e:  # noqa: BLE001
                 res = {"ok": False, "error": "session_inbox_error:" + type(e).__name__,
                        "session_id": session_id}
             finally:
+                _HOP.reset(_hop_token)
                 end_turn(session_id)
             if not isinstance(res, dict):
                 res = {"ok": False, "error": "session_inbox_bad_result",

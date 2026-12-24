@@ -1,0 +1,57 @@
+name: session_send_message
+category: system
+description: '把一条消息投进另一个会话的收件箱（跨会话通信）：target_session_id（必填，目标会话 id）、message（必填，≤4000 字）。默认停用（YAML enabled=false）；只投本机会话收件箱、不新建会话、不外发；目标会话空闲后由 drainer 执行一轮；最多 4 跳防循环，同一发送会话 20 条/60 秒限速；仅主会话可调用。Send a message to another session''s inbox (local only).'
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: 调用链（agent.tools.session_message_tools:session_send_message → agent.session_inbox:enqueue）只写本机 data/session_inbox/<session_id>.json 并由本机 drainer 跑会话回合；不访问外部网络或系统命令。
+plane: act
+effect: write
+risk: medium
+tool_type: tool
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false
+enabled: false
+tags:
+- session
+- message
+- collab
+schema:
+  type: object
+  properties:
+    target_session_id:
+      type: string
+      description: 目标会话 id（必填；必须已存在）
+    message:
+      type: string
+      description: 要投递给目标会话的消息（必填，≤4000 字符）
+  required:
+  - target_session_id
+  - message
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+    queued:
+      type: boolean
+    target_session_id:
+      type: string
+    from_session_id:
+      type: string
+    inbox_id:
+      type: string
+    hop:
+      type: integer
+    pending:
+      type: integer
+  required:
+  - ok
+  additionalProperties: true
+examples: []

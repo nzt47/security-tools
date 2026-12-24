@@ -579,6 +579,23 @@ class TestSchedulerApi:
         rt = sched.get_task(tid)
         assert rt["cron"]["hour"] == 8 and rt["cron"]["minute"] == 15
 
+    def test_overview_carries_target_fields(self, prompt_file, sched, monkeypatch):
+        client = self._client(monkeypatch)
+        r = client.post("/api/scheduler/create", json={
+            "type": "agent_prompt", "name": "目标会话任务", "prompt": "p",
+            "interval_sec": 300, "target": "this_session", "target_session_id": "sess-A"})
+        assert r.status_code == 201, r.get_data(as_text=True)
+        tid = r.get_json()["task"]["id"]
+        ov = client.get("/api/scheduler/overview").get_json()["data"]
+        row = [t for t in ov["tasks"] if t["task_id"] == tid][0]
+        assert row["target"] == "this_session" and row["target_session_id"] == "sess-A"
+        u = client.post("/api/scheduler/update", json={"id": tid, "target": "new_session"})
+        assert u.status_code == 200, u.get_data(as_text=True)
+        ov2 = client.get("/api/scheduler/overview").get_json()["data"]
+        row2 = [t for t in ov2["tasks"] if t["task_id"] == tid][0]
+        assert row2["target"] == "new_session" and row2["target_session_id"] == ""
+        client.post("/api/scheduler/delete", json={"id": tid})
+
     def test_history_filters_by_type_and_task_id(self, prompt_file, sched, monkeypatch):
         import agent.task_scheduler as ts
         ts.TASK_HISTORY_FILE.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
