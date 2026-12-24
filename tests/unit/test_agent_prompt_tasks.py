@@ -617,3 +617,81 @@ class TestSchedulerApi:
         saved = get_agent_prompt_task(tid)
         assert "interval_sec" in saved and "rrule" not in saved and "timezone" not in saved
         client.post("/api/scheduler/delete", json={"id": tid})
+
+
+class TestThisSessionTarget:
+    """B3（2026-12-25）：target=this_session 投递回当前会话收件箱；new_session 仍是默认。"""
+
+    def test_default_target_and_explicit_this_session(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import create_agent_prompt_task
+        a = create_agent_prompt_task(name="默认目标", prompt="跑", interval_sec=60)
+        assert a["ok"] and a["task"]["target"] == "new_session"
+        assert a["task"].get("target_session_id", "") == ""
+        b = create_agent_prompt_task(name="投递当前会话", prompt="继续", interval_sec=60,
+                                     target="this_session", target_session_id="sess-abc")
+        assert b["ok"], b
+        assert b["task"]["target"] == "this_session" and b["task"]["target_session_id"] == "sess-abc"
+        reg = sched.get_task(b["task"]["id"])
+        assert reg and reg["target"] == "this_session" and reg["target_session_id"] == "sess-abc"
+
+    def test_this_session_requires_session_id(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import create_agent_prompt_task
+        r = create_agent_prompt_task(name="缺目标", prompt="x", interval_sec=60,
+                                     target="this_session")
+        assert r["ok"] is False and "target_session_id" in r["error"]
+        r2 = create_agent_prompt_task(name="坏目标", prompt="x", interval_sec=60, target="bogus")
+        assert r2["ok"] is False and "target" in r2["error"]
+        r3 = create_agent_prompt_task(name="坏会话", prompt="x", interval_sec=60,
+                                      target="this_session", target_session_id="../x")
+        assert r3["ok"] is False and "target_session_id" in r3["error"]
+
+    def test_update_switches_target(self, prompt_file, sched):
+        from agent.agent_prompt_tasks import (create_agent_prompt_task, get_agent_prompt_task,
+                                             update_agent_prompt_task)
+        r = create_agent_prompt_task(name="切换目标", prompt="x", interval_sec=60,
+                                     target="this_session", target_session_id="sess-A")
+        tid = r["task"]["id"]
+        u = update_agent_prompt_task(tid, target="new_session")
+        assert u["ok"] and u["task"]["target"] == "new_session"
+        assert u["task"].get("target_session_id", "") == ""
+        assert sched.get_task(tid).get("target_session_id", "") == ""
+        u2 = update_agent_prompt_task(tid, target="this_session", target_session_id="sess-B")
+        assert u2["ok"] and u2["task"]["target_session_id"] == "sess-B"
+        assert get_agent_prompt_task(tid)["target"] == "this_session"
+
+    def test_prepare_this_session_returns_existing_session(self, monkeypatch):
+        from plugins import chat as C
+        seen = []
+        mgr = types.SimpleNamespace(get_session=lambda sid: (seen.append(sid) or {"id": sid}))
+        fake = types.ModuleType("app_server")
+        fake._session_mgr = mgr
+        monkeypatch.setitem(sys.modules, "app_server", fake)
+        sid = C.prepare_agent_prompt_session({"name": "投", "task_id": "t1",
+                                              "target": "this_session",
+                                              "target_session_id": "sess-X"})
+        assert sid == "sess-X" and seen == ["sess-X"]
+        mgr2 = types.SimpleNamespace(get_session=lambda sid: None)
+        fake._session_mgr = mgr2
+        with pytest.raises(RuntimeError):
+            C.prepare_agent_prompt_session({"name": "投", "target": "this_session",
+                                            "target_session_id": "sess-missing"})
+
+    def test_run_agent_prompt_task_delegates_this_session(self, monkeypatch):
+        from plugins import chat as C
+        called = {}
+        monkeypatch.setattr(C, "_deliver_this_session", lambda task, sid: (called.update(task=task, sid=sid) or {"ok": True, "session_id": sid, "answer": "ok"}))
+        res = C.run_agent_prompt_task({"prompt": "p", "target": "this_session",
+                                       "target_session_id": "sess-Y"}, "sess-Y")
+        assert res["ok"] is True and called["sid"] == "sess-Y"
+        # new_session 默认仍走 run_workbench_turn（不碰收件箱）
+        monkeypatch.setattr(C, "run_workbench_turn", lambda *a, **k: {"ok": True, "session_id": "s9", "answer": "ok"})
+        res2 = C.run_agent_prompt_task({"prompt": "p"}, "s9")
+        assert res2["ok"] is True and res2["session_id"] == "s9"
+
+    def test_run_session_inbox_item_maps_workbench_result(self, monkeypatch):
+        from plugins import chat as C
+        monkeypatch.setattr(C, "run_workbench_turn", lambda *a, **k: {
+            "ok": True, "session_id": k.get("session_id"), "answer": "inbox-ok", "rollover_to": ""})
+        res = C._run_session_inbox_item({"prompt": "p", "session_id": "s-inbox",
+                                         "mode": "auto", "raw_perm": "", "timeout_sec": 60})
+        assert res["ok"] is True and res["answer"] == "inbox-ok" and res["session_id"] == "s-inbox"

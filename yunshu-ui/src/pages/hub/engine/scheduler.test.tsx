@@ -101,6 +101,27 @@ describe('引擎 · 定时任务「零 token」三态', () => {
     expect((createCall![1] as Record<string, unknown>).interval_sec).toBeUndefined()
   })
 
+  it('计划任务：投递目标 this_session 时载荷带 target_session_id（B3，2026-12-25）', async () => {
+    mocks.hubPost.mockReset()
+    mocks.hubPost.mockResolvedValue({ ok: true, task: { id: 'p-sess' } })
+    mocks.getEnvelope.mockImplementation(async (url: string) => {
+      if (String(url).includes('scheduler/overview')) return { tasks: [] }
+      return { tasks: [], total: 0 }
+    })
+    render(<EngineScheduler />)
+    await screen.findByText('调度器里还没有任务')
+    fireEvent.click(screen.getByRole('button', { name: /新建计划任务/ }))
+    fireEvent.change(screen.getByLabelText('计划任务名称'), { target: { value: '当前会话巡检' } })
+    fireEvent.change(screen.getByLabelText('计划任务提示词'), { target: { value: '继续检查' } })
+    fireEvent.change(screen.getByRole('combobox', { name: '计划任务投递目标' }), { target: { value: 'this_session' } })
+    fireEvent.change(screen.getByLabelText('计划任务目标会话 ID'), { target: { value: 'sess-abc' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    await waitFor(() => expect(mocks.hubPost).toHaveBeenCalled())
+    const call = mocks.hubPost.mock.calls.find((c) => String(c[0]).includes('/api/scheduler/create'))
+    expect(call).toBeTruthy()
+    expect(call![1]).toMatchObject({ target: 'this_session', target_session_id: 'sess-abc' })
+  })
+
   it('计划任务：行内编辑取详情预填完整 prompt，保存走 /api/scheduler/update', async () => {
     mocks.hubPost.mockReset()
     const AP = {

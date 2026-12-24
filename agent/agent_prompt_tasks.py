@@ -22,6 +22,7 @@ MAX_NAME_LEN = 80
 MAX_PROMPT_LEN = 8000
 ALLOWED_MODES = ("auto", "plain", "retrieval", "full", "full_stream")
 ALLOWED_PERMS = ("", "read_only", "workspace", "auto", "full")
+ALLOWED_TARGETS = ("new_session", "this_session")
 DEFAULT_TIMEOUT_SEC = 900
 MIN_TIMEOUT_SEC = 30
 MAX_TIMEOUT_SEC = 7200
@@ -60,6 +61,22 @@ def _clean_text(value, limit: int) -> str:
     text = str(value or "")
     text = "".join(ch for ch in text if ch in ("\n", "\t") or ord(ch) >= 32)
     return text.strip()[:limit]
+
+
+def _norm_target(value) -> str:
+    target = str(value or "new_session").strip().lower()
+    if target not in ALLOWED_TARGETS:
+        raise ValueError("target 必须是 %s 之一" % "/".join(ALLOWED_TARGETS))
+    return target
+
+
+def _norm_target_session_id(value) -> str:
+    sid = str(value or "").strip()
+    if not sid:
+        return ""
+    if len(sid) > 160 or any(ch in sid for ch in ("/", "\\", "..", ":", "*", "?", "<", ">", "|", "\x00")):
+        raise ValueError("target_session_id 不是合法会话 ID")
+    return sid
 
 
 def _norm_cron(cron):
@@ -113,6 +130,8 @@ def _validate_schedule(interval_sec, cron, rrule=None, timezone=""):
 def _public(entry: dict) -> dict:
     out = {k: v for k, v in entry.items() if not str(k).startswith("_")}
     out["version"] = _version_of(entry)
+    out.setdefault("target", "new_session")
+    out.setdefault("target_session_id", "")
     return out
 
 
@@ -141,6 +160,8 @@ def _sync_add_to_scheduler(entry: dict, runner=None, prepare=None) -> bool:
             rrule=entry.get("rrule"), timezone=entry.get("timezone", ""),
             mode=entry.get("mode", "auto"), task_id=entry.get("id", ""),
             enabled=bool(entry.get("enabled", True)),
+            target=entry.get("target", "new_session"),
+            target_session_id=entry.get("target_session_id", ""),
             agent=entry.get("agent", ""), line=entry.get("line", ""),
             permission_mode=entry.get("permission_mode", ""),
             timeout_sec=entry.get("timeout_sec", DEFAULT_TIMEOUT_SEC),
@@ -155,6 +176,7 @@ def create_agent_prompt_task(name, prompt, *, interval_sec=None, cron=None,
                              rrule=None, timezone="",
                              mode="auto", enabled=True, agent="", line="",
                              permission_mode="", timeout_sec=None,
+                             target="new_session", target_session_id="",
                              runner=None, prepare=None):
     """创建一条 agent_prompt 计划任务（到点新建会话并执行 prompt）。"""
     try:
@@ -183,6 +205,12 @@ def create_agent_prompt_task(name, prompt, *, interval_sec=None, cron=None,
         timeout_sec = max(MIN_TIMEOUT_SEC, min(timeout_sec, MAX_TIMEOUT_SEC))
         agent = _clean_text(agent, 80)
         line = _clean_text(line, 80)
+        target = _norm_target(target)
+        target_session_id = _norm_target_session_id(target_session_id)
+        if target == "this_session" and not target_session_id:
+            raise ValueError("target=this_session 需要 target_session_id（由当前会话自动带上或显式传入）")
+        if target != "this_session":
+            target_session_id = ""
     except ValueError as e:
         return {"ok": False, "error": str(e)}
 
@@ -207,8 +235,11 @@ def create_agent_prompt_task(name, prompt, *, interval_sec=None, cron=None,
         "permission_mode": permission_mode,
         "timeout_sec": timeout_sec,
         "enabled": bool(enabled),
+        "target": target,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+    if target_session_id:
+        entry["target_session_id"] = target_session_id
     if cron_norm is not None:
         entry["cron"] = cron_norm
     elif rrule_norm is not None:
@@ -297,6 +328,8 @@ def _sync_replace_in_scheduler(entry: dict, *, schedule_changed: bool = False) -
             agent=entry.get("agent", ""), line=entry.get("line", ""),
             permission_mode=entry.get("permission_mode", ""),
             timeout_sec=entry.get("timeout_sec", DEFAULT_TIMEOUT_SEC),
+            target=entry.get("target", "new_session"),
+            target_session_id=entry.get("target_session_id", ""),
             # 编辑重建任务时保留原执行器（实例默认也可能已注入，但显式保留更稳：
             # 进程内若只给旧任务带过 runner/prepare，不保留会让编辑后变成 runner_not_wired）
             runner=_old.get("runner") if isinstance(_old, dict) else None,
@@ -330,7 +363,7 @@ def update_agent_prompt_task(task_id, **fields):
         return {"ok": False, "error": "task_id 不能为空", "code": "invalid_task_id"}
     expected_version = fields.pop("expected_version", None)
     allowed = {"name", "prompt", "interval_sec", "cron", "rrule", "timezone", "mode", "agent",
-               "line", "permission_mode", "timeout_sec", "enabled"}
+               "line", "permission_mode", "timeout_sec", "enabled", "target", "target_session_id"}
     unknown = sorted(set(fields) - allowed)
     if unknown:
         return {"ok": False, "error": "不支持的字段: " + ", ".join(unknown),
@@ -444,6 +477,22 @@ def update_agent_prompt_task(task_id, **fields):
             new["line"] = _clean_text(fields["line"], 80)
         if "enabled" in fields:
             new["enabled"] = bool(fields["enabled"])
+        if "target" in fields or "target_session_id" in fields:
+            target = _norm_target(fields.get("target", new.get("target", "new_session")))
+            if "target_session_id" in fields:
+                tsid = _norm_target_session_id(fields.get("target_session_id"))
+            else:
+                tsid = _norm_target_session_id(new.get("target_session_id"))
+            if target == "this_session":
+                if not tsid:
+                    raise ValueError("target=this_session 需要 target_session_id（由当前会话自动带上或显式传入）")
+                new["target"] = "this_session"
+                new["target_session_id"] = tsid
+            else:
+                if "target_session_id" in fields and tsid:
+                    raise ValueError("target_session_id 只能与 target=this_session 搭配")
+                new["target"] = "new_session"
+                new.pop("target_session_id", None)
     except ValueError as e:
         return {"ok": False, "error": str(e), "code": "invalid_field"}
     tasks[tasks.index(entry)] = new
@@ -478,6 +527,8 @@ def register_agent_prompt_tasks(scheduler, runner=None, prepare=None) -> int:
                 rrule=t.get("rrule"), timezone=t.get("timezone", ""),
                 mode=str(t.get("mode") or "auto"), task_id=str(t.get("id") or ""),
                 enabled=bool(t.get("enabled", True)),
+                target=_norm_target(t.get("target", "new_session")),
+                target_session_id=t.get("target_session_id", ""),
                 agent=str(t.get("agent") or ""), line=str(t.get("line") or ""),
                 permission_mode=str(t.get("permission_mode") or ""),
                 timeout_sec=t.get("timeout_sec") or DEFAULT_TIMEOUT_SEC,

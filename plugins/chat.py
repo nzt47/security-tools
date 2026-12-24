@@ -273,6 +273,14 @@ def api_chat():
     chat_start = time.time()
     # 【2026-10-02】供下方业务指标埋点区分成功/失败（失败路径在 except 里置 False）
     _chat_ok = True
+    # 【2026-12-25 B3】会话活动标记：this_session 收件箱 drainer 只在本会话空闲时投递
+    _inbox_activity = False
+    try:
+        from agent.session_inbox import begin_turn as _inbox_begin
+        _inbox_begin(session_id)
+        _inbox_activity = True
+    except Exception as _ibe:  # noqa: BLE001 标记失败不影响对话
+        logger.debug("[CHAT] 会话活动标记失败（不影响对话）: %s", _ibe)
     try:
         logs.append(f"[CHAT] 开始调用 DigitalLife.chat()")
         # 会话元数据显式传入（并发安全），避免全局 _session_id 被并发覆盖
@@ -293,6 +301,13 @@ def api_chat():
         logs.append(f"[ERROR] 对话处理失败 - 耗时: {chat_time:.2f}ms（详见服务日志）")
         # 堆栈只进日志（logger.error 已带 exc_info），不进响应
         logs.append("[STACK TRACE] 详见服务日志")
+    finally:
+        if _inbox_activity:
+            try:
+                from agent.session_inbox import end_turn as _inbox_end
+                _inbox_end(session_id)
+            except Exception:  # noqa: BLE001
+                pass
 
     # 语音合成（如果启用）
     voice_time = 0
@@ -4020,6 +4035,14 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
                 _session_title.maybe_schedule(session_id)
             except Exception as _tle:  # noqa: BLE001 标题是旁路
                 _turn_log.debug("[workbench][SSE] 会话标题排入失败: %s", _tle)
+    # 【2026-12-25 B3】会话活动标记：this_session 收件箱 drainer 只在本会话空闲时投递
+    _inbox_activity = False
+    try:
+        from agent.session_inbox import begin_turn as _inbox_begin
+        _inbox_begin(session_id)
+        _inbox_activity = True
+    except Exception:  # noqa: BLE001 标记失败不影响本轮
+        pass
     try:
         for _evt in _workbench_real_stream(question, session_id, mode):
             _payload = _evt[len("data:"):].strip() if _evt.startswith("data:") else ""
@@ -4109,6 +4132,12 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
                 from agent.lines import reset_session_line as _reset_line
                 _reset_line(_line_token)
             except Exception:  # noqa: BLE001 复位失败不影响响应
+                pass
+        if _inbox_activity:
+            try:
+                from agent.session_inbox import end_turn as _inbox_end
+                _inbox_end(session_id)
+            except Exception:  # noqa: BLE001
                 pass
 
 
@@ -4212,6 +4241,18 @@ def prepare_agent_prompt_session(task):
     """为 agent_prompt 计划任务新建一次投递会话（B1）；失败抛异常由调度器记 failed。"""
     from app_server import _session_mgr as _sm
     task = task if isinstance(task, dict) else {}
+    # 【2026-12-25 B3】this_session：不新建会话，校验目标存在后直接投回它（收件箱 drainer 接管）
+    if str(task.get("target") or "new_session").strip().lower() == "this_session":
+        sid = str(task.get("target_session_id") or "").strip()
+        if not sid:
+            raise ValueError("this_session 需要 target_session_id")
+        try:
+            exists = bool(_sm.get_session(sid))
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError("target_session_lookup_failed") from exc
+        if not exists:
+            raise RuntimeError("target_session_missing")
+        return sid
     name = str(task.get("name") or "计划任务").strip() or "计划任务"
     kw = {}
     if str(task.get("agent") or "").strip():
@@ -4246,6 +4287,8 @@ def prepare_agent_prompt_session(task):
 def run_agent_prompt_task(task, session_id):
     """执行一条 agent_prompt 任务的会话回合（在调度器工作线程里调用）。"""
     task = task if isinstance(task, dict) else {}
+    if str(task.get("target") or "new_session").strip().lower() == "this_session":
+        return _deliver_this_session(task, session_id)
     prompt = str(task.get("prompt") or "")
     mode = str(task.get("mode") or "auto").strip().lower()
     if mode not in CHAT_STREAM_MODES:
@@ -4271,12 +4314,91 @@ def run_agent_prompt_task(task, session_id):
             "error": res.get("error") or "turn_failed"}
 
 
+def _deliver_this_session(task, session_id):
+    """把 this_session 计划任务的 prompt 投进目标会话收件箱并等它执行完（B3，2026-12-25）。
+
+    收件箱由 agent.session_inbox 持久化；drainer（同一进程）在会话空闲时用
+    `_run_session_inbox_item` 跑一轮。等不到结果（例如会话一直忙）→ 撤下未开始的条目并回 inbox_timeout。
+    """
+    from agent import session_inbox
+    task = task if isinstance(task, dict) else {}
+    sid = str(session_id or task.get("target_session_id") or "").strip()
+    prompt = str(task.get("prompt") or "")
+    if not sid or not prompt.strip():
+        return {"ok": False, "session_id": sid, "error": "inbox_invalid_item"}
+    try:
+        timeout_sec = int(task.get("timeout_sec") or 900)
+    except (TypeError, ValueError):
+        timeout_sec = 900
+    timeout_sec = max(30, min(timeout_sec, 7200))
+    try:
+        item = session_inbox.enqueue(sid, {
+            "prompt": prompt,
+            "mode": str(task.get("mode") or "auto"),
+            "raw_perm": str(task.get("permission_mode") or ""),
+            "timeout_sec": timeout_sec,
+            "task_id": str(task.get("task_id") or ""),
+            "task_name": str(task.get("name") or ""),
+        })
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "session_id": sid,
+                "error": "inbox_enqueue_failed:" + type(exc).__name__}
+    res = session_inbox.wait_result(item["id"], timeout_sec + 30)
+    if res is None:
+        session_inbox.cancel(sid, item["id"])
+        return {"ok": False, "session_id": sid, "error": "inbox_timeout"}
+    if res.get("ok"):
+        return {"ok": True, "session_id": res.get("session_id") or sid,
+                "answer": res.get("answer") or "",
+                "rollover_to": res.get("rollover_to") or ""}
+    return {"ok": False, "session_id": res.get("session_id") or sid,
+            "answer": res.get("answer") or "",
+            "error": res.get("error") or "turn_failed"}
+
+
+def _run_session_inbox_item(item):
+    """收件箱 drainer 的 runner：用工作台回合入口跑一条 this_session 投递（B3）。"""
+    item = item if isinstance(item, dict) else {}
+    prompt = str(item.get("prompt") or "")
+    sid = str(item.get("session_id") or "")
+    mode = str(item.get("mode") or "auto").strip().lower()
+    if mode not in CHAT_STREAM_MODES:
+        mode = "auto"
+    try:
+        timeout_sec = int(item.get("timeout_sec") or 900)
+    except (TypeError, ValueError):
+        timeout_sec = 900
+    timeout_sec = max(30, min(timeout_sec, 7200))
+    perm = str(item.get("raw_perm") or "").strip().lower()
+    if perm not in ("read_only", "workspace", "auto", "full"):
+        perm = ""
+    res = run_workbench_turn(
+        prompt, session_id=sid, mode=mode, raw_perm=perm,
+        max_seconds=timeout_sec, title=str(item.get("task_name") or ""),
+    )
+    if res.get("ok"):
+        return {"ok": True, "session_id": res.get("session_id") or sid,
+                "answer": res.get("answer") or "",
+                "rollover_to": res.get("rollover_to") or ""}
+    return {"ok": False, "session_id": res.get("session_id") or sid,
+            "answer": res.get("answer") or "",
+            "error": res.get("error") or "turn_failed"}
+
+
 def register_agent_prompt_scheduler(scheduler):
     """把持久化的 agent_prompt 计划任务注册进 TaskScheduler（B1；app_server 启动时调用）。"""
     from agent.agent_prompt_tasks import register_agent_prompt_tasks
-    return register_agent_prompt_tasks(
+    n = register_agent_prompt_tasks(
         scheduler, runner=run_agent_prompt_task,
         prepare=prepare_agent_prompt_session)
+    # 【2026-12-25 B3】this_session 收件箱 drainer：runner 注入 + 启动扫描（含重启后遗留条目）
+    try:
+        from agent import session_inbox as _inbox
+        _inbox.register_runner(_run_session_inbox_item)
+        _inbox.ensure_worker()
+    except Exception as _ibe:  # noqa: BLE001 收件箱起不来不得阻断调度器注册
+        _log.warning("[workbench] this_session 收件箱 drainer 启动失败（不影响其它计划任务）: %s", _ibe)
+    return n
 
 
 @bp.route("/api/chat/stream", methods=["POST"])

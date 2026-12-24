@@ -1,6 +1,6 @@
 name: schedule_edit
 category: schedule
-description: '修改计划任务（指令投递；仅主会话）：task_id 必填；可改 enabled（暂停/恢复）、name、prompt、排程（interval_sec 或 hour/minute[/day_of_week] 或 rrule[+timezone]，三类可互切；改 cron 可只给要改的字段）、mode、agent、line、permission_mode、timeout_sec。至少给一个要改的字段。Edit a scheduled agent-prompt task.'
+description: '修改计划任务（指令投递；仅主会话）：task_id 必填；可改 enabled（暂停/恢复）、name、prompt、target（new_session=每次新建会话 / this_session=投递回当前会话收件箱）、排程（interval_sec 或 hour/minute[/day_of_week] 或 rrule[+timezone]，三类可互切；改 cron 可只给要改的字段）、mode、agent、line、permission_mode、timeout_sec。至少给一个要改的字段。Edit a scheduled agent-prompt task.'
 deprecated: false
 version: 1.0.0
 location: remote
@@ -32,6 +32,12 @@ schema:
     prompt:
       type: string
       description: 新指令（≤8000）
+    target:
+      type: string
+      enum:
+      - new_session
+      - this_session
+      description: 投递目标：new_session（每次新建会话）/ this_session（投递回当前会话收件箱）
     interval_sec:
       type: integer
       description: 改为间隔秒数（与 cron、rrule 互斥）

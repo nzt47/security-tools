@@ -6,8 +6,8 @@
 
 【边界】
 1. 写工具（create/edit）只在主会话可用：session_bind.current() 拿不到 ⇒ ok=False（fail-closed）；
-2. 时间规则先支持 interval_sec（每隔 N 秒）与每日 cron（hour/minute，可选 day_of_week 0=周一）；
-   校验交给 agent_prompt_tasks（时间必须可解析、目标必须存在、prompt 限长）；
+2. 时间规则支持 interval_sec / cron / rrule(+timezone)；target 支持 new_session（默认，每次新建会话）
+   与 this_session（投递回当前会话的收件箱，会话空闲后执行）。校验交给 agent_prompt_tasks；
 3. 删除计划任务不开放给模型（破坏性动作留给界面/人工）；模型可以 enabled=false 暂停；
 4. 默认停用（YAML enabled:false），操作者启用后才进模型可见集。
 """
@@ -163,7 +163,10 @@ def _audit_payload(task: Dict[str, Any]) -> Dict[str, Any]:
         "mode": str(task.get("mode") or "auto"),
         "enabled": bool(task.get("enabled", True)),
         "prompt_len": len(str(task.get("prompt") or "")),
+        "target": str(task.get("target") or "new_session"),
     }
+    if task.get("target_session_id"):
+        out["target_session_id"] = str(task.get("target_session_id"))
     if isinstance(task.get("cron"), dict):
         out["cron"] = dict(task["cron"])
     if "interval_sec" in task:
@@ -195,12 +198,13 @@ def _runtime_state(task_id: str) -> Dict[str, Any]:
 
 @_tools.register(
     "schedule_create",
-    "创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）到点新建会话并执行；排程三选一：interval_sec（每隔 N 秒）、hour+minute（每日；可选 day_of_week 0=周一..6=周日）或 rrule（RFC5545 子集，FREQ=DAILY/WEEKLY/MONTHLY/YEARLY，可配 BYHOUR/BYMINUTE/BYDAY 等；可选 timezone IANA 时区名）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.",
+    "创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）。target 可选 new_session（默认，到点新建会话并执行）或 this_session（投递回**当前会话**的收件箱，等该会话空闲后执行；不会新建会话）。排程三选一：interval_sec（每隔 N 秒）、hour+minute（每日；可选 day_of_week 0=周一..6=周日）或 rrule（RFC5545 子集，FREQ=DAILY/WEEKLY/MONTHLY/YEARLY，可配 BYHOUR/BYMINUTE/BYDAY 等；可选 timezone IANA 时区名）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.",
     schema={
         "type": "object",
         "properties": {
             "name": {"type": "string", "description": "任务名称（必填，≤80 字符）"},
             "prompt": {"type": "string", "description": "到点投递到新会话的指令（必填，≤8000 字符）"},
+            "target": {"type": "string", "enum": ["new_session", "this_session"], "description": "可选：投递目标（默认 new_session=每次新建会话；this_session=投递回当前会话收件箱，空闲后执行）"},
             "interval_sec": {"type": "integer", "description": "每隔多少秒执行一次（1..2592000）；与 hour/minute、rrule 三选一"},
             "hour": {"type": "integer", "description": "每天几点（0-23）；需与 minute 同时提供"},
             "minute": {"type": "integer", "description": "每小时的分钟（0-59）"},
@@ -230,6 +234,10 @@ def schedule_create(**kwargs: Any) -> Dict[str, Any]:
     plan = _create_schedule_fields(kwargs)
     if not plan.get("ok"):
         return _err(str(plan.get("code") or "invalid_schedule"), str(plan.get("error") or "排程无效"))
+    target = str(kwargs.get("target") or "new_session").strip().lower()
+    if target not in ("new_session", "this_session"):
+        return _err("invalid_target", "target 必须是 new_session 或 this_session")
+    target_session_id = actor if target == "this_session" else ""
     try:
         from agent.agent_prompt_tasks import create_agent_prompt_task
         res = create_agent_prompt_task(
@@ -238,6 +246,7 @@ def schedule_create(**kwargs: Any) -> Dict[str, Any]:
             rrule=plan.get("rrule"), timezone=str(plan.get("timezone") or ""),
             mode=str(kwargs.get("mode") or "auto"),
             enabled=_as_bool(kwargs.get("enabled"), True),
+            target=target, target_session_id=target_session_id,
             agent=str(kwargs.get("agent") or ""),
             line=str(kwargs.get("line") or ""),
             permission_mode=str(kwargs.get("permission_mode") or ""),
@@ -320,7 +329,7 @@ def schedule_view(**kwargs: Any) -> Dict[str, Any]:
 
 @_tools.register(
     "schedule_edit",
-    "修改计划任务（指令投递；仅主会话）：task_id 必填；可改 enabled（暂停/恢复）、name、prompt、排程（interval_sec 或 hour/minute[/day_of_week] 或 rrule[+timezone]，三类可互切；改 cron 可只给要改的字段）、mode、agent、line、permission_mode、timeout_sec。至少给一个要改的字段。Edit a scheduled agent-prompt task.",
+    "修改计划任务（指令投递；仅主会话）：task_id 必填；可改 enabled（暂停/恢复）、name、prompt、target（new_session=每次新建会话 / this_session=投递回当前会话收件箱）、排程（interval_sec 或 hour/minute[/day_of_week] 或 rrule[+timezone]，三类可互切；改 cron 可只给要改的字段）、mode、agent、line、permission_mode、timeout_sec。至少给一个要改的字段。Edit a scheduled agent-prompt task.",
     schema={
         "type": "object",
         "properties": {
@@ -328,6 +337,7 @@ def schedule_view(**kwargs: Any) -> Dict[str, Any]:
             "enabled": {"type": "boolean", "description": "暂停（false）/恢复（true）"},
             "name": {"type": "string", "description": "新名称（≤80）"},
             "prompt": {"type": "string", "description": "新指令（≤8000）"},
+            "target": {"type": "string", "enum": ["new_session", "this_session"], "description": "投递目标：new_session（每次新建会话）/ this_session（投递回当前会话收件箱）"},
             "interval_sec": {"type": "integer", "description": "改为间隔秒数（与 cron、rrule 互斥）"},
             "hour": {"type": "integer", "description": "每天几点（0-23）；可单独改（沿用原 minute）"},
             "minute": {"type": "integer", "description": "每分钟（0-59）"},
@@ -359,6 +369,12 @@ def schedule_edit(**kwargs: Any) -> Dict[str, Any]:
         fields["expected_version"] = kwargs.get("expected_version")
     if kwargs.get("enabled") is not None:
         fields["enabled"] = _as_bool(kwargs.get("enabled"), False)
+    if kwargs.get("target") is not None:
+        target = str(kwargs.get("target") or "").strip().lower()
+        if target not in ("new_session", "this_session"):
+            return _err("invalid_target", "target 必须是 new_session 或 this_session")
+        fields["target"] = target
+        fields["target_session_id"] = actor if target == "this_session" else ""
     if any(kwargs.get(k) is not None for k in
            ("interval_sec", "hour", "minute", "day_of_week", "rrule", "timezone")):
         try:

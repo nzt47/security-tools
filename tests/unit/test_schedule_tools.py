@@ -232,3 +232,33 @@ class TestDeclarations:
             assert callable(getattr(ST, name, None)), name
         from agent.tool_router import TOOL_CATEGORIES
         assert set(ST.TOOL_NAMES) <= set(TOOL_CATEGORIES["schedule"]["tools"])
+
+
+class TestThisSessionTools:
+    """B3（2026-12-25）：模型工具 target=this_session 自动带上当前会话。"""
+
+    def test_create_this_session_uses_current_session(self, env):
+        sched, f, apt = env
+        r = _create(target="this_session")
+        assert r["ok"] is True, r
+        t = r["task"]
+        assert t["target"] == "this_session" and t["target_session_id"] == "sess-main"
+        assert sched.get_task(t["id"])["target_session_id"] == "sess-main"
+        v = ST.schedule_view(task_id=t["id"])
+        assert v["task"]["target"] == "this_session" and v["task"]["target_session_id"] == "sess-main"
+
+    def test_edit_switches_target_back_and_forth(self, env):
+        sched, f, apt = env
+        t = _create(target="this_session")["task"]
+        e = ST.schedule_edit(task_id=t["id"], target="new_session")
+        assert e["ok"] is True, e
+        assert e["task"]["target"] == "new_session" and e["task"]["target_session_id"] == ""
+        e2 = ST.schedule_edit(task_id=t["id"], target="this_session")
+        assert e2["ok"] is True and e2["task"]["target_session_id"] == "sess-main"
+
+    def test_invalid_target_rejected(self, env):
+        r = _create(target="bogus")
+        assert r["ok"] is False and r["code"] == "invalid_target"
+        t = _create()["task"]
+        e = ST.schedule_edit(task_id=t["id"], target="bogus")
+        assert e["ok"] is False and e["code"] == "invalid_target"

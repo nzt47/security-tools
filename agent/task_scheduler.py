@@ -489,6 +489,8 @@ class TaskScheduler:
                               permission_mode: str = "",
                               timeout_sec: int = 900,
                               description: str = "",
+                              target: str = "new_session",
+                              target_session_id: str = "",
                               runner: Optional[Callable] = None,
                               prepare: Optional[Callable] = None,
                               last_run: Optional[datetime] = None,
@@ -512,7 +514,12 @@ class TaskScheduler:
             "zero_token_note": "到点会触发一次会话回合（含 LLM 调用）",
             "zero_token_conditional": False,
             "owner": "agent_prompt",
-            "description": description or ("计划任务指令投递：到点新建会话并执行：" + str(prompt)[:60]),
+            "description": description or (
+                ("计划任务指令投递：到点投进当前会话收件箱并执行："
+                 if str(target or "") == "this_session"
+                 else "计划任务指令投递：到点新建会话并执行：") + str(prompt)[:60]),
+            "target": str(target or "new_session"),
+            "target_session_id": str(target_session_id or ""),
             "agent": agent or "",
             "line": line or "",
             "permission_mode": permission_mode or "",

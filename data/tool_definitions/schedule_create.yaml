@@ -1,6 +1,6 @@
 name: schedule_create
 category: schedule
-description: '创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）到点新建会话并执行；排程三选一：interval_sec（每隔 N 秒）、hour+minute（每日；可选 day_of_week 0=周一..6=周日）或 rrule（RFC5545 子集，FREQ=DAILY/WEEKLY/MONTHLY/YEARLY，可配 BYHOUR/BYMINUTE/BYDAY 等；可选 timezone IANA 时区名）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.'
+description: '创建计划任务（指令投递）：name（必填）、prompt（必填，≤8000）。target 可选 new_session（默认，到点新建会话并执行）或 this_session（投递回**当前会话**的收件箱，等该会话空闲后执行；不会新建会话）。排程三选一：interval_sec（每隔 N 秒）、hour+minute（每日；可选 day_of_week 0=周一..6=周日）或 rrule（RFC5545 子集，FREQ=DAILY/WEEKLY/MONTHLY/YEARLY，可配 BYHOUR/BYMINUTE/BYDAY 等；可选 timezone IANA 时区名）；可选 mode（auto/plain/retrieval/full/full_stream）、agent、line、permission_mode、timeout_sec、enabled。仅主会话可调用。Create a scheduled agent-prompt task.'
 deprecated: false
 version: 1.0.0
 location: remote
@@ -26,6 +26,12 @@ schema:
     prompt:
       type: string
       description: 到点投递到新会话的指令（必填，≤8000 字符）
+    target:
+      type: string
+      enum:
+      - new_session
+      - this_session
+      description: 可选：投递目标（默认 new_session=每次新建会话；this_session=投递回当前会话收件箱，空闲后执行）
     interval_sec:
       type: integer
       description: 每隔多少秒执行一次（1..2592000）；与 hour/minute、rrule 三选一

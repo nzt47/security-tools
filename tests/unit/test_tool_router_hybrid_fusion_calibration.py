@@ -356,7 +356,10 @@ class TestS0Provenance:
             # 【2026-12-24 B3 续】schedule_create/edit 增 rrule+timezone ⇒ 索引 121 篇
             #   （calib n=11，p10 3.0743 / p50 6.1499 / p90 11.9379 / max 12.1835；
             #    S0=6.1499 与 _BM25_HALF_SATURATION 同源）
-            11, 3.0743, 6.1499, 11.9379, 12.1835), f"注释引用的分位数与产物不符：{st}"
+            # 【2026-12-25 B3 收尾】schedule_create/edit 增 target（this_session）⇒ 索引 121 篇
+            #   （calib n=11，p10 3.0854 / p50 6.1651 / p90 11.9609 / max 12.204；
+            #    S0=6.1651 与 _BM25_HALF_SATURATION 同源）
+            11, 3.0854, 6.1651, 11.9609, 12.204), f"注释引用的分位数与产物不符：{st}"
 
     def test_uni_log_caliber_is_also_reproducible(self, artifact, monkeypatch):
         """提交1（仅对数 idf、单字分词）口径同样可复算（A1-b-prime 需要该口径的 S0）"""

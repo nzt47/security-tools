@@ -243,6 +243,8 @@ def api_scheduler_overview():
             row["mode"] = item.get("mode", "auto")
             row["prompt_preview"] = item.get("prompt_preview", "")
             row["session_id"] = item.get("session_id", "")
+            row["target"] = item.get("target", "new_session")
+            row["target_session_id"] = item.get("target_session_id", "")
             row["rrule"] = item.get("rrule", "")
             row["timezone"] = item.get("timezone", "")
         tasks.append(row)
@@ -378,6 +380,8 @@ def api_scheduler_create():
             rrule=data.get("rrule"), timezone=str(data.get("timezone") or ""),
             mode=str(data.get("mode") or "auto"),
             enabled=data.get("enabled", True) is not False,
+            target=str(data.get("target") or "new_session"),
+            target_session_id=str(data.get("target_session_id") or ""),
             agent=str(data.get("agent") or ""),
             line=str(data.get("line") or ""),
             permission_mode=str(data.get("permission_mode") or ""),
@@ -440,7 +444,7 @@ def api_scheduler_update():
 
     fields = {}
     for key in ("name", "prompt", "mode", "agent", "line", "permission_mode",
-                "timeout_sec", "rrule", "timezone"):
+                "timeout_sec", "rrule", "timezone", "target", "target_session_id"):
         if data.get(key) is not None:
             fields[key] = data[key]
     if data.get("expected_version") is not None:

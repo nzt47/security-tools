@@ -67,6 +67,8 @@ interface SchedTask {
   mode?: string
   prompt_preview?: string
   session_id?: string
+  target?: string
+  target_session_id?: string
   rrule?: string
   timezone?: string
 }
@@ -87,6 +89,8 @@ interface PromptTaskConfig {
   agent?: string
   line?: string
   enabled?: boolean
+  target?: string
+  target_session_id?: string
 }
 
 /** GET /api/scheduler/history 的单条执行记录（投递记录按 task_id 过滤后展示）。 */
@@ -122,6 +126,8 @@ interface PromptFormState {
   agent: string
   line: string
   enabled: boolean
+  target: 'new_session' | 'this_session'
+  targetSessionId: string
 }
 
 const MODE_OPTIONS = [
@@ -138,6 +144,10 @@ const PERMISSION_OPTIONS = [
   { label: 'workspace', value: 'workspace' },
   { label: 'auto', value: 'auto' },
   { label: 'full', value: 'full' },
+]
+const TARGET_OPTIONS = [
+  { label: '每次新建会话（new_session）', value: 'new_session' },
+  { label: '投递回指定会话收件箱（this_session）', value: 'this_session' },
 ]
 
 const WEEKDAY_OPTIONS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
@@ -156,6 +166,7 @@ function emptyPromptForm(): PromptFormState {
     hour: '09', minute: '00', dayOfWeek: '0', mode: 'auto',
     rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0', timezone: '',
     permissionMode: '', timeoutSec: '900', agent: '', line: '', enabled: true,
+    target: 'new_session', targetSessionId: '',
   }
 }
 
@@ -178,6 +189,8 @@ function promptFormFromTask(task: PromptTaskConfig): PromptFormState {
     agent: task.agent || '',
     line: task.line || '',
     enabled: task.enabled !== false,
+    target: task.target === 'this_session' ? 'this_session' : 'new_session',
+    targetSessionId: task.target_session_id || '',
   }
 }
 
@@ -192,7 +205,9 @@ function promptPayload(form: PromptFormState): Record<string, unknown> {
     agent: form.agent.trim(),
     line: form.line.trim(),
     enabled: form.enabled,
+    target: form.target,
   }
+  if (form.target === 'this_session') out.target_session_id = form.targetSessionId.trim()
   if (form.schedule === 'interval') {
     out.interval_sec = Number(form.intervalSec)
   } else if (form.schedule === 'rrule') {
@@ -605,7 +620,8 @@ export default function EngineScheduler() {
           )}
         >
           <div className="text-micro text-slate-500">
-            到点会自动新建一个工作台会话并执行下面的提示词（会调用模型，记「含 LLM」）。
+            到点默认新建一个工作台会话并执行下面的提示词（会调用模型，记「含 LLM」）；
+            投递目标选 this_session 时改为投进指定会话的收件箱（会话空闲后执行，不新建会话）。
             任务名称需唯一；投放目标留空 = 默认主线与母体。
           </div>
           {promptError && <ErrorBox message={promptError} />}
@@ -643,6 +659,32 @@ export default function EngineScheduler() {
               placeholder="例如：检查服务健康并汇总异常项"
               aria-label="计划任务提示词"
             />
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-1 text-caption text-slate-400">
+              投递目标
+              <Select
+                size="md"
+                hidePlaceholder
+                value={promptForm.target}
+                onChange={(v) => patchPrompt({ target: v as 'new_session' | 'this_session' })}
+                aria-label="计划任务投递目标"
+                options={TARGET_OPTIONS}
+              />
+              <span className="text-micro text-slate-500">this_session = 投回指定会话收件箱；模型工具 schedule_create 会自动用当前会话</span>
+            </label>
+            {promptForm.target === 'this_session' && (
+              <label className="flex flex-col gap-1 text-caption text-slate-400">
+                目标会话 ID *
+                <Input
+                  value={promptForm.targetSessionId}
+                  onChange={(e) => patchPrompt({ targetSessionId: e.target.value })}
+                  placeholder="sess_…"
+                  size="md"
+                  aria-label="计划任务目标会话 ID"
+                />
+              </label>
+            )}
           </div>
           {promptForm.schedule === 'interval' ? (
             <label className="flex max-w-xs flex-col gap-1 text-caption text-slate-400">
