@@ -159,16 +159,45 @@ describe('反馈类型/分类中文化（2026-12-17）', () => {
     ))
   })
 
-  it('提交反馈的类型下拉也全部中文', async () => {
+  it('提交反馈收进列表页弹窗，类型下拉也全部中文', async () => {
     api.hubGet.mockImplementation((url: string) => {
       if (url.startsWith('/api/feedback/summary')) return Promise.resolve(SUMMARY)
       if (url.startsWith('/api/feedback/list')) return Promise.resolve(ROWS)
       return Promise.resolve({ success: true, data: [] })
     })
     render(<FeedbackCenter />)
-    fireEvent.click(await screen.findByRole('tab', { name: '提交反馈' }))
-    const sel = screen.getByRole('combobox', { name: '反馈类型选择' }) as HTMLSelectElement
+    // 【2026-12-24】提交反馈不再单开 Tab：列表页「提交反馈」按钮打开弹窗
+    expect(screen.queryByRole('tab', { name: '提交反馈' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: '提交反馈' }))
+    const sel = (await screen.findByRole('combobox', { name: '反馈类型选择' })) as HTMLSelectElement
     expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(['点赞', '点踩', '举报', '建议'])
     expect(sel.value).toBe('suggestion')
+  })
+
+  it('页签合并为 反馈列表 / 报告与案例：报告页同时展示分析报告与优质案例', async () => {
+    // Owner 2026-12-24：「优质案例和分析报告……是否也适合合并？」
+    api.hubGet.mockImplementation((url: string) => {
+      if (url.startsWith('/api/feedback/summary')) return Promise.resolve(SUMMARY)
+      if (url.startsWith('/api/feedback/list')) return Promise.resolve(ROWS)
+      if (url.startsWith('/api/feedback/report')) {
+        return Promise.resolve({ success: true, data: { optimize_suggestions: [] } })
+      }
+      if (url.startsWith('/api/feedback/quality-cases')) {
+        return Promise.resolve({ success: true, data: [{ title: '好案例', quality_score: 9 }] })
+      }
+      return Promise.resolve({ success: true, data: [] })
+    })
+    render(<FeedbackCenter />)
+    expect(await screen.findByText('待办内容')).toBeTruthy()
+    expect(screen.getByRole('tab', { name: '反馈列表' })).toBeTruthy()
+    const reportTab = screen.getByRole('tab', { name: '报告与案例' })
+    expect(reportTab).toBeTruthy()
+    // 原「分析报告 / 优质案例 / 提交反馈」三个单开页签都不应再存在
+    expect(screen.queryByRole('tab', { name: '分析报告' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: '优质案例' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: '提交反馈' })).toBeNull()
+    fireEvent.click(reportTab)
+    expect(await screen.findByText(/近 7 天分析报告/)).toBeTruthy()
+    expect(await screen.findByText('好案例')).toBeTruthy()
   })
 })

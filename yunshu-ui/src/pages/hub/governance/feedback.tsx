@@ -61,7 +61,13 @@ interface Summary {
 // 【2026-12-03】「开发随记」并入「反馈列表」：两者本来就是同一张表 + 同一套端点
 // （随记 = category=dev-note 的反馈），分两个 Tab 只会让同一条记录出现两次。
 // 现在一个列表 + 「分类」筛选（全部 / 开发随记）+ 就地记一条；不再单开 Tab。
-type Tab = 'list' | 'report' | 'cases' | 'submit'
+// 【2026-12-24】Owner：「反馈列表 与 提交反馈 是不是重复？可不可以合并？
+//   优质案例和分析报告看上去没多少内容，是否也适合合并？」
+//   - 提交反馈 = 同一张反馈表的另一种写入（需 trace_id 的手动补录）⇒ 收进列表页的
+//     「提交反馈」弹窗，不再单开 Tab；
+//   - 优质案例本质是分析报告的一部分（/api/feedback/report 本来就含 cases 口径）⇒
+//     合到「报告与案例」一个 Tab 里上下两段，不再两个各自都只有一屏没多少内容的 Tab。
+type Tab = 'list' | 'report'
 
 /**
  * 反馈中心所有类型的用户可见中文名（后端 FeedbackType + 工作台自用的 dev-note 分类）。
@@ -129,6 +135,8 @@ export default function FeedbackCenter() {
   const [subType, setSubType] = useState('suggestion')
   const [subRating, setSubRating] = useState('5')
   const [subComment, setSubComment] = useState('')
+  //: 手动提交反馈并入列表页后，表单收进弹窗（避免和「开发随记」抢列表上方空间）
+  const [submitOpen, setSubmitOpen] = useState(false)
 
   const fail = (label: string, e: unknown) => setErr(label + '：' + (e instanceof Error ? e.message : String(e)))
 
@@ -198,7 +206,7 @@ export default function FeedbackCenter() {
 
   useEffect(() => {
     if (tab === 'report' && !report) void loadReport()
-    if (tab === 'cases' && cases.length === 0) void loadCases()
+    if (tab === 'report' && cases.length === 0) void loadCases()
   }, [tab, report, cases.length, loadReport, loadCases])
 
   const openDetail = async (id: string) => {
@@ -294,6 +302,7 @@ export default function FeedbackCenter() {
       if (r?.ok === false || r?.success === false) { setErr('提交失败：' + (r?.error || '后端拒绝')); return }
       setMsg('反馈已提交')
       setSubComment('')
+      setSubmitOpen(false)
       await Promise.all([loadSummary(), loadList()])
     } catch (e) { fail('提交失败', e) } finally { setBusy('') }
   }
@@ -307,14 +316,14 @@ export default function FeedbackCenter() {
       <PageTabsHeader
         icon={<MessageSquare size={14} className="text-primary" />}
         title="反馈中心"
-        hint="汇总 · 报告 · 优质案例 · 逐条受理（含开发随记）· 提交"
+        hint="汇总 · 报告与优质案例 · 逐条受理（含开发随记与手动提交）"
         actions={(
           <Button
             type="button"
             variant="default" size="xs"
             aria-label="刷新反馈"
             disabled={loading}
-            onClick={() => { void loadSummary(); void loadList(); if (tab === 'report') void loadReport(); if (tab === 'cases') void loadCases() }}
+            onClick={() => { void loadSummary(); void loadList(); if (tab === 'report') { void loadReport(); void loadCases() } }}
           >
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
@@ -326,7 +335,7 @@ export default function FeedbackCenter() {
             size="sm"
             value={tab}
             onChange={(v) => setTab(v as typeof tab)}
-            items={([['list', '反馈列表'], ['report', '分析报告'], ['cases', '优质案例'], ['submit', '提交反馈']] as const).map(([id, label]) => ({ value: id, label }))}
+            items={([['list', '反馈列表'], ['report', '报告与案例']] as const).map(([id, label]) => ({ value: id, label }))}
           />
         )}
       />
@@ -372,6 +381,16 @@ export default function FeedbackCenter() {
             />
             <Button type="button" onClick={() => void saveNote()} disabled={loading || !noteText.trim()} aria-label="记下来" variant="accent" size="xs" className="shrink-0">
               {busy === 'note' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 记下来
+            </Button>
+            {/* 【2026-12-24】手动提交反馈并入本页（原「提交反馈」Tab）：需要 trace_id 的补录
+                与「开发随记」是同一张表的两种写入，收进弹窗，页面不再为此单开一个 Tab。 */}
+            <Button
+              type="button"
+              variant="default" size="xs" className="shrink-0"
+              onClick={() => setSubmitOpen(true)}
+              hint="手动补一条反馈（需要 trace_id，对回某一次具体调用）；随手记一条问题用左边输入框即可"
+            >
+              <Send size={11} /> 提交反馈
             </Button>
           </div>
           {/* 【2026-12-08】三个筛选放**一行**：Select 的根节点是 w-full，裸放进 flex-wrap
@@ -503,38 +522,64 @@ export default function FeedbackCenter() {
       )}
 
       {tab === 'report' && (
-        <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-          <div className="mb-2 flex items-center gap-2 text-caption text-slate-400">
-            <FileText size={11} className="text-cyan-400" /> 近 7 天分析报告
+        <div className="flex flex-col gap-2">
+          <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+            <div className="mb-2 flex items-center gap-2 text-caption text-slate-400">
+              <FileText size={11} className="text-cyan-400" /> 近 7 天分析报告
+            </div>
+            {report ? <CodeBlock maxH={448}>{JSON.stringify(report, null, 2)}</CodeBlock>
+              : <div className="text-caption text-slate-500">加载中…</div>}
           </div>
-          {report ? <CodeBlock maxH={448}>{JSON.stringify(report, null, 2)}</CodeBlock>
-            : <div className="text-caption text-slate-500">加载中…</div>}
-        </div>
-      )}
-
-      {tab === 'cases' && (
-        <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-          <div className="mb-2 flex items-center gap-2 text-caption text-slate-400">
-            <Star size={11} className="text-amber-400" /> 优质案例（{cases.length}）
-          </div>
-          <div className="flex flex-col gap-1">
-            {cases.map((c, i) => (
-              <div key={i} className="rounded-sm border border-slate-800 bg-slate-950/60 px-2 py-1 text-caption">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-slate-300">{String(c.title ?? c.case_id ?? '案例')}</span>
-                  <span className="ml-auto font-mono text-micro text-amber-300">score={String(c.quality_score ?? '-')}</span>
+          {/* 【2026-12-24】优质案例并入报告页：原「优质案例」Tab 只有这一列表，
+              与分析报告一样内容不多，合在一页上下看更顺。 */}
+          <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+            <div className="mb-2 flex items-center gap-2 text-caption text-slate-400">
+              <Star size={11} className="text-amber-400" /> 优质案例（{cases.length}）
+            </div>
+            <div className="flex flex-col gap-1">
+              {cases.map((c, i) => (
+                <div key={i} className="rounded-sm border border-slate-800 bg-slate-950/60 px-2 py-1 text-caption">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-slate-300">{String(c.title ?? c.case_id ?? '案例')}</span>
+                    <span className="ml-auto font-mono text-micro text-amber-300">score={String(c.quality_score ?? '-')}</span>
+                  </div>
+                  <div className="line-clamp-2 text-slate-400">{String(c.content_summary ?? '')}</div>
                 </div>
-                <div className="line-clamp-2 text-slate-400">{String(c.content_summary ?? '')}</div>
-              </div>
-            ))}
-            {cases.length === 0 && <div className="text-caption text-slate-500">还没有优质案例（正反馈达到阈值后自动沉淀）。</div>}
+              ))}
+              {cases.length === 0 && <div className="text-caption text-slate-500">还没有优质案例（正反馈达到阈值后自动沉淀）。</div>}
+            </div>
           </div>
         </div>
       )}
 
-      {tab === 'submit' && (
-        <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
-          <div className="mb-2 flex items-center gap-2 text-caption text-slate-400">
+      {/* 【2026-12-24】原「提交反馈」Tab 并入列表页：同一个表的另一种写入，改成弹窗。
+          入口在列表页输入框右侧的「提交反馈」按钮。 */}
+      {submitOpen && (
+        <ModalBase
+          open
+          onClose={() => setSubmitOpen(false)}
+          title="提交反馈"
+          closeButton
+          width="max-w-2xl"
+          scrollable
+          bodyClassName="space-y-2"
+          footer={(
+            <>
+              <Button type="button" variant="default" size="sm" onClick={() => setSubmitOpen(false)}>取消</Button>
+              <Button
+                type="button"
+                variant="primary" size="sm"
+                onClick={() => void submit()}
+                disabled={loading || subTrace.trim() === ''}
+                title={subTrace.trim() === '' ? '先填 trace_id' : '提交'}
+                aria-label="提交新反馈"
+              >
+                {busy === 'submit' ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />} 提交
+              </Button>
+            </>
+          )}
+        >
+          <div className="flex items-center gap-2 text-caption text-slate-400">
             <Send size={11} className="text-cyan-400" /> 提交一条反馈（需要 trace_id 对回具体一次调用）
           </div>
           <label className="mb-2 block text-caption text-slate-400">
@@ -555,20 +600,10 @@ export default function FeedbackCenter() {
             备注
             <Textarea size="sm" className="mt-1 h-20 w-full" value={subComment} onChange={(e) => setSubComment(e.target.value)} aria-label="反馈备注" />
           </label>
-          <Button
-            type="button"
-            variant="accent" size="xs"
-            onClick={() => void submit()}
-            disabled={loading || subTrace.trim() === ''}
-            title={subTrace.trim() === '' ? '先填 trace_id' : '提交'}
-            aria-label="提交新反馈"
-          >
-            {busy === 'submit' ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />} 提交
-          </Button>
           <p className="mt-2 flex items-center gap-1 text-micro text-slate-600">
             <BookOpen size={10} /> 后端要求 trace_id 非空；空值会被 400 拒绝，故此处先校验。
           </p>
-        </div>
+        </ModalBase>
       )}
       </div>
     </div>
