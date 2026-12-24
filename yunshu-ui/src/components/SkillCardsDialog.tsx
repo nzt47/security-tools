@@ -241,8 +241,10 @@ export default function SkillCardsDialog({ open, onClose, initialTab = 'skill' }
             </p>
           ) : (
             <p>
-              <strong className="text-slate-300">元生功能 = 智能体天生就会做的事</strong>（不是技能）：
-              内置工具（模型直接可调用）+ 常驻机制（不建文件轨但始终生效）。
+               <strong className="text-slate-300">元生功能 = 智能体天生就会做的事</strong>（不是技能）：
+               内置工具（模型直接可调用）+ 常驻机制（始终运行的子系统；另有两条主轨独有技能只按语义命中注入，不是常驻）。
+               这份清单是<strong className="text-slate-300">只读盘点</strong>（不是开关；增删改在代码
+               <code className="text-micro text-slate-400">agent/skills_mgmt/native_functions.py</code>）。
               下面一并列出<strong className="text-violet-300">「技能 × 元生功能」的疑似重叠</strong> ——
               某条技能若在重复造轮子，会出现在那张清单里。
               <br />
