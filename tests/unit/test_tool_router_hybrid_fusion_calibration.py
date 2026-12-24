@@ -370,7 +370,10 @@ class TestS0Provenance:
             #   run_orchestration_script 增 run_in_background ⇒ 十七度重标定
             #   （calib n=11，p10 3.1192 / p50 6.2122 / p90 12.0508 / max 12.2807；
             #    S0=6.2122 与 _BM25_HALF_SATURATION 同源）
-            11, 3.1192, 6.2122, 12.0508, 12.2807), f"注释引用的分位数与产物不符：{st}"
+            # 【2026-12-25 P2】subagent_control 增 wait 动作 ⇒ 十八度重标定
+            #   （calib n=11，p10 3.1229 / p50 6.2173 / p90 12.0585 / max 12.2876；
+            #    S0=6.2173 与 _BM25_HALF_SATURATION 同源）
+            11, 3.1229, 6.2173, 12.0585, 12.2876), f"注释引用的分位数与产物不符：{st}"
 
     def test_uni_log_caliber_is_also_reproducible(self, artifact, monkeypatch):
         """提交1（仅对数 idf、单字分词）口径同样可复算（A1-b-prime 需要该口径的 S0）"""

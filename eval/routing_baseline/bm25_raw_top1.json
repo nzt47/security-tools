@@ -1,7 +1,7 @@
 {
  "schema": "w5/l28-bm25-raw-top1/v2",
  "task": "W5 批次1-B：L27/L28/A8 —— S0 可复算的证据落盘（双口径，供两次提交各用一份）",
- "generated_at": "2026-12-25T02:05:56",
+ "generated_at": "2026-12-25T02:33:31",
  "generator": "scripts/gen_baseline_bm25_raw.py（已入库；python scripts/gen_baseline_bm25_raw.py 可重建本产物）",
  "scoring_口径": {
   "current": "CJK 相邻二元组 + log idf + idf 证据下限",
@@ -12,10 +12,10 @@
   "k1": 1.5,
   "b": 0.75,
   "index_source": "data/tool_index.json",
-  "index_sha256_16": "6dcc4a9d5b6bb0b3",
+  "index_sha256_16": "10a3ec37cd63ae38",
   "n_docs": 119,
-  "avg_doc_length_bigram": 53.7143,
-  "avg_doc_length_unigram": 62.3277
+  "avg_doc_length_bigram": 53.8487,
+  "avg_doc_length_unigram": 62.5042
  },
  "split": {
   "source": "eval/routing_baseline/cases.json#split",
@@ -107,86 +107,86 @@
   "bigram_log": {
    "calib_all_layers": {
     "n_with_hits": 11,
-    "min": 2.2483,
-    "p10": 3.1192,
-    "p50_median": 6.2122,
-    "p90": 12.0508,
-    "max": 12.2807,
-    "mean": 7.4552
+    "min": 2.2523,
+    "p10": 3.1229,
+    "p50_median": 6.2173,
+    "p90": 12.0585,
+    "max": 12.2876,
+    "mean": 7.4618
    },
    "calib_hybrid_tool_only": {
     "n_with_hits": 5,
-    "min": 5.5495,
-    "p10": 5.5495,
-    "p50_median": 10.9923,
-    "p90": 11.421,
-    "max": 12.2807,
-    "mean": 10.2446
+    "min": 5.5515,
+    "p10": 5.5515,
+    "p50_median": 10.9987,
+    "p90": 11.4368,
+    "max": 12.2876,
+    "mean": 10.2529
    },
    "test_all_layers": {
     "n_with_hits": 22,
-    "min": 1.6519,
-    "p10": 3.6412,
-    "p50_median": 5.5174,
-    "p90": 14.8706,
-    "max": 18.6195,
-    "mean": 7.9264
+    "min": 1.6551,
+    "p10": 3.6461,
+    "p50_median": 5.5216,
+    "p90": 14.8868,
+    "max": 18.6345,
+    "mean": 7.933
    },
    "all_all_layers": {
     "n_with_hits": 34,
-    "min": 1.6519,
-    "p10": 3.1192,
-    "p50_median": 6.1314,
-    "p90": 13.0721,
-    "max": 18.6195,
-    "mean": 7.8255
+    "min": 1.6551,
+    "p10": 3.1229,
+    "p50_median": 6.1368,
+    "p90": 13.0847,
+    "max": 18.6345,
+    "mean": 7.8323
    }
   },
   "uni_log": {
    "calib_all_layers": {
     "n_with_hits": 28,
-    "min": 2.4237,
-    "p10": 3.4678,
-    "p50_median": 6.962,
-    "p90": 11.6041,
-    "max": 17.1487,
-    "mean": 7.2269
+    "min": 2.4249,
+    "p10": 3.4723,
+    "p50_median": 6.9645,
+    "p90": 11.622,
+    "max": 17.1582,
+    "mean": 7.2338
    },
    "calib_hybrid_tool_only": {
     "n_with_hits": 5,
-    "min": 7.1597,
-    "p10": 7.1597,
-    "p50_median": 11.6041,
-    "p90": 12.0556,
-    "max": 17.1487,
-    "mean": 11.7473
+    "min": 7.1709,
+    "p10": 7.1709,
+    "p50_median": 11.622,
+    "p90": 12.0633,
+    "max": 17.1582,
+    "mean": 11.759
    },
    "test_all_layers": {
     "n_with_hits": 36,
-    "min": 2.8201,
-    "p10": 4.1587,
-    "p50_median": 6.962,
-    "p90": 14.4138,
-    "max": 19.0944,
-    "mean": 8.2915
+    "min": 2.8228,
+    "p10": 4.1608,
+    "p50_median": 6.9645,
+    "p90": 14.43,
+    "max": 19.1111,
+    "mean": 8.2988
    },
    "all_all_layers": {
     "n_with_hits": 65,
-    "min": 2.4237,
-    "p10": 3.4678,
-    "p50_median": 6.962,
-    "p90": 13.1551,
-    "max": 19.0944,
-    "mean": 7.8904
+    "min": 2.4249,
+    "p10": 3.4723,
+    "p50_median": 6.9645,
+    "p90": 13.166,
+    "max": 19.1111,
+    "mean": 7.8975
    }
   }
  },
  "S0_derivation": {
   "rule": "S0 = calib 划分中有 BM25 命中的用例 raw_bm25_top1 的中位数（真中位数）",
-  "commit2_bigram_log": 6.2122,
-  "commit1_uni_log": 6.962,
-  "alt_caliber_hybrid_only_commit2": 10.9923,
-  "value_used": 6.2122,
+  "commit2_bigram_log": 6.2173,
+  "commit1_uni_log": 6.9645,
+  "alt_caliber_hybrid_only_commit2": 10.9987,
+  "value_used": 6.2173,
   "note": "两次提交各用同口径的 S0；value_used 即当前工作区常量口径（bigram_log）；换 hybrid_tool-only 口径时 S0 变为 alt 值（约 1.8x），该不确定度必须随分数交付"
  },
  "per_case": [
@@ -200,27 +200,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 3.476041,
+   "raw_bm25_top1_uni_log": 3.479424,
    "raw_bm25_top5_uni_log": [
     [
      "scan_mcp",
-     3.476041
+     3.479424
     ],
     [
      "json_query",
-     3.357323
+     3.361128
     ],
     [
      "generate_tool",
-     3.009731
+     3.013409
     ],
     [
      "ext_discover",
-     2.762658
+     2.766398
     ],
     [
      "sqlite_query",
-     2.547447
+     2.552432
     ]
    ]
   },
@@ -230,52 +230,52 @@
    "text": "当前时间",
    "gold": "check_time",
    "split": "test",
-   "raw_bm25_top1": 4.984279,
-   "raw_bm25_second": 4.603595,
+   "raw_bm25_top1": 4.987074,
+   "raw_bm25_second": 4.606859,
    "raw_bm25_top5": [
     [
      "get_file_info",
-     4.984279
+     4.987074
     ],
     [
      "get_pdf_info",
-     4.603595
+     4.606859
     ],
     [
      "get_persona_info",
-     3.120299
+     3.121145
     ],
     [
      "list_processes",
-     2.814578
+     2.815955
     ],
     [
      "ext_list",
-     2.563418
+     2.565133
     ]
    ],
    "top1_tool": "get_file_info",
-   "raw_bm25_top1_uni_log": 5.750628,
+   "raw_bm25_top1_uni_log": 5.752344,
    "raw_bm25_top5_uni_log": [
     [
      "get_persona_info",
-     5.750628
+     5.752344
     ],
     [
      "get_file_info",
-     5.457231
+     5.460806
     ],
     [
      "list_processes",
-     5.256897
+     5.259606
     ],
     [
      "get_task_result",
-     5.01067
+     5.016214
     ],
     [
-     "get_pdf_info",
-     4.957385
+     "subagent_control",
+     5.000154
     ]
    ]
   },
@@ -289,27 +289,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 3.467822,
+   "raw_bm25_top1_uni_log": 3.472336,
    "raw_bm25_top5_uni_log": [
     [
      "data_convert",
-     3.467822
+     3.472336
     ],
     [
      "json_query",
-     3.357323
+     3.361128
     ],
     [
      "run_lint",
-     3.301505
+     3.306699
     ],
     [
      "session_trace",
-     3.196153
+     3.200695
     ],
     [
      "goal",
-     1.904639
+     1.908195
     ]
    ]
   },
@@ -319,52 +319,52 @@
    "text": "什么时间",
    "gold": "check_time",
    "split": "test",
-   "raw_bm25_top1": 4.984279,
-   "raw_bm25_second": 4.603595,
+   "raw_bm25_top1": 4.987074,
+   "raw_bm25_second": 4.606859,
    "raw_bm25_top5": [
     [
      "get_file_info",
-     4.984279
+     4.987074
     ],
     [
      "get_pdf_info",
-     4.603595
+     4.606859
     ],
     [
      "ext_discover",
-     3.119161
+     3.122884
     ],
     [
      "session_trace",
-     2.977005
+     2.980736
     ],
     [
      "session_search",
-     2.88922
+     2.892948
     ]
    ],
    "top1_tool": "get_file_info",
-   "raw_bm25_top1_uni_log": 7.585373,
+   "raw_bm25_top1_uni_log": 7.595135,
    "raw_bm25_top5_uni_log": [
     [
      "ext_discover",
-     7.585373
+     7.595135
     ],
     [
      "session_trace",
-     5.937821
+     5.946261
     ],
     [
      "session_search",
-     5.750128
+     5.758556
     ],
     [
      "get_file_info",
-     5.457231
+     5.460806
     ],
     [
      "get_pdf_info",
-     4.957385
+     4.961619
     ]
    ]
   },
@@ -378,27 +378,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 3.357323,
+   "raw_bm25_top1_uni_log": 3.361128,
    "raw_bm25_top5_uni_log": [
     [
      "json_query",
-     3.357323
+     3.361128
     ],
     [
      "goal",
-     1.904639
+     1.908195
     ],
     [
      "schedule_create",
-     1.904639
+     1.908195
     ],
     [
      "todo_write",
-     1.622393
+     1.625654
     ],
     [
      "notify",
-     1.557303
+     1.560485
     ]
    ]
   },
@@ -412,23 +412,23 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 4.810154,
+   "raw_bm25_top1_uni_log": 4.815542,
    "raw_bm25_top5_uni_log": [
     [
      "get_weather",
-     4.810154
+     4.815542
     ],
     [
      "ui_guard_check",
-     4.340631
+     4.345743
     ],
     [
      "grep",
-     3.349206
+     3.35374
     ],
     [
      "sqlite_query",
-     1.980681
+     1.984557
     ]
    ]
   },
@@ -442,27 +442,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 7.137882,
+   "raw_bm25_top1_uni_log": 7.146855,
    "raw_bm25_top5_uni_log": [
     [
      "schedule_task",
-     7.137882
+     7.146855
     ],
     [
      "search_memory",
-     5.545127
+     5.54912
     ],
     [
      "get_weather",
-     4.810154
+     4.815542
     ],
     [
      "remember",
-     4.250638
+     4.254705
     ],
     [
      "schedule_create",
-     3.502254
+     3.507496
     ]
    ]
   },
@@ -476,23 +476,23 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 5.084427,
+   "raw_bm25_top1_uni_log": 5.088978,
    "raw_bm25_top5_uni_log": [
     [
      "schedule_task",
-     5.084427
+     5.088978
     ],
     [
      "get_weather",
-     4.810154
+     4.815542
     ],
     [
      "weekly_report",
-     3.911071
+     3.915398
     ],
     [
      "schedule_create",
-     3.502254
+     3.507496
     ]
    ]
   },
@@ -506,23 +506,23 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 4.810154,
+   "raw_bm25_top1_uni_log": 4.815542,
    "raw_bm25_top5_uni_log": [
     [
      "get_weather",
-     4.810154
+     4.815542
     ],
     [
      "remember",
-     4.250638
+     4.254705
     ],
     [
      "schedule_task",
-     3.568941
+     3.573427
     ],
     [
      "goal",
-     2.183892
+     2.187971
     ]
    ]
   },
@@ -532,48 +532,48 @@
    "text": "什么日子",
    "gold": "check_date",
    "split": "test",
-   "raw_bm25_top1": 3.119161,
-   "raw_bm25_second": 2.977005,
+   "raw_bm25_top1": 3.122884,
+   "raw_bm25_second": 2.980736,
    "raw_bm25_top5": [
     [
      "ext_discover",
-     3.119161
+     3.122884
     ],
     [
      "session_trace",
-     2.977005
+     2.980736
     ],
     [
      "session_search",
-     2.88922
+     2.892948
     ],
     [
      "todo_write",
-     1.706613
+     1.709661
     ]
    ],
    "top1_tool": "ext_discover",
-   "raw_bm25_top1_uni_log": 6.222164,
+   "raw_bm25_top1_uni_log": 6.230588,
    "raw_bm25_top5_uni_log": [
     [
      "ext_discover",
-     6.222164
+     6.230588
     ],
     [
      "session_trace",
-     5.937821
+     5.946261
     ],
     [
      "session_search",
-     5.750128
+     5.758556
     ],
     [
      "search_memory",
-     5.545127
+     5.54912
     ],
     [
      "schedule_create",
-     4.951175
+     4.959123
     ]
    ]
   },
@@ -587,15 +587,15 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "generate_tool",
-     4.523363
+     4.52889
     ]
    ]
   },
@@ -605,52 +605,52 @@
    "text": "状态",
    "gold": "check_health",
    "split": "test",
-   "raw_bm25_top1": 3.665616,
-   "raw_bm25_second": 3.616513,
+   "raw_bm25_top1": 3.66661,
+   "raw_bm25_second": 3.617602,
    "raw_bm25_top5": [
     [
      "get_status",
-     3.665616
+     3.66661
     ],
     [
      "get_sensor_summary",
-     3.616513
+     3.617602
     ],
     [
      "get_task_status",
-     3.26646
+     3.268139
     ],
     [
      "get_task_result",
-     2.4848
+     2.487258
     ],
     [
      "software_probe",
-     2.462139
+     2.464609
     ]
    ],
    "top1_tool": "get_status",
-   "raw_bm25_top1_uni_log": 6.808449,
+   "raw_bm25_top1_uni_log": 6.810481,
    "raw_bm25_top5_uni_log": [
     [
      "get_status",
-     6.808449
+     6.810481
     ],
     [
      "get_sensor_summary",
-     6.729445
+     6.73165
     ],
     [
      "get_task_status",
-     6.157811
+     6.161135
     ],
     [
      "get_task_result",
-     4.632849
+     4.637975
     ],
     [
      "software_probe",
-     4.632849
+     4.637975
     ]
    ]
   },
@@ -664,27 +664,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 2.423664,
+   "raw_bm25_top1_uni_log": 2.424913,
    "raw_bm25_top5_uni_log": [
     [
      "list_processes",
-     2.423664
+     2.424913
     ],
     [
      "team_task_create",
-     2.251791
+     2.25398
     ],
     [
      "cancel_task",
-     2.232029
-    ],
-    [
-     "subagent_control",
-     2.08472
+     2.233587
     ],
     [
      "run_program",
-     2.068478
+     2.070244
+    ],
+    [
+     "workspace_init",
+     1.997216
     ]
    ]
   },
@@ -698,27 +698,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 5.589318,
+   "raw_bm25_top1_uni_log": 5.594481,
    "raw_bm25_top5_uni_log": [
     [
      "workspace_init",
-     5.589318
+     5.594481
     ],
     [
      "subagent_control",
-     5.5117
+     5.492274
     ],
     [
      "skill_node_run",
-     5.279768
+     5.286583
     ],
     [
      "working_directory",
-     5.059416
+     5.065282
     ],
     [
      "submit_task",
-     4.859408
+     4.865106
     ]
    ]
   },
@@ -758,15 +758,15 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "generate_tool",
-     4.523363
+     4.52889
     ]
    ]
   },
@@ -780,27 +780,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "session_search",
-     2.497083
+     2.499793
     ],
     [
      "xlsx_read",
-     2.064313
+     2.066707
     ],
     [
      "docx_read",
-     2.032839
+     2.035248
     ],
     [
      "pptx_read",
-     2.002311
+     2.004734
     ]
    ]
   },
@@ -814,27 +814,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "web_download",
-     4.158442
+     4.16004
     ],
     [
      "skill_script_run",
-     2.642002
+     2.645932
     ],
     [
      "session_search",
-     2.318171
+     2.321569
     ],
     [
      "apply_patch",
-     2.14212
+     2.145482
     ]
    ]
   },
@@ -848,27 +848,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "session_search",
-     2.497083
+     2.499793
     ],
     [
      "xlsx_read",
-     2.064313
+     2.066707
     ],
     [
      "docx_read",
-     2.032839
+     2.035248
     ],
     [
      "pptx_read",
-     2.002311
+     2.004734
     ]
    ]
   },
@@ -882,27 +882,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "get_file_info",
-     3.872019
+     3.874555
     ],
     [
      "get_pdf_info",
-     3.517368
+     3.520372
     ],
     [
      "diff_files",
-     3.019542
+     3.022965
     ],
     [
      "compress",
-     2.995985
+     2.99942
     ]
    ]
   },
@@ -916,23 +916,23 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 4.887098,
+   "raw_bm25_top1_uni_log": 4.890406,
    "raw_bm25_top5_uni_log": [
     [
      "ext_uninstall",
-     4.887098
+     4.890406
     ],
     [
      "todo_write",
-     3.897609
+     3.905444
     ],
     [
      "data_format_detect",
-     3.246097
+     3.251042
     ],
     [
      "software_install",
-     2.94612
+     2.950632
     ]
    ]
   },
@@ -985,27 +985,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.348927,
+   "raw_bm25_top1_uni_log": 6.359416,
    "raw_bm25_top5_uni_log": [
     [
      "todo_write",
-     6.348927
+     6.359416
     ],
     [
      "session_search",
-     5.251656
+     5.258237
     ],
     [
      "web_download",
-     4.158442
+     4.16004
     ],
     [
      "skill_script_run",
-     4.051986
+     4.058536
     ],
     [
      "trigger_distillation",
-     3.593415
+     3.594695
     ]
    ]
   },
@@ -1019,27 +1019,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 4.810154,
+   "raw_bm25_top1_uni_log": 4.815542,
    "raw_bm25_top5_uni_log": [
     [
      "get_weather",
-     4.810154
+     4.815542
     ],
     [
      "data_format_detect",
-     3.246097
+     3.251042
     ],
     [
      "read_pdf_tables",
-     3.150616
+     3.154229
     ],
     [
      "browser_navigate",
-     2.901606
+     2.905319
     ],
     [
      "delegate",
-     2.734917
+     2.739386
     ]
    ]
   },
@@ -1066,19 +1066,19 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 5.681026,
+   "raw_bm25_top1_uni_log": 5.682888,
    "raw_bm25_top5_uni_log": [
     [
      "get_sensor_summary",
-     5.681026
+     5.682888
     ],
     [
      "look_at_screen",
-     5.137784
+     5.142278
     ],
     [
      "kb_capture",
-     5.09035
+     5.09334
     ]
    ]
   },
@@ -1092,27 +1092,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 3.188902,
+   "raw_bm25_top1_uni_log": 3.189947,
    "raw_bm25_top5_uni_log": [
     [
      "web_batch",
-     3.188902
+     3.189947
     ],
     [
      "merge_pdf",
-     2.406886
+     2.40915
     ],
     [
      "browser_screenshot",
-     2.345265
+     2.347584
     ],
     [
      "split_pdf",
-     2.26785
+     2.27023
     ],
     [
      "get_clipboard",
-     2.11106
+     2.113535
     ]
    ]
   },
@@ -1165,11 +1165,11 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 7.762607,
+   "raw_bm25_top1_uni_log": 7.765374,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     7.762607
+     7.765374
     ]
    ]
   },
@@ -1179,44 +1179,44 @@
    "text": "可以",
    "gold": "confirmation",
    "split": "test",
-   "raw_bm25_top1": 3.813106,
-   "raw_bm25_second": 3.556008,
+   "raw_bm25_top1": 3.816982,
+   "raw_bm25_second": 3.559979,
    "raw_bm25_top5": [
     [
      "read_file",
-     3.813106
+     3.816982
     ],
     [
      "generate_tool",
-     3.556008
+     3.559979
     ],
     [
      "ext_discover",
-     3.357903
+     3.361911
     ]
    ],
    "top1_tool": "read_file",
-   "raw_bm25_top1_uni_log": 4.526674,
+   "raw_bm25_top1_uni_log": 4.531523,
    "raw_bm25_top5_uni_log": [
     [
      "generate_tool",
-     4.526674
+     4.531523
     ],
     [
      "read_file",
-     4.251557
+     4.256261
     ],
     [
      "ext_discover",
-     4.198136
+     4.203151
     ],
     [
      "load_workspace_dependencies",
-     3.385981
+     3.390915
     ],
     [
      "skill_node_run",
-     2.658644
+     2.663302
     ]
    ]
   },
@@ -1230,27 +1230,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 4.528462,
+   "raw_bm25_top1_uni_log": 4.530326,
    "raw_bm25_top5_uni_log": [
     [
      "stop_process",
-     4.528462
+     4.530326
     ],
     [
      "list_processes",
-     4.334062
+     4.336296
     ],
     [
      "run_program",
-     3.698909
+     3.702068
     ],
     [
      "read_pdf_tables",
-     3.150616
+     3.154229
     ],
     [
      "browser_navigate",
-     2.901606
+     2.905319
     ]
    ]
   },
@@ -1264,19 +1264,19 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 3.467822,
+   "raw_bm25_top1_uni_log": 3.472336,
    "raw_bm25_top5_uni_log": [
     [
      "data_convert",
-     3.467822
+     3.472336
     ],
     [
      "run_lint",
-     3.301505
+     3.306699
     ],
     [
      "session_trace",
-     3.196153
+     3.200695
     ]
    ]
   },
@@ -1286,36 +1286,36 @@
    "text": "知道了",
    "gold": "confirmation",
    "split": "calib",
-   "raw_bm25_top1": 2.248266,
+   "raw_bm25_top1": 2.252303,
    "raw_bm25_second": null,
    "raw_bm25_top5": [
     [
      "notify",
-     2.248266
+     2.252303
     ]
    ],
    "top1_tool": "notify",
-   "raw_bm25_top1_uni_log": 7.702084,
+   "raw_bm25_top1_uni_log": 7.710896,
    "raw_bm25_top5_uni_log": [
     [
      "notify",
-     7.702084
+     7.710896
     ],
     [
      "kb_search",
-     5.747429
+     5.749286
     ],
     [
      "kb_lint",
-     4.439448
+     4.442056
     ],
     [
      "ext_configure",
-     3.506537
+     3.508911
     ],
     [
      "ext_uninstall",
-     3.506537
+     3.508911
     ]
    ]
   },
@@ -1329,27 +1329,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 4.158733,
+   "raw_bm25_top1_uni_log": 4.16076,
    "raw_bm25_top5_uni_log": [
     [
      "remember",
-     4.158733
+     4.16076
     ],
     [
      "kb_capture",
-     3.812548
+     3.814787
     ],
     [
      "get_preferences",
-     3.593415
+     3.594695
     ],
     [
      "web_download",
-     3.552663
+     3.554029
     ],
     [
      "session_send_message",
-     3.035709
+     3.039617
     ]
    ]
   },
@@ -1359,48 +1359,48 @@
    "text": "没问题",
    "gold": "confirmation",
    "split": "calib",
-   "raw_bm25_top1": 3.169612,
-   "raw_bm25_second": 2.999791,
+   "raw_bm25_top1": 3.173328,
+   "raw_bm25_second": 3.003522,
    "raw_bm25_top5": [
     [
      "ui_guard_fix",
-     3.169612
+     3.173328
     ],
     [
      "humanize_zh",
-     2.999791
+     3.003522
     ],
     [
      "collab_write",
-     2.88922
+     2.892948
     ],
     [
      "run_lint",
-     1.851753
+     1.854948
     ]
    ],
    "top1_tool": "ui_guard_fix",
-   "raw_bm25_top1_uni_log": 6.107885,
+   "raw_bm25_top1_uni_log": 6.115018,
    "raw_bm25_top5_uni_log": [
     [
      "ui_guard_fix",
-     6.107885
+     6.115018
     ],
     [
      "humanize_zh",
-     4.940227
+     4.947202
     ],
     [
      "collab_write",
-     4.69349
+     4.70045
     ],
     [
      "kb_discuss",
-     4.22006
+     4.223007
     ],
     [
      "generate_tool",
-     3.389316
+     3.393458
     ]
    ]
   },
@@ -1410,40 +1410,40 @@
    "text": "这是一段未知的话xyz123",
    "gold": null,
    "split": "test",
-   "raw_bm25_top1": 3.641198,
-   "raw_bm25_second": 3.029589,
+   "raw_bm25_top1": 3.646141,
+   "raw_bm25_second": 3.034284,
    "raw_bm25_top5": [
     [
      "data_format_detect",
-     3.641198
+     3.646141
     ],
     [
      "run_orchestration_script",
-     3.029589
+     3.034284
     ]
    ],
    "top1_tool": "data_format_detect",
-   "raw_bm25_top1_uni_log": 7.482212,
+   "raw_bm25_top1_uni_log": 7.492712,
    "raw_bm25_top5_uni_log": [
     [
      "data_format_detect",
-     7.482212
+     7.492712
     ],
     [
      "schedule_edit",
-     7.44
+     7.449249
     ],
     [
      "todo_write",
-     7.359423
+     7.368633
     ],
     [
      "session_send_message",
-     7.090406
+     7.095519
     ],
     [
      "notify",
-     6.530179
+     6.538848
     ]
    ]
   },
@@ -1457,27 +1457,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 4.523363,
+   "raw_bm25_top1_uni_log": 4.52889,
    "raw_bm25_top5_uni_log": [
     [
      "generate_tool",
-     4.523363
+     4.52889
     ],
     [
      "run_program",
-     3.146998
+     3.148781
     ],
     [
      "merge_pdf",
-     3.054211
+     3.056144
     ],
     [
      "list_mcp_connections",
-     2.732004
+     2.734366
     ],
     [
      "working_directory",
-     2.507181
+     2.509754
     ]
    ]
   },
@@ -1487,48 +1487,48 @@
    "text": "你叫什么名字",
    "gold": "identity",
    "split": "calib",
-   "raw_bm25_top1": 3.119161,
-   "raw_bm25_second": 2.977005,
+   "raw_bm25_top1": 3.122884,
+   "raw_bm25_second": 2.980736,
    "raw_bm25_top5": [
     [
      "ext_discover",
-     3.119161
+     3.122884
     ],
     [
      "session_trace",
-     2.977005
+     2.980736
     ],
     [
      "session_search",
-     2.88922
+     2.892948
     ],
     [
      "todo_write",
-     1.706613
+     1.709661
     ]
    ],
    "top1_tool": "ext_discover",
-   "raw_bm25_top1_uni_log": 9.233439,
+   "raw_bm25_top1_uni_log": 9.246562,
    "raw_bm25_top5_uni_log": [
     [
      "session_trace",
-     9.233439
+     9.246562
     ],
     [
      "ext_discover",
-     7.851357
+     7.861987
     ],
     [
      "session_search",
-     5.750128
+     5.758556
     ],
     [
      "generate_tool",
-     4.523363
+     4.52889
     ],
     [
      "data_format_detect",
-     3.773728
+     3.77865
     ]
    ]
   },
@@ -1542,27 +1542,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 3.476041,
+   "raw_bm25_top1_uni_log": 3.479424,
    "raw_bm25_top5_uni_log": [
     [
      "scan_mcp",
-     3.476041
+     3.479424
     ],
     [
      "json_query",
-     3.357323
+     3.361128
     ],
     [
      "generate_tool",
-     3.009731
+     3.013409
     ],
     [
      "ext_discover",
-     2.762658
+     2.766398
     ],
     [
      "sqlite_query",
-     2.547447
+     2.552432
     ]
    ]
   },
@@ -1576,27 +1576,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 3.467822,
+   "raw_bm25_top1_uni_log": 3.472336,
    "raw_bm25_top5_uni_log": [
     [
      "data_convert",
-     3.467822
+     3.472336
     ],
     [
      "json_query",
-     3.357323
+     3.361128
     ],
     [
      "run_lint",
-     3.301505
+     3.306699
     ],
     [
      "session_trace",
-     3.196153
+     3.200695
     ],
     [
      "goal",
-     1.904639
+     1.908195
     ]
    ]
   },
@@ -1606,52 +1606,52 @@
    "text": "当前时间",
    "gold": "time_query",
    "split": "test",
-   "raw_bm25_top1": 4.984279,
-   "raw_bm25_second": 4.603595,
+   "raw_bm25_top1": 4.987074,
+   "raw_bm25_second": 4.606859,
    "raw_bm25_top5": [
     [
      "get_file_info",
-     4.984279
+     4.987074
     ],
     [
      "get_pdf_info",
-     4.603595
+     4.606859
     ],
     [
      "get_persona_info",
-     3.120299
+     3.121145
     ],
     [
      "list_processes",
-     2.814578
+     2.815955
     ],
     [
      "ext_list",
-     2.563418
+     2.565133
     ]
    ],
    "top1_tool": "get_file_info",
-   "raw_bm25_top1_uni_log": 5.750628,
+   "raw_bm25_top1_uni_log": 5.752344,
    "raw_bm25_top5_uni_log": [
     [
      "get_persona_info",
-     5.750628
+     5.752344
     ],
     [
      "get_file_info",
-     5.457231
+     5.460806
     ],
     [
      "list_processes",
-     5.256897
+     5.259606
     ],
     [
      "get_task_result",
-     5.01067
+     5.016214
     ],
     [
-     "get_pdf_info",
-     4.957385
+     "subagent_control",
+     5.000154
     ]
    ]
   },
@@ -1665,15 +1665,15 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "generate_tool",
-     4.523363
+     4.52889
     ]
    ]
   },
@@ -1687,27 +1687,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "session_search",
-     2.497083
+     2.499793
     ],
     [
      "xlsx_read",
-     2.064313
+     2.066707
     ],
     [
      "docx_read",
-     2.032839
+     2.035248
     ],
     [
      "pptx_read",
-     2.002311
+     2.004734
     ]
    ]
   },
@@ -1717,48 +1717,48 @@
    "text": "你能做什么",
    "gold": "capability",
    "split": "calib",
-   "raw_bm25_top1": 3.984249,
-   "raw_bm25_second": 3.119161,
+   "raw_bm25_top1": 3.991366,
+   "raw_bm25_second": 3.122884,
    "raw_bm25_top5": [
     [
      "todo_write",
-     3.984249
+     3.991366
     ],
     [
      "ext_discover",
-     3.119161
+     3.122884
     ],
     [
      "session_trace",
-     2.977005
+     2.980736
     ],
     [
      "session_search",
-     2.88922
+     2.892948
     ]
    ],
    "top1_tool": "todo_write",
-   "raw_bm25_top1_uni_log": 8.3032,
+   "raw_bm25_top1_uni_log": 8.31537,
    "raw_bm25_top5_uni_log": [
     [
      "session_search",
-     8.3032
+     8.31537
     ],
     [
      "ext_discover",
-     8.102157
+     8.113126
     ],
     [
      "generate_tool",
-     6.571489
+     6.579519
     ],
     [
      "session_trace",
-     5.937821
+     5.946261
     ],
     [
      "look_at_screen",
-     5.020441
+     5.026636
     ]
    ]
   },
@@ -1768,48 +1768,48 @@
    "text": "你有什么功能",
    "gold": "capability",
    "split": "test",
-   "raw_bm25_top1": 7.281975,
-   "raw_bm25_second": 2.977005,
+   "raw_bm25_top1": 7.290668,
+   "raw_bm25_second": 2.980736,
    "raw_bm25_top5": [
     [
      "ext_discover",
-     7.281975
+     7.290668
     ],
     [
      "session_trace",
-     2.977005
+     2.980736
     ],
     [
      "session_search",
-     2.88922
+     2.892948
     ],
     [
      "todo_write",
-     1.706613
+     1.709661
     ]
    ],
    "top1_tool": "ext_discover",
-   "raw_bm25_top1_uni_log": 9.873745,
+   "raw_bm25_top1_uni_log": 9.887112,
    "raw_bm25_top5_uni_log": [
     [
      "ext_discover",
-     9.873745
+     9.887112
     ],
     [
      "generate_tool",
-     8.501516
+     8.511904
     ],
     [
      "session_trace",
-     5.937821
+     5.946261
     ],
     [
      "ext_list",
-     5.840559
+     5.84429
     ],
     [
      "session_search",
-     5.750128
+     5.758556
     ]
    ]
   },
@@ -1819,24 +1819,24 @@
    "text": "今天天气怎么样",
    "gold": "weather",
    "split": "test",
-   "raw_bm25_top1": 4.904426,
+   "raw_bm25_top1": 4.909138,
    "raw_bm25_second": null,
    "raw_bm25_top5": [
     [
      "get_weather",
-     4.904426
+     4.909138
     ]
    ],
    "top1_tool": "get_weather",
-   "raw_bm25_top1_uni_log": 14.430463,
+   "raw_bm25_top1_uni_log": 14.446626,
    "raw_bm25_top5_uni_log": [
     [
      "get_weather",
-     14.430463
+     14.446626
     ],
     [
      "browser_close",
-     5.362663
+     5.367617
     ]
    ]
   },
@@ -1846,36 +1846,36 @@
    "text": "你怎么还不回答",
    "gold": "dissatisfaction",
    "split": "test",
-   "raw_bm25_top1": 1.651854,
+   "raw_bm25_top1": 1.65513,
    "raw_bm25_second": null,
    "raw_bm25_top5": [
     [
      "fan_out",
-     1.651854
+     1.65513
     ]
    ],
    "top1_tool": "fan_out",
-   "raw_bm25_top1_uni_log": 5.871746,
+   "raw_bm25_top1_uni_log": 5.87892,
    "raw_bm25_top5_uni_log": [
     [
      "generate_tool",
-     5.871746
+     5.87892
     ],
     [
      "session_search",
-     5.51695
+     5.490519
     ],
     [
      "session_trace",
-     4.150042
+     4.155941
     ],
     [
      "ext_discover",
-     4.029962
+     4.014791
     ],
     [
      "mcp_resource",
-     3.319089
+     3.295717
     ]
    ]
   },
@@ -1889,27 +1889,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 2.82012,
+   "raw_bm25_top1_uni_log": 2.822819,
    "raw_bm25_top5_uni_log": [
     [
      "remember",
-     2.82012
+     2.822819
     ],
     [
      "shell_execute",
-     2.781195
+     2.784628
     ],
     [
      "ext_install",
-     2.636963
+     2.639807
     ],
     [
      "get_task_result",
-     2.594832
+     2.597703
     ],
     [
      "submit_task",
-     2.495168
+     2.498093
     ]
    ]
   },
@@ -1923,27 +1923,27 @@
    "raw_bm25_second": null,
    "raw_bm25_top5": [],
    "top1_tool": null,
-   "raw_bm25_top1_uni_log": 6.962019,
+   "raw_bm25_top1_uni_log": 6.9645,
    "raw_bm25_top5_uni_log": [
     [
      "get_preferences",
-     6.962019
+     6.9645
     ],
     [
      "cancel_task",
-     4.494765
+     4.497902
     ],
     [
      "get_weather",
-     3.604207
+     3.608244
     ],
     [
      "run_orchestration_script",
-     3.517453
+     3.522337
     ],
     [
      "delegate",
-     2.346725
+     2.35111
     ]
    ]
   },
@@ -1953,40 +1953,40 @@
    "text": "帮我把这份PDF转成Word然后压缩发邮件",
    "gold": "unknown",
    "split": "calib",
-   "raw_bm25_top1": 6.212242,
-   "raw_bm25_second": 5.212432,
+   "raw_bm25_top1": 6.217313,
+   "raw_bm25_second": 5.215811,
    "raw_bm25_top5": [
     [
      "data_convert",
-     6.212242
+     6.217313
     ],
     [
      "ext_send_channel",
-     5.212432
+     5.215811
     ],
     [
      "docx_read",
-     4.770243
+     4.775027
     ],
     [
      "notify",
-     1.986179
+     1.989746
     ]
    ],
    "top1_tool": "data_convert",
-   "raw_bm25_top1_uni_log": 11.427558,
+   "raw_bm25_top1_uni_log": 11.439861,
    "raw_bm25_top5_uni_log": [
     [
      "compress",
-     11.427558
+     11.439861
     ],
     [
      "get_clipboard",
-     10.86303
+     10.875768
     ],
     [
      "notify",
-     7.575939
+     7.589295
     ]
    ]
   },
@@ -2026,52 +2026,52 @@
     "system"
    ],
    "split": "test",
-   "raw_bm25_top1": 4.904426,
-   "raw_bm25_second": 4.433312,
+   "raw_bm25_top1": 4.909138,
+   "raw_bm25_second": 4.434647,
    "raw_bm25_top5": [
     [
      "get_weather",
-     4.904426
+     4.909138
     ],
     [
      "search_lifetrace",
-     4.433312
+     4.434647
     ],
     [
      "search_files",
-     3.572018
+     3.574619
     ],
     [
      "web_search",
-     3.556784
+     3.560542
     ],
     [
      "remember",
-     3.3211
+     3.323932
     ]
    ],
    "top1_tool": "get_weather",
-   "raw_bm25_top1_uni_log": 9.620309,
+   "raw_bm25_top1_uni_log": 9.631084,
    "raw_bm25_top5_uni_log": [
     [
      "get_weather",
-     9.620309
+     9.631084
     ],
     [
      "search_lifetrace",
-     7.998412
+     8.001263
     ],
     [
      "search_memory",
-     7.220223
+     7.225769
     ],
     [
      "web_search",
-     6.938472
+     6.946044
     ],
     [
      "search_files",
-     6.567143
+     6.572385
     ]
    ]
   },
@@ -2084,52 +2084,52 @@
     "file"
    ],
    "split": "test",
-   "raw_bm25_top1": 7.857302,
-   "raw_bm25_second": 4.800818,
+   "raw_bm25_top1": 7.861708,
+   "raw_bm25_second": 4.804314,
    "raw_bm25_top5": [
     [
      "get_file_info",
-     7.857302
+     7.861708
     ],
     [
      "read_pdf",
-     4.800818
+     4.804314
     ],
     [
      "read_file",
-     4.01985
+     4.023936
     ],
     [
      "collab_write",
-     3.279005
+     3.283235
     ],
     [
      "team_task_get",
-     3.037946
+     3.040536
     ]
    ],
    "top1_tool": "get_file_info",
-   "raw_bm25_top1_uni_log": 6.322809,
+   "raw_bm25_top1_uni_log": 6.327469,
    "raw_bm25_top5_uni_log": [
     [
      "read_pdf",
-     6.322809
+     6.327469
     ],
     [
      "get_clipboard",
-     5.916259
+     5.921933
     ],
     [
      "read_file",
-     5.429109
+     5.434685
     ],
     [
      "mcp_resource",
-     5.197515
+     5.202696
     ],
     [
      "collab_write",
-     4.63432
+     4.640413
     ]
    ]
   },
@@ -2143,52 +2143,52 @@
     "system"
    ],
    "split": "test",
-   "raw_bm25_top1": 8.314503,
-   "raw_bm25_second": 6.066375,
+   "raw_bm25_top1": 8.32523,
+   "raw_bm25_second": 6.072915,
    "raw_bm25_top5": [
     [
      "load_workspace_dependencies",
-     8.314503
+     8.32523
     ],
     [
      "shell_execute",
-     6.066375
+     6.072915
     ],
     [
      "software_install",
-     5.036389
+     5.042387
     ],
     [
      "list_scheduled_tasks",
-     3.807231
+     3.810283
     ],
     [
      "get_task_status",
-     2.865502
+     2.866974
     ]
    ],
    "top1_tool": "load_workspace_dependencies",
-   "raw_bm25_top1_uni_log": 9.937921,
+   "raw_bm25_top1_uni_log": 9.950188,
    "raw_bm25_top5_uni_log": [
     [
      "shell_execute",
-     9.937921
+     9.950188
     ],
     [
      "software_install",
-     8.395794
+     8.407028
     ],
     [
      "load_workspace_dependencies",
-     7.976262
+     7.987189
     ],
     [
      "list_scheduled_tasks",
-     6.2762
+     6.281673
     ],
     [
      "subagent_control",
-     6.09704
+     5.708627
     ]
    ]
   },
@@ -2201,52 +2201,52 @@
     "software"
    ],
    "split": "stale",
-   "raw_bm25_top1": 9.679038,
-   "raw_bm25_second": 8.162272,
+   "raw_bm25_top1": 9.691222,
+   "raw_bm25_second": 8.168614,
    "raw_bm25_top5": [
     [
      "software_install",
-     9.679038
+     9.691222
     ],
     [
      "software_probe",
-     8.162272
+     8.168614
     ],
     [
      "ext_install",
-     3.54306
+     3.545325
     ],
     [
      "ext_send_channel",
-     3.045382
+     3.047356
     ],
     [
      "ext_list",
-     3.011413
+     3.013427
     ]
    ],
    "top1_tool": "software_install",
-   "raw_bm25_top1_uni_log": 12.026885,
+   "raw_bm25_top1_uni_log": 12.036664,
    "raw_bm25_top5_uni_log": [
     [
      "software_probe",
-     12.026885
+     12.036664
     ],
     [
      "software_install",
-     9.261918
+     9.273381
     ],
     [
      "ext_install",
-     6.951265
+     6.95676
     ],
     [
      "ext_send_channel",
-     6.397261
+     6.40186
     ],
     [
      "ext_list",
-     6.15626
+     6.161175
     ]
    ]
   },
@@ -2260,52 +2260,52 @@
     "pdf"
    ],
    "split": "test",
-   "raw_bm25_top1": 7.377202,
-   "raw_bm25_second": 7.082825,
+   "raw_bm25_top1": 7.380757,
+   "raw_bm25_second": 7.085931,
    "raw_bm25_top5": [
     [
      "split_pdf",
-     7.377202
+     7.380757
     ],
     [
      "read_pdf",
-     7.082825
+     7.085931
     ],
     [
      "get_pdf_info",
-     7.031686
+     7.034963
     ],
     [
      "merge_pdf",
-     6.65004
+     6.653872
     ],
     [
      "read_pdf_tables",
-     6.277357
+     6.281502
     ]
    ],
    "top1_tool": "split_pdf",
-   "raw_bm25_top1_uni_log": 9.122581,
+   "raw_bm25_top1_uni_log": 9.131477,
    "raw_bm25_top5_uni_log": [
     [
      "compress",
-     9.122581
+     9.131477
     ],
     [
      "split_pdf",
-     8.275534
+     8.279931
     ],
     [
      "read_pdf",
-     8.129771
+     8.133596
     ],
     [
      "submit_task",
-     7.885869
+     7.895115
     ],
     [
      "get_pdf_info",
-     7.755709
+     7.760102
     ]
    ]
   },
@@ -2318,52 +2318,52 @@
     "schedule"
    ],
    "split": "test",
-   "raw_bm25_top1": 14.870591,
-   "raw_bm25_second": 13.183742,
+   "raw_bm25_top1": 14.886843,
+   "raw_bm25_second": 13.19363,
    "raw_bm25_top5": [
     [
      "schedule_task",
-     14.870591
+     14.886843
     ],
     [
      "list_scheduled_tasks",
-     13.183742
+     13.19363
     ],
     [
      "cancel_scheduled_task",
-     12.171956
+     12.175974
     ],
     [
      "pause_scheduled_task",
-     12.171956
+     12.175974
     ],
     [
      "resume_scheduled_task",
-     12.013158
+     12.017464
     ]
    ],
    "top1_tool": "schedule_task",
-   "raw_bm25_top1_uni_log": 13.819686,
+   "raw_bm25_top1_uni_log": 13.829952,
    "raw_bm25_top5_uni_log": [
     [
      "list_scheduled_tasks",
-     13.819686
+     13.829952
     ],
     [
      "schedule_task",
-     11.061588
+     11.074056
     ],
     [
      "cancel_scheduled_task",
-     9.240853
+     9.243671
     ],
     [
      "pause_scheduled_task",
-     9.240853
+     9.243671
     ],
     [
      "resume_scheduled_task",
-     8.517474
+     8.520748
     ]
    ]
   },
@@ -2377,52 +2377,52 @@
     "async"
    ],
    "split": "test",
-   "raw_bm25_top1": 6.050618,
-   "raw_bm25_second": 5.89779,
+   "raw_bm25_top1": 6.056212,
+   "raw_bm25_second": 5.90053,
    "raw_bm25_top5": [
     [
      "submit_task",
-     6.050618
+     6.056212
     ],
     [
      "list_async_tasks",
-     5.89779
+     5.90053
     ],
     [
      "cancel_task",
-     5.365563
+     5.369042
     ],
     [
      "schedule_view",
-     4.298762
+     4.303132
     ],
     [
      "list_processes",
-     3.561352
+     3.563096
     ]
    ],
    "top1_tool": "submit_task",
-   "raw_bm25_top1_uni_log": 11.065962,
+   "raw_bm25_top1_uni_log": 11.077545,
    "raw_bm25_top5_uni_log": [
     [
      "submit_task",
-     11.065962
+     11.077545
     ],
     [
      "list_async_tasks",
-     9.330523
+     9.335785
     ],
     [
      "cancel_task",
-     8.777212
+     8.783339
     ],
     [
      "get_task_result",
-     7.094388
+     7.102237
     ],
     [
      "schedule_view",
-     6.928345
+     6.936289
     ]
    ]
   },
@@ -2435,52 +2435,52 @@
     "extension"
    ],
    "split": "test",
-   "raw_bm25_top1": 16.259256,
-   "raw_bm25_second": 10.759908,
+   "raw_bm25_top1": 16.272205,
+   "raw_bm25_second": 10.767105,
    "raw_bm25_top5": [
     [
      "ext_install",
-     16.259256
+     16.272205
     ],
     [
      "ext_list",
-     10.759908
+     10.767105
     ],
     [
      "ext_uninstall",
-     8.110359
+     8.115091
     ],
     [
      "scan_mcp",
-     5.690062
+     5.695007
     ],
     [
      "ext_discover",
-     5.64042
+     5.646004
     ]
    ],
    "top1_tool": "ext_install",
-   "raw_bm25_top1_uni_log": 18.511492,
+   "raw_bm25_top1_uni_log": 18.526819,
    "raw_bm25_top5_uni_log": [
     [
      "ext_install",
-     18.511492
+     18.526819
     ],
     [
      "ext_list",
-     17.056139
+     17.069756
     ],
     [
      "ext_uninstall",
-     12.749368
+     12.757998
     ],
     [
      "scan_mcp",
-     10.641744
+     10.652098
     ],
     [
      "ext_discover",
-     10.622068
+     10.633853
     ]
    ]
   },
@@ -2493,52 +2493,52 @@
     "file"
    ],
    "split": "calib",
-   "raw_bm25_top1": 12.050817,
-   "raw_bm25_second": 6.71666,
+   "raw_bm25_top1": 12.058533,
+   "raw_bm25_second": 6.723918,
    "raw_bm25_top5": [
     [
      "list_directory",
-     12.050817
+     12.058533
     ],
     [
      "workspace_list",
-     6.71666
+     6.723918
     ],
     [
      "workspace_write",
-     4.498961
+     4.503653
     ],
     [
      "grep",
-     4.001645
+     4.006463
     ],
     [
      "sqlite_query",
-     3.590334
+     3.596528
     ]
    ],
    "top1_tool": "list_directory",
-   "raw_bm25_top1_uni_log": 12.506914,
+   "raw_bm25_top1_uni_log": 12.519955,
    "raw_bm25_top5_uni_log": [
     [
      "workspace_list",
-     12.506914
+     12.519955
     ],
     [
      "workspace_write",
-     10.420419
+     10.431308
     ],
     [
      "list_directory",
-     10.167601
+     10.173681
     ],
     [
      "workspace_delete",
-     8.060113
+     8.06623
     ],
     [
      "working_directory",
-     7.191933
+     7.198043
     ]
    ]
   },
@@ -2548,52 +2548,52 @@
    "text": "extract text from pdf",
    "gold": "read_pdf",
    "split": "test",
-   "raw_bm25_top1": 16.582454,
-   "raw_bm25_second": 11.85112,
+   "raw_bm25_top1": 16.592477,
+   "raw_bm25_second": 11.861078,
    "raw_bm25_top5": [
     [
      "read_pdf",
-     16.582454
+     16.592477
     ],
     [
      "read_pdf_tables",
-     11.85112
+     11.861078
     ],
     [
      "web_extract",
-     9.687587
+     9.698042
     ],
     [
      "split_pdf",
-     5.548775
+     5.551096
     ],
     [
      "docx_read",
-     5.474569
+     5.48006
     ]
    ],
    "top1_tool": "read_pdf",
-   "raw_bm25_top1_uni_log": 16.754622,
+   "raw_bm25_top1_uni_log": 16.765721,
    "raw_bm25_top5_uni_log": [
     [
      "read_pdf",
-     16.754622
+     16.765721
     ],
     [
      "read_pdf_tables",
-     12.039635
+     12.050744
     ],
     [
      "web_extract",
-     9.707797
+     9.719613
     ],
     [
      "split_pdf",
-     5.620889
+     5.623375
     ],
     [
      "get_clipboard",
-     5.350748
+     5.357022
     ]
    ]
   },
@@ -2603,52 +2603,52 @@
    "text": "merge two pdf files",
    "gold": "merge_pdf",
    "split": "test",
-   "raw_bm25_top1": 13.00926,
-   "raw_bm25_second": 8.816948,
+   "raw_bm25_top1": 13.019047,
+   "raw_bm25_second": 8.821316,
    "raw_bm25_top5": [
     [
      "merge_pdf",
-     13.00926
+     13.019047
     ],
     [
      "read_pdf",
-     8.816948
+     8.821316
     ],
     [
      "split_pdf",
-     8.360958
+     8.366021
     ],
     [
      "read_pdf_tables",
-     7.703604
+     7.709237
     ],
     [
      "get_pdf_info",
-     4.993392
+     4.995719
     ]
    ],
    "top1_tool": "merge_pdf",
-   "raw_bm25_top1_uni_log": 13.155091,
+   "raw_bm25_top1_uni_log": 13.165999,
    "raw_bm25_top5_uni_log": [
     [
      "merge_pdf",
-     13.155091
+     13.165999
     ],
     [
      "read_pdf",
-     8.891871
+     8.896693
     ],
     [
      "split_pdf",
-     8.51975
+     8.525278
     ],
     [
      "read_pdf_tables",
-     7.810036
+     7.816295
     ],
     [
      "get_pdf_info",
-     4.907508
+     4.910288
     ]
    ]
   },
@@ -2658,44 +2658,44 @@
    "text": "split pdf into pages",
    "gold": "split_pdf",
    "split": "test",
-   "raw_bm25_top1": 18.619467,
-   "raw_bm25_second": 10.103385,
+   "raw_bm25_top1": 18.634533,
+   "raw_bm25_second": 10.108691,
    "raw_bm25_top5": [
     [
      "split_pdf",
-     18.619467
+     18.634533
     ],
     [
      "read_pdf",
-     10.103385
+     10.108691
     ],
     [
      "merge_pdf",
-     9.35943
+     9.366105
     ],
     [
      "read_pdf_tables",
-     8.761648
+     8.768384
     ]
    ],
    "top1_tool": "split_pdf",
-   "raw_bm25_top1_uni_log": 19.094449,
+   "raw_bm25_top1_uni_log": 19.111076,
    "raw_bm25_top5_uni_log": [
     [
      "split_pdf",
-     19.094449
+     19.111076
     ],
     [
      "read_pdf",
-     10.194418
+     10.20028
     ],
     [
      "merge_pdf",
-     9.458842
+     9.466274
     ],
     [
      "read_pdf_tables",
-     8.88902
+     8.896516
     ]
    ]
   },
@@ -2705,52 +2705,52 @@
    "text": "get weather in beijing",
    "gold": "get_weather",
    "split": "calib",
-   "raw_bm25_top1": 10.979396,
-   "raw_bm25_second": 5.515639,
+   "raw_bm25_top1": 10.989945,
+   "raw_bm25_second": 5.518324,
    "raw_bm25_top5": [
     [
      "get_weather",
-     10.979396
+     10.989945
     ],
     [
      "web_get",
-     5.515639
+     5.518324
     ],
     [
      "get_pdf_info",
-     4.014935
+     4.01778
     ],
     [
      "team_task_get",
-     3.692614
+     3.695763
     ],
     [
      "get_clipboard",
-     3.355853
+     3.359219
     ]
    ],
    "top1_tool": "get_weather",
-   "raw_bm25_top1_uni_log": 10.768352,
+   "raw_bm25_top1_uni_log": 10.780413,
    "raw_bm25_top5_uni_log": [
     [
      "get_weather",
-     10.768352
+     10.780413
     ],
     [
      "web_get",
-     5.545581
+     5.548566
     ],
     [
      "get_pdf_info",
-     3.910837
+     3.914177
     ],
     [
      "team_task_get",
-     3.739577
+     3.743094
     ],
     [
      "get_clipboard",
-     3.279952
+     3.283798
     ]
    ]
   },
@@ -2760,44 +2760,44 @@
    "text": "search the web for news",
    "gold": "web_search",
    "split": "calib",
-   "raw_bm25_top1": 11.42103,
-   "raw_bm25_second": 4.904426,
+   "raw_bm25_top1": 11.436757,
+   "raw_bm25_second": 4.909138,
    "raw_bm25_top5": [
     [
      "web_search",
-     11.42103
+     11.436757
     ],
     [
      "get_weather",
-     4.904426
+     4.909138
     ],
     [
      "web_get",
-     4.031725
+     4.03548
     ],
     [
      "browser_navigate",
-     3.497061
+     3.501046
     ]
    ],
    "top1_tool": "web_search",
-   "raw_bm25_top1_uni_log": 11.604124,
+   "raw_bm25_top1_uni_log": 11.621966,
    "raw_bm25_top5_uni_log": [
     [
      "web_search",
-     11.604124
+     11.621966
     ],
     [
      "get_weather",
-     4.810154
+     4.815542
     ],
     [
      "web_get",
-     4.073791
+     4.078006
     ],
     [
      "browser_navigate",
-     3.517655
+     3.522156
     ]
    ]
   },
@@ -2807,52 +2807,52 @@
    "text": "解析pdf",
    "gold": "read_pdf",
    "split": "calib",
-   "raw_bm25_top1": 5.549477,
-   "raw_bm25_second": 5.548775,
+   "raw_bm25_top1": 5.551467,
+   "raw_bm25_second": 5.551096,
    "raw_bm25_top5": [
     [
      "read_pdf",
-     5.549477
+     5.551467
     ],
     [
      "split_pdf",
-     5.548775
+     5.551096
     ],
     [
      "read_pdf_tables",
-     5.01624
+     5.01907
     ],
     [
      "get_pdf_info",
-     4.993392
+     4.995719
     ],
     [
      "merge_pdf",
-     4.722375
+     4.725096
     ]
    ],
    "top1_tool": "read_pdf",
-   "raw_bm25_top1_uni_log": 7.159669,
+   "raw_bm25_top1_uni_log": 7.170933,
    "raw_bm25_top5_uni_log": [
     [
      "run_lint",
-     7.159669
+     7.170933
     ],
     [
      "split_pdf",
-     5.620889
+     5.623375
     ],
     [
      "read_pdf",
-     5.583484
+     5.585664
     ],
     [
      "read_pdf_tables",
-     5.069487
+     5.072603
     ],
     [
      "get_pdf_info",
-     4.907508
+     4.910288
     ]
    ]
   },
@@ -2862,52 +2862,52 @@
    "text": "合并pdf",
    "gold": "merge_pdf",
    "split": "calib",
-   "raw_bm25_top1": 10.992336,
-   "raw_bm25_second": 5.549477,
+   "raw_bm25_top1": 10.998671,
+   "raw_bm25_second": 5.551467,
    "raw_bm25_top5": [
     [
      "merge_pdf",
-     10.992336
+     10.998671
     ],
     [
      "read_pdf",
-     5.549477
+     5.551467
     ],
     [
      "split_pdf",
-     5.548775
+     5.551096
     ],
     [
      "read_pdf_tables",
-     5.01624
+     5.01907
     ],
     [
      "get_pdf_info",
-     4.993392
+     4.995719
     ]
    ],
    "top1_tool": "merge_pdf",
-   "raw_bm25_top1_uni_log": 12.05563,
+   "raw_bm25_top1_uni_log": 12.063261,
    "raw_bm25_top5_uni_log": [
     [
      "merge_pdf",
-     12.05563
+     12.063261
     ],
     [
      "split_pdf",
-     5.620889
+     5.623375
     ],
     [
      "read_pdf",
-     5.583484
+     5.585664
     ],
     [
      "read_pdf_tables",
-     5.069487
+     5.072603
     ],
     [
      "get_pdf_info",
-     4.907508
+     4.910288
     ]
    ]
   },
@@ -2917,52 +2917,52 @@
    "text": "拆分pdf",
    "gold": "split_pdf",
    "split": "calib",
-   "raw_bm25_top1": 12.280714,
-   "raw_bm25_second": 5.549477,
+   "raw_bm25_top1": 12.28758,
+   "raw_bm25_second": 5.551467,
    "raw_bm25_top5": [
     [
      "split_pdf",
-     12.280714
+     12.28758
     ],
     [
      "read_pdf",
-     5.549477
+     5.551467
     ],
     [
      "read_pdf_tables",
-     5.01624
+     5.01907
     ],
     [
      "get_pdf_info",
-     4.993392
+     4.995719
     ],
     [
      "merge_pdf",
-     4.722375
+     4.725096
     ]
    ],
    "top1_tool": "split_pdf",
-   "raw_bm25_top1_uni_log": 17.148745,
+   "raw_bm25_top1_uni_log": 17.158181,
    "raw_bm25_top5_uni_log": [
     [
      "split_pdf",
-     17.148745
+     17.158181
     ],
     [
      "read_pdf",
-     5.583484
+     5.585664
     ],
     [
      "read_pdf_tables",
-     5.069487
+     5.072603
     ],
     [
      "get_pdf_info",
-     4.907508
+     4.910288
     ],
     [
      "merge_pdf",
-     4.762813
+     4.765828
     ]
    ]
   },
@@ -2972,52 +2972,52 @@
    "text": "查询天气",
    "gold": "get_weather",
    "split": "test",
-   "raw_bm25_top1": 13.072134,
-   "raw_bm25_second": 4.210867,
+   "raw_bm25_top1": 13.084693,
+   "raw_bm25_second": 4.213031,
    "raw_bm25_top5": [
     [
      "get_weather",
-     13.072134
+     13.084693
     ],
     [
      "get_task_status",
-     4.210867
+     4.213031
     ],
     [
      "ext_list",
-     3.88208
+     3.884676
     ],
     [
      "software_probe",
-     3.173999
+     3.177182
     ],
     [
      "sqlite_query",
-     2.683391
+     2.687167
     ]
    ],
    "top1_tool": "get_weather",
-   "raw_bm25_top1_uni_log": 14.413819,
+   "raw_bm25_top1_uni_log": 14.429964,
    "raw_bm25_top5_uni_log": [
     [
      "get_weather",
-     14.413819
+     14.429964
     ],
     [
      "get_task_status",
-     6.422254
+     6.425722
     ],
     [
      "ext_list",
-     5.696428
+     5.700975
     ],
     [
      "software_probe",
-     4.831804
+     4.83715
     ],
     [
      "sqlite_query",
-     4.4195
+     4.426069
     ]
    ]
   },
@@ -3027,52 +3027,52 @@
    "text": "搜索网页",
    "gold": "web_search",
    "split": "test",
-   "raw_bm25_top1": 4.433312,
-   "raw_bm25_second": 4.031725,
+   "raw_bm25_top1": 4.434647,
+   "raw_bm25_second": 4.03548,
    "raw_bm25_top5": [
     [
      "search_lifetrace",
-     4.433312
+     4.434647
     ],
     [
      "web_get",
-     4.031725
+     4.03548
     ],
     [
      "search_files",
-     3.572018
+     3.574619
     ],
     [
      "web_search",
-     3.556784
+     3.560542
     ],
     [
      "browser_navigate",
-     3.497061
+     3.501046
     ]
    ],
    "top1_tool": "search_lifetrace",
-   "raw_bm25_top1_uni_log": 8.774323,
+   "raw_bm25_top1_uni_log": 8.785197,
    "raw_bm25_top5_uni_log": [
     [
      "web_search",
-     8.774323
+     8.785197
     ],
     [
      "search_lifetrace",
-     7.998412
+     8.001263
     ],
     [
      "search_memory",
-     7.220223
+     7.225769
     ],
     [
      "web_get",
-     7.038859
+     7.044887
     ],
     [
      "search_files",
-     6.567143
+     6.572385
     ]
    ]
   }

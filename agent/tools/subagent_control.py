@@ -14,16 +14,17 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import agent.tools as _tools
 
 logger = logging.getLogger(__name__)
 
 #: 对模型暴露的动作
-ACTIONS = ("list", "send", "interrupt", "inbox")
+ACTIONS = ("list", "send", "interrupt", "inbox", "wait")
 
 #: 动作分档（list/inbox 只读；send/interrupt 会改变运行中的任务）
-READ_ACTIONS = ("list", "inbox")
+READ_ACTIONS = ("list", "inbox", "wait")
 WRITE_ACTIONS = ("send", "interrupt")
 
 
@@ -119,6 +120,35 @@ def run_inbox(run_id: str = "", limit: int = 10) -> dict:
     return {"ok": True, "action": "inbox", "count": len(rows), "inbox": rows}
 
 
+def run_wait(run_id: str = "", timeout_seconds: float = 30) -> dict:
+    """等待某个运行中的 run 结束（2026-12-25 P2，DSH wait_agent 等价的最小版）
+
+    只轮询进程内 RunHandle.status（0.2s 间隔），不硬杀、不消耗 run；最多等 300s；
+    超时返回 status=running + timed_out=true（调用方决定是否继续等/打断）。"""
+    from agent.subagent.runs import enabled, run_registry
+
+    if not enabled():
+        return _disabled()
+    handle = _find(run_registry, run_id)
+    if handle is None:
+        return {"ok": False, "action": "wait", "code": "run_not_found",
+                "error": "没有这个 run（可能已结束；先 action=list 看正在跑的）"}
+    try:
+        timeout = float(timeout_seconds if timeout_seconds is not None else 30)
+    except (TypeError, ValueError):
+        timeout = 30.0
+    timeout = max(0.0, min(timeout, 300.0))
+    deadline = time.monotonic() + timeout
+    while handle.status == "running" and time.monotonic() < deadline:
+        time.sleep(0.2)
+    timed_out = handle.status == "running"
+    row = handle.to_dict()
+    row.update({"ok": True, "action": "wait", "run_id": handle.run_id,
+                "status": handle.status, "finished": not timed_out,
+                "timed_out": timed_out})
+    return row
+
+
 def run_action(action: str, **kwargs) -> dict:
     """执行一个 subagent_control 动作（纯函数；异常收口为 ok=False）"""
     act = str(action or "").strip().lower()
@@ -134,6 +164,9 @@ def run_action(action: str, **kwargs) -> dict:
         if act == "interrupt":
             return run_interrupt(str(kwargs.get("run_id") or ""),
                                  str(kwargs.get("reason") or ""))
+        if act == "wait":
+            return run_wait(str(kwargs.get("run_id") or ""),
+                            kwargs.get("timeout_seconds", 30))
         return run_inbox(str(kwargs.get("run_id") or ""), limit=kwargs.get("limit") or 10)
     except Exception as exc:  # noqa: BLE001 工具链路绝不外抛
         logger.error("[subagent_control] 动作 %s 异常: %s", act, exc, exc_info=True)
@@ -149,11 +182,11 @@ TOOL_SCHEMA = {
         "action": {
             "type": "string",
             "enum": list(ACTIONS),
-            "description": "list/send/interrupt/inbox",
+            "description": "list/send/interrupt/inbox/wait",
         },
         "run_id": {
             "type": "string",
-            "description": "目标 run（send/interrupt/inbox 必填；可用 delegation_id 兜底）",
+            "description": "目标 run（send/interrupt/inbox/wait 必填；可用 delegation_id 兜底）",
         },
         "message": {
             "type": "string",
@@ -165,6 +198,7 @@ TOOL_SCHEMA = {
             "description": "list 可选：running（默认）| all | done | interrupted | failed",
         },
         "limit": {"type": "integer", "description": "列表/收件箱条数（默认 20/10）"},
+        "timeout_seconds": {"type": "integer", "description": "wait 可选：最多等待秒数（默认 30，上限 300；超时返回 status=running/timed_out=true）"},
     },
     "required": ["action"],
 }
@@ -179,6 +213,7 @@ def register_all(dl=None):
     "查看/控制**正在运行**的子代理（委派执行中）：list 列出正在跑的 run（含子代理名/"
     "轮次/耗时/最后输出）；send 给某个 run 追加一条指令（**不进断当前轮**，下一轮生效）；"
     "interrupt 协作式打断（执行器在每轮之间结束，已产出保留）；inbox 读该 run 的收件箱。"
+    "wait 等待某个 run 结束（带 timeout_seconds 超时，不硬杀，超时返回 running）；"
     "run_id 可用 delegation_id 兜底。只有内部 LLM 执行器响应 send/interrupt，"
     "外部 CLI 通道不支持。进程重启后登记表失效。"
     "Inspect and steer running subagent delegations"

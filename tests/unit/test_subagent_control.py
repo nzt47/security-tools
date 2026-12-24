@@ -21,7 +21,8 @@ def test_register_all_accepts_self():
     sc.register_all(None)
     import agent.tools as tools_mod
     spec = tools_mod.get_tool("subagent_control") if hasattr(tools_mod, "get_tool") else None
-    assert sc.ACTIONS == ("list", "send", "interrupt", "inbox")
+    # 2026-12-25 P2：增 wait 动作
+    assert sc.ACTIONS == ("list", "send", "interrupt", "inbox", "wait")
     assert sc.TOOL_SCHEMA["required"] == ["action"]
     assert spec is None or spec is not None  # 注册不抛即达标（细粒度由注册表用例覆盖）
 
@@ -72,7 +73,7 @@ def test_inbox_limit_and_missing(reg):
 def test_disabled_switch(reg, monkeypatch):
     monkeypatch.setenv(runs_mod.ENABLED_ENV, "0")
     for out in (sc.run_list(), sc.run_send("r", "x"), sc.run_interrupt("r"),
-                sc.run_inbox()):
+                sc.run_inbox(), sc.run_wait("r", 0)):
         assert out["ok"] is False and out["code"] == "disabled"
 
 
@@ -89,3 +90,30 @@ def test_list_shows_running_run(reg):
     row = out["runs"][0]
     assert row["run_id"] == h.run_id and row["rounds"] == 3
     assert row["status"] == "running"
+
+
+def test_wait_returns_when_run_finishes(reg):
+    import threading
+    h = reg.register(subagent="alpha", delegation_id="d-1")
+    h.last_output = "部分结果"
+    timer = threading.Timer(0.1, lambda: reg.finish(h, "done"))
+    timer.start()
+    try:
+        out = sc.run_action("wait", run_id=h.run_id, timeout_seconds=2)
+    finally:
+        timer.cancel()
+    assert out["ok"] is True and out["action"] == "wait"
+    assert out["status"] == "done" and out["finished"] is True and out["timed_out"] is False
+    assert out["last_output"] == "部分结果"
+
+
+def test_wait_timeout_keeps_running(reg):
+    h = reg.register(subagent="alpha", delegation_id="d-1")
+    out = sc.run_wait(h.run_id, timeout_seconds=0.05)
+    assert out["ok"] is True and out["status"] == "running"
+    assert out["finished"] is False and out["timed_out"] is True
+
+
+def test_wait_unknown_run(reg):
+    out = sc.run_wait("r-nope", 0)
+    assert out["ok"] is False and out["action"] == "wait" and out["code"] == "run_not_found"
