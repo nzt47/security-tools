@@ -1423,6 +1423,22 @@ class SkillVectorAdapter:
             # wait=False：不等待被放弃的工作线程，避免把软超时抵消成无界阻塞
             executor.shutdown(wait=False)
 
+    def _currently_enabled(self, skill_id: str, fallback: bool = True) -> bool:
+        """启用状态以**当前**合并索引（主轨权威）为准，不看向量库建库时的 metadata 快照。
+
+        【2026-12-24 双轨启停对齐】向量 metadata 只在建库/内容哈希变化时重建，
+        主轨开关变化不改 content hash ⇒ 旧 enabled 会一直留在向量库里。搜索时按当前
+        索引过滤，技能中心停用后向量路也不会再召回；索引不可用时退回 metadata 快照。
+        """
+        try:
+            idx = self.fs.load_metadata_index()
+            meta = idx.get(skill_id)
+            if isinstance(meta, dict):
+                return bool(meta.get("enabled", True))
+        except Exception:  # noqa: BLE001 索引不可用退回向量 metadata
+            pass
+        return bool(fallback)
+
     def _search_impl(
         self,
         query: str,
@@ -1480,7 +1496,7 @@ class SkillVectorAdapter:
                 continue
 
             # enabled_only 过滤（与 SkillLoader.match 保持一致）
-            if enabled_only and not metadata.get("enabled", True):
+            if enabled_only and not self._currently_enabled(skill_id, bool(metadata.get("enabled", True))):
                 continue
 
             # 提取相似度得分（VectorStore 在 metadata 中放 _score）
@@ -1571,7 +1587,7 @@ class SkillVectorAdapter:
 
             metadata = dict(doc_metas[idx] or {})
             # enabled_only 过滤
-            if enabled_only and not metadata.get("enabled", True):
+            if enabled_only and not self._currently_enabled(skill_id, bool(metadata.get("enabled", True))):
                 continue
 
             similarity = float(sims[idx])
@@ -1648,7 +1664,7 @@ class SkillVectorAdapter:
                 continue
 
             # enabled_only 过滤
-            if enabled_only and not metadata.get("enabled", True):
+            if enabled_only and not self._currently_enabled(skill_id, bool(metadata.get("enabled", True))):
                 continue
 
             # 距离转相似度：cosine distance ∈ [0, 2]，相似度 = 1 - distance/2

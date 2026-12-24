@@ -498,7 +498,11 @@ class TestDisclosures:
         c = {x["key"]: x for x in manifest["skill_entity_constraints"]}
         assert c["entity_versioned_skills_json"]["value"] == "false"
         assert c["entity_versioned_skills_mgmt"]["value"] == "false"
-        assert "digital_life_persona.py" in c["unmigrated_reader"]["value"]
+        # 【2026-12-24】digital_life_persona._build_tool_status_text 的【技能】启停清单
+        #   已改走 SkillRegistry（主轨优先/文件轨补位）；legacy data/skills.json 不再有
+        #   启用状态读者 ⇒ 该披露项应已移除。若重新出现，必须重新登记。
+        assert "unmigrated_reader" not in c, (
+            "仍存在未迁移的 legacy 启用状态读取点——请改走 SkillRegistry 再移除披露")
         assert "email-helper" in c["orphan_skill_ids"]["value"]
 
     def test_技能条目带实体受版本控制列(self, manifest):

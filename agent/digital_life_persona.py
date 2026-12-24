@@ -389,15 +389,23 @@ class DigitalLifePersonaMixin:
 
         try:
             all_skills = {}
-            for sf_path in [
-                os.path.join(os.path.dirname(__file__), '..', 'agent', 'data', 'skills.json'),
-                os.path.join(os.path.dirname(__file__), '..', 'data', 'skills.json'),
-            ]:
-                if os.path.exists(sf_path):
-                    with open(sf_path, 'r', encoding='utf-8') as f:
-                        data = json.load(f)
-                    for s in data.get("skills", []):
-                        all_skills[s["id"]] = {"name": s.get("name", s["id"]), "enabled": s.get("enabled", True)}
+            # 【2026-12-24 双轨启停对齐】技能启停清单改走 SkillRegistry.as_legacy_rows()
+            #   （主轨优先、文件轨补位）。原先直读 legacy data/skills.json：该快照不再随
+            #   技能中心启停更新 ⇒ 模型看到的「【技能】已启用/已禁用」与真实状态相反。
+            try:
+                from agent.skills_mgmt.registry import SkillRegistry
+                try:
+                    from agent.state_manager import get_skills_mgmt_service
+                    _reg = SkillRegistry(service=get_skills_mgmt_service())
+                except Exception:  # noqa: BLE001
+                    _reg = SkillRegistry()
+                for s in (_reg.as_legacy_rows() or []):
+                    sid = str(s.get("id") or "")
+                    if sid:
+                        all_skills[sid] = {"name": s.get("name", sid),
+                                           "enabled": bool(s.get("enabled", True))}
+            except Exception:  # noqa: BLE001 注册表读不到就退回空表（不阻断提示词）
+                pass
             try:
                 from agent.extensions.store import ExtensionStore
                 from agent.extensions.base import ExtensionType

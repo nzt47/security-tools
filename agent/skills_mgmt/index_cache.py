@@ -525,7 +525,19 @@ class SkillIndexCache:
         if not self._merged_dirty and self._merged:
             return
         merged: Dict[str, Dict[str, Any]] = dict(self._main_cache)
-        merged.update(self._cache)
+        for sid, fmeta in self._cache.items():
+            main = self._main_cache.get(sid)
+            if main is not None and "enabled" in main:
+                # 【2026-12-24 双轨启停对齐】启用状态以**主轨**为权威（与
+                #   SkillRegistry.is_enabled / as_legacy_rows 同源）：技能中心的开关
+                #   写主轨，若这里仍用文件轨 front matter 的 enabled，重叠 id 的开关
+                #   对召回（TF-IDF/BM25/向量建库/ContextInjector）就不生效。
+                #   其余字段仍文件轨优先（G1 描述唯一事实源不变）。
+                entry = dict(fmeta)
+                entry["enabled"] = bool(main.get("enabled", True))
+                merged[sid] = entry
+            else:
+                merged[sid] = fmeta
         self._merged = merged
         self._merged_dirty = False
 

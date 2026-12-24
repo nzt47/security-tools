@@ -328,3 +328,53 @@ class TestMatchLatencyAcceptance:
             f"第二次 match 延迟未降低 50%: first={t_first:.2f}ms "
             f"second={t_second:.2f}ms"
         )
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  双轨启停对齐（2026-12-24）：主轨 enabled 覆盖文件轨，召回同源
+# ═══════════════════════════════════════════════════════════════════
+
+class TestMainTrackEnabledPrecedence:
+    """技能中心开关写主轨；召回索引必须用主轨的 enabled（重叠 id 不再用文件轨旧值）"""
+
+    @staticmethod
+    def _main_file(tmp_path: Path, enabled: bool):
+        p = tmp_path / "skills_mgmt.json"
+        p.write_text(json.dumps({
+            "alpha": {"id": "alpha", "name": "alpha",
+                      "description": "主轨描述（不应覆盖文件轨描述）",
+                      "enabled": enabled},
+        }, ensure_ascii=False), encoding="utf-8")
+        return p
+
+    def test_主轨停用覆盖文件轨启用且loader不召回(self, tmp_path):
+        repo = tmp_path / "repo"
+        _write_skill(repo, "alpha", "alpha")
+        self._main_file(tmp_path, False)
+        fs = SkillFileStore(repo_path=str(repo))
+        cache = SkillIndexCache(fs)
+        idx = cache.get_all_metadata()
+        # 启用状态：主轨权威；其余字段：文件轨优先（描述唯一事实源不变）
+        assert idx["alpha"]["enabled"] is False
+        assert idx["alpha"]["description"] == "测试技能 alpha"
+
+        loader = SkillLoader(file_store=fs)
+        res = loader.match("alpha", top_k=5, enabled_only=True)
+        assert all(m.skill_id != "alpha" for m in res.matches), (
+            "主轨已停用的技能仍被 TF-IDF 召回 —— 召回没读主轨 enabled")
+
+    def test_主轨重新启用下次读取即恢复(self, tmp_path):
+        repo = tmp_path / "repo"
+        _write_skill(repo, "alpha", "alpha")
+        self._main_file(tmp_path, False)
+        fs = SkillFileStore(repo_path=str(repo))
+        cache = SkillIndexCache(fs)
+        loader = SkillLoader(file_store=fs)
+        assert not any(m.skill_id == "alpha"
+                       for m in loader.match("alpha", top_k=5, enabled_only=True).matches)
+        # 主轨改回启用（不重建索引对象、不重启）：mtime/hash 变化即时刷新合并视图
+        self._main_file(tmp_path, True)
+        idx = cache.get_all_metadata()
+        assert idx["alpha"]["enabled"] is True
+        assert any(m.skill_id == "alpha"
+                   for m in loader.match("alpha", top_k=5, enabled_only=True).matches)

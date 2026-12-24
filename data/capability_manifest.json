@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-24T18:16:51",
+  "generated_at": "2026-12-24T21:43:16",
   "scope": "仓库可复现口径：data/tool_definitions/*.yaml + data/skill_callability.yaml + data/skills_repo/*/skill.md + data/permission_policies.json + 注册点静态扫描（不含 .gitignore 里的运行时技能目录/台账）",
   "runtime_only_declarations": [
     "global-core-principles",
@@ -187,11 +187,6 @@
       "key": "strategy_declaration_versioned",
       "value": "true",
       "why": "data/skill_callability.yaml 已入库（git cat-file -e HEAD:… rc=0）"
-    },
-    {
-      "key": "unmigrated_reader",
-      "value": "agent/digital_life_persona.py:348-357",
-      "why": "拼'【技能】已启用(N)'时仍直接读 legacy data/skills.json ⇒ 同一文件内存在两套启用状态取值来源（:389-395 已改走 SkillRegistry），待迁移"
     },
     {
       "key": "orphan_skill_ids",

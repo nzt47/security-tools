@@ -526,10 +526,6 @@ SKILL_ENTITY_CONSTRAINTS: Tuple[Dict[str, str], ...] = (
     {"key": "strategy_declaration_versioned",
      "value": "true",
      "why": "data/skill_callability.yaml 已入库（git cat-file -e HEAD:… rc=0）"},
-    {"key": "unmigrated_reader",
-     "value": "agent/digital_life_persona.py:348-357",
-     "why": "拼'【技能】已启用(N)'时仍直接读 legacy data/skills.json ⇒ "
-            "同一文件内存在两套启用状态取值来源（:389-395 已改走 SkillRegistry），待迁移"},
     {"key": "orphan_skill_ids",
      "value": "email-helper / pdf-extractor / external-skill* / autofix-demo",
      "why": "data/skills_classes.json 里有分类、skills.json / skills_mgmt.json / skills_repo "
