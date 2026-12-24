@@ -494,7 +494,9 @@ class DigitalLifePersonaMixin:
         "本线允许哪些技能"不同，产出的文本就不同。单槽位缓存会让"切换主线后的
         第一次调用"直接命中上一条线的缓存并原样返回（命中即 return，连 enabled
         都不再查）—— 那正是本任务最容易漏的幽灵缺陷。故缓存是
-        `{(line_id, mode, allowed): (文本, 实际注入的 id)}` 的字典；
+        `{((line_id, mode, allowed), 启用的身份技能元组): (文本, 实际注入的 id)}` 的字典；
+        启用集进键（2026-12-24 QuickNote 128）：技能中心关闭身份技能后下一次调用立刻不再注入，
+        不再等进程重启。
         置 None 仍是"清空"（`_invalidate_status_cache` 与既有测试的用法不变）。
 
         【不易·`_loaded_skill_ids` 必须等于**实际注入**的 id】`orchestrator` 拿它
@@ -503,25 +505,53 @@ class DigitalLifePersonaMixin:
         留下上一次调用写入的列表，与本次返回的文本不一致。
         """
         pack = self._current_skill_pack()
-        key = _skill_pack_cache_key(pack)
         cache = self._cached_skill_instructions
         if not isinstance(cache, dict):
             # 兼容旧语义：类默认值 None（以及测试里的 self._cached_skill_instructions
             # = None）都表示"无缓存"，就地重建一份。
             cache = {}
             self._cached_skill_instructions = cache
+
+        # 【2026-12-24 QuickNote 128】启用集必须进缓存键：技能中心启停要在**不重启进程**
+        #   的情况下立即生效。此前缓存只按技能包分键，命中路径连 enabled 都不再查 ⇒
+        #   关了身份技能仍被拼进系统提示词（直到重启/切线）。这里用共享 SkillsMgmtService
+        #   的逐 id 查询（7 个 id ≈ 0.5ms；全量 list_enabled_ids 约 50–80ms/次）。
+        enabled_ids: set = set()
+        try:
+            from agent.skills_mgmt.registry import SkillRegistry
+
+            try:
+                from agent.state_manager import get_skills_mgmt_service
+
+                _reg = SkillRegistry(service=get_skills_mgmt_service())
+            except Exception:  # noqa: BLE001 取不到共享服务就退回新建
+                _reg = SkillRegistry()
+            _is_enabled = getattr(_reg, "is_enabled", None)
+            if callable(_is_enabled):
+                for _sid in self._PERSONA_SKILL_IDS:
+                    try:
+                        if _is_enabled(_sid):
+                            enabled_ids.add(_sid)
+                    except Exception:  # noqa: BLE001 单个技能读失败按停用处理（不注入）
+                        continue
+            else:
+                # 兼容只有 list_enabled_ids 的轻量替身（单元测试）
+                enabled_ids = set(_reg.list_enabled_ids())
+        except Exception:  # noqa: BLE001
+            try:
+                from agent.skills_mgmt.registry import SkillRegistry
+
+                enabled_ids = set(SkillRegistry().list_enabled_ids())
+            except Exception:
+                enabled_ids = set()
+
+        key = (_skill_pack_cache_key(pack), tuple(sorted(enabled_ids)))
         hit = cache.get(key)
         if hit is not None:
             text, ids = hit
             self._loaded_skill_ids = list(ids)   # 命中也要回填，否则与文本不一致
             self._record_identity_skill_injection(ids)
             return text
-
-        try:
-            from agent.skills_mgmt.registry import SkillRegistry
-            enabled_ids = set(SkillRegistry().list_enabled_ids())
-        except Exception:
-            enabled_ids = set()
 
         parts = []
         loaded_ids: list = []

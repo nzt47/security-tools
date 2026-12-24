@@ -85,7 +85,11 @@ def force_enabled(monkeypatch):
     from agent.skills_mgmt.registry import SkillRegistry
 
     def _set(ids):
+        ids = list(ids)
         monkeypatch.setattr(SkillRegistry, "list_enabled_ids", lambda self: list(ids))
+        # 2026-12-24 QuickNote 128：_build_skill_instructions 改为逐 id is_enabled（缓存键含
+        #   启用集）；替身必须同时钉住 is_enabled，否则 fixture 的限制不生效。
+        monkeypatch.setattr(SkillRegistry, "is_enabled", lambda self, sid: sid in ids)
     return _set
 
 
@@ -561,6 +565,33 @@ class TestSkillInjection:
             assert row["loads_identity"] == 2, row
             assert row["hits"] == 0, "身份技能不经语义命中"
             assert row["last_used_at"]
+
+    def test_技能中心关闭身份技能后立即不再注入(self, tmp_lines, force_enabled):
+        """QuickNote 128：启用集进缓存键 —— 停用/重新启用不必重启进程就生效。
+
+        修复前缓存只按技能包分键，命中路径连 enabled 都不再查：技能中心关了情感表达/
+        语音交互，下一次 LLM 调用仍会把它们拼进系统提示词（实测 2335 字符不变）。
+        """
+        tmp_lines.set_active(None)
+        p = self._mix()
+        force_enabled(["self_reflection", "voice_interaction"])
+        text_on = p._build_skill_instructions()
+        assert p._loaded_skill_ids == ["self_reflection", "voice_interaction"]
+        assert "语音交互" in text_on
+
+        # 技能中心关闭 voice_interaction（不重启、不清 _cached_skill_instructions）
+        force_enabled(["self_reflection"])
+        text_off = p._build_skill_instructions()
+        assert p._loaded_skill_ids == ["self_reflection"], (
+            "停用后 _loaded_skill_ids 仍含 voice_interaction —— 缓存键没带启用集")
+        assert "语音交互" not in text_off
+        assert "自省反思" in text_off
+
+        # 重新启用：缓存键变化 ⇒ 再重建，恢复注入
+        force_enabled(["self_reflection", "voice_interaction"])
+        text_back = p._build_skill_instructions()
+        assert p._loaded_skill_ids == ["self_reflection", "voice_interaction"]
+        assert "语音交互" in text_back
 
     def test_只注入本线允许的技能(self, monkeypatch, force_enabled):
         """本线没声明的技能不注入 —— 这就是「身份减法落在注入侧」"""
