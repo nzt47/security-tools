@@ -161,9 +161,24 @@ describe('需求③：LLM 通信监控（折叠面板 / Token 替代时间 / 会
     expect(expandBtn.compareDocumentPosition(sysPre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(expandBtn)
     await waitFor(() => expect(screen.queryByText(/中间省略/)).toBeNull())
+    // 2026-12-25 Owner QuickNote 1d5c181f：展开后说明文字必须同步改成「已展开完整原文」，
+    // 不能仍写「当前省略 931 字符…点下面展开全文」——用户会误以为没展开。
+    expect(screen.queryByText(/当前省略/)).toBeNull()
+    expect(screen.getByText(/已展开完整原文/)).toBeTruthy()
     expect(screen.getByText(longSys)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /收起 system/ }))
     await waitFor(() => expect(screen.getByText(/中间省略/)).toBeTruthy())
+    expect(screen.getByText(/当前省略/)).toBeTruthy()
+  })
+
+  it('短 system prompt 显示完整原文且不出展开按钮（避免误以为没展开）', async () => {
+    h.records = [{ ...RECORD, system_prompt: 'SHORT-SYSTEM' }]
+    render(<LlmMonitorPanel />)
+    await waitFor(() => expect(rowHead()).toBeTruthy())
+    fireEvent.click(rowHead())
+    await waitFor(() => expect(screen.getByText('SHORT-SYSTEM')).toBeTruthy())
+    expect(screen.getByText(/未省略/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /展开全文/ })).toBeNull()
   })
 
   it('折叠面板：点击行头展开当次详细收发内容，再点收起', async () => {
