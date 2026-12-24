@@ -508,18 +508,23 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                                 比「身份提示词」Tab 的配置节多；这里就地说明来源，避免被当成配置漏配/不一致。 */}
                             <div className="mb-1 text-micro text-slate-500">
                               实际发送的完整 system prompt = 身份提示词各节 + 主线片段 + 已启用技能的提示词片段（如情感表达、语音交互等）；比「身份提示词」Tab 多出的是技能/主线注入内容。
-                              下方默认只显示首尾各 600 字（共 {sp.length} 字符，当前省略 {Math.max(0, sp.length - 1200)} 字符）；<b>省略仅为显示截断，不改变实际发送内容</b>，点「展开全文」看完整原文。
+                              下方默认只显示首尾各 600 字（共 {sp.length} 字符，当前省略 {Math.max(0, sp.length - 1200)} 字符）；<b>省略仅为显示截断，不改变实际发送内容</b>，点下面「展开全文」看完整原文。
                             </div>
-                            <pre className="lm-content">{spShown}</pre>
+                            {/* 【2026-12-24 Owner 追问「展开全文在哪」】按钮原先在 1200 字预览**下面**：
+                                预览本身约 60 行，按钮被挤到折叠面板视口外 ⇒ 看不到。挪到说明文字与预览**之间**，
+                                展开记录后一眼可见；不再在底部放重复按钮。 */}
                             {sp.length > 1200 && (
-                              <Button
-                                type="button"
-                                variant="default" size="sm"
-                                onClick={() => setFullSystem((prev) => ({ ...prev, [r.id]: !spOpen }))}
-                              >
-                                {spOpen ? '收起 system' : `展开全文（共 ${sp.length} 字符）`}
-                              </Button>
+                              <div className="mb-1">
+                                <Button
+                                  type="button"
+                                  variant="default" size="sm"
+                                  onClick={() => setFullSystem((prev) => ({ ...prev, [r.id]: !spOpen }))}
+                                >
+                                  {spOpen ? '收起 system' : `展开全文（共 ${sp.length} 字符）`}
+                                </Button>
+                              </div>
                             )}
+                            <pre className="lm-content">{spShown}</pre>
                           </div>
                         )}
                         {(r.messages ?? []).map((m, i) => (

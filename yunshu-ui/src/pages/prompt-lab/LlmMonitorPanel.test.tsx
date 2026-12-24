@@ -153,7 +153,13 @@ describe('需求③：LLM 通信监控（折叠面板 / Token 替代时间 / 会
     fireEvent.click(rowHead())
     await waitFor(() => expect(screen.getByText(/中间省略/)).toBeTruthy())
     expect(screen.getByText(/省略仅为显示截断，不改变实际发送内容/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /展开全文/ }))
+    const expandBtn = screen.getByRole('button', { name: /展开全文/ })
+    // 【2026-12-24 Owner 追问「展开全文在哪」】按钮必须在 system 预览**上面**（原先在 1200 字
+    // 预览下面，被挤到折叠面板视口外）。这里用 DOM 顺序钉住，避免以后又挪回底下。
+    const sysPre = document.querySelector('.lm-msg.system pre.lm-content') as HTMLElement
+    expect(sysPre).toBeTruthy()
+    expect(expandBtn.compareDocumentPosition(sysPre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(expandBtn)
     await waitFor(() => expect(screen.queryByText(/中间省略/)).toBeNull())
     expect(screen.getByText(longSys)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /收起 system/ }))
