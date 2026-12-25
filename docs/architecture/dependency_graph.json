@@ -30500,7 +30500,7 @@
       "source_layer": "core",
       "target_layer": "audit",
       "import_type": "from_import",
-      "line": 72,
+      "line": 75,
       "source_file": "agent/session_turns.py",
       "is_cross_layer": true,
       "is_violation": false,
