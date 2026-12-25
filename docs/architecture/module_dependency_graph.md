@@ -3078,9 +3078,9 @@ flowchart LR
     agent_subagent_resume --> agent_subagent
     agent_subagent_resume -.-> agent_audit_facade
     agent_subagent_resume --> agent_subagent_delegation
-    agent_subagent_resume -.-> agent_tools_subagent_tools
+    agent_subagent_resume --> agent_subagent_default_tools
     agent_subagent_resume --> agent_subagent_container
-    agent_subagent_resume -.-> agent_tools_subagent_tools
+    agent_subagent_resume --> agent_subagent_llm_factory
     agent_subagent_resume --> agent_subagent_role_templates
     agent_subagent_resume --> agent_subagent_channel
     agent_subagent_resume -.-> agent_monitoring_tracing
@@ -3565,6 +3565,6 @@ flowchart LR
 - 扫描文件数: 896
 - 模块节点数: 770
 - 依赖边数: 2650
-- 跨层调用数: 1690
+- 跨层调用数: 1688
 - 违规调用数: 0
 - 动态 import 数: 1
