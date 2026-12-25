@@ -459,6 +459,7 @@
 | 2026-12-24 | `62bbf55` | 100.0% (14/14) | 0 | 0 | 69.28 | — | 0 | ↑ | feat(subagent): P2-4 P0a 子代理运行记录落盘（默认关）+ 启动读回只读历史（running→interrupted） |
 | 2026-12-25 | `3426a89` | 100.0% (10/10) | 0 | 0 | 89.91 | — | 0 | ↑ | chore(derived): 重派生 capability_manifest/盘点表（P0b 调用点变化：_meta.setdefault / callabl |
 | 2026-12-25 | `36069c5` | 100.0% (11/11) | 0 | 0 | 88.94 | — | 0 | ↑ | fix(workflow,ingestion,ui): 4 条 QuickNote —— 工作流页可见性、工具登记验证门、按钮/徽章可操作区分 |
+| 2026-12-25 | `f5d4492` | 100.0% (10/10) | 0 | 0 | 60.36 | — | 0 | ↑ | fix(ci): 修本轮 CI 红 —— resume 路由登记（triage/intent/coverage）+ resume 模块去 tools 依赖环 |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
