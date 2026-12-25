@@ -1,23 +1,23 @@
 {
-  "generated_at": "2026-12-25T23:54:20",
+  "generated_at": "2026-12-26T01:13:30",
   "totals": {
-    "routes": 595,
-    "live": 595,
+    "routes": 597,
+    "live": 597,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 533,
+    "ui": 536,
     "cli_script": 14,
     "runtime_only": 11,
-    "unreferenced": 37,
+    "unreferenced": 36,
     "live_by_category": {
-      "ui": 533,
+      "ui": 536,
       "cli_script": 14,
       "runtime_only": 11,
-      "unreferenced": 37
+      "unreferenced": 36
     },
     "by_intent": {
-      "should_be_in_ui": 472,
-      "should_not_be_in_ui": 83,
+      "should_be_in_ui": 475,
+      "should_not_be_in_ui": 82,
       "unclassified": 40
     },
     "by_domain": {
@@ -26,7 +26,7 @@
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 52,
-      "对话与会话": 64,
+      "对话与会话": 66,
       "资产与文件": 21,
       "管理与后台": 19,
       "调度与任务": 28,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 537,
+  "frontend_endpoints": 540,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -1681,7 +1681,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:4435"
+        "plugins/chat.py:4481"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -7702,7 +7702,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:3566"
+        "plugins/chat.py:3589"
       ],
       "description": "提示词实验室「真实接口」的后端代理（2026-10-14 修 404）。",
       "description_source": "handler",
@@ -8937,6 +8937,31 @@
       "domain": "对话与会话"
     },
     {
+      "path": "/api/sessions/<session_id>/dismiss",
+      "norm": "/api/sessions/*/dismiss",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/lib/sessionApi.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_session_insight.py:248"
+      ],
+      "description": "丢弃一个中断会话候选（P3 P1；默认关；幂等）",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话管理",
+      "intent_note": "【2026-12-25/26 P3 P1 接线】InterruptedTurnsCard 的「丢弃」按钮（POST /api/sessions/<id>/dismiss；require_token；幂等标记 dismissed）。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
       "path": "/api/sessions/<session_id>/export",
       "norm": "/api/sessions/*/export",
       "methods": [
@@ -8951,7 +8976,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:145"
+        "agent/server_routes/routes_session_insight.py:270"
       ],
       "description": "导出会话（md 文本 / zip 包；文件名 sha256 派生）",
       "description_source": "handler",
@@ -9081,7 +9106,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:54"
+        "agent/server_routes/routes_session_insight.py:82"
       ],
       "description": "轮次大纲（只读）",
       "description_source": "handler",
@@ -9142,6 +9167,31 @@
       "domain": "对话与会话"
     },
     {
+      "path": "/api/sessions/<session_id>/resume",
+      "norm": "/api/sessions/*/resume",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/lib/sessionApi.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_session_insight.py:174"
+      ],
+      "description": "显式恢复一个中断会话回合（P3 P1；默认关；不继承旧授权/凭据）",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话管理",
+      "intent_note": "【2026-12-25/26 P3 P1 接线】InterruptedTurnsCard 的「恢复」按钮（POST /api/sessions/<id>/resume；require_token；后台按当前权限/主线重跑最近一条用户提问；连续中断须 confirm_crash_loop）。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
       "path": "/api/sessions/<session_id>/share",
       "norm": "/api/sessions/*/share",
       "methods": [
@@ -9183,7 +9233,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:69"
+        "agent/server_routes/routes_session_insight.py:97"
       ],
       "description": "每轮统计 + 汇总（只读）",
       "description_source": "handler",
@@ -9208,7 +9258,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:85"
+        "agent/server_routes/routes_session_insight.py:113"
       ],
       "description": "E4-5 Inspector：轨迹只读投影（默认关；开关关时不读会话）",
       "description_source": "handler",
@@ -9376,20 +9426,22 @@
       "methods": [
         "GET"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:107"
+        "agent/server_routes/routes_session_insight.py:135"
       ],
       "description": "中断会话候选（只读；上次进程遗留的未结束回合；默认关）",
       "description_source": "handler",
-      "intent": "should_not_be_in_ui",
+      "intent": "should_be_in_ui",
       "intent_area": "会话管理",
-      "intent_note": "【2026-12-25 登记】P3 会话重启恢复 P0：GET /api/sessions/interrupted 只读候选（require_token；默认关 CP_SESSION_TURNS_ENABLED）留给运维/外部客户端；面向用户的「中断会话待决定卡片」是方案稿 §4 的 P3 P1 后续项，尚未接线。接线时需改判、补页面说明/联机帮助并跑 ui:check。",
+      "intent_note": "【2026-12-25/26 P3 P1 接线】工作台会话任务页 InterruptedTurnsCard 读取本端点展示待决定候选（默认关 CP_SESSION_TURNS_ENABLED；关时 404 disabled 静默隐藏）。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -15257,5 +15309,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "cbb17acde472b140"
+  "content_hash": "41042ed65538bf5a"
 }

@@ -208,6 +208,12 @@ export const HANDOFF = '/api/handoff';
 export const SESSIONS_FROM_HANDOFF = '/api/sessions/from-handoff';
 export const SESSIONS_CURRENT = '/api/sessions/current';
 export const SESSION_GROUPS = '/api/session-groups';
+/** P3 P1：中断会话回合候选（只读；默认关 CP_SESSION_TURNS_ENABLED，关时 404 disabled） */
+export const SESSIONS_INTERRUPTED = '/api/sessions/interrupted';
+/** P3 P1：显式恢复一个中断会话回合（写；后台执行） */
+export const sessionResumeInterrupted = (id: string) => `/api/sessions/${encodeURIComponent(id)}/resume`;
+/** P3 P1：丢弃一个中断会话回合候选（写；幂等） */
+export const sessionDismissInterrupted = (id: string) => `/api/sessions/${encodeURIComponent(id)}/dismiss`;
 /** 会话全文检索（GET ?q=&limit=，E1-4b；FTS5 trigram） */
 export const SESSION_SEARCH = '/api/session-search';
 /** 轮次大纲（E1-4c，只读） */

@@ -2303,7 +2303,31 @@ def _append_line_note(base: str) -> str:
         return base
 
 
-def _workbench_real_stream(question, session_id="", mode="plain"):
+def _build_workbench_messages(question, hist, resume_user_message=False):
+    """把会话历史折成本轮 LLM 上下文，返回 (messages, echo_in_history)。
+
+    【P3 P1 显式恢复】`resume_user_message=True` 表示这次是恢复上次中断的同一轮：
+    历史末尾若已是**同一条用户消息**（上次中断前已落盘），就不再追加（也不二次落盘，
+    调用方按 echo_in_history 跳过 add_message）；否则按普通新回合追加。
+    历史为空/不是同一句时，行为与引入 resume 之前逐字一致。
+    """
+    messages = []
+    if hist:
+        recent = list(hist)[-_HISTORY_SOFT_CAP:]
+        messages = [{"role": m.get("role", "user"), "content": m.get("content", "")}
+                    for m in recent if isinstance(m, dict) and m.get("content")]
+    if not messages:
+        return [{"role": "user", "content": question}], False
+    echo = bool(
+        resume_user_message
+        and str(messages[-1].get("role") or "") == "user"
+        and str(messages[-1].get("content") or "") == question)
+    if not echo:
+        messages.append({"role": "user", "content": question})
+    return messages, echo
+
+
+def _workbench_real_stream(question, session_id="", mode="plain", resume_user_message=False):
     """真实 LLM 流式 SSE 生成器：thinking 事件 + 真实模型 chunk + done
 
     事件契约（与前端 yunshu-ui/src/lib/sse.ts 保持一致）：
@@ -2318,6 +2342,8 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
         mode: 对话模式（见 :data:`CHAT_STREAM_MODES`）。
             ``plain``（默认，与引入该开关之前逐字一致）/ ``retrieval``（+检索注入）/
             ``full``（委托编排器全链路，非流式）。未知值一律按 ``plain`` 处理并记日志。
+        resume_user_message: P3 P1 显式恢复语义：该轮用户消息已在会话历史里（上次中断
+            前已落盘），本次不再重复追加进上下文、也不再二次落盘（避免用户消息重复）。
     """
     import logging
     logger = logging.getLogger("plugins.chat.stream")
@@ -2391,24 +2417,21 @@ def _workbench_real_stream(question, session_id="", mode="plain"):
     #   8 条里的长工具输出又会把窗口吃光而无人过问。现在取本会话全部历史（软上限
     #   `_HISTORY_SOFT_CAP` 条只为防内存失控），真正的裁剪交给下面按 **token 预算**
     #   做的 `_select_within_budget()` —— 预算必须在"工具集/系统提示已知之后"才算得准。
-    messages = [{"role": "user", "content": question}]
+    hist = []
     if session_id:
         try:
             from app_server import _session_mgr
             # limit=0 与 /api/chat 同口径：不截断，取该会话全部消息
             hist = _session_mgr.get_messages(session_id, limit=0) or []
-            if hist:
-                recent = hist[-_HISTORY_SOFT_CAP:]
-                messages = [{"role": m.get("role", "user"), "content": m.get("content", "")}
-                            for m in recent if m.get("content")]
-                messages.append({"role": "user", "content": question})
         except Exception as _e:
             logger.debug("[workbench][SSE] 会话历史加载失败（忽略）: %s", _e)
+    messages, _echo_in_history = _build_workbench_messages(
+        question, hist, resume_user_message=resume_user_message)
 
     # ── 会话持久化（2026-09-07 修复：工作台 SSE 此前不落盘，刷新即丢）──
     # 用户消息在历史快照之后落盘（避免自身混入上下文）；首条消息自动命名会话。
     # 助手回复由路由层 gen() 在流结束时统一落盘（见 api_chat_stream）。
-    if session_id:
+    if session_id and not _echo_in_history:
         try:
             from app_server import _session_mgr as _sm
             _meta = _sm.get_session(session_id)
@@ -3936,7 +3959,8 @@ def _goal_reply_response(session_id: str, question: str, reply: str):
     return resp
 
 
-def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", plan_prefix=None):
+def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", plan_prefix=None,
+                          turn_id="", resume_user_message=False):
     # -*- coding: utf-8 -*-
     """可复用的一轮工作台会话（B0 会话回合入口；SSE 事件生成器）
 
@@ -3987,7 +4011,7 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
         except Exception as _pe:  # noqa: BLE001 档位设置失败 ⇒ 回落默认，不阻断对话
             _turn_log.debug("[workbench][SSE] 设置权限档位失败（按默认 auto）: %s", _pe)
     # E1-2c：本轮 id（goal_round 幂等去重；同一流重发不会重复计数）
-    _turn_id = uuid.uuid4().hex
+    _turn_id = str(turn_id or "").strip() or uuid.uuid4().hex
     # 目标工具（E1-2b）：把本次请求绑定到会话，工具据此定位"当前会话"
     _goal_session_token = None
     try:
@@ -4061,7 +4085,10 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
     except Exception as _jte:  # noqa: BLE001 台账失败不影响对话
         _turn_log.debug("[workbench][SSE] 回合台账开始记录失败: %s", _jte)
     try:
-        for _evt in _workbench_real_stream(question, session_id, mode):
+        _real_kw = {}
+        if resume_user_message:
+            _real_kw["resume_user_message"] = True
+        for _evt in _workbench_real_stream(question, session_id, mode, **_real_kw):
             _payload = _evt[len("data:"):].strip() if _evt.startswith("data:") else ""
             if _payload:
                 try:
@@ -4172,7 +4199,8 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
                 pass
 
 
-def run_workbench_turn(question, session_id="", mode="auto", raw_perm="", max_seconds=None, title=""):
+def run_workbench_turn(question, session_id="", mode="auto", raw_perm="", max_seconds=None, title="",
+                       turn_id="", resume_user_message=False):
     """同步执行一轮工作台会话（B0）：消费工作台回合事件并返回结构化结果。
 
     HTTP 流式入口与后台调用方（agent_prompt 计划任务）共用 `workbench_turn_stream` 这一份
@@ -4216,7 +4244,12 @@ def run_workbench_turn(question, session_id="", mode="auto", raw_perm="", max_se
     deadline = (time.monotonic() + float(max_seconds)) if max_seconds else None
     gen = None
     try:
-        gen = workbench_turn_stream(question, session_id, mode=mode, raw_perm=raw_perm)
+        _stream_kw = {"mode": mode, "raw_perm": raw_perm}
+        if turn_id:
+            _stream_kw["turn_id"] = turn_id
+        if resume_user_message:
+            _stream_kw["resume_user_message"] = True
+        gen = workbench_turn_stream(question, session_id, **_stream_kw)
         for evt in gen:
             payload = evt[len("data:"):].strip() if isinstance(evt, str) and evt.startswith("data:") else ""
             if payload:
@@ -4416,6 +4449,19 @@ def _run_session_inbox_item(item):
             "error": res.get("error") or "turn_failed"}
 
 
+def _run_session_turn_resume(session_id, prompt, turn_id):
+    """P3 P1 显式恢复的 runner（由 agent.session_turns.launch_resume 在后台线程调用）。
+
+    语义：沿用工作台同一条回合链路，但 `resume_user_message=True` 表示该用户消息已在
+    会话历史里（上次中断前落盘），本轮不重复追加/落盘；权限/审批/主线/工具集全部按
+    **当前**环境重算（不接受调用方传权限档位）；新 turn_id 由 resume_turn 预分配，
+    便于旧回合的 resumed_to / 幂等重放一一对应。
+    """
+    return run_workbench_turn(
+        prompt, session_id=str(session_id or ""), mode="auto", raw_perm="",
+        turn_id=str(turn_id or ""), resume_user_message=True)
+
+
 def register_agent_prompt_scheduler(scheduler):
     """把持久化的 agent_prompt 计划任务注册进 TaskScheduler（B1；app_server 启动时调用）。"""
     from agent.agent_prompt_tasks import register_agent_prompt_tasks
@@ -4429,6 +4475,12 @@ def register_agent_prompt_scheduler(scheduler):
         _inbox.ensure_worker()
     except Exception as _ibe:  # noqa: BLE001 收件箱起不来不得阻断调度器注册
         _log.warning("[workbench] this_session 收件箱 drainer 启动失败（不影响其它计划任务）: %s", _ibe)
+    # 【2026-12-25 P3 P0/P1】会话回合台账的显式恢复 runner（agent 层不反向 import plugins）
+    try:
+        from agent import session_turns as _turns
+        _turns.register_resume_runner(_run_session_turn_resume)
+    except Exception as _rre:  # noqa: BLE001 恢复 runner 注册失败不阻断调度器注册
+        _log.warning("[workbench] session_turns resume runner 注册失败: %s", _rre)
     return n
 
 

@@ -33,6 +33,9 @@ import {
   sessionAgent,
   sessionLine,
   sessionLlm,
+  SESSIONS_INTERRUPTED,
+  sessionResumeInterrupted,
+  sessionDismissInterrupted,
   projectById,
 } from '@/api/endpoints';
 
@@ -173,6 +176,50 @@ export interface SessionGroupsResponse {
   membership: Record<string, string>;
 }
 
+/** P3 P1：一个中断会话回合候选（GET /api/sessions/interrupted） */
+export interface InterruptedTurn {
+  session_id: string;
+  turn_id: string;
+  started_at?: string;
+  prompt_preview?: string;
+  mode?: string;
+  line_id?: string;
+  /** 会话是否还存在（后端读不到时为 null） */
+  session_exists?: boolean | null;
+  session_title?: string;
+  /** 该会话已连续中断 >=2 轮（恢复需 confirm_crash_loop） */
+  crash_loop?: boolean;
+  consecutive_interrupted?: number;
+}
+
+export interface InterruptedTurnsResponse {
+  ok: boolean;
+  sessions: InterruptedTurn[];
+  count: number;
+  enabled?: boolean;
+}
+
+export interface InterruptedTurnActionResult {
+  ok: boolean;
+  code?: string;
+  error?: string;
+  session_id?: string;
+  turn_id?: string;
+  resumed_from?: string;
+  new_turn_id?: string;
+  already?: boolean;
+  crash_loop?: boolean;
+  consecutive_interrupted?: number;
+  status?: string;
+  started?: boolean;
+}
+
+export interface SessionMessageLite {
+  role?: string;
+  content?: string;
+  timestamp?: string;
+}
+
 export const sessionApi = {
   /** 会话列表（按 updated_at 降序） */
   list: () => request<SessionListResponse>(SESSIONS),
@@ -237,6 +284,27 @@ export const sessionApi = {
       sessionMessages(id),
       { method: 'DELETE' },
     ),
+
+  /** 会话最近消息（只读；恢复轮询用，与服务端默认窗口一致） */
+  messages: (id: string, limit = 50) =>
+    request<SessionMessageLite[]>(`${sessionMessages(id)}?limit=${limit}`),
+
+  /** P3 P1：中断会话回合候选（只读；默认关时后端回 404 code=disabled） */
+  interrupted: () => request<InterruptedTurnsResponse>(SESSIONS_INTERRUPTED),
+
+  /** P3 P1：显式恢复一个中断回合（默认关；后台执行，返回 202 + new_turn_id） */
+  resumeInterrupted: (id: string, turnId: string, confirmCrashLoop = false) =>
+    request<InterruptedTurnActionResult>(sessionResumeInterrupted(id), {
+      method: 'POST',
+      body: { turn_id: turnId, ...(confirmCrashLoop ? { confirm_crash_loop: true } : {}) },
+    }),
+
+  /** P3 P1：丢弃一个中断回合候选（幂等） */
+  dismissInterrupted: (id: string, turnId: string) =>
+    request<InterruptedTurnActionResult>(sessionDismissInterrupted(id), {
+      method: 'POST',
+      body: { turn_id: turnId },
+    }),
 
   /** 会话工作空间文件树 */
   workspace: (id: string) =>

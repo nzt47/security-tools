@@ -1245,8 +1245,18 @@
     },
     "/api/sessions/interrupted": {
       "area": "会话管理",
-      "intent": "should_not_be_in_ui",
-      "note": "【2026-12-25 登记】P3 会话重启恢复 P0：GET /api/sessions/interrupted 只读候选（require_token；默认关 CP_SESSION_TURNS_ENABLED）留给运维/外部客户端；面向用户的「中断会话待决定卡片」是方案稿 §4 的 P3 P1 后续项，尚未接线。接线时需改判、补页面说明/联机帮助并跑 ui:check。"
+      "intent": "should_be_in_ui",
+      "note": "【2026-12-25/26 P3 P1 接线】工作台会话任务页 InterruptedTurnsCard 读取本端点展示待决定候选（默认关 CP_SESSION_TURNS_ENABLED；关时 404 disabled 静默隐藏）。"
+    },
+    "/api/sessions/*/resume": {
+      "area": "会话管理",
+      "intent": "should_be_in_ui",
+      "note": "【2026-12-25/26 P3 P1 接线】InterruptedTurnsCard 的「恢复」按钮（POST /api/sessions/<id>/resume；require_token；后台按当前权限/主线重跑最近一条用户提问；连续中断须 confirm_crash_loop）。"
+    },
+    "/api/sessions/*/dismiss": {
+      "area": "会话管理",
+      "intent": "should_be_in_ui",
+      "note": "【2026-12-25/26 P3 P1 接线】InterruptedTurnsCard 的「丢弃」按钮（POST /api/sessions/<id>/dismiss；require_token；幂等标记 dismissed）。"
     }
   }
 }

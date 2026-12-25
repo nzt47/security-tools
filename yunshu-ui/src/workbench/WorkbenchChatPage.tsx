@@ -28,6 +28,7 @@ import { SubagentMenu } from '../components/workbench/chat/SubagentMenu'
 import { SessionAgentMenu } from '../components/workbench/chat/SessionAgentMenu'
 import { SessionLineMenu } from '../components/workbench/chat/SessionLineMenu'
 import { BackgroundTasksMenu } from '../components/workbench/chat/BackgroundTasksMenu'
+import { InterruptedTurnsCard } from '../components/workbench/chat/InterruptedTurnsCard'
 import { SessionMoreMenu } from '../components/workbench/chat/SessionMoreMenu'
 import { SessionRail } from '../components/workbench/sessions/SessionRail'
 import { ShareSessionDialog } from '../components/workbench/panels/ShareSessionDialog'
@@ -626,6 +627,13 @@ export default function WorkbenchChatPage() {
             </Button>
           </div>
         </div>
+
+        {/* P3 P1：上次中断的会话回合「待决定」卡片（默认关；无候选时静默隐藏） */}
+        <InterruptedTurnsCard
+          activeSessionId={sessionId}
+          onResumed={(sid) => activateSession(sid, { reload: true })}
+          onRefresh={(sid) => { void loadSessionHistory(sid, { force: true }) }}
+        />
 
         {/* 流式聊天主体 */}
         <div className="min-h-0 flex-1">
