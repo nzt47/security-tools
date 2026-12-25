@@ -313,3 +313,42 @@ class TestWorkflowManagement:
         svc2 = WorkflowLearningService(repo_path=repo_path)
         health = svc2.health()
         assert health["stats"]["total"] >= 1
+
+# ═══════════════════════════════════════════════════════════════════
+#  QuickNote 532c576b：工作流页「启用」必须让登记草稿真正进入匹配器
+# ═══════════════════════════════════════════════════════════════════
+
+def test_enabling_draft_workflow_promotes_it_to_active(svc):
+    from agent.workflow_learning import admission
+    from agent.workflow_learning.models import LearnedWorkflow, WorkflowStep
+
+    wf = LearnedWorkflow(
+        id="office-transform-workflow",
+        name="office-transform",
+        task_signature="office-transform-workflow",
+        trigger_patterns=["office-transform"],
+        steps=[
+            WorkflowStep(step_id="s1", tool_name="", need_llm=True,
+                         prompt_template="提取内容", description="提取内容"),
+            WorkflowStep(step_id="s2", tool_name="", need_llm=True,
+                         prompt_template="写回新文件", description="写回新文件"),
+        ],
+        workflow_type="hybrid",
+        status="draft",
+        enabled=False,
+    )
+    svc.repo.upsert(wf)
+    assert not admission.check_match_eligibility(wf).admitted
+
+    out = svc.set_enabled(wf.id, True)
+    assert out.enabled is True
+    assert str(getattr(out.status, "value", out.status)) == "active"
+    assert admission.check_match_eligibility(out).admitted
+    assert svc.matcher._workflows, "启用后应进入匹配器索引"
+
+    # 停用：保留 active 状态，但 enabled=false 仍被准入拒绝；不把状态降回 draft
+    off = svc.set_enabled(wf.id, False)
+    assert off.enabled is False
+    assert str(getattr(off.status, "value", off.status)) == "active"
+    assert not admission.check_match_eligibility(off).admitted
+

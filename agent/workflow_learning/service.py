@@ -336,6 +336,13 @@ class WorkflowLearningService:
     def set_enabled(self, wf_id: str, enabled: bool) -> LearnedWorkflow:
         wf = self.get(wf_id)
         wf.enabled = enabled
+        # 【2026-12-25 QuickNote 532c576b】工作流页的「启用」就是登记草稿的放行动作：
+        # 匹配准入要求 status=active，而此前 set_enabled 只改 enabled ⇒ 草稿即使
+        # 开了开关也永远进不了匹配器（「去工作流页启用」成了空操作）。启用时把 draft
+        # 升为 active（停用不降级：停用由 enabled=false 拒绝，保留已放行的状态事实）。
+        status_val = getattr(wf.status, "value", wf.status)
+        if enabled and str(status_val) == "draft":
+            wf.status = WorkflowStatus.ACTIVE.value
         wf.touch()
         self.repo.upsert(wf)
         self.matcher.register(wf)
