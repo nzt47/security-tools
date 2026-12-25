@@ -21,11 +21,11 @@ import agent.tools as _tools
 logger = logging.getLogger(__name__)
 
 #: 对模型暴露的动作
-ACTIONS = ("list", "send", "interrupt", "inbox", "wait")
+ACTIONS = ("list", "send", "interrupt", "inbox", "wait", "resume")
 
-#: 动作分档（list/inbox 只读；send/interrupt 会改变运行中的任务）
+#: 动作分档（list/inbox/wait 只读；send/interrupt 改变运行中任务；resume 显式冷恢复，默认关）
 READ_ACTIONS = ("list", "inbox", "wait")
-WRITE_ACTIONS = ("send", "interrupt")
+WRITE_ACTIONS = ("send", "interrupt", "resume")
 
 
 def _disabled() -> dict:
@@ -159,11 +159,28 @@ def run_wait(run_id: str = "", timeout_seconds: float = 30) -> dict:
     return row
 
 
+def run_resume(run_id: str = "", replay: str = "summary",
+               timeout_seconds=None, dl=None) -> dict:
+    """显式冷恢复一条历史/已结束的 run（P2-4 P1；默认关 CP_SUBAGENT_RESUME_ENABLED）。
+
+    新 run 的 delegation_id/RunHandle 由执行器登记；旧 run 只读不动。只恢复八要素摘要
+    （replay=transcript 时加脱敏 transcript），不继承旧授权/凭据/审批。"""
+    from agent.subagent.resume import resume_run
+
+    result = resume_run(str(run_id or ""), replay=replay,
+                        timeout_seconds=timeout_seconds, dl=dl, source="tool")
+    if isinstance(result, dict):
+        result.setdefault("action", "resume")
+        return result
+    return {"ok": False, "action": "resume", "error": "冷恢复返回了意外结果"}
+
+
 def run_action(action: str, **kwargs) -> dict:
     """执行一个 subagent_control 动作（纯函数；异常收口为 ok=False）"""
     act = str(action or "").strip().lower()
     if act not in ACTIONS:
         return {"ok": False, "error": "未知动作：%s（可用：%s）" % (action, "/".join(ACTIONS))}
+    dl = kwargs.pop("dl", None)
     try:
         if act == "list":
             return run_list(status=str(kwargs.get("status") or "running"),
@@ -177,6 +194,10 @@ def run_action(action: str, **kwargs) -> dict:
         if act == "wait":
             return run_wait(str(kwargs.get("run_id") or ""),
                             kwargs.get("timeout_seconds", 30))
+        if act == "resume":
+            return run_resume(str(kwargs.get("run_id") or ""),
+                              replay=str(kwargs.get("replay") or "summary"),
+                              timeout_seconds=kwargs.get("timeout_seconds"), dl=dl)
         return run_inbox(str(kwargs.get("run_id") or ""), limit=kwargs.get("limit") or 10)
     except Exception as exc:  # noqa: BLE001 工具链路绝不外抛
         logger.error("[subagent_control] 动作 %s 异常: %s", act, exc, exc_info=True)
@@ -192,11 +213,11 @@ TOOL_SCHEMA = {
         "action": {
             "type": "string",
             "enum": list(ACTIONS),
-            "description": "list/send/interrupt/inbox/wait",
+            "description": "list/send/interrupt/inbox/wait/resume",
         },
         "run_id": {
             "type": "string",
-            "description": "目标 run（send/interrupt/inbox/wait 必填；可用 delegation_id 兜底）",
+            "description": "目标 run（send/interrupt/inbox/wait/resume 必填；可用 delegation_id 或 path 兜底）",
         },
         "message": {
             "type": "string",
@@ -208,7 +229,8 @@ TOOL_SCHEMA = {
             "description": "list 可选：running（默认）| all | done | interrupted | failed",
         },
         "limit": {"type": "integer", "description": "列表/收件箱条数（默认 20/10）"},
-        "timeout_seconds": {"type": "integer", "description": "wait 可选：最多等待秒数（默认 30，上限 300；超时返回 status=running/timed_out=true）"},
+        "timeout_seconds": {"type": "integer", "description": "wait 可选：最多等待秒数（默认 30，上限 300；超时返回 status=running/timed_out=true）；resume 可选：覆盖原委派超时秒数"},
+        "replay": {"type": "string", "enum": ["summary", "transcript"], "description": "resume 可选：恢复上下文档（summary 默认=仅旧结果摘要；transcript=再加脱敏 transcript 最近 N 条）"},
     },
     "required": ["action"],
 }
@@ -220,20 +242,14 @@ def register_all(dl=None):
     @_tools.register(
         "subagent_control",
         (
-    "查看/控制**正在运行**的子代理（委派执行中）：list 列出正在跑的 run（含子代理名/"
-    "轮次/耗时/最后输出）；send 给某个 run 追加一条指令（**不进断当前轮**，下一轮生效）；"
-    "interrupt 协作式打断（执行器在每轮之间结束，已产出保留）；inbox 读该 run 的收件箱。"
-    "wait 等待某个 run 结束（带 timeout_seconds 超时，不硬杀，超时返回 running）；"
-    "run_id 可用 delegation_id 兜底。只有内部 LLM 执行器响应 send/interrupt，"
-    "外部 CLI 通道不支持。进程重启后登记表失效。"
-    "Inspect and steer running subagent delegations"
+    "查看/控制运行中的子代理：list 列出正在跑的 run（名/轮次/耗时/输出）；send 追加指令（不进断当前轮，下一轮生效）；interrupt 协作式打断（每轮之间结束，保留已产出）；inbox 读收件箱。wait 等 run 结束（timeout_seconds，不硬杀）；resume 冷恢复已结束/中断的 run（默认关 CP_SUBAGENT_RESUME_ENABLED=1；不继承旧权限/凭据；replay=summary|transcript）；run_id 可用 delegation_id。仅内部 LLM 执行器响应 send/interrupt。Inspect and steer running subagent delegations"
     ),
         schema=TOOL_SCHEMA,
     )
     def _control_tool(**kwargs):
         action = str(kwargs.pop("action", "") or "")
-        return run_action(action, **kwargs)
+        return run_action(action, dl=dl, **kwargs)
 
 
 __all__ = ["ACTIONS", "register_all", "run_action",
-           "run_list", "run_send", "run_interrupt", "run_inbox"]
+           "run_list", "run_send", "run_interrupt", "run_inbox", "run_wait", "run_resume"]

@@ -92,13 +92,16 @@ def test_prune_keeps_persisted_history_longer(tmp_path, monkeypatch):
     assert row["status"] == "done" and row["persisted"] is True
     # 读回的历史超过 7 天 → prune 删内存 + meta
     target = reg2.get(h.run_id)
-    target.started_at = target.started_at - runs.PERSIST_TTL_SECONDS
+    # 过期是「now - started_at > TTL」：只减到正好 TTL 会卡在边界（浮点舍入下可能不成立），
+    # 多减 100 秒才代表「已过期」——与上面 live 记录的造法口径一致。
+    target.started_at = target.started_at - (runs.PERSIST_TTL_SECONDS + 100)
     assert reg2.prune() == 1
     assert reg2.get(h.run_id) is None
     assert not os.path.exists(reg2._meta_path(h.run_id))
 
 
 def test_naming_tree_paths_and_reload(tmp_path, monkeypatch):
+    monkeypatch.setenv(runs.MAX_DEPTH_ENV, "2")  # P0c：默认深度 1；本用例验证命名树需要 2 层
     reg = _reg(tmp_path, monkeypatch)
     a = reg.register(subagent="alpha", delegation_id="d-1", name="researcher")
     assert a.name == "researcher" and a.path == "lead/researcher"
@@ -115,6 +118,7 @@ def test_naming_tree_paths_and_reload(tmp_path, monkeypatch):
 
 def test_current_thread_parent_gives_child_path(tmp_path, monkeypatch):
     monkeypatch.setenv(runs.PERSIST_ENV, "0")
+    monkeypatch.setenv(runs.MAX_DEPTH_ENV, "2")  # P0c：默认深度 1；子代理再委派需显式放宽
     reg = runs.RunRegistry(root=str(tmp_path / "runs"), snapshot_path=str(tmp_path / "runs.json"))
     parent = reg.register(subagent="alpha", delegation_id="d-1", name="researcher")
     reg.bind_thread(parent)

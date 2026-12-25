@@ -1781,6 +1781,38 @@ def register_routes(app, state):
                         "status": handle.status, "cancelled": True,
                         "reason": handle.reason})
 
+    @app.route("/api/subagent/runs/<run_id>/resume", methods=["POST"])
+    @trace_route("Subagent")
+    @require_token
+    @log_request(show_response=False)
+    def api_subagent_run_resume(run_id):
+        """显式冷恢复一条已结束/中断的历史 run（P2-4 P1；默认关）
+
+        开关：CP_SUBAGENT_RESUME_ENABLED=1；新 run 记 resumed_from；不继承旧授权/凭据/
+        审批，工具子集按当前默认白名单重算，line/角色/模型按当前词表重建；失败只回语义码。
+        """
+        from agent.subagent.resume import resume_run
+
+        data = request.get_json(silent=True) or {}
+        result = resume_run(
+            run_id,
+            replay=str(data.get("replay") or "summary"),
+            timeout_seconds=data.get("timeout_seconds"),
+            mgr=getattr(Yunshu, "_subagent_mgr", None),
+            llm=getattr(Yunshu, "_llm", None),
+            source="ui",
+        )
+        code = str(result.get("code") or "")
+        if result.get("ok") is not True:
+            if code == "run_not_found":
+                return jsonify(result), 404
+            if code in ("disabled", "resume_disabled"):
+                return jsonify(result), 403
+            if code.startswith("resume_invalid"):
+                return jsonify(result), 400
+            return jsonify(result), 409
+        return jsonify(result)
+
     # ═══════════════════════════════════════════════════
     #  E2-2 Team 任务板（读面 + 认领 / 释放 / 交接）
     #  静态 /api/subagent/board* 优先于 /api/subagent/<name>

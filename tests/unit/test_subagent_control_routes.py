@@ -135,6 +135,31 @@ class TestDisabled:
         assert client.post(f"/api/subagent/runs/{h.run_id}/interrupt",
                            json={}).status_code == 404
 
+class TestResumeRoute:
+    def test_默认关闭返回_403_resume_disabled(self, make_client, monkeypatch):
+        from agent.subagent import resume as resume_mod
+
+        client, local = make_client()
+        h = local.register(subagent="alpha", delegation_id="dlg-1")
+        local.finish(h, "interrupted")
+        monkeypatch.delenv(resume_mod.RESUME_ENV, raising=False)
+        r = client.post(f"/api/subagent/runs/{h.run_id}/resume", json={})
+        assert r.status_code == 403
+        assert r.get_json()["code"] == "resume_disabled"
+
+    def test_开启但无管理器_409_resume_unavailable(self, make_client, monkeypatch):
+        from agent.subagent import resume as resume_mod
+
+        client, local = make_client()
+        h = local.register(subagent="alpha", delegation_id="dlg-1",
+                           resume_input={"goal": "把设计稿抽取为步骤", "artifact_format": "JSON"})
+        local.finish(h, "done")
+        monkeypatch.setenv(resume_mod.RESUME_ENV, "1")
+        r = client.post(f"/api/subagent/runs/{h.run_id}/resume", json={"replay": "summary"})
+        assert r.status_code == 409
+        assert r.get_json()["code"] == "resume_unavailable"
+
+
 
 @pytest.fixture(scope="module")
 def real_url_paths() -> set:

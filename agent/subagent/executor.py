@@ -995,6 +995,26 @@ class DelegationExecutor:
                 base.duration_ms = (time.time() - start) * 1000
                 self._record_trace(ctx, sub_ctx, base, status="error")
                 return base
+            except Exception as _e:  # 【P2-4 P0c】树深度/每树并发硬闸（RunRegistry.register 抛出）
+                from agent.subagent.runs import SubagentTreeLimitError
+                if not isinstance(_e, SubagentTreeLimitError):
+                    raise
+                base.error_code = "E_SUBAGENT_TREE_LIMIT"
+                base.error = str(_e)
+                base.sub_reason = "tree_limit"
+                base.duration_ms = (time.time() - start) * 1000
+                try:
+                    from agent.audit.facade import audit as _audit
+                    _audit.record(
+                        "subagent.tree_limit", actor=getattr(ctx, "delegate_actor", "") or "subagent",
+                        subject="delegation:%s" % str(getattr(ctx, "delegation_id", "") or ""),
+                        payload={"error_code": "E_SUBAGENT_TREE_LIMIT",
+                                 "limit_kind": _e.kind, "current": _e.current, "limit": _e.limit},
+                        status="rejected")
+                except Exception:  # noqa: BLE001 审计失败不影响拒绝结果
+                    pass
+                self._record_trace(ctx, sub_ctx, base, status="error")
+                return base
 
             base.credentials = tuple(c.to_dict() for c in creds)
             base.credentials_destroyed = all(
@@ -1158,10 +1178,27 @@ class DelegationExecutor:
         # 内部 LLM 执行器据此 drain 追加指令 / 检查打断）
         from agent.subagent.runs import run_registry
 
+        # 【P2-4 P1】把八要素副本（goal/constraints/… + line/role/model 标识）随句柄落盘，
+        # 供显式冷恢复（resume=summary|transcript）重建上下文；不含凭据/审批/密钥。
+        _meta = dict(ctx.metadata or {})
         handle = run_registry.ensure(
             ctx.delegation_id,
-            str(ctx.metadata.get("subagent") or ctx.delegate_actor or ""),
-            name=str(ctx.metadata.get("name") or ctx.metadata.get("subagent") or ""))
+            str(_meta.get("subagent") or ctx.delegate_actor or ""),
+            name=str(_meta.get("name") or _meta.get("subagent") or ""),
+            resumed_from=str(_meta.get("resumed_from") or ""),
+            resume_input={
+                "goal": ctx.goal,
+                "constraints": list(ctx.constraints or ()),
+                "prior_artifacts": list(ctx.prior_artifacts or ()),
+                "prohibitions": list(ctx.prohibitions or ()),
+                "artifact_format": ctx.artifact_format,
+                "budget_tokens": int(ctx.budget_tokens or 0),
+                "timeout_seconds": float(ctx.timeout_seconds or 0),
+                "callback_url": ctx.callback_url,
+                "line_id": str(_meta.get("line_id") or ""),
+                "role_template": str(_meta.get("role_template") or ""),
+                "model_id": str(_meta.get("model_id") or ""),
+            })
         with credential_scope(self._credentials, list(credentials),
                               task_timeout_seconds=ctx.timeout_seconds) as creds:
             env = self._build_env(creds)
@@ -1202,6 +1239,11 @@ class DelegationExecutor:
                                 lambda: self._channel(invocation), llm=self._llm, invocation=invocation)
                 finally:
                     run_registry.bind_thread(None)
+        # 【P2-4 P1】脱敏 transcript 落盘（persist 关 = 不写；失败不阻断委派）
+        try:
+            run_registry.write_transcript(handle, self._transcript_entries(ctx, output))
+        except Exception as e:  # noqa: BLE001
+            logger.debug("[Executor] transcript 组装/落盘失败（不影响委派）: %s", e)
         # 通道已返回：登记表状态收尾（interrupted 由执行器置位；其余按 done）
         run_registry.finish(handle, handle.status if handle.status != "running" else "done")
         # 退出 with 即已销毁；此处断言销毁证据（隐藏失败会长期留存凭据）
@@ -1210,6 +1252,56 @@ class DelegationExecutor:
             if record is not None and not record.destroyed:
                 logger.error("[Executor] 凭据 %s 未销毁（§5.9 违规）", cred.credential_id)
         return creds, output
+
+    @staticmethod
+    def _transcript_entries(ctx: DelegationContext, output: Any) -> List[Dict[str, Any]]:
+        """从委派上下文 + 通道输出组装 transcript 条目（由 RunRegistry 统一脱敏/截断/落盘）。
+
+        只收：任务八要素摘要、子代理声称的工具调用（名/参/结果摘要）、最终结果摘要；
+        **不落** system prompt、凭据、审批令牌、完整上游原文。
+        """
+        entries: List[Dict[str, Any]] = [{
+            "role": "task",
+            "goal": str(getattr(ctx, "goal", "") or ""),
+            "constraints": list(getattr(ctx, "constraints", ()) or ()),
+            "artifact_format": str(getattr(ctx, "artifact_format", "") or ""),
+        }]
+        payload = getattr(output, "payload", None) or {}
+        calls: List[Any] = []
+        if isinstance(payload, Mapping):
+            for key in ("tool_calls", "tools_used", "tool_invocations"):
+                val = payload.get(key)
+                if isinstance(val, (list, tuple)):
+                    calls = list(val)
+                    break
+        for call in calls:
+            if isinstance(call, Mapping):
+                params = call.get("params") if isinstance(call.get("params"), Mapping) else call.get("arguments")
+                entries.append({
+                    "role": "tool_call",
+                    "tool": str(call.get("name") or call.get("tool") or ""),
+                    "params": params,
+                    "output": call.get("output") if "output" in call else call.get("result"),
+                })
+        summary = ""
+        if isinstance(payload, Mapping):
+            for key in ("summary", "result", "conclusion"):
+                v = payload.get(key)
+                if isinstance(v, str) and v.strip():
+                    summary = v.strip()
+                    break
+        if not summary:
+            try:
+                summary = output.text.for_sandbox_slot()
+            except Exception:  # noqa: BLE001 原文不可取时留空，不阻断
+                summary = ""
+        entries.append({
+            "role": "result",
+            "ok": bool(getattr(output, "ok", False)),
+            "tier": str(getattr(output, "tier", "") or ""),
+            "summary": summary,
+        })
+        return entries
 
     def _build_env(self, creds: Sequence[TemporaryCredential]) -> Dict[str, str]:
         """构造子进程环境：宿主环境 → 隔离覆盖 → 临时凭据（§5.9）"""

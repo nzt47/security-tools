@@ -603,3 +603,26 @@ class TestGrantedToolSubset:
         kwargs = manager.delegate.call_args.kwargs
         assert tuple(kwargs["tools"]) == ()
         assert tuple(kwargs["authorized_capabilities"]) == ()
+
+class TestTreeLimits:
+    def test_tree_limit_precheck_rejects_before_creating_subagent(self, make_tool, monkeypatch):
+        """P2-4 P0c：深度/并发超限在创建分身之前拒绝（不排队），错误码可判。"""
+        from agent.subagent import runs as runs_mod
+
+        handler, manager, _ = make_tool(outcome=_outcome())
+        monkeypatch.setattr(subagent_tools, "_audit_tree_limit", lambda e, name: None)
+        err = runs_mod.SubagentTreeLimitError("子代理树深度超限", kind="depth", current=2, limit=1)
+
+        def _boom(*a, **k):
+            raise err
+
+        monkeypatch.setattr(runs_mod.run_registry, "precheck", _boom)
+        out = handler(**_kwargs())
+        assert out["ok"] is False
+        assert out["error_code"] == "E_SUBAGENT_TREE_LIMIT"
+        assert out["code"] == "subagent_tree_limit"
+        assert out["limit_kind"] == "depth"
+        assert out["current"] == 2 and out["limit"] == 1
+        assert "深度超限" in out["error"]
+        manager.delegate.assert_not_called()
+

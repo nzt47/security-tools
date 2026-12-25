@@ -58,6 +58,23 @@ from agent.subagent.default_tools import (  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
+
+def _audit_tree_limit(error: Any, name: str) -> None:
+    """子代理树深度/并发超限拒绝的审计（best-effort；不阻断返回）。"""
+    try:
+        from agent.audit.facade import audit as _audit
+        _audit.record(
+            "subagent.tree_limit", actor="subagent",
+            subject="subagent:%s" % (name or ""),
+            payload={"error_code": "E_SUBAGENT_TREE_LIMIT",
+                     "limit_kind": str(getattr(error, "kind", "") or ""),
+                     "current": int(getattr(error, "current", 0) or 0),
+                     "limit": int(getattr(error, "limit", 0) or 0)},
+            status="rejected")
+    except Exception:  # noqa: BLE001 审计失败不影响拒绝结果
+        pass
+
+
 #: 八要素键名（顺序 = §3.9 文档顺序，须与 ``delegation.EIGHT_ELEMENTS`` 一致）
 _ELEMENT_NAMES = (
     "goal",               # ①目标
@@ -500,9 +517,28 @@ def _run_delegate(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
         _meta = dict(ctx.metadata or {})
         _meta.setdefault("subagent", config.name)
         _meta.setdefault("name", config.name)
+        # 【P2-4 P1】供冷恢复重建（只存声明标识，不存凭据/审批；恢复时按当前权限重算）
+        _meta.setdefault("line_id", str(getattr(config, "line_id", "") or ""))
+        _meta.setdefault("role_template", str(getattr(config, "role_template", "") or ""))
+        _meta.setdefault("model_id", str(getattr(config, "model_id", "") or ""))
         ctx.metadata = _meta
     except Exception:  # noqa: BLE001 metadata 不可写不阻断委派（旧行为）
         pass
+    # 【2026-12-25 P2-4 P0c】命名树深度 / 每树并发上限预检：在创建分身之前拒绝（不排队）。
+    # 真正的硬闸在 RunRegistry.register（并发竞争由那里兜底）；预检只为快速失败 + 明确错误码。
+    try:
+        from agent.subagent.runs import run_registry
+        run_registry.precheck(config.name)
+    except Exception as _lim_e:  # noqa: BLE001
+        if getattr(_lim_e, "code", "") == "subagent_tree_limit":
+            _audit_tree_limit(_lim_e, config.name)
+            return {"ok": False, "error_code": "E_SUBAGENT_TREE_LIMIT",
+                    "code": "subagent_tree_limit",
+                    "limit_kind": str(getattr(_lim_e, "kind", "") or ""),
+                    "current": int(getattr(_lim_e, "current", 0) or 0),
+                    "limit": int(getattr(_lim_e, "limit", 0) or 0),
+                    "error": str(_lim_e)}
+        # 预检自身故障（登记表不可用等）不阻断既有委派路径（register 处仍有硬闸）
     # 同 provider 按次选型/温度：复用唯一构造入口 resolve_subagent_llm（with_model + 温度钉住）；
     #   没有指定 model/temperature 时完全不碰母体 LLM（旧行为零变化）。
     _llm_resolution = None

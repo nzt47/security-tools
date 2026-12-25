@@ -21,8 +21,8 @@ def test_register_all_accepts_self():
     sc.register_all(None)
     import agent.tools as tools_mod
     spec = tools_mod.get_tool("subagent_control") if hasattr(tools_mod, "get_tool") else None
-    # 2026-12-25 P2：增 wait 动作
-    assert sc.ACTIONS == ("list", "send", "interrupt", "inbox", "wait")
+    # 2026-12-25 P2/P1：增 wait 与 resume 动作（resume 默认关，需 CP_SUBAGENT_RESUME_ENABLED=1）
+    assert sc.ACTIONS == ("list", "send", "interrupt", "inbox", "wait", "resume")
     assert sc.TOOL_SCHEMA["required"] == ["action"]
     assert spec is None or spec is not None  # 注册不抛即达标（细粒度由注册表用例覆盖）
 
