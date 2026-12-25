@@ -27,6 +27,7 @@
 | 看这一面默认开没开 | 主权清单里带「需开启」的条目 | 只读：该列由后端按**运行期真实开关**派生（不是手写常量），关掉开关它就会变 |
 | 看这一面**怎么开**（2026-12-10 起） | 徽章后缀「· A 直接切 / · B 二次认证」；点面展开，里面有「怎么开：…」 | 只读：等级与开关键都取自 `agent/settings/registry.py`，展开项给出可复制去开关中心的键名 |
 | 带走 / 自复制 | ③ 带走 / 自复制 | 打包与离线包（另有独立说明页） |
+| 看历史子代理并冷恢复（2026-12-26 起） | ① 分身 →「历史与冷恢复」块 | 只读历史 = 重启后读回（`persisted=true`）；「恢复」（两步确认）→ `POST /api/subagent/runs/<run_id>/resume`，新建一次委派（不继承旧授权/凭据）；默认关 `CP_SUBAGENT_RESUME_ENABLED` |
 
 ## 操作指南
 
@@ -65,11 +66,15 @@
   `**重点**` 会连星号一起上屏。守卫已从本叶子移到 `src/literalBold.guard.test.ts`，用 TypeScript AST 扫**整个 src**
   （JSX 文本 + 字符串字面量 + 模板片段）；注释、正则、文件名 glob、三星号脱敏占位（`'***'`）都不算。
   2026-12-11 按这条口径清掉全仓 37 处 / 22 文件（本页 7 处此前已清）。
+- **「运行中」与「历史与冷恢复」是两块**（2026-12-26）：上方「运行中」只显示**本进程**的 run（可追加指令 / 协作式打断，含刚结束的行）；下方「历史与冷恢复」只列 `persisted=true`（重启时从 `data/subagent_runs/` 读回的历史）。默认 `CP_SUBAGENT_PERSIST_ENABLED=0` ⇒ 历史为空并列一行空态；`CP_SUBAGENT_RESUME_ENABLED=0` ⇒ 点「恢复」后后端 403 `resume_disabled`，原因就地显示（不假装成功）。
+- **恢复 = 新建一次委派，不是复活旧 run**：新 run / 新 delegation_id，`resumed_from` 指向旧 run，旧记录不改；工具子集按**当前**默认只读白名单重算、line/角色/模型按当前词表重建，不继承旧凭据/审批；同一 run 最多 2 次显式恢复；旧 meta 无 `resume_input`（`has_resume_input=false`）的记录按钮禁用（`resume_data_missing` 属预期）。
 
 ## 相关
 
 - 后端：`agent/subagent/templates.py`（校验/落盘/字段消费者表）· `agent/server_routes/routes_subagent.py`（4 条模板路由）
-- 前端：`pages/hub/workshop/assembly.tsx` · `lib/subagentApi.ts`（`buildTemplatePayload` / `templateToForm`）· `api/endpoints.ts`
+- 后端：`agent/subagent/templates.py`（校验/落盘/字段消费者表）· `agent/server_routes/routes_subagent.py`（模板路由 + 运行中/冷恢复路由）· `agent/subagent/runs.py`（RunRegistry 持久化）· `agent/subagent/resume.py`（冷恢复，方案稿 §3.5）
+- 前端：`pages/hub/workshop/assembly.tsx` · `pages/hub/workshop/agents.tsx`（「运行中」「历史与冷恢复」块）· `lib/subagentApi.ts`（`buildTemplatePayload` / `templateToForm`）· `api/endpoints.ts`
 - 设计来源：`docs/主权分身_维度与组装页设计_20261008.md`（六层二十面）
+- 方案稿：`docs/plan/2026-12-25-P2子代理持久化与P3会话恢复方案.md` §3.5（子代理路由/UI）
 - 术语：`docs/ui/术语表.md`（能力卡 / 元生功能 / 能力获取）
 - 联机帮助：无（本页的自解释写在每步的说明文字与右侧主权清单里；单独做一份 `*Help.tsx` 会与主权清单的证据段重复）

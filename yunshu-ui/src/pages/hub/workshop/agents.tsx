@@ -25,8 +25,8 @@
  */
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { BookOpen, Hammer, Loader2, Package, Trash2, Users } from 'lucide-react'
-import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, ModalBase, PageTabsHeader, SectionTitle, Tabs, hubGet, hubPost } from '../components/ui'
+import { BookOpen, Hammer, Loader2, Package, RotateCcw, Trash2, Users } from 'lucide-react'
+import { Button, Card, Loading, ErrorBox, DataTable, Badge, Input, ModalBase, Notice, PageTabsHeader, SectionTitle, Tabs, hubGet, hubPost } from '../components/ui'
 
 import SubagentRowActions from './SubagentRowActions'
 // 分身身份与运行：bundle 种子/导入/离线运行/三种包对照（2026-12-06 从带走页搬来）
@@ -45,6 +45,7 @@ import {
   subagentDestroyByName,
   subagentRunInterrupt,
   subagentRunMessage,
+  subagentRunResume,
 } from '@/api/endpoints';
 // 【P1-front 第三批】后端 GET /api/subagent/list 已带 X-Envelope: v2，改用显式信封解析。
 import { getEnvelope } from '@/api/envelope';
@@ -272,6 +273,14 @@ interface RunRow {
   last_output?: string
   cancelled?: boolean
   reason?: string
+  /** P2-4 P0a：是否进程重启读回的历史记录（本进程运行/刚结束为 false） */
+  persisted?: boolean
+  /** P2-4 P1：是否带可恢复输入（旧记录无 resume_input 时为 false，不能冷恢复） */
+  has_resume_input?: boolean
+  name?: string
+  path?: string
+  started_at?: string
+  resumed_from?: string
   [k: string]: unknown
 }
 
@@ -305,7 +314,8 @@ function RunningRuns({ onError }: { onError: (msg: string) => void }) {
   const load = useCallback(async () => {
     try {
       const d = await hubGet<RunsPayload>(SUBAGENT_RUNS)
-      setRuns(Array.isArray(d?.runs) ? d.runs : [])
+      // 重启读回的历史（persisted=true）归下方「历史与冷恢复」块；这里只显示本进程的 run
+      setRuns((Array.isArray(d?.runs) ? d.runs : []).filter((r) => r.persisted !== true))
       setDisabled(false)
     } catch (e) {
       const msg = String(e)
@@ -430,6 +440,199 @@ function RunningRuns({ onError }: { onError: (msg: string) => void }) {
     </div>
   )
 }
+
+/** 历史 run 的开始时间（本地短格式；非法值原样显示） */
+function fmtHistoryTime(value?: string): string {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return value
+  return d.toLocaleString('zh-CN', {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  })
+}
+
+/**
+ * 「历史与冷恢复」块（P2-4 P1）—— 进程重启后读回的只读历史 run + 显式恢复。
+ *
+ * 【与「运行中」的分工】上方「运行中」块显示本进程的 run（含刚结束的行，可追加/打断）；
+ * 本块只列 persisted=true 的记录（启动时从 data/subagent_runs/ 读回的历史），只读 + 恢复。
+ * 【恢复语义如实】恢复 = 新建一次委派（新 run_id / 新 delegation_id，resumed_from 指向旧 run），
+ * 旧 run 不改；不继承旧授权/审批/凭据，工具子集按当前默认只读白名单重算；同一 run 最多 2 次。
+ * 【默认关】CP_SUBAGENT_RESUME_ENABLED=0 时后端回 403 resume_disabled ⇒ 就地显示后端原因，
+ * 不假装成功；运行中控制本身关了（404）则整块隐藏。
+ * 【旧记录】老 meta 没有 resume_input（has_resume_input=false）⇒ 恢复按钮禁用并说明原因。
+ */
+function SubagentHistory({ onError }: { onError: (msg: string) => void }) {
+  const [runs, setRuns] = useState<RunRow[]>([])
+  const [disabled, setDisabled] = useState(false)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const d = await hubGet<RunsPayload>(SUBAGENT_RUNS)
+      setRuns((Array.isArray(d?.runs) ? d.runs : []).filter((r) => r.persisted === true))
+      setDisabled(false)
+    } catch (e) {
+      const status = (e as { status?: number } | null)?.status
+      if (status === 404) { setDisabled(true); setRuns([]); return }
+      onError(String(e))
+    }
+  }, [onError])
+
+  useEffect(() => { void load() }, [load])
+
+  const resume = async (runId: string) => {
+    setBusyId(runId)
+    setActionError(null)
+    setActionNotice(null)
+    try {
+      const r = await hubPost<{ ok?: boolean; new_run_id?: string; new_delegation_id?: string }>(
+        subagentRunResume(runId), { replay: 'summary' })
+      const newId = String(r?.new_run_id || r?.new_delegation_id || '')
+      setActionNotice(newId
+        ? `已恢复为一次新委派（新 run ${newId}）；旧记录保持不变，新委派进度见上方「运行中」`
+        : '已恢复为一次新委派；旧记录保持不变，新委派进度见上方「运行中」')
+      setConfirmId(null)
+      await load()
+    } catch (e) {
+      setActionError(String((e as { message?: string } | null)?.message ?? e))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  if (disabled) return null
+
+  return (
+    <div className="mb-5" data-testid="subagent-history">
+      <SectionTitle
+        title="历史与冷恢复"
+        description="重启后读回的只读历史 run；恢复 = 新建一次委派（按当前权限/只读工具集重算，不继承旧授权/凭据；需 CP_SUBAGENT_RESUME_ENABLED=1）"
+      />
+      {actionError && (
+        <Notice tone="danger" size="sm" className="mb-1.5">
+          {actionError}
+        </Notice>
+      )}
+      {actionNotice && (
+        <Notice tone="info" size="sm" className="mb-1.5">
+          {actionNotice}
+        </Notice>
+      )}
+      {runs.length === 0 ? (
+        <div className="text-caption text-slate-500" data-testid="run-history-empty">
+          暂无历史 run（开启 CP_SUBAGENT_PERSIST_ENABLED=1 后，重启时会读回历史记录）
+        </div>
+      ) : (
+        <Card>
+          <DataTable
+            data={runs}
+            keyField="run_id"
+            columns={[
+              {
+                key: 'name', title: '名称 / 路径',
+                render: (r) => (
+                  <span className="flex flex-col" data-testid={`history-row-${r.run_id}`}>
+                    <span className="text-body text-slate-200">{String(r.name || r.subagent || r.run_id)}</span>
+                    <span className="font-mono text-micro text-slate-500">{String(r.path || r.run_id)}</span>
+                    {r.resumed_from && (
+                      <span className="text-micro text-slate-500">由 {String(r.resumed_from)} 恢复</span>
+                    )}
+                  </span>
+                ),
+              },
+              {
+                key: 'status', title: '状态',
+                render: (r) => {
+                  const s = String(r.status || '')
+                  return <Badge color={RUN_STATUS_COLOR[s] ?? 'slate'}>{s || '?'}</Badge>
+                },
+              },
+              {
+                key: 'started_at', title: '开始',
+                render: (r) => <span className="text-micro text-slate-500">{fmtHistoryTime(String(r.started_at || ''))}</span>,
+              },
+              { key: 'rounds', title: '轮次', render: (r) => <span className="text-xs text-slate-300">{Number(r.rounds || 0)}</span> },
+              {
+                key: 'last_output', title: '最后输出',
+                render: (r) => (
+                  <span className="line-clamp-2 max-w-xs text-caption text-slate-400" title={String(r.last_output || '')}>
+                    {String(r.last_output || '（暂无）')}
+                  </span>
+                ),
+              },
+              {
+                key: 'actions', title: '操作',
+                render: (r) => {
+                  const runId = String(r.run_id)
+                  const running = String(r.status) === 'running'
+                  const missing = r.has_resume_input === false
+                  const busy = busyId !== null
+                  const blocked = running || missing || busy
+                  // 禁用态必须用原生 title 说明"为什么点不了"（自定义气泡在 disabled 元素上不触发）
+                  const blockedReason = running
+                    ? '该 run 仍在运行中，不能冷恢复（请用上方「运行中」块的追加/打断）'
+                    : missing
+                      ? '该历史记录缺少恢复输入（旧记录未落 resume_input），无法冷恢复'
+                      : busy
+                        ? '已有恢复在执行中，请稍候'
+                        : ''
+                  if (confirmId === runId) {
+                    return (
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="text-micro text-slate-400">恢复 = 新建一次委派（不继承旧授权/凭据）</span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            size="xs"
+                            variant="primary"
+                            disabled={busy}
+                            data-testid={`run-resume-confirm-${runId}`}
+                            onClick={() => void resume(runId)}
+                            hint="确认恢复：按当前只读工具子集新建一次委派"
+                          >
+                            确认恢复
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => setConfirmId(null)}
+                            hint="取消恢复"
+                          >
+                            取消
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div className="flex justify-end">
+                      <Button
+                        size="xs"
+                        variant="primary"
+                        data-testid={`run-resume-${runId}`}
+                        disabled={blocked}
+                        title={blocked ? blockedReason || undefined : undefined}
+                        onClick={() => { setConfirmId(runId); setActionError(null); setActionNotice(null) }}
+                        hint={blocked ? undefined : '恢复：新建一次委派，重放原目标与结果摘要（不继承旧授权/凭据）'}
+                      >
+                        <RotateCcw size={11} /> 恢复
+                      </Button>
+                    </div>
+                  )
+                },
+              },
+            ]}
+          />
+        </Card>
+      )}
+    </div>
+  )
+}
+
 
 /** 看板一行（后端 TaskBoard.board() 的折叠当前态） */
 interface BoardTask {
@@ -990,6 +1193,7 @@ function SubagentView({ onShowAssembly }: { onShowAssembly?: () => void }) {
         </Card>
       )}
       <RunningRuns onError={setError} />
+      <SubagentHistory onError={setError} />
       <TaskBoardPanel onError={setError} />
       <div className="mt-5" data-testid="subagent-deploy-roles">
         <SectionTitle

@@ -733,6 +733,8 @@ export const SUBAGENT_BUNDLE_BY_NAME = (name: string) => `/api/subagent/${encode
 export const SUBAGENT_RUNS = '/api/subagent/runs';
 export const subagentRunMessage = (runId: string) => `/api/subagent/runs/${encodeURIComponent(runId)}/message`;
 export const subagentRunInterrupt = (runId: string) => `/api/subagent/runs/${encodeURIComponent(runId)}/interrupt`;
+// P2-4 P1 子代理冷恢复：显式把一条已结束/中断的历史 run 恢复成新委派（默认关 CP_SUBAGENT_RESUME_ENABLED；不继承旧授权/凭据）
+export const subagentRunResume = (runId: string) => `/api/subagent/runs/${encodeURIComponent(runId)}/resume`;
 // 带走包（2026-12-05）：母体完整迁移 / 分身包 —— 后台构建、状态、取消、下载（下载受保护，走 hubDownload）
 export const TAKEAWAY_PROFILES = '/api/takeaway/profiles';
 export const TAKEAWAY_CATALOG = '/api/takeaway/catalog';

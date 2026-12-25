@@ -1,23 +1,23 @@
 {
-  "generated_at": "2026-12-26T01:13:30",
+  "generated_at": "2026-12-26T02:15:09",
   "totals": {
     "routes": 597,
     "live": 597,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 536,
+    "ui": 537,
     "cli_script": 14,
     "runtime_only": 11,
-    "unreferenced": 36,
+    "unreferenced": 35,
     "live_by_category": {
-      "ui": 536,
+      "ui": 537,
       "cli_script": 14,
       "runtime_only": 11,
-      "unreferenced": 36
+      "unreferenced": 35
     },
     "by_intent": {
-      "should_be_in_ui": 475,
-      "should_not_be_in_ui": 82,
+      "should_be_in_ui": 476,
+      "should_not_be_in_ui": 81,
       "unclassified": 40
     },
     "by_domain": {
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 540,
+  "frontend_endpoints": 541,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -1681,7 +1681,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:4481"
+        "plugins/chat.py:4487"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -12346,20 +12346,22 @@
       "methods": [
         "POST"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/pages/hub/workshop/agents.tsx"
+      ],
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_subagent.py:1784"
       ],
       "description": "显式冷恢复一条已结束/中断的历史 run（P2-4 P1；默认关）",
       "description_source": "handler",
-      "intent": "should_not_be_in_ui",
+      "intent": "should_be_in_ui",
       "intent_area": "分身/子代理",
-      "intent_note": "【2026-12-25 登记】P2-4 P1 子代理冷恢复：模型侧走 subagent_control action=resume；HTTP 端点留给运维/外部客户端（require_token，默认关 CP_SUBAGENT_RESUME_ENABLED）。工作台 UI 的历史/恢复块是方案稿 §3.5 的后续项，尚未接线。",
+      "intent_note": "【2026-12-26 P2-4 P1 前端接线】分身页「历史与冷恢复」块的「恢复」按钮（POST /api/subagent/runs/<run_id>/resume；require_token；默认关 CP_SUBAGENT_RESUME_ENABLED，关时 403 resume_disabled 就地显示；replay=summary，不继承旧授权/凭据）。",
       "ui_pending": false,
       "domain": "分身与主线"
     },
@@ -15309,5 +15311,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "41042ed65538bf5a"
+  "content_hash": "dbfc3dbb835b64c6"
 }

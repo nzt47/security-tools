@@ -75,6 +75,12 @@ const CAPABILITIES = {
 const postCalls: { url: string; body: Record<string, unknown> }[] = []
 /** 运行中列表（默认空；只有「运行中」用例会填） */
 let runRows: Array<Record<string, unknown>> = []
+/** 子代理冷恢复的下一响应（默认成功；错误用例自行改） */
+let resumeReply: { status: number; body: Record<string, unknown> } = {
+  status: 200, body: { ok: true, new_run_id: 'r-new', new_delegation_id: 'dlg-resume-new' },
+}
+/** /api/subagent/runs 是否回 404（运行中控制关闭） */
+let runsDisabled = false
 /** Team 任务板（默认空；只有「任务板」用例会填） */
 let boardRows: Array<Record<string, unknown>> = []
 /** 下一次认领是否回 409（验证冲突要显示出来，不能吞） */
@@ -87,6 +93,9 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     let body: Record<string, unknown> = {}
     try { body = JSON.parse(String(init.body ?? '{}')) } catch { body = {} }
     postCalls.push({ url: u, body })
+    if (u.includes('/api/subagent/runs/') && u.endsWith('/resume')) {
+      return json(resumeReply.body, resumeReply.status)
+    }
     if (failReload && u.includes('/reload')) return json({ ok: false, error: 'role_text 超长（2001 > 2000 字符）' }, 400)
     if (boardConflict && u.includes('/api/subagent/board/claim')) {
       return json({ ok: false, code: 'task_claimed', error: '任务已被 alice 认领（租约到 12:00）' }, 409)
@@ -101,6 +110,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     return json({ ok: true, active: 'engineering', lines: [LINE], broken: [] })
   }
   if (u.includes('/api/subagent/runs')) {
+    if (runsDisabled) return json({ ok: false, code: 'disabled', error: '运行中控制已关闭' }, 404)
     return json({ ok: true, count: runRows.length, running: runRows.length, runs: runRows })
   }
   if (u.includes('/api/subagent/board')) {
@@ -122,6 +132,8 @@ const { WORKSHOP_VIEWS, WORKSHOP_VIEW_STORAGE_KEY } = mod
 beforeEach(() => {
   localStorage.clear(); fetchMock.mockClear(); postCalls.length = 0
   failReload = false; runRows = []; boardRows = []; boardConflict = false
+  resumeReply = { status: 200, body: { ok: true, new_run_id: 'r-new', new_delegation_id: 'dlg-resume-new' } }
+  runsDisabled = false
 })
 afterEach(cleanup)
 
@@ -415,6 +427,84 @@ describe('分身 · 运行中控制', () => {
     await waitFor(() => expect(screen.getByTestId('run-row-r-abc123')).toBeInTheDocument())
     expect(screen.getByTestId('run-send-r-abc123')).toBeDisabled()
     expect(screen.getByTestId('run-interrupt-r-abc123')).toBeDisabled()
+  })
+})
+
+// ═══════════════════════════════════════════════════════════
+//  历史与冷恢复（P2-4 P1）
+// ------------------------------------------------------------------
+// 口径：重启读回的 persisted=true 历史单独成块（不混进「运行中」）；
+// 恢复两步确认 → POST /api/subagent/runs/<run_id>/resume（replay=summary）；
+// 默认关 403 resume_disabled 要就地显示后端原因；旧记录缺 resume_input 禁用；
+// 运行中控制关闭（404）整块隐藏。
+// ═══════════════════════════════════════════════════════════
+describe('分身 · 历史与冷恢复', () => {
+  const LIVE = {
+    run_id: 'r-live1', subagent: 'alpha', delegation_id: 'dlg-live', status: 'running',
+    rounds: 1, elapsed_s: 2.1, last_output: '正在读 plugins/chat.py',
+  }
+  const HIST = {
+    run_id: 'r-hist1', subagent: 'alpha', delegation_id: 'dlg-hist', status: 'interrupted',
+    rounds: 3, elapsed_s: 12.5, last_output: '上次结果摘要', persisted: true, has_resume_input: true,
+    name: 'reviewer', path: 'lead/reviewer', started_at: '2026-12-25T22:00:00+08:00',
+  }
+
+  it('重启读回的历史单独入「历史与冷恢复」，不混进运行中', async () => {
+    runRows = [LIVE, HIST]
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('history-row-r-hist1')).toBeInTheDocument())
+    expect(screen.getByTestId('history-row-r-hist1').textContent).toContain('reviewer')
+    expect(screen.getByTestId('history-row-r-hist1').textContent).toContain('lead/reviewer')
+    // 本进程的 run 留在「运行中」，历史行不重复出现
+    expect(screen.getByTestId('run-row-r-live1')).toBeInTheDocument()
+    expect(screen.queryByTestId('run-row-r-hist1')).toBeNull()
+  })
+
+  it('无持久化历史时给一行空态（不是空表）', async () => {
+    render(<WorkshopAgents />)
+    await waitFor(() => expect(screen.getByTestId('run-history-empty')).toBeInTheDocument())
+    expect(screen.queryByTestId('history-row-r-hist1')).toBeNull()
+  })
+
+  it('恢复两步确认后 POST /resume（replay=summary）并提示新 run', async () => {
+    runRows = [HIST]
+    render(<WorkshopAgents />)
+    fireEvent.click(await screen.findByTestId('run-resume-r-hist1'))
+    expect(postCalls.length).toBe(0)
+    fireEvent.click(await screen.findByTestId('run-resume-confirm-r-hist1'))
+    await waitFor(() => expect(postCalls.some((c) => c.url.endsWith('/api/subagent/runs/r-hist1/resume'))).toBe(true))
+    expect(postCalls.find((c) => c.url.endsWith('/resume'))!.body).toEqual({ replay: 'summary' })
+    await waitFor(() => expect(screen.getByText(/已恢复为一次新委派/).textContent).toContain('r-new'))
+  })
+
+  it('冷恢复未开启（403 resume_disabled）⇒ 就地显示后端原因，不报成功', async () => {
+    runRows = [HIST]
+    resumeReply = {
+      status: 403,
+      body: { ok: false, code: 'resume_disabled', error: '子代理冷恢复未开启（CP_SUBAGENT_RESUME_ENABLED=1 才允许显式 resume）' },
+    }
+    render(<WorkshopAgents />)
+    fireEvent.click(await screen.findByTestId('run-resume-r-hist1'))
+    fireEvent.click(await screen.findByTestId('run-resume-confirm-r-hist1'))
+    await waitFor(() => expect(screen.getByText(/子代理冷恢复未开启/)).toBeInTheDocument())
+    expect(screen.queryByText(/已恢复为一次新委派/)).toBeNull()
+  })
+
+  it('旧记录缺恢复输入（has_resume_input=false）⇒ 恢复按钮禁用并给原因', async () => {
+    runRows = [{ ...HIST, has_resume_input: false }]
+    render(<WorkshopAgents />)
+    const btn = await screen.findByTestId('run-resume-r-hist1')
+    expect(btn).toBeDisabled()
+    expect(btn.getAttribute('title')).toContain('resume_input')
+  })
+
+  it('运行中控制关闭（404）⇒ 历史块与运行中块一起隐藏', async () => {
+    runsDisabled = true
+    render(<WorkshopAgents />)
+    await waitFor(() => {
+      expect(screen.queryByTestId('subagent-history')).toBeNull()
+      expect(screen.queryByTestId('runs-empty')).toBeNull()
+    })
   })
 })
 
