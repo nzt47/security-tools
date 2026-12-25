@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-25T02:33:29",
+  "generated_at": "2026-12-25T12:37:37",
   "scope": "仓库可复现口径：data/tool_definitions/*.yaml + data/skill_callability.yaml + data/skills_repo/*/skill.md + data/permission_policies.json + 注册点静态扫描（不含 .gitignore 里的运行时技能目录/台账）",
   "runtime_only_declarations": [
     "global-core-principles",
@@ -1950,7 +1950,7 @@
       "location_source": "declaration",
       "location_derived_source": "executor_boundary",
       "location_evidence": [
-        "调用链（agent.tools.subagent_tools:_delegate）在 6 跳内未命中任何跨边界原语；另有 94 个调用点静态无法解析（见 unresolved）",
+        "调用链（agent.tools.subagent_tools:_delegate）在 6 跳内未命中任何跨边界原语；另有 95 个调用点静态无法解析（见 unresolved）",
         "声明钉住 location=local，与事实判定一致"
       ],
       "location_declared": "local",
@@ -1969,6 +1969,7 @@
         "ValueError",
         "_DRIVE_RE.match",
         "_llm_resolution.to_dict",
+        "_meta.setdefault",
         "_name_conflicts.append",
         "_uuid.uuid4",
         "async_playwright",
@@ -11866,7 +11867,7 @@
       "location_source": "declaration",
       "location_derived_source": "executor_boundary",
       "location_evidence": [
-        "调用链（agent.tools.subagent_control:_control_tool）在 6 跳内未命中任何跨边界原语；另有 47 个调用点静态无法解析（见 unresolved）",
+        "调用链（agent.tools.subagent_control:_control_tool）在 6 跳内未命中任何跨边界原语；另有 48 个调用点静态无法解析（见 unresolved）",
         "声明钉住 location=local，与事实判定一致"
       ],
       "location_declared": "local",
@@ -11876,6 +11877,7 @@
         "_name_conflicts.append",
         "asyncio.run_coroutine_threadsafe",
         "bool",
+        "callable",
         "datetime.fromtimestamp",
         "dict",
         "enabled",
@@ -19490,7 +19492,7 @@
       "location_source": "declaration",
       "location_derived_source": "executor_boundary",
       "location_evidence": [
-        "调用链（agent.tools.subagent_tools:_delegate）在 6 跳内未命中任何跨边界原语；另有 94 个调用点静态无法解析（见 unresolved）",
+        "调用链（agent.tools.subagent_tools:_delegate）在 6 跳内未命中任何跨边界原语；另有 95 个调用点静态无法解析（见 unresolved）",
         "声明钉住 location=local，与事实判定一致"
       ],
       "location_declared": "local",
@@ -19509,6 +19511,7 @@
         "ValueError",
         "_DRIVE_RE.match",
         "_llm_resolution.to_dict",
+        "_meta.setdefault",
         "_name_conflicts.append",
         "_uuid.uuid4",
         "async_playwright",
@@ -29406,7 +29409,7 @@
       "location_source": "declaration",
       "location_derived_source": "executor_boundary",
       "location_evidence": [
-        "调用链（agent.tools.subagent_control:_control_tool）在 6 跳内未命中任何跨边界原语；另有 47 个调用点静态无法解析（见 unresolved）",
+        "调用链（agent.tools.subagent_control:_control_tool）在 6 跳内未命中任何跨边界原语；另有 48 个调用点静态无法解析（见 unresolved）",
         "声明钉住 location=local，与事实判定一致"
       ],
       "location_declared": "local",
@@ -29416,6 +29419,7 @@
         "_name_conflicts.append",
         "asyncio.run_coroutine_threadsafe",
         "bool",
+        "callable",
         "datetime.fromtimestamp",
         "dict",
         "enabled",
