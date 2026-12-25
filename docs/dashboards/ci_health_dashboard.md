@@ -457,6 +457,7 @@
 | 2026-12-24 | `8acc070` | 100.0% (12/12) | 0 | 0 | 118.25 | — | 0 | ↑ | feat(session): P2 跨会话消息 session_send_message + 元生功能常驻机制去重（QuickNote 1126311f）+ t |
 | 2026-12-24 | `c718bd2` | 100.0% (10/10) | 0 | 0 | 59.64 | — | 0 | ↑ | fix(prompt-lab): LLM 通信监控「展开全文」说明文字跟随状态（QuickNote 1d5c181f） |
 | 2026-12-24 | `62bbf55` | 100.0% (14/14) | 0 | 0 | 69.28 | — | 0 | ↑ | feat(subagent): P2-4 P0a 子代理运行记录落盘（默认关）+ 启动读回只读历史（running→interrupted） |
+| 2026-12-25 | `3426a89` | 100.0% (10/10) | 0 | 0 | 89.91 | — | 0 | ↑ | chore(derived): 重派生 capability_manifest/盘点表（P0b 调用点变化：_meta.setdefault / callabl |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
