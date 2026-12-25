@@ -156,6 +156,7 @@ flowchart LR
         agent_server_auth["agent.server_auth"]:::crosslayer
         agent_server_port_guard["agent.server_port_guard"]
         agent_session_manager["agent.session_manager"]:::crosslayer
+        agent_session_turns["agent.session_turns"]
         agent_session_usage["agent.session_usage"]
         agent_state_manager["agent.state_manager"]:::crosslayer
         agent_system_prompt_config["agent.system_prompt_config"]:::crosslayer
@@ -2574,6 +2575,7 @@ flowchart LR
     agent_server_routes_routes_session_insight --> agent_server_routes__errors
     agent_server_routes_routes_session_insight -.-> agent_context
     agent_server_routes_routes_session_insight -.-> agent_context
+    agent_server_routes_routes_session_insight --> agent
     agent_server_routes_routes_session_search --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_session_search -.-> agent_context
     agent_server_routes_routes_settings -.-> agent_security
@@ -2774,6 +2776,7 @@ flowchart LR
     agent_session_manager --> agent
     agent_session_manager -.-> agent_observability_trace_v2
     agent_session_manager --> agent
+    agent_session_turns -.-> agent_audit_facade
     agent_session_usage -.-> agent_observability
     agent_settings --> agent_settings_masking
     agent_settings --> agent_settings_overrides
@@ -3570,9 +3573,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 896
-- 模块节点数: 770
-- 依赖边数: 2658
-- 跨层调用数: 1696
+- 扫描文件数: 897
+- 模块节点数: 771
+- 依赖边数: 2660
+- 跨层调用数: 1697
 - 违规调用数: 0
 - 动态 import 数: 1

@@ -350,7 +350,7 @@
       "name": "facade",
       "layer": "audit",
       "file_path": "agent/audit/facade.py",
-      "in_degree": 73,
+      "in_degree": 74,
       "out_degree": 2
     },
     {
@@ -526,7 +526,7 @@
       "name": "agent",
       "layer": "unknown",
       "file_path": "",
-      "in_degree": 97,
+      "in_degree": 98,
       "out_degree": 0
     },
     {
@@ -4887,7 +4887,7 @@
       "layer": "server_routes",
       "file_path": "agent/server_routes/routes_session_insight.py",
       "in_degree": 0,
-      "out_degree": 5
+      "out_degree": 6
     },
     {
       "path": "agent.server_routes.routes_session_search",
@@ -5352,6 +5352,14 @@
       "file_path": "",
       "in_degree": 1,
       "out_degree": 0
+    },
+    {
+      "path": "agent.session_turns",
+      "name": "session_turns",
+      "layer": "core",
+      "file_path": "agent/session_turns.py",
+      "in_degree": 0,
+      "out_degree": 1
     },
     {
       "path": "agent.session_usage",
@@ -27814,7 +27822,7 @@
       "source_layer": "server_routes",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 19,
+      "line": 20,
       "source_file": "agent/server_routes/routes_session_insight.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -27827,7 +27835,7 @@
       "source_layer": "server_routes",
       "target_layer": "server_routes",
       "import_type": "from_import",
-      "line": 20,
+      "line": 21,
       "source_file": "agent/server_routes/routes_session_insight.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -27840,22 +27848,9 @@
       "source_layer": "server_routes",
       "target_layer": "server_routes",
       "import_type": "from_import",
-      "line": 21,
+      "line": 22,
       "source_file": "agent/server_routes/routes_session_insight.py",
       "is_cross_layer": false,
-      "is_violation": false,
-      "violation_desc": "",
-      "is_dynamic": false
-    },
-    {
-      "source": "agent.server_routes.routes_session_insight",
-      "target": "agent.context",
-      "source_layer": "server_routes",
-      "target_layer": "context",
-      "import_type": "from_import",
-      "line": 37,
-      "source_file": "agent/server_routes/routes_session_insight.py",
-      "is_cross_layer": true,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
@@ -27869,6 +27864,32 @@
       "line": 38,
       "source_file": "agent/server_routes/routes_session_insight.py",
       "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_session_insight",
+      "target": "agent.context",
+      "source_layer": "server_routes",
+      "target_layer": "context",
+      "import_type": "from_import",
+      "line": 39,
+      "source_file": "agent/server_routes/routes_session_insight.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_session_insight",
+      "target": "agent",
+      "source_layer": "server_routes",
+      "target_layer": "unknown",
+      "import_type": "from_import",
+      "line": 113,
+      "source_file": "agent/server_routes/routes_session_insight.py",
+      "is_cross_layer": false,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
@@ -30474,6 +30495,19 @@
       "is_dynamic": false
     },
     {
+      "source": "agent.session_turns",
+      "target": "agent.audit.facade",
+      "source_layer": "core",
+      "target_layer": "audit",
+      "import_type": "from_import",
+      "line": 72,
+      "source_file": "agent/session_turns.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
       "source": "agent.session_usage",
       "target": "agent.observability",
       "source_layer": "core",
@@ -30622,7 +30656,7 @@
       "source_layer": "settings",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 3961,
+      "line": 3969,
       "source_file": "agent/settings/registry.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -30635,7 +30669,7 @@
       "source_layer": "settings",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 4081,
+      "line": 4089,
       "source_file": "agent/settings/registry.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -40719,14 +40753,14 @@
     }
   ],
   "stats": {
-    "total_files": 896,
-    "total_nodes": 770,
-    "total_edges": 2658,
-    "cross_layer_edges": 1696,
+    "total_files": 897,
+    "total_nodes": 771,
+    "total_edges": 2660,
+    "cross_layer_edges": 1697,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
-      "core": 92,
+      "core": 93,
       "utils": 13,
       "alarms": 10,
       "learning": 3,
