@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T02:33:22",
+  "generated_at": "2026-12-25T22:35:07",
   "tool_count": 121,
   "categories": [
     "async",
@@ -48,7 +48,9 @@
         "acceptance",
         "model_id",
         "role_template",
-        "temperature"
+        "temperature",
+        "provider",
+        "reasoning_effort"
       ]
     },
     {
@@ -521,7 +523,7 @@
     {
       "name": "subagent_control",
       "category": "core",
-      "description": "查看/控制**正在运行**的子代理（委派执行中）：list 列出正在跑的 run（含子代理名/轮次/耗时/最后输出）；send 给某个 run 追加一条指令（**不进断当前轮**，下一轮生效）；interrupt 协作式打断（执行器在每轮之间结束，已产出保留）；inbox 读该 run 的收件箱。wait 等待某个 run 结束（带 timeout_seconds 超时，不硬杀，超时返回 running）；run_id 可用 delegation_id 兜底。只有内部 LLM 执行器响应 send/interrupt，外部 CLI 通道不支持。进程重启后登记表失效。Inspect and steer running subagent delegations",
+      "description": "查看/控制运行中的子代理：list 列出正在跑的 run（名/轮次/耗时/输出）；send 追加指令（不进断当前轮，下一轮生效）；interrupt 协作式打断（每轮之间结束，保留已产出）；inbox 读收件箱。wait 等 run 结束（timeout_seconds，不硬杀）；resume 冷恢复已结束/中断的 run（默认关 CP_SUBAGENT_RESUME_ENABLED=1；不继承旧权限/凭据；replay=summary|transcript）；run_id 可用 delegation_id。仅内部 LLM 执行器响应 send/interrupt。Inspect and steer running subagent delegations",
       "version": "1.0.0",
       "deprecated": false,
       "parameter_names": [
@@ -531,7 +533,8 @@
         "reason",
         "status",
         "limit",
-        "timeout_seconds"
+        "timeout_seconds",
+        "replay"
       ]
     },
     {

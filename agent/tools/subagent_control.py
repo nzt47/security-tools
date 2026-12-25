@@ -21,10 +21,10 @@ import agent.tools as _tools
 logger = logging.getLogger(__name__)
 
 #: 对模型暴露的动作
-ACTIONS = ("list", "send", "interrupt", "inbox", "wait", "resume")
+ACTIONS = ("list", "send", "interrupt", "inbox", "wait", "resume", "models")
 
 #: 动作分档（list/inbox/wait 只读；send/interrupt 改变运行中任务；resume 显式冷恢复，默认关）
-READ_ACTIONS = ("list", "inbox", "wait")
+READ_ACTIONS = ("list", "inbox", "wait", "models")
 WRITE_ACTIONS = ("send", "interrupt", "resume")
 
 
@@ -57,6 +57,41 @@ def run_list(status: str = "running", limit: int = 20) -> dict:
     run_registry.prune()
     runs = run_registry.list_runs(status=status or "running", limit=limit)
     return {"ok": True, "action": "list", "count": len(runs), "runs": runs}
+
+
+def run_models(dl=None) -> dict:
+    """发现可用 LLM 路由（P2-5；只读）：宿主已配置的 provider 实例、可选模型、
+    推理等级。投影**不含任何密钥 / base_url**；与 delegate 的 provider/model_id/
+    reasoning_effort 同一份口径（llm_factory.llm_routes）。"""
+    from agent.subagent.runs import enabled
+
+    if not enabled():
+        return _disabled()
+    try:
+        from agent.subagent.llm_factory import host_llm_config
+        config = host_llm_config()
+    except Exception:  # noqa: BLE001 配置不可得 ⇒ 空清单（如实报告，不编造）
+        config = {}
+    declared = []
+    try:
+        mgr = getattr(dl, "_subagent_mgr", None)
+        lister = getattr(mgr, "list", None)
+        if callable(lister):
+            for container in lister() or []:
+                model_id = str(getattr(getattr(container, "config", None), "model_id", "") or "")
+                if model_id:
+                    declared.append(model_id)
+    except Exception:  # noqa: BLE001 声明清单拿不到不影响实例清单
+        declared = []
+    try:
+        from agent.subagent.llm_factory import llm_routes
+        view = llm_routes(config, declared_models=declared,
+                          parent_llm=getattr(dl, "_llm", None))
+    except Exception as exc:  # noqa: BLE001 发现失败要显式报错，不伪装成空清单
+        return {"ok": False, "action": "models",
+                "error": "发现可用模型失败: %s" % type(exc).__name__}
+    view.update({"ok": True, "action": "models"})
+    return view
 
 
 def run_send(run_id: str, message: str, source: str = "tool") -> dict:
@@ -185,6 +220,8 @@ def run_action(action: str, **kwargs) -> dict:
         if act == "list":
             return run_list(status=str(kwargs.get("status") or "running"),
                             limit=kwargs.get("limit") or 20)
+        if act == "models":
+            return run_models(dl=dl)
         if act == "send":
             return run_send(str(kwargs.get("run_id") or ""),
                             str(kwargs.get("message") or ""))
@@ -213,7 +250,7 @@ TOOL_SCHEMA = {
         "action": {
             "type": "string",
             "enum": list(ACTIONS),
-            "description": "list/send/interrupt/inbox/wait/resume",
+            "description": "list/send/interrupt/inbox/wait/resume/models",
         },
         "run_id": {
             "type": "string",
@@ -242,7 +279,7 @@ def register_all(dl=None):
     @_tools.register(
         "subagent_control",
         (
-    "查看/控制运行中的子代理：list 列出正在跑的 run（名/轮次/耗时/输出）；send 追加指令（不进断当前轮，下一轮生效）；interrupt 协作式打断（每轮之间结束，保留已产出）；inbox 读收件箱。wait 等 run 结束（timeout_seconds，不硬杀）；resume 冷恢复已结束/中断的 run（默认关 CP_SUBAGENT_RESUME_ENABLED=1；不继承旧权限/凭据；replay=summary|transcript）；run_id 可用 delegation_id。仅内部 LLM 执行器响应 send/interrupt。Inspect and steer running subagent delegations"
+             "查看/控制运行中的子代理：list 列出正在跑的 run（名/轮次/耗时/输出）；send 追加指令（不进断当前轮，下一轮生效）；interrupt 协作式打断（每轮之间结束，保留已产出）；inbox 读收件箱。wait 等 run 结束（timeout_seconds，不硬杀）；resume 冷恢复已结束/中断的 run（默认关 CP_SUBAGENT_RESUME_ENABLED=1；不继承旧权限/凭据；replay=summary|transcript）；run_id 可用 delegation_id。仅内部 LLM 执行器响应 send/interrupt。Inspect and steer running subagent delegations"
     ),
         schema=TOOL_SCHEMA,
     )
@@ -252,4 +289,5 @@ def register_all(dl=None):
 
 
 __all__ = ["ACTIONS", "register_all", "run_action",
-           "run_list", "run_send", "run_interrupt", "run_inbox", "run_wait", "run_resume"]
+           "run_list", "run_models", "run_send", "run_interrupt", "run_inbox",
+           "run_wait", "run_resume"]

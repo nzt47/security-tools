@@ -222,8 +222,25 @@ def resume_run(target: str, *, replay: str = "summary", timeout_seconds: Any = N
         llm_res = None
         run_llm = llm
         try:
-            from agent.subagent.llm_factory import resolve_subagent_llm
-            llm_res = resolve_subagent_llm(str(data.get("model_id") or ""), parent_llm=llm)
+            from agent.subagent.llm_factory import (
+                host_llm_config, resolve_provider_llm, resolve_subagent_llm)
+            model_id = str(data.get("model_id") or "")
+            effort = str(data.get("reasoning_effort") or "") or None
+            try:
+                temp = (float(data["llm_temperature"])
+                        if data.get("llm_temperature") is not None else None)
+            except (TypeError, ValueError):
+                temp = None
+            # 【2026-12-25 P2-5】原 run 按次选了宿主实例/推理等级/温度：恢复时按当前宿主
+            # 配置重建同一路由（实例已停用/歧义 ⇒ resolver 回退母体并带 error，可见）。
+            provider_key = str(data.get("llm_instance_id") or data.get("provider") or "").strip()
+            if provider_key:
+                llm_res = resolve_provider_llm(
+                    provider_key, host_llm_config(), parent_llm=llm, model_id=model_id,
+                    temperature=temp, reasoning_effort=effort)
+            else:
+                llm_res = resolve_subagent_llm(
+                    model_id, parent_llm=llm, temperature=temp, reasoning_effort=effort)
             if llm_res is not None and llm_res.llm is not None:
                 run_llm = llm_res.llm
         except Exception as exc:  # noqa: BLE001 解析失败回退母体（结果里如实报错）
@@ -308,12 +325,19 @@ def _build_config(handle: Any, data: Dict[str, Any], llm: Any) -> Any:
         from agent.subagent.container import SubagentConfig
         from agent.subagent.llm_factory import model_name
         model_id = str(data.get("model_id") or "") or (model_name(llm) if llm is not None else "")
-        return SubagentConfig(
+        config = SubagentConfig(
             name=str(handle.name or handle.subagent or "resume") or "resume",
             model_id=model_id,
             role_template=str(data.get("role_template") or ""),
             line_id=str(data.get("line_id") or ""),
         )
+        temp = data.get("llm_temperature")
+        if temp is not None:
+            try:
+                config.llm_temperature = float(temp)
+            except (TypeError, ValueError):
+                pass
+        return config
     except Exception as exc:  # noqa: BLE001
         logger.warning("[resume] 重建配置失败: %s", type(exc).__name__)
         return None

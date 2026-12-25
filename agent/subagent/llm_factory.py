@@ -12,16 +12,14 @@
 
         resolution = resolve_subagent_llm(model_id, parent_llm=母体 LLM)
 
-【唯一构造入口（本模块最关键的纪律）】
-    模型实例**只从母体现有 LLM 派生**：``LLMService.with_model(model)``
-    （其内部就是既有降级链用的 ``_shadow_service``：复用同一 provider / api_key /
-    base_url 与已建客户端，只改模型名）。本模块**不**自己 new ``LLMService``、
-    不读 ``.env``、不碰 api_key —— 否则就会出现"第二份 provider/密钥从哪来"的口径。
-
-【安全边界（分身配置**不能**覆盖的三项）】
-    ``provider`` / ``api_key`` / ``base_url`` **恒取部署配置**；分身只能选**同一 provider
-    下的模型名**。跨 provider 需要 per-分身 凭据，属于后续阶段（复用
-    `agent/subagent/credentials.py` 的 TTL 凭据），本轮明确不做、也不假装支持。
+【构造入口（两条，各自边界）】
+    1) 同一 provider：模型实例**从母体现有 LLM 派生**（``LLMService.with_model(model)``，
+       复用同一 provider/api_key/base_url，只改模型名）；``temperature`` / ``reasoning_effort``
+       只在调用面钉住。本模块不读 ``.env``、不碰密钥。
+    2) 按次选宿主已配置实例（P2-5）：``resolve_provider_llm`` 接收宿主 ``llm_instances``
+       快照（运维配置、api_key 由宿主注入），可跨 provider；**不接受**调用方自带
+       base_url/api_key，不读任意密钥。分身声明的 ``llm_override`` 仍走 opt-in + host
+       白名单（``CP_SUBAGENT_LLM_ALLOW``）+ 到达端密钥解析（``resolve_cross_provider_llm``）。
 
 【失败语义：不抛，但**绝不静默换模型**】
     ``source`` 三档如实回给调用方（并随委派响应上屏）：
@@ -77,6 +75,14 @@ def _is_inherit(model_id: Any) -> bool:
     return str(model_id or "").strip().lower() in _INHERIT_SENTINELS
 
 
+def provider_name(llm: Any) -> str:
+    """取 LLM 实例的 provider 名；取不到返回空串（与 ``model_name`` 同口径，不猜）。"""
+    if llm is None:
+        return ""
+    value = getattr(llm, "provider", "")
+    return value.strip() if isinstance(value, str) else ""
+
+
 @dataclass(frozen=True)
 class LlmResolution:
     """一次"分身 → LLM"的解析结果（只读；**不含任何密钥**）"""
@@ -91,7 +97,7 @@ class LlmResolution:
     """**实际生效**的模型名（取自实例本身，不取配置 —— 配置可能没生效）。"""
 
     source: str = "inherit"
-    """``inherit`` | ``explicit`` | ``fallback-after-error``（见模块 docstring）。"""
+    """``inherit`` | ``explicit`` | ``fallback-after-error`` | ``provider``（见模块 docstring）。"""
 
     error: str = ""
     """``fallback-after-error`` 时的原因原文；其余档为空串。"""
@@ -99,15 +105,30 @@ class LlmResolution:
     temperature: Optional[float] = None
     """实际生效的生成温度；``None`` = **未干预**（执行器默认），不是 0.0。"""
 
+    #: 【2026-12-25 P2-5】推理等级（off/low/high/max）；None = 未干预
+    reasoning_effort: Optional[str] = None
+    #: 【2026-12-25 P2-5】按次选 provider/实例的来源标注（仅 provider 路径有值）
+    provider: str = ""
+    #: 【2026-12-25 P2-5】实际生效的宿主实例 id（仅 provider 路径有值）
+    instance_id: str = ""
+
     def to_dict(self) -> Dict[str, Any]:
         """投影给 HTTP/UI 的字段（**绝不含 llm 对象与任何密钥**）"""
-        return {
+        out: Dict[str, Any] = {
             "requested": self.requested,
             "model": self.model,
             "source": self.source,
             "error": self.error,
             "temperature": self.temperature,
         }
+        # additive：未表态时不出现新键（既有契约/测试逐字不变）
+        if self.reasoning_effort:
+            out["reasoning_effort"] = self.reasoning_effort
+        if self.provider:
+            out["provider"] = self.provider
+        if self.instance_id:
+            out["instance_id"] = self.instance_id
+        return out
 
 
 class TemperaturePinnedLLM:
@@ -133,7 +154,25 @@ class TemperaturePinnedLLM:
         return self._temperature
 
     def chat(self, messages: Any, system_prompt: str = "",
-             max_tokens: int = 1024, temperature: float = 0.7) -> Any:
+             max_tokens: int = 1024, temperature: float = 0.7,
+             extra_body: Optional[dict] = None,
+             reasoning_effort: Optional[str] = None) -> Any:
+        # 【2026-12-25 P2-5】只在调用方真的传了 extra_body/reasoning_effort 时才转给
+        # 内层（老替身/老 LLM.chat 没有这两个形参时退回旧调用，不静默换模型）。
+        if extra_body is not None or reasoning_effort is not None:
+            extra: Dict[str, Any] = {
+                "messages": messages, "system_prompt": system_prompt,
+                "max_tokens": max_tokens, "temperature": self._temperature,
+            }
+            if extra_body is not None:
+                extra["extra_body"] = extra_body
+            if reasoning_effort is not None:
+                extra["reasoning_effort"] = reasoning_effort
+            try:
+                return self._inner.chat(**extra)
+            except TypeError as exc:
+                if "unexpected keyword" not in str(exc):
+                    raise
         return self._inner.chat(messages, system_prompt=system_prompt,
                                 max_tokens=max_tokens, temperature=self._temperature)
 
@@ -164,6 +203,74 @@ class TemperaturePinnedLLM:
         return getattr(self._inner, name)
 
 
+#: 【2026-12-25 P2-5】推理等级枚举（与工作台会话级「推理等级」同口径）
+REASONING_EFFORTS: Tuple[str, ...] = ("off", "low", "high", "max")
+
+
+def normalize_reasoning_effort(value: Any) -> str:
+    """把 reasoning_effort 归一到受控枚举；非法/空返回空串（调用方负责报错）。"""
+    raw = str(value or "").strip().lower()
+    return raw if raw in REASONING_EFFORTS else ""
+
+
+class ReasoningPinnedLLM:
+    """把推理等级钉在调用面的 LLM 包装（【2026-12-25 P2-5】）
+
+    与 TemperaturePinnedLLM 同款：只包 chat / chat_stream 一层，不读配置、不碰密钥、
+    provider/base_url 仍来自被包装实例；只把 reasoning_effort 与 thinking 开关注入
+    逐次调用。off = 只发 ``extra_body.thinking.type=disabled``；low/high/max = 发
+    ``reasoning_effort`` + ``thinking.type=enabled``（与工作台会话级口径一致）。
+    """
+
+    def __init__(self, inner: Any, reasoning_effort: str):
+        self._inner = inner
+        self._reasoning_effort = normalize_reasoning_effort(reasoning_effort)
+
+    @property
+    def reasoning_effort(self) -> str:
+        return self._reasoning_effort
+
+    def _body(self, extra_body: Optional[dict]) -> dict:
+        body = dict(extra_body or {})
+        body.setdefault("thinking", {"type": "disabled" if self._reasoning_effort == "off" else "enabled"})
+        return body
+
+    def chat(self, messages: Any, system_prompt: str = "",
+             max_tokens: int = 1024, temperature: float = 0.7,
+             extra_body: Optional[dict] = None) -> Any:
+        body = self._body(extra_body)
+        effort = None if self._reasoning_effort == "off" else self._reasoning_effort
+        try:
+            if effort:
+                return self._inner.chat(
+                    messages, system_prompt=system_prompt, max_tokens=max_tokens,
+                    temperature=temperature, reasoning_effort=effort, extra_body=body)
+            return self._inner.chat(
+                messages, system_prompt=system_prompt, max_tokens=max_tokens,
+                temperature=temperature, extra_body=body)
+        except TypeError as exc:
+            if "unexpected keyword" not in str(exc):
+                raise
+            # 不支持新形参的老实现：退回旧调用（结果 llm.error 之外的边界，不换模型）
+            return self._inner.chat(messages, system_prompt=system_prompt,
+                                    max_tokens=max_tokens, temperature=temperature)
+
+    def chat_stream(self, messages: Any, system_prompt: str = "",
+                    max_tokens: int = 1024, temperature: float = 0.7,
+                    on_tool_call: Any = None, tools: Any = None,
+                    on_reasoning: Any = None, reasoning_effort: Optional[str] = None,
+                    extra_body: Optional[dict] = None) -> Any:
+        body = self._body(extra_body)
+        effort = None if self._reasoning_effort == "off" else self._reasoning_effort
+        return self._inner.chat_stream(
+            messages, system_prompt=system_prompt, max_tokens=max_tokens,
+            temperature=temperature, on_tool_call=on_tool_call, tools=tools,
+            on_reasoning=on_reasoning, reasoning_effort=effort, extra_body=body)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
 def _pin_temperature(llm: Any, temperature: Optional[float]) -> Any:
     """温度未表态（None）⇒ 原样返回（**身份不变**，便于"没表态"与"表态了"区分）；否则包一层"""
     if temperature is None:
@@ -171,8 +278,17 @@ def _pin_temperature(llm: Any, temperature: Optional[float]) -> Any:
     return TemperaturePinnedLLM(llm, temperature)
 
 
+def _pin_reasoning(llm: Any, reasoning_effort: Any) -> Any:
+    """推理等级未表态/非法 ⇒ 原样返回；否则包一层 ReasoningPinnedLLM。"""
+    effort = normalize_reasoning_effort(reasoning_effort)
+    if not effort:
+        return llm
+    return ReasoningPinnedLLM(llm, effort)
+
+
 def resolve_subagent_llm(model_id: Any = "", parent_llm: Any = None,
-                        temperature: Optional[float] = None) -> LlmResolution:
+                        temperature: Optional[float] = None,
+                        reasoning_effort: Optional[str] = None) -> LlmResolution:
     """按分身的 ``model_id`` / ``llm_temperature`` 解析出它该用的 LLM（不抛；三档来源见模块 docstring）
 
     Args:
@@ -187,27 +303,31 @@ def resolve_subagent_llm(model_id: Any = "", parent_llm: Any = None,
     """
     requested = str(model_id or "").strip()
     parent_model = model_name(parent_llm)
+    effort = normalize_reasoning_effort(reasoning_effort) or None
 
     if _is_inherit(requested):
-        return LlmResolution(llm=_pin_temperature(parent_llm, temperature), requested=requested,
-                             model=parent_model, source="inherit", temperature=temperature)
+        return LlmResolution(llm=_pin_reasoning(_pin_temperature(parent_llm, temperature), effort),
+                             requested=requested, model=parent_model, source="inherit",
+                             temperature=temperature, reasoning_effort=effort)
 
     if parent_llm is None:
         return LlmResolution(
             llm=None, requested=requested, model="", source="fallback-after-error",
             error="无母体 LLM 可派生（配置未就绪）：已回退，本次委派不会用指定模型",
-            temperature=None)
+            temperature=None, reasoning_effort=effort)
 
     # 指定的就是母体当前模型 ⇒ 复用母体实例（不为"相同模型"造一个影子，免得来源显示成 explicit）
     if requested == parent_model:
-        return LlmResolution(llm=_pin_temperature(parent_llm, temperature), requested=requested,
-                             model=parent_model, source="inherit", temperature=temperature)
+        return LlmResolution(llm=_pin_reasoning(_pin_temperature(parent_llm, temperature), effort),
+                             requested=requested, model=parent_model, source="inherit",
+                             temperature=temperature, reasoning_effort=effort)
 
     with_model = getattr(parent_llm, "with_model", None)
     if not callable(with_model):
         return LlmResolution(
-            llm=_pin_temperature(parent_llm, temperature), requested=requested, model=parent_model,
-            source="fallback-after-error", temperature=temperature,
+            llm=_pin_reasoning(_pin_temperature(parent_llm, temperature), effort),
+            requested=requested, model=parent_model,
+            source="fallback-after-error", temperature=temperature, reasoning_effort=effort,
             error=("母体 LLM 不支持按模型派生（缺 with_model，见 memory/llm_service.py）："
                    f"已回退到母体模型 {parent_model or '<未知>'}"))
 
@@ -215,18 +335,21 @@ def resolve_subagent_llm(model_id: Any = "", parent_llm: Any = None,
         child = with_model(requested)
     except Exception as e:  # noqa: BLE001 派生失败不得让委派挂掉（但必须被看见）
         return LlmResolution(
-            llm=_pin_temperature(parent_llm, temperature), requested=requested, model=parent_model,
-            source="fallback-after-error", temperature=temperature,
+            llm=_pin_reasoning(_pin_temperature(parent_llm, temperature), effort),
+            requested=requested, model=parent_model,
+            source="fallback-after-error", temperature=temperature, reasoning_effort=effort,
             error=(f"派生模型 {requested} 失败（{type(e).__name__}: {e}）："
                    f"已回退到母体模型 {parent_model or '<未知>'}"))
 
-    return LlmResolution(llm=_pin_temperature(child, temperature), requested=requested,
-                         model=model_name(child) or requested, source="explicit",
-                         temperature=temperature)
+    return LlmResolution(llm=_pin_reasoning(_pin_temperature(child, temperature), effort),
+                         requested=requested, model=model_name(child) or requested,
+                         source="explicit", temperature=temperature,
+                         reasoning_effort=effort)
 
 
 def resolve_cross_provider_llm(override: Any, *, parent_llm: Any = None,
                                temperature: Optional[float] = None,
+                               reasoning_effort: Optional[str] = None,
                                environ: Optional[Mapping[str, str]] = None,
                                ) -> Optional[LlmResolution]:
     """分身声明了**跨 provider** 覆盖时构造独立 LLM（opt-in + host 白名单；不抛）
@@ -247,11 +370,14 @@ def resolve_cross_provider_llm(override: Any, *, parent_llm: Any = None,
     provider = str(override.get("provider") or "").strip()
     base_url = str(override.get("base_url") or "").strip()
 
+    effort = normalize_reasoning_effort(reasoning_effort) or None
+
     def _fallback(msg: str) -> LlmResolution:
-        return LlmResolution(llm=_pin_temperature(parent_llm, temperature),
+        return LlmResolution(llm=_pin_reasoning(_pin_temperature(parent_llm, temperature), effort),
                              requested=requested or provider,
                              model=model_name(parent_llm) or "",
                              source="fallback-after-error", temperature=temperature,
+                             reasoning_effort=effort, provider=provider_name(parent_llm),
                              error=msg)
 
     if not provider or not base_url or not requested:
@@ -286,9 +412,92 @@ def resolve_cross_provider_llm(override: Any, *, parent_llm: Any = None,
                            base_url=base_url)
     except Exception as e:  # noqa: BLE001 构造失败不得让委派挂掉（但必须被看见）
         return _fallback("构造跨 provider LLM 失败（%s）：已回退母体实例" % type(e).__name__)
-    return LlmResolution(llm=_pin_temperature(child, temperature), requested=requested,
-                         model=model_name(child) or requested, source="cross-provider",
-                         temperature=temperature)
+    return LlmResolution(llm=_pin_reasoning(_pin_temperature(child, temperature), effort),
+                         requested=requested, model=model_name(child) or requested,
+                         source="cross-provider", temperature=temperature,
+                         reasoning_effort=effort, provider=provider)
+
+def resolve_provider_llm(provider: Any, config: Optional[Mapping[str, Any]] = None, *,
+                         parent_llm: Any = None, model_id: Any = "",
+                         temperature: Optional[float] = None,
+                         reasoning_effort: Optional[str] = None) -> LlmResolution:
+    """按次选 provider / 已配置 LLM 实例（【2026-12-25 P2-5】）
+
+    key 可填实例的 ``id`` / ``name``（精确，大小写不敏感），或 provider 名
+    （仅当该 provider 下**只有一个**已启用实例时才可省略到 provider 一级；多个匹配
+    ⇒ 如实报歧义，绝不猜）。实例来自宿主 ``llm_instances``（运维配置，api_key 由
+    宿主注入），模型名可再用 ``model_id`` 在同一实例 provider 下覆盖；始终只在
+    被包装实例的调用面钉 temperature / reasoning_effort，不读/不落任何密钥。
+
+    失败（找不到/歧义/配置无 key）回退母体并带非空 ``error``（与既有工厂的
+    「不静默换 provider、但也不击穿委派」语义一致）。
+    """
+    effort = normalize_reasoning_effort(reasoning_effort) or None
+    key = str(provider or "").strip().lower()
+    requested_model = str(model_id or "").strip()
+
+    def _fallback(msg: str) -> LlmResolution:
+        return LlmResolution(
+            llm=_pin_reasoning(_pin_temperature(parent_llm, temperature), effort),
+            requested=requested_model or str(provider or ""),
+            model=model_name(parent_llm) or "", source="fallback-after-error",
+            temperature=temperature, reasoning_effort=effort,
+            provider=provider_name(parent_llm), error=msg)
+
+    if not key:
+        return _fallback("provider 为空：已回退母体实例（未换 provider）")
+    cfg = dict(config or {})
+    instances = [i for i in (cfg.get("llm_instances") or [])
+                 if isinstance(i, Mapping) and bool(i.get("enabled", True))]
+    matches = [i for i in instances
+               if str(i.get("id") or "").strip().lower() == key
+               or str(i.get("name") or "").strip().lower() == key]
+    if not matches:
+        matches = [i for i in instances
+                   if str(i.get("provider") or "").strip().lower() == key]
+    if not matches:
+        return _fallback("未找到已启用的 provider/实例 %r：已回退母体实例（未换 provider）" % key)
+    if len(matches) > 1:
+        return _fallback("provider %r 匹配到 %d 个实例（请用实例 id/name 指定）：已回退母体实例"
+                         % (key, len(matches)))
+    inst = matches[0]
+    try:
+        from agent.llm_default import resolve_instance_llm
+        resolved = resolve_instance_llm(str(inst.get("id") or ""), config=cfg)
+    except Exception as exc:  # noqa: BLE001
+        return _fallback("实例解析异常（%s）：已回退母体实例" % type(exc).__name__)
+    if resolved is None:
+        return _fallback("实例不可用（不存在/已停用）：已回退母体实例")
+    model = resolved.model
+    if requested_model and not _is_inherit(requested_model):
+        model = requested_model
+    try:
+        from memory.llm_service import LLMService
+        child = LLMService(provider=resolved.provider, api_key=resolved.api_key,
+                           model=model, base_url=resolved.base_url)
+    except Exception as exc:  # noqa: BLE001
+        return _fallback("构造实例 LLM 失败（%s）：已回退母体实例" % type(exc).__name__)
+    return LlmResolution(
+        llm=_pin_reasoning(_pin_temperature(child, temperature), effort),
+        requested=requested_model or key,
+        model=model_name(child) or model, source="provider",
+        temperature=temperature, reasoning_effort=effort,
+        provider=resolved.provider or str(inst.get("provider") or ""),
+        instance_id=str(inst.get("id") or ""))
+
+
+def host_llm_config() -> Dict[str, Any]:
+    """读宿主 LLM 实例配置快照（``llm_instances``；含密钥，**只许传给本模块的
+    ``resolve_provider_llm`` / 发现投影，禁止直接回显/落盘**）。
+
+    工具层/路由层调用它拿到宿主已配实例这一事实；本模块仍不直接读 ``.env``。"""
+    try:
+        from agent.network_config import NetworkConfigManager
+        raw = NetworkConfigManager().get_raw_config()
+        return raw if isinstance(raw, dict) else {}
+    except Exception:  # noqa: BLE001 配置不可得 ⇒ 按没有实例处理，调用方如实回退
+        return {}
+
 
 def llm_options(deployment_model: str,
                 declared_models: Optional[Any] = None) -> Dict[str, Any]:
@@ -318,5 +527,43 @@ def llm_options(deployment_model: str,
     return {"model": model, "options": options}
 
 
+def llm_routes(config: Optional[Mapping[str, Any]] = None, *,
+               declared_models: Optional[Any] = None,
+               parent_llm: Any = None) -> Dict[str, Any]:
+    """发现可用的宿主 LLM 路由（不含密钥/base_url）——给 ``subagent_control(action=models)``
+    与调用方展示用。与 ``resolve_provider_llm`` 同一份 ``llm_instances`` 口径。"""
+    cfg = dict(config or {})
+    default_id = str(cfg.get("default_llm_instance") or "").strip()
+    instances: list = []
+    for inst in cfg.get("llm_instances") or []:
+        if not isinstance(inst, Mapping):
+            continue
+        iid = str(inst.get("id") or "").strip()
+        if not iid:
+            continue
+        instances.append({
+            "id": iid,
+            "name": str(inst.get("name") or iid),
+            "provider": str(inst.get("provider") or "").strip().lower(),
+            "model": str(inst.get("model") or ""),
+            "enabled": bool(inst.get("enabled", True)),
+            "is_default": iid == default_id,
+        })
+    parent_model = model_name(parent_llm)
+    return {
+        "instances": instances,
+        "default_instance_id": default_id,
+        "provider": provider_name(parent_llm),
+        "model": parent_model,
+        "model_options": llm_options(parent_model, declared_models)["options"],
+        "reasoning_efforts": list(REASONING_EFFORTS),
+        "selection": ("provider 填已启用实例的 id/name（或该 provider 下唯一实例的 provider 名）；"
+                      "model_id 可在同一 provider 内覆盖模型名；"
+                      "reasoning_effort 取 off/low/high/max"),
+    }
+
+
 __all__ = ["LlmResolution", "TemperaturePinnedLLM", "llm_options", "model_name",
-           "resolve_subagent_llm", "resolve_cross_provider_llm", "ENV_LLM_ALLOW"]
+           "provider_name", "llm_routes", "host_llm_config",
+           "resolve_subagent_llm", "resolve_cross_provider_llm", "resolve_provider_llm",
+           "REASONING_EFFORTS", "ENV_LLM_ALLOW"]

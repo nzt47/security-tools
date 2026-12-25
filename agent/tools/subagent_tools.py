@@ -508,6 +508,21 @@ def _run_delegate(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
         except Exception:  # noqa: BLE001 词表不可用 ⇒ fail-closed（不放行任意角色文本）
             return {"ok": False, "error_code": "E_UNKNOWN_ROLE_TEMPLATE",
                     "error": "角色模板词表不可用，已拒绝本次委派"}
+    # 【2026-12-25 P2-5】按次选宿主 provider 实例 / 推理等级（缺省不碰母体 LLM，旧行为零变化）
+    _provider = str(kwargs.get("provider") or "").strip()
+    _reasoning = str(kwargs.get("reasoning_effort") or "").strip().lower()
+    if len(_provider) > 120:
+        return {"ok": False, "error_code": "E_DELEGATE_INVALID_PROVIDER",
+                "error": "provider 过长（≤120 字符）"}
+    if _reasoning:
+        try:
+            from agent.subagent.llm_factory import normalize_reasoning_effort
+            _reasoning = normalize_reasoning_effort(_reasoning)
+        except Exception:  # noqa: BLE001
+            _reasoning = ""
+        if not _reasoning:
+            return {"ok": False, "error_code": "E_DELEGATE_INVALID_REASONING",
+                    "error": "reasoning_effort 只支持 off / low / high / max"}
     config = SubagentConfig(name=f"delegate-{short}", model_id=_model or _model_id(llm),
                              role_template=_role)
     if _temp is not None:
@@ -521,7 +536,17 @@ def _run_delegate(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
         _meta.setdefault("line_id", str(getattr(config, "line_id", "") or ""))
         _meta.setdefault("role_template", str(getattr(config, "role_template", "") or ""))
         _meta.setdefault("model_id", str(getattr(config, "model_id", "") or ""))
-        ctx.metadata = _meta
+        # 【2026-12-25 P2-5】按次 LLM 选择（供持久化/冷恢复按当前配置重建）
+        if _provider:
+            _meta.setdefault("provider", _provider)
+        if _reasoning:
+            _meta.setdefault("reasoning_effort", _reasoning)
+        if _temp is not None:
+            _meta.setdefault("llm_temperature", _temp)
+        # DelegationContext 是 frozen dataclass：必须用 object.__setattr__（与
+        # autonomy_gate / memory_broker 同款），否则赋值静默失败（被 except 吞掉），
+        # 命名/恢复/按次 LLM 元数据都到不了执行器。
+        object.__setattr__(ctx, "metadata", _meta)
     except Exception:  # noqa: BLE001 metadata 不可写不阻断委派（旧行为）
         pass
     # 【2026-12-25 P2-4 P0c】命名树深度 / 每树并发上限预检：在创建分身之前拒绝（不排队）。
@@ -539,19 +564,49 @@ def _run_delegate(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
                     "limit": int(getattr(_lim_e, "limit", 0) or 0),
                     "error": str(_lim_e)}
         # 预检自身故障（登记表不可用等）不阻断既有委派路径（register 处仍有硬闸）
-    # 同 provider 按次选型/温度：复用唯一构造入口 resolve_subagent_llm（with_model + 温度钉住）；
-    #   没有指定 model/temperature 时完全不碰母体 LLM（旧行为零变化）。
+    # 按次选型（P2-5）：provider 走宿主实例解析（可跨 provider）；否则走同 provider 的
+    #   resolve_subagent_llm（with_model + 温度/推理钉住）。没有指定任何 LLM 参数时完全不碰母体 LLM。
     _llm_resolution = None
     _run_llm = llm
-    if _model or _temp is not None:
+    if _provider or _model or _temp is not None or _reasoning:
         try:
-            from agent.subagent.llm_factory import resolve_subagent_llm
-            _llm_resolution = resolve_subagent_llm(_model, parent_llm=llm, temperature=_temp)
+            if _provider:
+                from agent.subagent.llm_factory import host_llm_config, resolve_provider_llm
+                _llm_resolution = resolve_provider_llm(
+                    _provider, host_llm_config(), parent_llm=llm, model_id=_model,
+                    temperature=_temp, reasoning_effort=_reasoning or None)
+            else:
+                from agent.subagent.llm_factory import resolve_subagent_llm
+                _llm_resolution = resolve_subagent_llm(
+                    _model, parent_llm=llm, temperature=_temp,
+                    reasoning_effort=_reasoning or None)
             if _llm_resolution.llm is not None:
                 _run_llm = _llm_resolution.llm
         except Exception as _le:  # noqa: BLE001 解析失败退回母体（结果里如实标 error，不静默换模型）
             logger.warning("[delegate] 按次选型解析失败（退回母体）: %s", type(_le).__name__)
-            _llm_resolution = None
+            try:
+                from agent.subagent.llm_factory import LlmResolution
+                _llm_resolution = LlmResolution(
+                    llm=llm, requested=_model or _provider, model=_model_id(llm),
+                    source="fallback-after-error",
+                    error="按次选型解析异常（%s）" % type(_le).__name__,
+                    temperature=_temp, reasoning_effort=_reasoning or None)
+            except Exception:  # noqa: BLE001
+                _llm_resolution = None
+    # provider 选择成功时把实际模型写回 config/元数据（持久化与冷恢复据此重建同一路由）
+    if _provider and _llm_resolution is not None:
+        try:
+            _meta = dict(ctx.metadata or {})
+            if getattr(_llm_resolution, "source", "") == "provider" and _llm_resolution.model:
+                config.model_id = _llm_resolution.model
+                _meta["model_id"] = _llm_resolution.model
+            if getattr(_llm_resolution, "provider", ""):
+                _meta["provider_actual"] = _llm_resolution.provider
+            if getattr(_llm_resolution, "instance_id", ""):
+                _meta["llm_instance_id"] = _llm_resolution.instance_id
+            object.__setattr__(ctx, "metadata", _meta)
+        except Exception:  # noqa: BLE001 metadata 不可写不阻断委派
+            pass
 
     # ── 步骤 5：取**既有**生命周期管理器（绝不 new 第二实例）──
     manager = getattr(dl, "_subagent_mgr", None)
@@ -658,6 +713,8 @@ def register_all(dl):
                 "model_id": {"type": "string", "description": "可选：同 provider 的模型名（缺省跟随母体；不改变 provider/密钥/base_url；派生失败回退母体并在结果 llm.error 如实说明）"},
                 "role_template": {"type": "string", "description": "可选：受控角色模板 id（generic_readonly / code_review / doc_extract / test_author / research / network_engineer）"},
                 "temperature": {"type": "number", "minimum": 0, "maximum": 2, "description": "可选：本次委派的生成温度（0.0–2.0；缺省不干预）"},
+                "provider": {"type": "string", "description": "可选：按次选宿主已配置的 LLM 实例（填实例 id/name，或该 provider 下唯一实例的 provider 名）；不填跟随母体；失败回退母体并在结果 llm.error 如实说明"},
+                "reasoning_effort": {"type": "string", "enum": ["off", "low", "high", "max"], "description": "可选：推理等级（off=关闭思考；low/high/max=透传 reasoning_effort + thinking.enabled）；缺省跟随模型默认"},
             },
             "required": [
                 "goal", "constraints", "prior_artifacts", "prohibitions",

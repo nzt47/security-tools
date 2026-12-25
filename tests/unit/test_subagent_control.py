@@ -1,6 +1,9 @@
 """E2-1 subagent_control 工具：list/send/interrupt/inbox 与降级"""
 from __future__ import annotations
 
+import json
+import types
+
 import pytest
 
 from agent.subagent import runs as runs_mod
@@ -22,7 +25,7 @@ def test_register_all_accepts_self():
     import agent.tools as tools_mod
     spec = tools_mod.get_tool("subagent_control") if hasattr(tools_mod, "get_tool") else None
     # 2026-12-25 P2/P1：增 wait 与 resume 动作（resume 默认关，需 CP_SUBAGENT_RESUME_ENABLED=1）
-    assert sc.ACTIONS == ("list", "send", "interrupt", "inbox", "wait", "resume")
+    assert sc.ACTIONS == ("list", "send", "interrupt", "inbox", "wait", "resume", "models")
     assert sc.TOOL_SCHEMA["required"] == ["action"]
     assert spec is None or spec is not None  # 注册不抛即达标（细粒度由注册表用例覆盖）
 
@@ -117,3 +120,49 @@ def test_wait_timeout_keeps_running(reg):
 def test_wait_unknown_run(reg):
     out = sc.run_wait("r-nope", 0)
     assert out["ok"] is False and out["action"] == "wait" and out["code"] == "run_not_found"
+
+
+def test_models_lists_host_instances_without_keys(reg, monkeypatch):
+    """P2-5：action=models 发现可用宿主实例/模型/推理等级，投影不含密钥。"""
+    from agent.subagent import llm_factory
+
+    cfg = {
+        "default_llm_instance": "inst-1",
+        "llm_instances": [
+            {"id": "inst-1", "name": "Fast", "provider": "deepseek", "model": "deepseek-fast",
+             "api_key": "sk-test-0123456789abcdef", "base_url": "https://example.invalid/v1",
+             "enabled": True},
+            {"id": "inst-2", "name": "OpenAI", "provider": "openai", "model": "gpt-x",
+             "api_key": "sk-test-0123456789abcdef", "base_url": "https://example.invalid/v2",
+             "enabled": False},
+        ],
+    }
+    monkeypatch.setattr(llm_factory, "host_llm_config", lambda: cfg)
+
+    class _Container:
+        def __init__(self, model_id):
+            self.config = types.SimpleNamespace(model_id=model_id)
+
+    class _Mgr:
+        def list(self):
+            return [_Container("declared-model")]
+
+    dl = types.SimpleNamespace(
+        _llm=types.SimpleNamespace(model="parent-m", provider="deepseek"),
+        _subagent_mgr=_Mgr())
+    out = sc.run_action("models", dl=dl)
+    assert out["ok"] is True and out["action"] == "models"
+    assert out["default_instance_id"] == "inst-1"
+    assert {i["id"] for i in out["instances"]} == {"inst-1", "inst-2"}
+    assert out["reasoning_efforts"] == ["off", "low", "high", "max"]
+    assert {"model": "parent-m", "source": "deployment"} in out["model_options"]
+    assert {"model": "declared-model", "source": "declared"} in out["model_options"]
+    blob = json.dumps(out, ensure_ascii=False)
+    for forbidden in ("api_key", "base_url", "sk-test-0123456789abcdef"):
+        assert forbidden not in blob
+
+
+def test_models_disabled_switch(reg, monkeypatch):
+    monkeypatch.setenv(runs_mod.ENABLED_ENV, "0")
+    out = sc.run_models()
+    assert out["ok"] is False and out["code"] == "disabled"

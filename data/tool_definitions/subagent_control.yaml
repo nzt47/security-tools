@@ -29,7 +29,8 @@ schema:
       - inbox
       - wait
       - resume
-      description: list/send/interrupt/inbox/wait/resume
+      - models
+      description: list/send/interrupt/inbox/wait/resume/models
     run_id:
       type: string
       description: 目标 run（send/interrupt/inbox/wait/resume 必填；可用 delegation_id 或 path

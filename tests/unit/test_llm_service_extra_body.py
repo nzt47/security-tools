@@ -116,3 +116,20 @@ def test_chat_stream_关闭思考用_extra_body():
         extra_body={"thinking": {"type": "disabled"}})) == ["hi"]
     assert recorder["extra_body"] == {"thinking": {"type": "disabled"}}
     assert "reasoning_effort" not in recorder
+
+
+def test_chat_透传_reasoning_effort():
+    """P2-5：非流式 chat 也要能把推理等级送进上游请求体（与 chat_stream 同口径）。"""
+    recorder: dict = {}
+    svc = _service(recorder, "ok")
+    assert svc.chat([{"role": "user", "content": "hi"}], max_tokens=50,
+                    reasoning_effort="high") == "ok"
+    assert recorder["reasoning_effort"] == "high"
+    assert "extra_body" not in recorder
+
+
+def test_chat_未传reasoning_effort时不下发该键():
+    recorder: dict = {}
+    svc = _service(recorder, "ok")
+    svc.chat([{"role": "user", "content": "hi"}], max_tokens=50)
+    assert "reasoning_effort" not in recorder, "空值不许变成 reasoning_effort=None 发给上游"

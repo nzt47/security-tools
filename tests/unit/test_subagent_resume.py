@@ -232,3 +232,53 @@ def test_control_action_resume_routes_to_resume_run(tmp_path, monkeypatch):
     out = sc.run_action("resume", run_id=old.run_id, replay="summary", dl=_Dl())
     assert out["ok"] is True and out["action"] == "resume"
     assert len(mgr.calls) == 1
+
+
+def test_resume_restores_provider_reasoning_temperature(tmp_path, monkeypatch):
+    """P2-5：原 run 按次选了宿主 provider/推理等级/温度，恢复时按当前配置重建同一路由。"""
+    reg = _setup(tmp_path, monkeypatch)
+    old = _seed(reg, provider="inst-1", llm_instance_id="inst-1",
+                reasoning_effort="high", llm_temperature=0.2, model_id="gpt-x")
+    from agent.subagent import llm_factory
+
+    monkeypatch.setattr(llm_factory, "host_llm_config", lambda: {
+        "default_llm_instance": "inst-1",
+        "llm_instances": [{"id": "inst-1", "name": "OpenAI", "provider": "openai",
+                            "model": "gpt-x", "api_key": "sk-test-0123456789abcdef",
+                            "base_url": "https://example.invalid/v1", "enabled": True}],
+    })
+
+    class _Parent:
+        model = "deepseek-flash"
+        provider = "deepseek"
+
+    mgr = _Mgr(reg)
+    out = resume_mod.resume_run(old.run_id, mgr=mgr, llm=_Parent())
+    assert out["ok"] is True, out
+    cfg = mgr.calls[0]["config"]
+    assert cfg.llm_temperature == 0.2
+    used = mgr.calls[0]["kwargs"]["llm"]
+    assert getattr(used, "model", "") == "gpt-x"
+    assert getattr(used, "reasoning_effort", "") == "high"
+    assert out["llm"]["source"] == "provider"
+    assert out["llm"]["instance_id"] == "inst-1"
+    assert out["llm"]["reasoning_effort"] == "high"
+
+
+def test_resume_provider_gone_falls_back_with_visible_error(tmp_path, monkeypatch):
+    reg = _setup(tmp_path, monkeypatch)
+    old = _seed(reg, provider="inst-gone", llm_instance_id="inst-gone", model_id="gpt-x")
+    from agent.subagent import llm_factory
+
+    monkeypatch.setattr(llm_factory, "host_llm_config", lambda: {"llm_instances": []})
+
+    class _Parent:
+        model = "deepseek-flash"
+        provider = "deepseek"
+
+    mgr = _Mgr(reg)
+    out = resume_mod.resume_run(old.run_id, mgr=mgr, llm=_Parent())
+    assert out["ok"] is True, out
+    assert out["llm"]["source"] == "fallback-after-error"
+    assert out["llm"]["error"]
+    assert mgr.calls[0]["kwargs"]["llm"] is not None

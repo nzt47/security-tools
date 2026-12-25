@@ -298,3 +298,188 @@ class TestTemperature:
         payload = res.to_dict()
         assert payload["temperature"] == 0.7
         assert "sk-inner" not in json.dumps(payload)
+
+
+# ════════════════════════════════════════════════════════════
+#  6. 推理等级（P2-5）：只在调用面钉 reasoning_effort + thinking 开关
+# ════════════════════════════════════════════════════════════
+
+
+class EffortRecordingLLM:
+    """记录 chat / chat_stream 的实参（含 reasoning_effort / extra_body / temperature）"""
+
+    def __init__(self, model: str = "m-a", provider: str = "deepseek"):
+        self.model = model
+        self.provider = provider
+        self.calls: list = []
+
+    def chat(self, messages, system_prompt="", max_tokens=1024, temperature=0.7,
+             extra_body=None, reasoning_effort=None):
+        self.calls.append({"kind": "chat", "temperature": temperature,
+                           "extra_body": extra_body, "reasoning_effort": reasoning_effort})
+        return "ok"
+
+    def chat_stream(self, messages, system_prompt="", max_tokens=1024, temperature=0.7,
+                    on_tool_call=None, tools=None, on_reasoning=None,
+                    reasoning_effort=None, extra_body=None):
+        self.calls.append({"kind": "stream", "temperature": temperature,
+                           "extra_body": extra_body, "reasoning_effort": reasoning_effort})
+        return iter(["ok"])
+
+    def with_model(self, model):
+        return EffortRecordingLLM(model, self.provider)
+
+
+class TestReasoningEffort:
+    def test_未表态_不包装且不加键(self):
+        parent = EffortRecordingLLM()
+        res = resolve_subagent_llm("", parent_llm=parent)
+        assert res.llm is parent
+        assert res.reasoning_effort is None
+        assert "reasoning_effort" not in res.to_dict()
+
+    def test_high_钉在chat上并带thinking开关(self):
+        parent = EffortRecordingLLM()
+        res = resolve_subagent_llm("", parent_llm=parent, reasoning_effort="HIGH")
+        assert res.reasoning_effort == "high"
+        assert res.to_dict()["reasoning_effort"] == "high"
+        assert res.llm.chat([], temperature=0.9) == "ok"
+        call = parent.calls[0]
+        assert call["reasoning_effort"] == "high"
+        assert call["extra_body"] == {"thinking": {"type": "enabled"}}
+        assert call["temperature"] == 0.9
+
+    def test_off_关闭思考且不发reasoning_effort(self):
+        parent = EffortRecordingLLM()
+        res = resolve_subagent_llm("", parent_llm=parent, reasoning_effort="off")
+        res.llm.chat([])
+        call = parent.calls[0]
+        assert call["reasoning_effort"] is None
+        assert call["extra_body"] == {"thinking": {"type": "disabled"}}
+
+    def test_非法等级_不包装不改行为(self):
+        parent = EffortRecordingLLM()
+        res = resolve_subagent_llm("", parent_llm=parent, reasoning_effort="ultra")
+        assert res.llm is parent and res.reasoning_effort is None
+
+    def test_温度与推理同时钉住(self):
+        parent = EffortRecordingLLM()
+        res = resolve_subagent_llm("", parent_llm=parent, temperature=0.2,
+                                   reasoning_effort="low")
+        res.llm.chat([], temperature=0.9)
+        call = parent.calls[0]
+        assert call["temperature"] == 0.2 and call["reasoning_effort"] == "low"
+
+    def test_chat_stream_同样钉住(self):
+        parent = EffortRecordingLLM()
+        res = resolve_subagent_llm("", parent_llm=parent, reasoning_effort="max")
+        assert list(res.llm.chat_stream([])) == ["ok"]
+        call = parent.calls[0]
+        assert call["kind"] == "stream" and call["reasoning_effort"] == "max"
+
+
+# ════════════════════════════════════════════════════════════
+#  7. 按次选宿主 provider/实例（P2-5）：不静默换、投影不含密钥
+# ════════════════════════════════════════════════════════════
+
+
+def _provider_cfg():
+    return {
+        "default_llm_instance": "inst-1",
+        "llm_instances": [
+            {"id": "inst-1", "name": "Fast DeepSeek", "provider": "deepseek",
+             "model": "deepseek-fast", "api_key": FAKE_KEY,
+             "base_url": "https://example.invalid/v1", "enabled": True},
+            {"id": "inst-2", "name": "OpenAI Main", "provider": "openai",
+             "model": "gpt-x", "api_key": FAKE_KEY,
+             "base_url": "https://example.invalid/v2", "enabled": True},
+            {"id": "inst-off", "name": "Disabled", "provider": "anthropic",
+             "model": "claude", "enabled": False},
+        ],
+    }
+
+
+class TestProviderSelection:
+    def test_按实例id选择_生效来源如实(self):
+        from agent.subagent.llm_factory import resolve_provider_llm
+
+        parent = EffortRecordingLLM()
+        res = resolve_provider_llm("inst-2", _provider_cfg(), parent_llm=parent)
+        assert res.source == "provider" and res.error == ""
+        assert res.provider == "openai" and res.instance_id == "inst-2"
+        assert res.model == "gpt-x"
+        assert model_name(res.llm) == "gpt-x"
+        assert res.llm.provider == "openai" and res.llm.api_key == FAKE_KEY
+        payload = res.to_dict()
+        assert payload["provider"] == "openai" and payload["instance_id"] == "inst-2"
+        assert FAKE_KEY not in json.dumps(payload, ensure_ascii=False)
+
+    def test_按实例name选择_大小写不敏感(self):
+        from agent.subagent.llm_factory import resolve_provider_llm
+
+        res = resolve_provider_llm("openai main", _provider_cfg(),
+                                   parent_llm=EffortRecordingLLM())
+        assert res.source == "provider" and res.instance_id == "inst-2"
+
+    def test_按唯一provider名选择(self):
+        from agent.subagent.llm_factory import resolve_provider_llm
+
+        cfg = _provider_cfg()
+        cfg["llm_instances"] = [cfg["llm_instances"][0]]
+        res = resolve_provider_llm("deepseek", cfg, parent_llm=EffortRecordingLLM())
+        assert res.source == "provider" and res.instance_id == "inst-1"
+
+    def test_provider名匹配多个实例_如实报歧义并回退(self):
+        from agent.subagent.llm_factory import resolve_provider_llm
+
+        cfg = _provider_cfg()
+        cfg["llm_instances"].append(
+            {"id": "inst-3", "name": "Second DeepSeek", "provider": "deepseek",
+             "model": "deepseek-2", "api_key": FAKE_KEY,
+             "base_url": "https://example.invalid/v3", "enabled": True})
+        parent = EffortRecordingLLM("parent-m")
+        res = resolve_provider_llm("deepseek", cfg, parent_llm=parent)
+        assert res.source == "fallback-after-error"
+        assert "匹配到 2" in res.error
+        assert res.llm is parent and res.model == "parent-m"
+
+    def test_未找到或已停用_回退母体并带error(self):
+        from agent.subagent.llm_factory import resolve_provider_llm
+
+        parent = EffortRecordingLLM("parent-m")
+        for key in ("nope", "inst-off"):
+            res = resolve_provider_llm(key, _provider_cfg(), parent_llm=parent)
+            assert res.source == "fallback-after-error" and res.error
+            assert res.llm is parent and res.model == "parent-m"
+
+    def test_model_id_在同一实例内覆盖模型名(self):
+        from agent.subagent.llm_factory import resolve_provider_llm
+
+        res = resolve_provider_llm("inst-1", _provider_cfg(),
+                                   parent_llm=EffortRecordingLLM(),
+                                   model_id="deepseek-pro")
+        assert res.source == "provider" and res.model == "deepseek-pro"
+        assert res.requested == "deepseek-pro"
+
+    def test_provider与温度推理一起钉住(self):
+        from agent.subagent.llm_factory import resolve_provider_llm
+
+        res = resolve_provider_llm("inst-1", _provider_cfg(),
+                                   parent_llm=EffortRecordingLLM(),
+                                   temperature=0.3, reasoning_effort="high")
+        assert res.temperature == 0.3 and res.reasoning_effort == "high"
+        assert res.llm.temperature == 0.3 and res.llm.reasoning_effort == "high"
+
+    def test_发现投影不含密钥且与解析同源(self):
+        from agent.subagent.llm_factory import llm_routes
+
+        view = llm_routes(_provider_cfg(), declared_models=["declared-m"],
+                          parent_llm=EffortRecordingLLM("parent-m"))
+        assert view["default_instance_id"] == "inst-1"
+        assert view["reasoning_efforts"] == ["off", "low", "high", "max"]
+        assert {i["id"] for i in view["instances"]} == {"inst-1", "inst-2", "inst-off"}
+        blob = json.dumps(view, ensure_ascii=False)
+        for forbidden in ("api_key", "base_url", FAKE_KEY):
+            assert forbidden not in blob
+        assert {"model": "parent-m", "source": "deployment"} in view["model_options"]
+        assert {"model": "declared-m", "source": "declared"} in view["model_options"]

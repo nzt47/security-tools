@@ -1198,6 +1198,13 @@ class DelegationExecutor:
                 "line_id": str(_meta.get("line_id") or ""),
                 "role_template": str(_meta.get("role_template") or ""),
                 "model_id": str(_meta.get("model_id") or ""),
+                # 【2026-12-25 P2-5】按次 LLM 选择（provider 实例 / 推理等级 / 温度）：
+                # 只存声明标识，恢复时仍按当前宿主配置重建与重算权限。
+                "provider": str(_meta.get("provider") or ""),
+                "provider_actual": str(_meta.get("provider_actual") or ""),
+                "llm_instance_id": str(_meta.get("llm_instance_id") or ""),
+                "reasoning_effort": str(_meta.get("reasoning_effort") or ""),
+                "llm_temperature": _meta.get("llm_temperature"),
             })
         with credential_scope(self._credentials, list(credentials),
                               task_timeout_seconds=ctx.timeout_seconds) as creds:

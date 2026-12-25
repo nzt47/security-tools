@@ -141,6 +141,7 @@ class TestRegistrationAndSchema:
             "fork", "fork_messages", "fork_summary",
             "ralph", "ralph_rounds", "acceptance",
             "model_id", "role_template", "temperature",
+            "provider", "reasoning_effort",
         ], f"可选控制参数未登记或顺序漂移: {extras}"
 
     def test_required_derived_from_real_validator(self, make_tool):
@@ -626,3 +627,69 @@ class TestTreeLimits:
         assert "深度超限" in out["error"]
         manager.delegate.assert_not_called()
 
+
+class TestPerCallProviderReasoning:
+    """2026-12-25 P2-5：delegate 按次选宿主 provider / 推理等级（缺省逐字旧行为）"""
+
+    @staticmethod
+    def _provider_cfg():
+        return {
+            "default_llm_instance": "inst-1",
+            "llm_instances": [
+                {"id": "inst-1", "name": "Fast", "provider": "openai",
+                 "model": "gpt-x", "api_key": "sk-test-0123456789abcdef",
+                 "base_url": "https://example.invalid/v1", "enabled": True},
+            ],
+        }
+
+    def test_provider_selects_host_instance_and_is_visible(self, make_tool, monkeypatch):
+        from agent.subagent import llm_factory
+
+        monkeypatch.setattr(llm_factory, "host_llm_config", lambda: self._provider_cfg())
+        handler, manager, llm = make_tool(outcome=_outcome())
+        llm.model = "parent-model"
+        llm.provider = "deepseek"
+        result = handler(**_kwargs(provider="inst-1"))
+        assert result["ok"] is True, result
+        assert result["llm"]["source"] == "provider"
+        assert result["llm"]["provider"] == "openai"
+        assert result["llm"]["instance_id"] == "inst-1"
+        assert result["llm"]["model"] == "gpt-x"
+        used = manager.delegate.call_args.kwargs["llm"]
+        assert used is not llm and getattr(used, "model", "") == "gpt-x"
+        config, ctx = manager.delegate.call_args.args
+        assert config.model_id == "gpt-x"
+        assert ctx.metadata["llm_instance_id"] == "inst-1"
+        assert ctx.metadata["provider"] == "inst-1"
+
+    def test_unknown_provider_falls_back_with_visible_error(self, make_tool, monkeypatch):
+        from agent.subagent import llm_factory
+
+        monkeypatch.setattr(llm_factory, "host_llm_config", lambda: self._provider_cfg())
+        handler, manager, llm = make_tool(outcome=_outcome())
+        llm.model = "parent-model"
+        llm.provider = "deepseek"
+        result = handler(**_kwargs(provider="nope"))
+        assert result["ok"] is True, result
+        assert result["llm"]["source"] == "fallback-after-error"
+        assert result["llm"]["error"]
+        assert manager.delegate.call_args.kwargs["llm"] is llm
+
+    def test_reasoning_effort_pinned_and_visible(self, make_tool):
+        handler, manager, llm = make_tool(outcome=_outcome())
+        llm.model = "parent-model"
+        result = handler(**_kwargs(reasoning_effort="high"))
+        assert result["ok"] is True, result
+        assert result["llm"]["reasoning_effort"] == "high"
+        used = manager.delegate.call_args.kwargs["llm"]
+        assert used is not llm and getattr(used, "reasoning_effort", "") == "high"
+        _config, ctx = manager.delegate.call_args.args
+        assert ctx.metadata["reasoning_effort"] == "high"
+
+    @pytest.mark.parametrize("effort", ["ultra", "default", "1", 123])
+    def test_invalid_reasoning_effort_rejected(self, make_tool, effort):
+        handler, manager, _ = make_tool()
+        result = handler(**_kwargs(reasoning_effort=effort))
+        assert result["ok"] is False
+        assert result["error_code"] == "E_DELEGATE_INVALID_REASONING"
+        manager.delegate.assert_not_called()

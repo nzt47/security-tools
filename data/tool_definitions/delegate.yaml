@@ -81,6 +81,17 @@ schema:
       minimum: 0
       maximum: 2
       description: 可选：本次委派的生成温度（0.0–2.0；缺省不干预）
+    provider:
+      type: string
+      description: 可选：按次选宿主已配置的 LLM 实例（填实例 id/name，或该 provider 下唯一实例的 provider 名）；不填跟随母体；失败回退母体并在结果 llm.error 如实说明
+    reasoning_effort:
+      type: string
+      enum:
+      - 'off'
+      - low
+      - high
+      - max
+      description: 可选：推理等级（off=关闭思考；low/high/max=透传 reasoning_effort + thinking.enabled）；缺省跟随模型默认
   required:
   - goal
   - constraints
