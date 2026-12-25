@@ -1415,13 +1415,14 @@ flowchart LR
     agent_ingestion_governance -.-> agent_state_manager
     agent_ingestion_governance -.-> agent_audit_facade
     agent_ingestion_governance -.-> agent_skills_mgmt_models
-    agent_ingestion_register_draft -.-> agent_tools
     agent_ingestion_register_draft -.-> agent_workflow_learning_models
     agent_ingestion_register_draft -.-> agent_workflow_learning_repository
     agent_ingestion_register_draft -.-> agent_skills_mgmt_service
     agent_ingestion_register_draft -.-> agent_skills_mgmt
     agent_ingestion_register_draft -.-> agent_state_manager
+    agent_ingestion_register_draft -.-> agent_tools
     agent_ingestion_register_draft --> agent
+    agent_ingestion_register_draft -.-> agent_state_manager
     agent_ingestion_register_draft -.-> agent_skills_mgmt_cleanup
     agent_ingestion_register_draft -.-> agent_state_manager
     agent_ingestion_remote -.-> agent_web_http_client
@@ -3545,7 +3546,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 895
 - 模块节点数: 769
-- 依赖边数: 2632
-- 跨层调用数: 1680
+- 依赖边数: 2633
+- 跨层调用数: 1681
 - 违规调用数: 0
 - 动态 import 数: 1
