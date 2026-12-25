@@ -122,7 +122,7 @@ flowchart LR
         agent_learning_budget["agent.learning_budget"]
         agent_learning_metrics["agent.learning_metrics"]:::crosslayer
         agent_learning_metrics_api["agent.learning_metrics_api"]
-        agent_llm_default["agent.llm_default"]
+        agent_llm_default["agent.llm_default"]:::crosslayer
         agent_llm_idle_gate["agent.llm_idle_gate"]
         agent_llm_key["agent.llm_key"]:::crosslayer
         agent_llm_monitor["agent.llm_monitor"]:::crosslayer
@@ -3054,6 +3054,8 @@ flowchart LR
     agent_subagent_lifecycle --> agent_subagent_sandbox
     agent_subagent_llm_factory --> agent_subagent_callback_channel
     agent_subagent_llm_factory --> agent_subagent_credentials
+    agent_subagent_llm_factory -.-> agent_llm_default
+    agent_subagent_llm_factory -.-> agent_network_config
     agent_subagent_local_inference -.-> agent_memory_broker
     agent_subagent_mechanical -.-> agent_digestion_cases
     agent_subagent_mechanical -.-> agent_digestion_sandbox
@@ -3415,7 +3417,10 @@ flowchart LR
     agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_control -.-> agent_subagent_runs
+    agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_control -.-> agent_subagent_resume
+    agent_tools_subagent_control -.-> agent_subagent_llm_factory
+    agent_tools_subagent_control -.-> agent_subagent_llm_factory
     agent_tools_subagent_tools --> agent
     agent_tools_subagent_tools -.-> agent_subagent_default_tools
     agent_tools_subagent_tools -.-> agent_subagent_delegation
@@ -3429,6 +3434,9 @@ flowchart LR
     agent_tools_subagent_tools -.-> agent_subagent_runs
     agent_tools_subagent_tools -.-> agent_subagent_local_inference
     agent_tools_subagent_tools -.-> agent_subagent_role_templates
+    agent_tools_subagent_tools -.-> agent_subagent_llm_factory
+    agent_tools_subagent_tools -.-> agent_subagent_llm_factory
+    agent_tools_subagent_tools -.-> agent_subagent_llm_factory
     agent_tools_subagent_tools -.-> agent_subagent_llm_factory
     agent_tools_system_tools --> agent
     agent_tools_system_tools --> agent_tools_shell_tools
@@ -3564,7 +3572,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 896
 - 模块节点数: 770
-- 依赖边数: 2650
-- 跨层调用数: 1688
+- 依赖边数: 2658
+- 跨层调用数: 1696
 - 违规调用数: 0
 - 动态 import 数: 1
