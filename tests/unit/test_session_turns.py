@@ -134,6 +134,25 @@ class Test中断候选:
         ])
         assert ST.interrupted_candidates() == []
 
+    def test_同会话更新回合已结束则旧中断不再出现(self, journal, monkeypatch):
+        monkeypatch.setenv(ST.TURNS_ENV, "1")
+        _write(journal, [
+            _start("t1", "s1", "2026-12-25T10:00:00+00:00", "旧中断"),
+            _start("t2", "s1", "2026-12-25T10:05:00+00:00", "后来的一轮"),
+            _end("t2", "s1", "2026-12-25T10:06:00+00:00"),
+        ])
+        assert ST.interrupted_candidates() == []
+
+    def test_新回合结束后旧中断不复活_进程内(self, journal, monkeypatch):
+        monkeypatch.setenv(ST.TURNS_ENV, "1")
+        ST.begin_turn("s1", "t1", "旧")
+        ST.reset_for_tests()  # 模拟重启：t1 成为候选
+        assert [r["turn_id"] for r in ST.interrupted_candidates()] == ["t1"]
+        ST.begin_turn("s1", "t2", "新")
+        assert ST.interrupted_candidates() == []  # t2 进行中
+        ST.end_turn("s1", "t2", "finished")
+        assert ST.interrupted_candidates() == []  # t2 正常结束后，旧 t1 不再冒出来
+
     def test_损坏行跳过且不影响其余(self, journal, monkeypatch):
         monkeypatch.setenv(ST.TURNS_ENV, "1")
         journal.write_text(

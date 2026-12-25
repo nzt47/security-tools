@@ -12,9 +12,10 @@
    run_workbench_turn 共用这一份入口）；不处理计划任务/子代理内部回合。
 3. 台账是 append-only JSONL：一行一个事件（event=start / event=end，带 status）；
    本模块只追加，不重写旧行。turn_id 幂等：重复 start / 重复 end 都不写第二行。
-4. 「中断」判定 = 台账里 started 且没有对应 end，且**不在本进程 _active 里**：
-   进程重启后 _active 为空，上次遗留的开放回合就是候选；同一进程里正在跑的回合
-   不会被误报为中断。同一 session 只取最近一条（started_at 最大）。
+4. 「中断」判定 = 台账里 started 且没有对应 end，**不在本进程 _active 里**，并且是
+   该会话当前最近一轮（started_at 最大）的回合：进程重启后 _active 为空，上次遗留的
+   开放回合就是候选；同一进程里正在跑的回合不会被误报为中断。若该会话之后已经起了
+   更新的一轮（无论该轮结束与否），旧的未结束记录不再作为候选出现。
 5. 当日志坏行/缺字段时跳过该行（不影响其余回合）；写盘失败只告警，不阻断对话。
 6. 审计：启动扫描发现候选写 session.turns.interrupted；只读列表端点每次写
    session.turns.interrupted.list（只记数量/session_id，不记 prompt 正文）。
@@ -50,8 +51,10 @@ _DEFAULT_LIMIT = 50
 _lock = threading.RLock()
 #: 本进程正在执行的 turn_id（区分「真的在跑」与「上次进程遗留」）
 _active: set = set()
-#: 从台账折叠出来的状态：{"path": str|None, "loaded": bool, "open": {turn_id: rec}, "seen": set}
-_state: Dict[str, Any] = {"path": None, "loaded": False, "open": {}, "seen": set()}
+#: 从台账折叠出来的状态：{"path": str|None, "loaded": bool, "open": {turn_id: rec},
+#:                        "seen": set, "latest": {session_id: {turn_id, started_at, open}}}
+_state: Dict[str, Any] = {"path": None, "loaded": False, "open": {}, "seen": set(),
+                          "latest": {}}
 #: 启动扫描只审计/记录一次（按台账路径；测试换路径自动重来）
 _scan_state: Dict[str, Any] = {"path": None, "done": False, "result": None}
 
@@ -105,6 +108,7 @@ def _ensure_loaded() -> None:
         return
     open_turns: Dict[str, Dict[str, Any]] = {}
     seen: set = set()
+    latest: Dict[str, Dict[str, Any]] = {}
     for rec in _iter_records(path):
         tid = str(rec.get("turn_id") or "").strip()
         if not tid:
@@ -119,6 +123,9 @@ def _ensure_loaded() -> None:
                 current["ended_at"] = str(rec.get("ended_at") or rec.get("at") or "")
                 current["status"] = status or "finished"
                 current["error"] = str(rec.get("error") or "")
+                sid = str(current.get("session_id") or "")
+                if str((latest.get(sid) or {}).get("turn_id") or "") == tid:
+                    latest[sid]["open"] = False
             continue
         # start 记录：重复 start 只认第一条（turn_id 幂等）
         if tid in seen:
@@ -133,8 +140,22 @@ def _ensure_loaded() -> None:
                 "mode": str(rec.get("mode") or ""),
                 "line_id": str(rec.get("line_id") or ""),
             }
+            _mark_latest(latest, open_turns[tid]["session_id"], tid,
+                         open_turns[tid]["started_at"])
         # 非 started 的 start 记录（理论上不会出现）：仅记 seen，不建开放项
-    _state.update(path=path, loaded=True, open=open_turns, seen=seen)
+    _state.update(path=path, loaded=True, open=open_turns, seen=seen, latest=latest)
+
+
+def _mark_latest(latest: Dict[str, Dict[str, Any]], session_id: str,
+                 turn_id: str, started_at: str) -> None:
+    """把一轮记为会话当前最近一轮（started_at 更大才覆盖；调用方持 _lock）。"""
+    sid = str(session_id or "")
+    if not sid:
+        return
+    cur = latest.get(sid)
+    if cur is None or str(started_at or "") >= str(cur.get("started_at") or ""):
+        latest[sid] = {"turn_id": turn_id, "started_at": str(started_at or ""),
+                       "open": True}
 
 
 def _append(rec: Dict[str, Any]) -> bool:
@@ -193,6 +214,7 @@ def begin_turn(session_id: str, turn_id: str = "", prompt: str = "",
             "prompt_preview": rec["prompt_preview"],
             "mode": rec["mode"], "line_id": rec["line_id"],
         }
+        _mark_latest(_state["latest"], sid, tid, rec["started_at"])
         _active.add(tid)
         return tid
 
@@ -223,6 +245,10 @@ def end_turn(session_id: str, turn_id: str, status: str = "finished",
         }
         ok = _append(rec)
         _state["open"].pop(tid, None)
+        latest = _state.get("latest") or {}
+        sid = str(current.get("session_id") or session_id or "")
+        if str((latest.get(sid) or {}).get("turn_id") or "") == tid:
+            latest[sid]["open"] = False
         return ok
 
 
@@ -237,15 +263,24 @@ def _clamp_limit(value: Any, default: int = _DEFAULT_LIMIT) -> int:
 def interrupted_candidates(limit: Any = _DEFAULT_LIMIT) -> List[Dict[str, Any]]:
     """上次进程遗留的未结束回合（只读；不自动续跑）。
 
-    判定：台账里 started 且无 end，且不在本进程 _active 里；同一 session 只取最近
-    一条（started_at 最大）；按 started_at 倒序；开关关时恒空。
+    判定：台账里 started 且无 end，且不在本进程 _active 里，并且是该会话当前最近
+    一轮（started_at 最大）的回合；按 started_at 倒序；开关关时恒空。
     """
     if not enabled():
         return []
     lim = _clamp_limit(limit)
     with _lock:
         _ensure_loaded()
-        rows = [dict(r) for tid, r in _state["open"].items() if tid not in _active]
+        latest = _state.get("latest") or {}
+        rows = []
+        for tid, r in _state["open"].items():
+            if tid in _active:
+                continue
+            sid = str(r.get("session_id") or "")
+            cur = latest.get(sid) or {}
+            if str(cur.get("turn_id") or "") != tid or not cur.get("open"):
+                continue
+            rows.append(dict(r))
     best: Dict[str, Dict[str, Any]] = {}
     for row in rows:
         sid = str(row.get("session_id") or "")
@@ -312,5 +347,5 @@ def reset_for_tests() -> None:
     """测试专用：清空进程内状态（模拟重启；不动台账文件）。"""
     with _lock:
         _active.clear()
-        _state.update(path=None, loaded=False, open={}, seen=set())
+        _state.update(path=None, loaded=False, open={}, seen=set(), latest={})
         _scan_state.update(path=None, done=False, result=None)
