@@ -469,7 +469,9 @@ class TestMainLine:
         #   预览实测 42 会挤掉 run_tests，43 时 added=[skill_script_run]、lost=[]）
         # 【2026-12-25 P2】43 → 44：session_send_message 进 engineering 线 boost（YAML 默认停用；
         #   预览实测 43 会挤掉 run_tests，44 时 added=[session_send_message]、lost=[]）
-        assert len(line["visible"]) == 44, f"engineering 主线可见集应为 44 条，实得 {len(line['visible'])}"
+        # 【2026-12-25 P2-5】44 → 45：subagent_control 进 engineering 线 boost（models 发现/控制要能被
+        #   模型调用；预览实测 44 时它不入选，45 时 added=[subagent_control]、lost=[]）
+        assert len(line["visible"]) == 45, f"engineering 主线可见集应为 45 条，实得 {len(line['visible'])}"
         assert set(line["muted"]) == {"web_extract", "web_search", "web_batch"}
         assert "connect_mcp" in line["denied_by_effect"]
 

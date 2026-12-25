@@ -76,6 +76,10 @@ boost:
 # 2026-12-25 P2：跨会话消息（session_send_message；YAML 默认停用观察）。进 boost 是为了启用后稳定可见；
 #   离线装配实测 max_tools 43 会挤掉 run_tests，44 时 added=[session_send_message]、lost=[]。
 - session_send_message
+# 2026-12-25 P2-5：子代理控制（subagent_control；send/interrupt/wait/resume + 新增 models 发现）。
+#   此前不在 boost 里 ⇒ 模型可见集没有它（发现工具会不可达）；进 boost 后稳定可见。
+#   preview 实测：boost+max_tools 45 时 added=[subagent_control]、lost=[]、总数 45=上限。
+- subagent_control
 mute:
 - web_extract
 - web_batch
@@ -100,7 +104,9 @@ tags:
 #   43 时 added=[skill_script_run]、lost=[]、总数 43=上限。
 # 43 → 44（2026-12-25 P2）：session_send_message 进 boost；预览实测 43 会挤掉 run_tests，
 #   44 时 added=[session_send_message]、lost=[]、总数 44=上限。
-max_tools: 44
+# 44 → 45（2026-12-25 P2-5）：subagent_control 进 boost；预览实测 44 时它不入选，
+#   45 时 added=[subagent_control]、lost=[]、总数 45=上限。
+max_tools: 45
 # 本分身默认上下文窗口（2026-11-15）：按任务类型的建议起点取中位 —— 代码 Agent / 跨文件理解：需要上下文，但推理比检索更怕噪声
 context_window_tokens: 65536
 effect_allow:
