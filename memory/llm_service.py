@@ -404,6 +404,9 @@ class LLMService:
         _llm_idle_guard(source="memory.llm_service.chat")
 
         try:
+            if reasoning_effort is None:
+                return self._chat_with_retry(messages, system_prompt, max_tokens,
+                                             temperature, extra_body)
             return self._chat_with_retry(messages, system_prompt, max_tokens, temperature,
                                          extra_body, reasoning_effort)
         except Exception as e:
@@ -419,11 +422,15 @@ class LLMService:
             logger.error("│   最后错误: %s", e)
             logger.error("└─────────────────────────────────────────────")
             # TASK-S2-03：主模型失败 → emit model.degraded（可选真实降级重试）
+            def _retry_shadow(shadow):
+                if reasoning_effort is None:
+                    return shadow._chat_with_retry(messages, system_prompt, max_tokens,
+                                                   temperature, extra_body)
+                return shadow._chat_with_retry(messages, system_prompt, max_tokens,
+                                               temperature, extra_body, reasoning_effort)
+
             outcome = self._fallback_after_failure(
-                "chat", e,
-                lambda shadow: shadow._chat_with_retry(
-                    messages, system_prompt, max_tokens, temperature, extra_body,
-                    reasoning_effort))
+                "chat", e, _retry_shadow)
             if outcome.get("succeeded"):
                 logger.warning("│ ↩ 已降级到 %s 完成对话（%s）",
                                outcome.get("to"), outcome.get("chain_source"))

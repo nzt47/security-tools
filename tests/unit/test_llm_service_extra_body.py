@@ -133,3 +133,20 @@ def test_chat_未传reasoning_effort时不下发该键():
     svc = _service(recorder, "ok")
     svc.chat([{"role": "user", "content": "hi"}], max_tokens=50)
     assert "reasoning_effort" not in recorder, "空值不许变成 reasoning_effort=None 发给上游"
+
+
+def test_chat_装监控钩子时reasoning_effort仍透传():
+    """P2-5：app_server 装了 llm_monitor 钩子时，_patched_do_chat 也必须收 reasoning_effort。"""
+    import agent.llm_monitor as lm
+
+    lm.reset_llm_monitor()
+    lm.install_hooks()
+    try:
+        recorder: dict = {}
+        svc = _service(recorder, "ok")
+        out = svc.chat([{"role": "user", "content": "hi"}], max_tokens=50,
+                       reasoning_effort="high")
+        assert out == "ok"
+        assert recorder["reasoning_effort"] == "high"
+    finally:
+        lm.reset_llm_monitor()
