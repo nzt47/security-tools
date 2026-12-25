@@ -2934,6 +2934,17 @@ if __name__ == "__main__":
     except Exception as _sink_e:  # noqa: BLE001 装配失败不得阻断启动
         logger.warning("[启动] 路由事件 sink 装配异常（不阻断启动）: %s", _sink_e)
 
+    # 【2026-12-25 P3 P0】会话回合台账启动扫描（默认关）：上次进程遗留 started 的回合 →
+    # 只读中断候选（不写台账、不自动续跑）；端点见 GET /api/sessions/interrupted。
+    try:
+        from agent.session_turns import startup_scan as _session_turns_scan
+        _turn_scan = _session_turns_scan()
+        if _turn_scan.get("interrupted"):
+            logger.info("[启动] 发现 %d 个中断会话回合候选（只读，不自动续跑）",
+                        _turn_scan.get("interrupted"))
+    except Exception as _turn_scan_e:  # noqa: BLE001 扫描失败不得阻断启动
+        logger.warning("[启动] 会话回合台账扫描失败（不阻断启动）: %s", _turn_scan_e)
+
     # 启动增强型定时任务调度器
     try:
         scheduler = get_scheduler()

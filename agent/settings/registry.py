@@ -3812,6 +3812,14 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        " [E1-4b；agent/context/session_index.py:db_path]",
        owner="agent/context/session_index.py"),
 
+    # P3 会话重启恢复 P0（2026-12-25）：回合台账 + 中断候选只读端点
+    _a("CP_SESSION_TURNS_ENABLED", CAT_ORCHESTRATION, False,
+       "会话回合台账开关（P3 P0；默认关）：开时工作台会话回合开始/结束写 "
+       "data/session_turns.jsonl，重启后 GET /api/sessions/interrupted 只读列出上次未结束的"
+       "回合候选；关时零写入且端点 404。只记录、不自动续跑"
+       " [agent/session_turns.py:enabled]",
+       owner="agent/session_turns.py"),
+
     # grep 墙钟时间预算（2026-12-23 可配置化；默认保持 30s）
     _a("CP_GREP_TIME_BUDGET_SEC", CAT_SELF_HEALING, 30.0,
        "grep 单次内容检索的墙钟时间预算（秒）：0=不限（仍受外层 1800s 处理器超时约束），"

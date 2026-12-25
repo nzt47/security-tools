@@ -62,6 +62,8 @@ data/uploads/
 data/orchestration/
 data/session_import/
 data/session_events/
+# P3 会话回合台账（2026-12-25；append-only 运行期留痕，不入库）
+data/session_turns.jsonl
 data/liveshare/
 
 # 审批库运行期本体：正确位置由 .env 的 APPROVAL_RECORDS_PATH 指定（agent/data/ 下），

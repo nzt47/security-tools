@@ -1,23 +1,23 @@
 {
-  "generated_at": "2026-12-25T19:36:56",
+  "generated_at": "2026-12-25T23:54:20",
   "totals": {
-    "routes": 594,
-    "live": 594,
+    "routes": 595,
+    "live": 595,
     "dead_copy": 0,
     "dead_definitions": 0,
     "ui": 533,
     "cli_script": 14,
     "runtime_only": 11,
-    "unreferenced": 36,
+    "unreferenced": 37,
     "live_by_category": {
       "ui": 533,
       "cli_script": 14,
       "runtime_only": 11,
-      "unreferenced": 36
+      "unreferenced": 37
     },
     "by_intent": {
       "should_be_in_ui": 472,
-      "should_not_be_in_ui": 82,
+      "should_not_be_in_ui": 83,
       "unclassified": 40
     },
     "by_domain": {
@@ -26,7 +26,7 @@
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 52,
-      "对话与会话": 63,
+      "对话与会话": 64,
       "资产与文件": 21,
       "管理与后台": 19,
       "调度与任务": 28,
@@ -1681,7 +1681,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:4404"
+        "plugins/chat.py:4435"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -8951,7 +8951,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_insight.py:106"
+        "agent/server_routes/routes_session_insight.py:145"
       ],
       "description": "导出会话（md 文本 / zip 包；文件名 sha256 派生）",
       "description_source": "handler",
@@ -9367,6 +9367,29 @@
       "intent": "should_be_in_ui",
       "intent_area": "会话管理",
       "intent_note": "会话管理：重命名/分组/项目归属/工作空间/智能体绑定。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/sessions/interrupted",
+      "norm": "/api/sessions/interrupted",
+      "methods": [
+        "GET"
+      ],
+      "category": "unreferenced",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_session_insight.py:107"
+      ],
+      "description": "中断会话候选（只读；上次进程遗留的未结束回合；默认关）",
+      "description_source": "handler",
+      "intent": "should_not_be_in_ui",
+      "intent_area": "会话管理",
+      "intent_note": "【2026-12-25 登记】P3 会话重启恢复 P0：GET /api/sessions/interrupted 只读候选（require_token；默认关 CP_SESSION_TURNS_ENABLED）留给运维/外部客户端；面向用户的「中断会话待决定卡片」是方案稿 §4 的 P3 P1 后续项，尚未接线。接线时需改判、补页面说明/联机帮助并跑 ui:check。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -15234,5 +15257,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "2a1e35923e06716c"
+  "content_hash": "cbb17acde472b140"
 }

@@ -1242,6 +1242,11 @@
       "intent": "should_not_be_in_ui",
       "area": "分身/子代理",
       "note": "【2026-12-25 登记】P2-4 P1 子代理冷恢复：模型侧走 subagent_control action=resume；HTTP 端点留给运维/外部客户端（require_token，默认关 CP_SUBAGENT_RESUME_ENABLED）。工作台 UI 的历史/恢复块是方案稿 §3.5 的后续项，尚未接线。"
+    },
+    "/api/sessions/interrupted": {
+      "area": "会话管理",
+      "intent": "should_not_be_in_ui",
+      "note": "【2026-12-25 登记】P3 会话重启恢复 P0：GET /api/sessions/interrupted 只读候选（require_token；默认关 CP_SESSION_TURNS_ENABLED）留给运维/外部客户端；面向用户的「中断会话待决定卡片」是方案稿 §4 的 P3 P1 后续项，尚未接线。接线时需改判、补页面说明/联机帮助并跑 ui:check。"
     }
   }
 }

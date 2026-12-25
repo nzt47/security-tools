@@ -150,6 +150,11 @@
       "verdict": "keep-ops",
       "evidence": "【2026-12-25 登记】P2-4 P1 子代理冷恢复 API：POST /api/subagent/runs/<run_id>/resume（routes_subagent.py，require_token；默认关 CP_SUBAGENT_RESUME_ENABLED）。模型侧走 subagent_control action=resume；HTTP 面留给运维/外部客户端与后续 UI 历史块（方案稿 §3.5 计划的后继项），tests/unit/test_subagent_control_routes.py TestResumeRoute 覆盖 403/409；当前工作台前端未接线，故落入 unreferenced 属预期。",
       "decided_at": "2026-12-25"
+    },
+    "/api/sessions/interrupted": {
+      "decided_at": "2026-12-25",
+      "evidence": "【2026-12-25 登记】P3 会话重启恢复 P0：GET /api/sessions/interrupted（agent/server_routes/routes_session_insight.py；require_token；默认关 CP_SESSION_TURNS_ENABLED）只读列出上次进程遗留的未结束工作台回合候选；台账由 plugins/chat.py::workbench_turn_stream 写 data/session_turns.jsonl（agent/session_turns.py）。面向用户的「中断会话待决定卡片」是方案稿 §4 的 P3 P1 后续项（尚未接线），故当前落入 unreferenced 属预期；tests/unit/test_session_turns.py 覆盖 404/列表/limit/审计。",
+      "verdict": "keep-ops"
     }
   }
 }

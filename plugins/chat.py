@@ -4043,6 +4043,23 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
         _inbox_activity = True
     except Exception:  # noqa: BLE001 标记失败不影响本轮
         pass
+    # 【2026-12-25 P3 P0】会话回合台账（默认关）：started 落盘；结束/失败在 finally 写终态
+    _turn_journal_id = ""
+    _turn_journal_error = ""
+    try:
+        from agent import session_turns as _session_turns
+        if _session_turns.enabled():
+            _journal_line = ""
+            try:
+                from agent.lines import resolve_line_id as _resolve_journal_line
+                _journal_line = str(_resolve_journal_line() or "")
+            except Exception:  # noqa: BLE001 主线解析失败只影响台账字段
+                _journal_line = ""
+            _turn_journal_id = _session_turns.begin_turn(
+                session_id, _turn_id, prompt=question, mode=mode,
+                line_id=_journal_line)
+    except Exception as _jte:  # noqa: BLE001 台账失败不影响对话
+        _turn_log.debug("[workbench][SSE] 回合台账开始记录失败: %s", _jte)
     try:
         for _evt in _workbench_real_stream(question, session_id, mode):
             _payload = _evt[len("data:"):].strip() if _evt.startswith("data:") else ""
@@ -4094,6 +4111,8 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
                             _turn_log.warning("[workbench][SSE] L3 换会话失败（不影响回复）: %s", _roe)
                         if _rollover_payload and _rollover_payload.get("to_session_id"):
                             yield _sse_event({"type": "rollover", "rollover": _rollover_payload})
+                    elif isinstance(_obj, dict) and _obj.get("type") == "error":
+                        _turn_journal_error = str(_obj.get("message") or "stream_error")
                 except Exception:
                     pass
             yield _evt
@@ -4101,9 +4120,11 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
     except GeneratorExit:
         # 客户端提前断开 / 后台调用方超时关闭
         _turn_log.info("[workbench][SSE] 客户端断开，终止生成")
+        _turn_journal_error = "client_disconnected"
     except Exception as _e:
         # 【P0-B 2026-10-12】异常分支**必须显式收尾**：补发 error 与 done。
         _turn_log.error("[workbench][SSE] 生成器异常: %s", _e, exc_info=True)
+        _turn_journal_error = "exception:" + type(_e).__name__
         try:
             yield _sse_event({"type": "error",
                               "message": f"生成过程中断：{type(_e).__name__}: {_e}"})
@@ -4115,6 +4136,16 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
             pass
     finally:
         _finalize_turn_effects(completed)
+        if _turn_journal_id:
+            try:
+                from agent import session_turns as _session_turns
+                _journal_status = "finished" if (completed and not _turn_journal_error) else "failed"
+                _session_turns.end_turn(
+                    session_id, _turn_journal_id, status=_journal_status,
+                    error=("" if _journal_status == "finished"
+                           else (_turn_journal_error or "turn_incomplete")))
+            except Exception as _jte2:  # noqa: BLE001
+                _turn_log.debug("[workbench][SSE] 回合台账结束记录失败: %s", _jte2)
         if _perm_token is not None:
             try:
                 from agent.tool_gate import reset_permission_mode as _reset_perm
