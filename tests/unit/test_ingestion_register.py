@@ -207,3 +207,103 @@ class TestWorkflowDraftGuard:
         out = drafts_mod.write_workflow_draft(skill, IngestPlan(plan_id="ig_y", source=IngestSource(kind="path", path=str(tmp_path)), source_ref="path:%s" % tmp_path, adapter="docs"), draft_dir=tmp_path)
         assert out["form"] == "workflow"
         assert len(out["workflow"]["steps"]) == 3
+
+class TestWorkflowRegisterCache:
+    def test_register_refreshes_running_service_cache(self, tmp_path, monkeypatch):
+        """登记写盘后运行中的工作流服务单例必须重载缓存（2026-12-25 实伤）。
+
+        现象：把两条技能转成工作流后，工作流页仍看不到（磁盘 18 条、API 16 条）；
+        根因是 register_workflow 另起 WorkflowRepository() 写盘，而服务单例的
+        repository._cache 是进程内缓存。这里用真实服务 + 临时仓库文件锁住。
+        """
+        import agent.state_manager as state_mod
+        import agent.workflow_learning.repository as repo_mod
+        from agent.workflow_learning.service import WorkflowLearningService
+
+        repo_path = tmp_path / "learned_workflows.json"
+        svc = WorkflowLearningService(repo_path=str(repo_path))
+        assert svc.list_workflows() == []
+        monkeypatch.setattr(state_mod._server_state, "workflow_learning_svc", svc)
+        monkeypatch.setattr(repo_mod, "_DEFAULT_REPO_PATH", repo_path)
+
+        root = TestWorkflowRegister()._draft(tmp_path, steps=1, bound=True)
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        register_mod.register_workflow(root, manifest)
+
+        ids = [w.id for w in svc.list_workflows()]
+        assert "demo-workflow" in ids, "登记后运行中服务的 list_workflows 必须立刻可见"
+
+
+class TestToolDraftGeneration:
+    def test_generated_tool_py_is_valid_python_with_bool_schema(self, tmp_path):
+        """TOOL_SCHEMA 里的 JSON `true` 曾让生成的工具一导入就 NameError（QuickNote c2b8e60b）。"""
+        import importlib.util
+        from agent.ingestion.models import IngestPlan, IngestSource, NormalizedSkill
+
+        skill = NormalizedSkill(id="demo-tool", name="demo", description="demo 工具\n说明",
+                                body="说明")
+        plan = IngestPlan(plan_id="ig_tool", source=IngestSource(kind="path", path=str(tmp_path)),
+                          source_ref="path:%s" % tmp_path, adapter="docs")
+        out = drafts_mod.write_tool_draft(skill, plan, draft_dir=tmp_path / "drafts")
+        py = Path(out["draft_dir"]) / "agent" / "tools" / "demo_tool.py"
+        spec = importlib.util.spec_from_file_location("demo_tool_draft", py)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        assert mod.TOOL_SCHEMA.get("additionalProperties") is True
+        assert mod.TOOL_SCHEMA.get("description") == "demo 工具\n说明"
+
+
+class TestToolRegisterRollback:
+    def _draft(self, base: Path) -> Path:
+        root = base / "ing_tool"
+        (root / "agent" / "tools").mkdir(parents=True)
+        (root / "data" / "tool_definitions").mkdir(parents=True)
+        (root / "tests" / "unit").mkdir(parents=True)
+        (root / "agent" / "tools" / "demo_tool.py").write_text(
+            "TOOL_SCHEMA = {'type': 'object'}\n\ndef demo_tool(**kwargs):\n    return {}\n",
+            encoding="utf-8")
+        (root / "data" / "tool_definitions" / "demo_tool.yaml").write_text(
+            "name: demo_tool\ndescription: d\n", encoding="utf-8")
+        (root / "tests" / "unit" / "test_demo_tool.py").write_text(
+            "def test_noop():\n    pass\n", encoding="utf-8")
+        (root / "manifest.json").write_text(json.dumps({
+            "draft_id": "ing_tool", "form": "tool", "status": "draft",
+            "skill_id": "demo-tool", "skill_name": "demo",
+            "created_at": "2026-12-25T08:00:00+08:00", "files": [], "warnings": []}),
+            encoding="utf-8")
+        return root
+
+    def test_verification_failure_rolls_back_copied_files(self, tmp_path, monkeypatch):
+        """验证门不过时不得把被拒骨架留在加载目录（2026-12-25 实伤：留下 3 个文件）。"""
+        from agent.tools import persistence
+
+        monkeypatch.setattr(register_mod, "CUSTOM_TOOLS", tmp_path / "custom")
+        monkeypatch.setattr(register_mod, "TOOL_DEFS", tmp_path / "tool_definitions")
+        monkeypatch.setattr(register_mod, "TESTS_DIR", tmp_path / "tests_unit")
+        monkeypatch.setattr(persistence, "persist_dynamic_tool", lambda *a, **k: False)
+
+        root = self._draft(tmp_path / "drafts")
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        with pytest.raises(register_mod.RegisterError):
+            register_mod.register_tool(root, manifest, enable=False)
+
+        assert not (tmp_path / "custom" / "demo_tool.py").exists()
+        assert not (tmp_path / "tool_definitions" / "demo_tool.yaml").exists()
+        assert not (tmp_path / "tests_unit" / "test_demo_tool.py").exists()
+
+    def test_verification_failure_restores_preexisting_files(self, tmp_path, monkeypatch):
+        from agent.tools import persistence
+
+        monkeypatch.setattr(register_mod, "CUSTOM_TOOLS", tmp_path / "custom")
+        monkeypatch.setattr(register_mod, "TOOL_DEFS", tmp_path / "tool_definitions")
+        monkeypatch.setattr(register_mod, "TESTS_DIR", tmp_path / "tests_unit")
+        monkeypatch.setattr(persistence, "persist_dynamic_tool", lambda *a, **k: False)
+
+        old = tmp_path / "custom" / "demo_tool.py"
+        old.parent.mkdir(parents=True)
+        old.write_text("# 旧版本\n", encoding="utf-8")
+        root = self._draft(tmp_path / "drafts")
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        with pytest.raises(register_mod.RegisterError):
+            register_mod.register_tool(root, manifest, enable=False)
+        assert old.read_text(encoding="utf-8") == "# 旧版本\n"

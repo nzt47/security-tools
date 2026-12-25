@@ -759,3 +759,23 @@ def get_workflow_learning_service():
         from agent.workflow_learning import WorkflowLearningService
         _server_state.workflow_learning_svc = WorkflowLearningService()
     return _server_state.workflow_learning_svc
+
+
+def refresh_workflow_learning_service() -> bool:
+    """让**已构造**的工作流学习服务单例从磁盘重载仓库 / 重建索引。
+
+    登记工作流等写盘路径若另起 `WorkflowRepository()`，运行中的服务单例
+    缓存会停留在旧内容（2026-12-25 实测：工作流页 16 条、磁盘 18 条，新登记
+    的工作流“找不到”）。写盘后调用本函数即可；单例尚未构造时返回 False
+    （下次 `get_workflow_learning_service()` 本就会读盘最新内容）。
+    只刷新缓存与索引，不重建服务，不丢已注入的执行器/LLM runner。
+    """
+    svc = _server_state.workflow_learning_svc
+    if svc is None:
+        return False
+    try:
+        svc.reload_repo()
+        return True
+    except Exception as e:  # noqa: BLE001 刷新失败不影响登记结果（下次重启即最新）
+        logger.warning("[StateManager] 刷新工作流服务缓存失败: %s", e)
+        return False

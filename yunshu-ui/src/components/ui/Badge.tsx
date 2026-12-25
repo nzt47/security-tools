@@ -7,8 +7,11 @@
  *
  * 口径：
  * - **tone 是语义**（neutral / primary / success / warning / danger），颜色全部来自 index.css 的 token；
- * - 尺寸两档（sm=10px / md=12px），形状只有一种（胶囊 + 细边）；
- * - `dot` 给一个小圆点（状态灯用法），不靠"实心块"表达严重性。
+ * - 尺寸两档（sm=10px / md=12px），形状只有一种（胶囊、**无边无阴影**）；
+ * - `dot` 给一个小圆点（状态灯用法），不靠"实心块"表达严重性；
+ * - 【2026-12-25 QuickNote 5efdbaa5】徽章是**只读标签**：`cursor-default select-none`、
+ *   常规字重、无边框无阴影。可点击动作一律用 `Button`（手型光标 + 描边/阴影 + 按下反馈），
+ *   两者从此一眼可分。
  *
  * hub 那一层的 Badge（color: green/red/amber/cyan/slate）保留原 API，但实现改为委托本组件
  * —— 30+ 个 hub 调用点不用动，颜色照样收口到 token。
@@ -33,11 +36,11 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const TONE: Record<BadgeTone, string> = {
-  neutral: 'border-border bg-muted text-muted-foreground',
-  primary: 'border-primary/40 bg-primary/15 text-primary',
-  success: 'border-success/40 bg-success/15 text-success',
-  warning: 'border-warning/40 bg-warning/15 text-warning',
-  danger: 'border-danger/40 bg-danger/15 text-danger',
+  neutral: 'bg-muted text-muted-foreground',
+  primary: 'bg-primary/15 text-primary',
+  success: 'bg-success/15 text-success',
+  warning: 'bg-warning/15 text-warning',
+  danger: 'bg-danger/15 text-danger',
 }
 
 const SIZE: Record<BadgeSize, string> = {
@@ -66,7 +69,7 @@ export default function Badge({
     <span
       {...rest}
       className={cn(
-        'inline-flex items-center gap-1 whitespace-nowrap rounded-full border font-medium',
+        'inline-flex cursor-default select-none items-center gap-1 whitespace-nowrap rounded-full font-normal',
         SIZE[size],
         TONE[tone],
         className,

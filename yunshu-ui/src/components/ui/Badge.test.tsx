@@ -30,6 +30,17 @@ describe('ui/Badge', () => {
     expect(screen.getByText('x').className).toContain('text-body')
   })
 
+  it('只读标签外观：无边框/无阴影、常规字重、默认光标、不可选中', () => {
+    render(<Badge tone="primary">状态</Badge>)
+    const cls = screen.getByText('状态').className
+    expect(cls).toContain('cursor-default')
+    expect(cls).toContain('select-none')
+    expect(cls).toContain('font-normal')
+    expect(cls).not.toContain('border-border')
+    expect(cls).not.toContain('shadow-sm')
+    expect(cls).not.toContain('font-medium')
+  })
+
   it('dot 渲染一个状态点（aria-hidden，不重复朗读）', () => {
     const { container } = render(<Badge tone="success" dot>x</Badge>)
     const dot = container.querySelector('[aria-hidden]')

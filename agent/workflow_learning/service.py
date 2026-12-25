@@ -167,6 +167,17 @@ class WorkflowLearningService:
         logger.info("[Service] 仓库 %d 个本地工作流，准入入索引 %d 个",
                     len(workflows), len(self.matcher._workflows))
 
+    def reload_repo(self) -> None:
+        """从磁盘重载仓库并重建匹配索引（保留已注入的工具执行器 / 步骤级 LLM runner）。
+
+        【为什么不直接换单例】orchestrator 在服务上注入过 ToolExecutor 与
+        `_llm_runner_injected`；换掉服务实例会让那些注入丢失且标志位仍在。
+        这里只让仓库缓存失效并重建索引。被其他路径（ingestion/transform）
+        写盘后，运行中的服务即可看到新登记的工作流。
+        """
+        self.repo.reload()
+        self._rebuild_index()
+
     # ─── 学习入口 ───
 
     def learn_from_interaction(self, record: LearningRecord) -> LearnedWorkflow:

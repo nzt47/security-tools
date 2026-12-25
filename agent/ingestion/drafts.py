@@ -231,16 +231,22 @@ def write_tool_draft(skill: NormalizedSkill, plan: IngestPlan, *,
     schema = _tool_schema(skill)
     description = skill.description or skill.name
 
-    tool_py = '"""由吞噬 P4 生成的工具骨架（未启用）。\\n\\n' + description[:500].replace('"""', "'''") + '\\n"""\\n\\n' + \
-        "from __future__ import annotations\\n\\n" + \
-        "from typing import Any, Dict\\n\\n" + \
-        f"TOOL_NAME = {name!r}\\n" + \
-        "TOOL_SCHEMA: Dict[str, Any] = " + json.dumps(schema, ensure_ascii=False, indent=4) + "\\n\\n\\n" + \
-        f"def {name}(**kwargs: Any) -> Dict[str, Any]:\\n" + \
-        '    """' + description[:300].replace('"""', "'''") + '"""\\n' + \
-        '    raise NotImplementedError("吞噬 P4 工具骨架：请人工实现、补测试并通过审批后启用")\\n'
-
-    tool_py = tool_py.replace("\\n", "\n")
+    # 【2026-12-25】TOOL_SCHEMA 必须写成 **Python 字面量**：此前用 json.dumps 拼进源码，
+    # schema 的 additionalProperties: true 会生成小写 true ⇒ 生成的模块一导入就
+    # NameError: name 'true' is not defined，登记时被验证门拒绝（QuickNote c2b8e60b：
+    # 技能转工具后登记失败）。repr() 产出 True/False/None 与带引号的键，是合法 Python。
+    # 同时不再对整段源码做 replace 展开转义换行（会把字符串里的转义换行也展开），
+    # 各段直接写真实换行。
+    tool_py = (
+        '"""由吞噬 P4 生成的工具骨架（未启用）。\n\n' + description[:500].replace('"""', "'''") + '\n"""\n\n'
+        "from __future__ import annotations\n\n"
+        "from typing import Any, Dict\n\n"
+        f"TOOL_NAME = {name!r}\n"
+        "TOOL_SCHEMA: Dict[str, Any] = " + repr(schema) + "\n\n\n"
+        f"def {name}(**kwargs: Any) -> Dict[str, Any]:\n"
+        '    """' + description[:300].replace('"""', "'''") + '"""\n'
+        '    raise NotImplementedError("吞噬 P4 工具骨架：请人工实现、补测试并通过审批后启用")\n'
+    )
 
     tool_yaml = {
         "name": name,

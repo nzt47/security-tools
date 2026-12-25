@@ -81,25 +81,28 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 /** 浅色表面（白底）下的变体：边框/文字用 slate 明色，主色仍是 --color-primary */
 const LIGHT_VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
-  default: 'border border-border bg-background text-foreground hover:bg-muted',
-  accent: 'border border-primary/60 text-primary hover:bg-primary/10',
-  'success-outline': 'border border-success/60 text-success hover:bg-success/10',
-  danger: 'bg-danger text-danger-foreground hover:bg-danger/90',
-  'danger-outline': 'border border-danger/50 text-danger hover:bg-danger/10',
+  primary: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
+  default: 'border border-border bg-background text-foreground shadow-sm hover:bg-muted',
+  accent: 'border border-primary/60 text-primary shadow-sm hover:bg-primary/10',
+  'success-outline': 'border border-success/60 text-success shadow-sm hover:bg-success/10',
+  danger: 'bg-danger text-danger-foreground shadow-sm hover:bg-danger/90',
+  'danger-outline': 'border border-danger/50 text-danger shadow-sm hover:bg-danger/10',
   ghost: 'text-foreground hover:bg-muted',
   plain: 'bg-transparent text-inherit',
 }
 
+// 【2026-12-25 QuickNote 5efdbaa5】可操作 vs 只读徽章：按钮一律手型光标 + select-none +
+// 轻阴影（描边/实心变体）、按下有反馈；徽章（ui/Badge）则无边框无阴影、默认光标。
+// 一眼能分：凸起有边的是能点的，平底无边的只是状态标签。
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
-  default: 'border border-border bg-card text-foreground hover:bg-muted',
-  accent: 'border border-primary/50 text-primary hover:bg-primary/10',
+  primary: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
+  default: 'border border-border bg-card text-foreground shadow-sm hover:bg-muted',
+  accent: 'border border-primary/50 text-primary shadow-sm hover:bg-primary/10',
   // 「正向但不必抢视线」的动作（登记 / 取消归档 / 通过）：描边绿。原先是手写 emerald 描边字，
   // 与 accent（主色）/ danger-outline（危险）拼成一套"语义描边"，颜色只来自 --color-success。
-  'success-outline': 'border border-success/50 text-success hover:bg-success/10',
-  danger: 'bg-danger text-danger-foreground hover:bg-danger/90',
-  'danger-outline': 'border border-danger/50 text-danger hover:bg-danger/10',
+  'success-outline': 'border border-success/50 text-success shadow-sm hover:bg-success/10',
+  danger: 'bg-danger text-danger-foreground shadow-sm hover:bg-danger/90',
+  'danger-outline': 'border border-danger/50 text-danger shadow-sm hover:bg-danger/10',
   ghost: 'text-foreground hover:bg-muted',
   plain: 'bg-transparent text-inherit',
 }
@@ -134,7 +137,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         // whitespace-nowrap：按钮标签不允许折行。固定高度（h-6/h-8/h-9）下折行会溢出到相邻元素上，
         // 而 flex 项的 min-width:auto = min-content（整段标签），所以 nowrap 同时也让按钮不被挤窄（2026-11-16 实测：
         // hub 的「前往组装台」在 1280 下被压到 61px 宽、标签折成两行溢出 43px > 32px）。
-        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-colors',
+        'inline-flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-colors active:translate-y-px',
         'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40',
         'disabled:cursor-not-allowed disabled:opacity-60',
         surface === 'light' ? LIGHT_VARIANT_CLASSES[variant] : VARIANT_CLASSES[variant],

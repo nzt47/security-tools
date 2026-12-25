@@ -48,6 +48,21 @@ describe('ui/Button', () => {
     expect(onClick).not.toHaveBeenCalled()
   })
 
+  it('可操作外观：手型光标 + 不选中文本 + 轻阴影（与只读徽章一眼可分，QuickNote 5efdbaa5）', () => {
+    render(<Button>执行</Button>)
+    const cls = screen.getByRole('button', { name: '执行' }).className
+    expect(cls).toContain('cursor-pointer')
+    expect(cls).toContain('select-none')
+    expect(cls).toContain('shadow-sm')
+  })
+
+  it('只读变体（ghost/plain）不加重阴影，但仍可点击', () => {
+    render(<Button variant="plain">菜单项</Button>)
+    const cls = screen.getByRole('button', { name: '菜单项' }).className
+    expect(cls).toContain('cursor-pointer')
+    expect(cls).not.toContain('shadow-sm')
+  })
+
   it('size=xs 是 24px 档（表格行内 / 工具条用）', () => {
     render(<Button size="xs">紧凑</Button>)
     expect(screen.getByRole('button', { name: '紧凑' }).className).toContain('h-6')

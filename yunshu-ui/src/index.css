@@ -137,6 +137,14 @@
     outline-offset: 2px;
   }
 
+  /* 【2026-12-25 QuickNote 5efdbaa5】可操作性提示：Tailwind v4 preflight 不给 <button>
+     设 cursor（Chromium 默认箭头），可点/只读看起来一样。这里统一可点击控件为手型光标
+     （禁用态除外）；只读徽章由 ui/Badge 显式 cursor-default 抵消。 */
+  button:not(:disabled):not([aria-disabled='true']),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
   /* 【2026-11-16】选中态统一：所有 role=tab 的 aria-selected=true 至少拿到品牌色字，
      组件层若有自己的高亮（下划线/底色）优先于这条（:where 零特异性）。 */
   :where([role='tab'][aria-selected='true']) {

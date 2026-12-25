@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -264,6 +265,30 @@ def register_skill(root: Path, manifest: Dict[str, Any], *, enable: bool = False
             "scripts": payload["scripts"], "assets": payload["assets"]}
 
 
+def _snapshot_files(paths: List[Path]) -> Dict[Path, Optional[bytes]]:
+    """记录一组文件的旧内容（不存在记 None），供登记失败时回滚。"""
+    snap: Dict[Path, Optional[bytes]] = {}
+    for p in paths:
+        try:
+            snap[p] = p.read_bytes() if p.exists() else None
+        except OSError:
+            snap[p] = None
+    return snap
+
+
+def _restore_files(snapshot: Dict[Path, Optional[bytes]]) -> None:
+    """把 `_snapshot_files` 记录的文件恢复原状（None = 原本不存在，删除）。"""
+    for p, old in snapshot.items():
+        try:
+            if old is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(old)
+        except OSError as exc:  # noqa: BLE001 回滚失败只告警，不能盖住原始登记错误
+            logger.warning("[register] 回滚文件失败 %s: %s", p, exc)
+
+
 def register_tool(root: Path, manifest: Dict[str, Any], *, enable: bool = False) -> Dict[str, Any]:
     """工具草稿 → 动态工具目录 + 治理 YAML + 单测；过验证门后进台账。"""
     py_files = sorted((root / "agent" / "tools").glob("*.py")) if (root / "agent" / "tools").is_dir() else []
@@ -278,39 +303,60 @@ def register_tool(root: Path, manifest: Dict[str, Any], *, enable: bool = False)
 
     CUSTOM_TOOLS.mkdir(parents=True, exist_ok=True)
     dest_py = CUSTOM_TOOLS / (name + ".py")
-    shutil.copyfile(src_py, dest_py)
-
-    declared["enabled"] = bool(enable)
-    if not enable:
-        declared.setdefault("enabled", False)
-    (TOOL_DEFS / (name + ".yaml")).parent.mkdir(parents=True, exist_ok=True)
-    (TOOL_DEFS / (name + ".yaml")).write_text(
-        yaml.safe_dump(declared, allow_unicode=True, sort_keys=False), encoding="utf-8")
-
+    dest_yaml = TOOL_DEFS / (name + ".yaml")
     tests = sorted((root / "tests" / "unit").glob("test_*.py")) if (root / "tests" / "unit").is_dir() else []
-    dest_test = None
-    if tests:
-        TESTS_DIR.mkdir(parents=True, exist_ok=True)
-        dest_test = TESTS_DIR / tests[0].name
-        shutil.copyfile(tests[0], dest_test)
+    dest_test = TESTS_DIR / tests[0].name if tests else None
 
-    added_shim = _ensure_register_all(dest_py, name, str(declared.get("description") or ""))
-    code = dest_py.read_text(encoding="utf-8", errors="replace")
-    from agent.tools import persistence
-    ok = persistence.persist_dynamic_tool(
-        name,
-        str(declared.get("description") or ""),
-        (declared.get("schema") or None),
-        source="ingestion:" + str(manifest.get("draft_id") or ""),
-        module_path=str(dest_py),
-        plane=str(declared.get("plane") or persistence.DEFAULT_PLANE),
-        effect=str(declared.get("effect") or persistence.DEFAULT_EFFECT),
-        risk=str(declared.get("risk") or persistence.DEFAULT_RISK),
-        category=str(declared.get("category") or "custom"),
-        code=code,
-    )
-    if not ok:
-        raise RegisterError("工具未通过验证门（导入/调用探针失败），已拒绝登记；详见服务日志")
+    # 【2026-12-25】验证门不过 / 模块写不出来时**回滚**刚拷进加载目录的三个文件，
+    # 否则被拒的骨架会留在 agent/tools/custom/、data/tool_definitions/、tests/unit/
+    # （QuickNote c2b8e60b 实测：登记被拒后留下 skill_creator 三个文件，下次
+    # 重跑盘点/测试时多出一个跑不起来的工具）。已有同名文件则恢复原内容。
+    _backup = _snapshot_files([p for p in (dest_py, dest_yaml, dest_test) if p is not None])
+    try:
+        shutil.copyfile(src_py, dest_py)
+
+        declared["enabled"] = bool(enable)
+        if not enable:
+            declared.setdefault("enabled", False)
+        dest_yaml.parent.mkdir(parents=True, exist_ok=True)
+        dest_yaml.write_text(
+            yaml.safe_dump(declared, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+        if dest_test is not None:
+            TESTS_DIR.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(tests[0], dest_test)
+
+        added_shim = _ensure_register_all(dest_py, name, str(declared.get("description") or ""))
+        code = dest_py.read_text(encoding="utf-8", errors="replace")
+        from agent.tools import persistence
+        ok = persistence.persist_dynamic_tool(
+            name,
+            str(declared.get("description") or ""),
+            (declared.get("schema") or None),
+            source="ingestion:" + str(manifest.get("draft_id") or ""),
+            module_path=str(dest_py),
+            plane=str(declared.get("plane") or persistence.DEFAULT_PLANE),
+            effect=str(declared.get("effect") or persistence.DEFAULT_EFFECT),
+            risk=str(declared.get("risk") or persistence.DEFAULT_RISK),
+            category=str(declared.get("category") or "custom"),
+            code=code,
+        )
+        if not ok:
+            # 把验证门的具体原因带回来（此前只说「详见服务日志」，用户无从判断是骨架未实现
+            # 还是代码有错）。persist_dynamic_tool 被拒时会把 reason 记进台账 rejected。
+            reason = ""
+            try:
+                reason = str(((persistence._read_ledger().get("rejected") or {}).get(name) or {}).get("reason") or "")
+            except Exception:  # noqa: BLE001 读不到原因不影响拒绝
+                reason = ""
+            msg = "工具未通过验证门（导入/调用探针失败），已拒绝登记"
+            if reason:
+                msg += "：" + reason[:200]
+            msg += "；详见服务日志"
+            raise RegisterError(msg)
+    except Exception:
+        _restore_files(_backup)
+        raise
     loaded = 0
     try:
         loaded = int(persistence.load_dynamic_tools() or 0)
@@ -417,6 +463,16 @@ def register_workflow(root: Path, manifest: Dict[str, Any], *, enable: bool = Fa
     )
     repo = WorkflowRepository()
     repo.upsert(wf)
+    # 【2026-12-25】写盘用新建 repo，但运行中的工作流学习服务单例自带
+    # WorkflowRepository._cache（进程内）：不刷新的话，工作流页 GET
+    # /api/workflow-learning/workflows 看不到刚登记的条目（实测磁盘 18 条、
+    # API 仍 16 条，Owner 报「登记成工作流后去工作流页找不到」）。
+    # 只让单例重载仓库并重建索引，不重建服务（不丢已注入的执行器）。
+    try:
+        from agent.state_manager import refresh_workflow_learning_service
+        refresh_workflow_learning_service()
+    except Exception as exc:  # noqa: BLE001 刷新失败不影响登记（下次重启即最新）
+        logger.debug("[register] 刷新工作流学习服务缓存失败（忽略）: %s", exc)
     return {"form": "workflow", "workflow_id": wf.id, "steps": len(steps),
             "tool_steps": tool_steps, "llm_steps": llm_steps,
             "target": "data/learned_workflows.json", "enabled": bool(enable)}

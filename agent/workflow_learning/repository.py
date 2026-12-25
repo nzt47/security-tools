@@ -75,6 +75,21 @@ class WorkflowRepository:
 
     # ─── 公开 API ───
 
+    def reload(self) -> None:
+        """丢弃进程内缓存，下次读取重新从磁盘加载。
+
+        【为什么必须】本仓库的 `_cache` 是进程内字典；其他路径（如
+        `agent/ingestion/register_draft.py::register_workflow`）另起一个
+        `WorkflowRepository()` 写盘后，**运行中的服务单例看不到新条目**
+        （2026-12-25 实测：工作流页只有 16 条，磁盘上 18 条，新登记的
+        office-transform / code-mate-pi 工作流“找不到”）。写入方落盘后调用
+        `WorkflowLearningService.reload_repo()` 即可重建缓存与匹配索引。
+
+        只清缓存，不改盘上数据；`_load()` 会重新读取并校验根节点。
+        """
+        with self._lock:
+            self._cache = None
+
     def list_all(self, *, enabled_only: bool = False) -> List[LearnedWorkflow]:
         data = self._load()
         items = [LearnedWorkflow(**v) for v in data.values()]
