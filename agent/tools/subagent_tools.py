@@ -495,6 +495,14 @@ def _run_delegate(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
                              role_template=_role)
     if _temp is not None:
         config.llm_temperature = _temp
+    # 2026-12-25 P0b：把子代理名/路径种子带进 ctx.metadata，RunRegistry 落成命名路径（additive）
+    try:
+        _meta = dict(ctx.metadata or {})
+        _meta.setdefault("subagent", config.name)
+        _meta.setdefault("name", config.name)
+        ctx.metadata = _meta
+    except Exception:  # noqa: BLE001 metadata 不可写不阻断委派（旧行为）
+        pass
     # 同 provider 按次选型/温度：复用唯一构造入口 resolve_subagent_llm（with_model + 温度钉住）；
     #   没有指定 model/temperature 时完全不碰母体 LLM（旧行为零变化）。
     _llm_resolution = None

@@ -96,3 +96,38 @@ def test_prune_keeps_persisted_history_longer(tmp_path, monkeypatch):
     assert reg2.prune() == 1
     assert reg2.get(h.run_id) is None
     assert not os.path.exists(reg2._meta_path(h.run_id))
+
+
+def test_naming_tree_paths_and_reload(tmp_path, monkeypatch):
+    reg = _reg(tmp_path, monkeypatch)
+    a = reg.register(subagent="alpha", delegation_id="d-1", name="researcher")
+    assert a.name == "researcher" and a.path == "lead/researcher"
+    b = reg.register(subagent="alpha", delegation_id="d-2", name="researcher")
+    assert b.path == "lead/researcher-2", b.path
+    c = reg.register(subagent="child", delegation_id="d-3", name="checker",
+                     parent_run_id=a.run_id)
+    assert c.path == "lead/researcher/checker" and c.parent_run_id == a.run_id
+    reg2 = _reg(tmp_path, monkeypatch)
+    row = next(r for r in reg2.list_runs(status="all") if r["run_id"] == a.run_id)
+    assert row["name"] == "researcher" and row["path"] == "lead/researcher"
+    assert reg2.by_path("lead/researcher/checker").run_id == c.run_id
+
+
+def test_current_thread_parent_gives_child_path(tmp_path, monkeypatch):
+    monkeypatch.setenv(runs.PERSIST_ENV, "0")
+    reg = runs.RunRegistry(root=str(tmp_path / "runs"), snapshot_path=str(tmp_path / "runs.json"))
+    parent = reg.register(subagent="alpha", delegation_id="d-1", name="researcher")
+    reg.bind_thread(parent)
+    try:
+        child = reg.register(subagent="child", delegation_id="d-2", name="checker")
+    finally:
+        reg.bind_thread(None)
+    assert child.path == "lead/researcher/checker" and child.parent_run_id == parent.run_id
+
+
+def test_control_resolves_run_by_path(tmp_path, monkeypatch):
+    reg = _reg(tmp_path, monkeypatch)
+    h = reg.register(subagent="alpha", delegation_id="d-1", name="researcher")
+    monkeypatch.setattr(runs, "run_registry", reg)
+    out = sc.run_send("lead/researcher", "继续")
+    assert out["ok"] is True and out["run_id"] == h.run_id

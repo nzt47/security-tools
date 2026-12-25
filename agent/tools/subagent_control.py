@@ -41,7 +41,11 @@ def _find(run_registry, run_id: str):
     handle = run_registry.get(target)
     if handle is not None:
         return handle
-    return run_registry.by_delegation(target)
+    handle = run_registry.by_delegation(target)
+    if handle is not None:
+        return handle
+    by_path = getattr(run_registry, "by_path", None)
+    return by_path(target) if callable(by_path) else None
 
 
 def run_list(status: str = "running", limit: int = 20) -> dict:

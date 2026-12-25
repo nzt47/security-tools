@@ -97,6 +97,9 @@ class RunHandle:
     cancel_event: threading.Event = field(default_factory=threading.Event)
     inbox_path: str = ""
     persisted: bool = False
+    name: str = ""
+    path: str = ""
+    parent_run_id: str = ""
     _cursor: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -122,6 +125,9 @@ class RunHandle:
             "reason": self.reason,
             "cancelled": bool(self.cancel_event.is_set()),
             "persisted": bool(self.persisted),
+            "name": self.name,
+            "path": self.path,
+            "parent_run_id": self.parent_run_id,
         }
 
 
@@ -207,7 +213,12 @@ class RunRegistry:
                     reason=str(record.get("reason") or ""),
                     inbox_path=os.path.join(self._root, str(record.get("run_id") or run_id), "inbox.jsonl"),
                     persisted=True,
+                    name=str(record.get("name") or record.get("subagent") or ""),
+                    path=str(record.get("path") or ""),
+                    parent_run_id=str(record.get("parent_run_id") or ""),
                 )
+                if not handle.path:
+                    handle.path = ("lead/" + (handle.name or handle.subagent or handle.run_id))
                 with self._lock:
                     if handle.run_id not in self._runs:
                         self._runs[handle.run_id] = handle
@@ -219,31 +230,54 @@ class RunRegistry:
         return count
 
     def register(self, subagent: str = "", delegation_id: str = "",
-                 run_id: str = "") -> RunHandle:
+                 run_id: str = "", name: str = "",
+                 parent_run_id: str = "") -> RunHandle:
         """登记一个 run（返回句柄；同名 delegation 已存在则复用）"""
         rid = str(run_id or "").strip() or ("r-" + uuid.uuid4().hex[:12])
         with self._lock:
             existing = self._by_delegation_locked(delegation_id)
             if existing is not None:
                 return existing
+            parent = self._runs.get(str(parent_run_id or "")) if parent_run_id else None
+            if parent is None and not parent_run_id:
+                parent = getattr(self._local, "handle", None)
+            base = str(name or subagent or "worker").strip() or "worker"
+            parent_path = str(getattr(parent, "path", "") or "") if parent is not None else ""
+            if parent_path:
+                path = parent_path.rstrip("/") + "/" + base
+            elif parent is not None:
+                path = base
+            else:
+                path = "lead/" + base
+            taken = {str(h.path) for h in self._runs.values() if h.path}
+            if path in taken:
+                n = 2
+                while f"{path}-{n}" in taken:
+                    n += 1
+                path = f"{path}-{n}"
             handle = RunHandle(
                 run_id=rid,
                 subagent=str(subagent or ""),
                 delegation_id=str(delegation_id or ""),
                 inbox_path=os.path.join(self._root, rid, "inbox.jsonl"),
+                name=base,
+                path=path,
+                parent_run_id=(parent.run_id if parent is not None else ""),
             )
             self._runs[rid] = handle
         self._snapshot_safe()
         self._write_meta_safe(handle)
         return handle
 
-    def ensure(self, delegation_id: str, subagent: str = "") -> RunHandle:
+    def ensure(self, delegation_id: str, subagent: str = "",
+               name: str = "", parent_run_id: str = "") -> RunHandle:
         """按 delegation_id 取句柄；没有就登记（执行器咽喉调用这一支）"""
         with self._lock:
             handle = self._by_delegation_locked(delegation_id)
             if handle is not None:
                 return handle
-        return self.register(subagent=subagent, delegation_id=delegation_id)
+        return self.register(subagent=subagent, delegation_id=delegation_id,
+                             name=name, parent_run_id=parent_run_id)
 
     def get(self, run_id: str) -> Optional[RunHandle]:
         with self._lock:
@@ -252,6 +286,16 @@ class RunRegistry:
     def by_delegation(self, delegation_id: str) -> Optional[RunHandle]:
         with self._lock:
             return self._by_delegation_locked(delegation_id)
+
+    def by_path(self, path: str) -> Optional[RunHandle]:
+        target = str(path or "").strip()
+        if not target:
+            return None
+        with self._lock:
+            for handle in self._runs.values():
+                if handle.path == target:
+                    return handle
+        return None
 
     def _by_delegation_locked(self, delegation_id: str) -> Optional[RunHandle]:
         target = str(delegation_id or "")

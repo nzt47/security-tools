@@ -1160,7 +1160,8 @@ class DelegationExecutor:
 
         handle = run_registry.ensure(
             ctx.delegation_id,
-            str(ctx.metadata.get("subagent") or ctx.delegate_actor or ""))
+            str(ctx.metadata.get("subagent") or ctx.delegate_actor or ""),
+            name=str(ctx.metadata.get("name") or ctx.metadata.get("subagent") or ""))
         with credential_scope(self._credentials, list(credentials),
                               task_timeout_seconds=ctx.timeout_seconds) as creds:
             env = self._build_env(creds)
