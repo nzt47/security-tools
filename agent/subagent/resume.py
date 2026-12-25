@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import uuid
+from collections.abc import Mapping
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -213,7 +214,10 @@ def resume_run(target: str, *, replay: str = "summary", timeout_seconds: Any = N
         if role is None:
             return _deny(old_id, "resume_role_unavailable",
                          "原角色模板当前不可用（词表里找不到）；已拒绝恢复，不回退成全授")
-        from agent.tools.subagent_tools import _default_subagent_tools, _result_from_outcome
+        # 依赖纪律：subagent 包内不 import agent.tools（否则 assembly → tools.subagent_tools
+        # → container → assembly 成环，被 test_arch_cycle_contracts 拦）。默认工具子集直接从
+        # agent.subagent.default_tools 取；结果映射在本模块自备（只做叶子字段搬运）。
+        from agent.subagent.default_tools import _default_subagent_tools
         granted = _default_subagent_tools()
         llm_res = None
         run_llm = llm
@@ -232,7 +236,7 @@ def resume_run(target: str, *, replay: str = "summary", timeout_seconds: Any = N
             config, ctx, llm=run_llm, destroy_after=True,
             tools=granted, authorized_capabilities=granted,
             system_prompt=role.system_prompt, role_tier=role.tier, source=source)
-        result = _result_from_outcome(outcome, ctx)
+        result = _result_payload(outcome, ctx)
         new_handle = registry.by_delegation(ctx.delegation_id)
         result.update({
             "action": "resume", "resumed_from": old_id, "replay": mode,
@@ -257,12 +261,53 @@ def resume_run(target: str, *, replay: str = "summary", timeout_seconds: Any = N
                 "error": "冷恢复异常: %s" % type(exc).__name__}
 
 
+def _result_payload(outcome: Any, ctx: Any) -> Dict[str, Any]:
+    """ExecutionOutcome → 工具结果 dict（与 delegate 工具同口径的叶子字段搬运）。"""
+    ok = bool(getattr(outcome, "ok", False))
+    result: Dict[str, Any] = {
+        "ok": ok,
+        "delegation_id": str(getattr(outcome, "delegation_id", "") or
+                             getattr(ctx, "delegation_id", "") or ""),
+        "tier": str(getattr(outcome, "tier", "") or ""),
+        "duration_ms": round(float(getattr(outcome, "duration_ms", 0.0) or 0.0), 2),
+    }
+    trace_id = str(getattr(outcome, "trace_id", "") or "")
+    if trace_id:
+        result["trace_id"] = trace_id
+    artifacts = getattr(outcome, "artifacts", ()) or ()
+    if artifacts:
+        result["artifact_count"] = len(artifacts)
+        result["artifacts"] = [dict(a) if isinstance(a, Mapping) else {"value": str(a)}
+                               for a in list(artifacts)[:20]]
+    summary = ""
+    payload = getattr(outcome, "payload", None)
+    if isinstance(payload, Mapping):
+        for key in ("summary", "result", "conclusion"):
+            val = payload.get(key)
+            if isinstance(val, str) and val.strip():
+                summary = val.strip()
+                break
+    if not summary:
+        text = str(getattr(outcome, "output_text", "") or "").strip()
+        if text:
+            summary = "（以下为子代理原始输出，未经云枢复核，引用前需自行校验）\n" + text
+    if summary:
+        result["result"] = summary[:2000]
+    if not ok:
+        result["error_code"] = str(getattr(outcome, "error_code", "") or "")
+        result["error"] = str(getattr(outcome, "error", "") or "委派未成功（上游未给出原因）")
+        sub_reason = str(getattr(outcome, "sub_reason", "") or "")
+        if sub_reason:
+            result["sub_reason"] = sub_reason
+    return result
+
+
 def _build_config(handle: Any, data: Dict[str, Any], llm: Any) -> Any:
     """按当前词表重建 SubagentConfig（只复用声明字段；记忆/审批/凭据一律不继承）。"""
     try:
         from agent.subagent.container import SubagentConfig
-        from agent.tools.subagent_tools import _model_id
-        model_id = str(data.get("model_id") or "") or _model_id(llm)
+        from agent.subagent.llm_factory import model_name
+        model_id = str(data.get("model_id") or "") or (model_name(llm) if llm is not None else "")
         return SubagentConfig(
             name=str(handle.name or handle.subagent or "resume") or "resume",
             model_id=model_id,

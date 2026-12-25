@@ -1237,6 +1237,11 @@
       "intent": "should_be_in_ui",
       "area": "记忆与资产/吞噬",
       "note": "转化器二期商店发现：能力获取 → 商店发现弹窗，ClawHub/GitHub 搜索返回只读结果（download_url 填 URL 来源后走既有 preview）。"
+    },
+    "/api/subagent/runs/*/resume": {
+      "intent": "should_not_be_in_ui",
+      "area": "分身/子代理",
+      "note": "【2026-12-25 登记】P2-4 P1 子代理冷恢复：模型侧走 subagent_control action=resume；HTTP 端点留给运维/外部客户端（require_token，默认关 CP_SUBAGENT_RESUME_ENABLED）。工作台 UI 的历史/恢复块是方案稿 §3.5 的后续项，尚未接线。"
     }
   }
 }

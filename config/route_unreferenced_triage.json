@@ -145,6 +145,11 @@
     "/api/context/rollover": {
       "verdict": "keep-ops",
       "evidence": "【2026-12-19 登记】L3 换会话手动入口 POST /api/context/rollover（plugins/memory.py，_view auth=True）。前端自动路径走 SSE rollover 事件，不调用本端点；文档 docs/context_engineering/06_2026-12-19_L3换会话接线.md §2.3 + 口径 §84，供脚本/运维调用。"
+    },
+    "/api/subagent/runs/*/resume": {
+      "verdict": "keep-ops",
+      "evidence": "【2026-12-25 登记】P2-4 P1 子代理冷恢复 API：POST /api/subagent/runs/<run_id>/resume（routes_subagent.py，require_token；默认关 CP_SUBAGENT_RESUME_ENABLED）。模型侧走 subagent_control action=resume；HTTP 面留给运维/外部客户端与后续 UI 历史块（方案稿 §3.5 计划的后继项），tests/unit/test_subagent_control_routes.py TestResumeRoute 覆盖 403/409；当前工作台前端未接线，故落入 unreferenced 属预期。",
+      "decided_at": "2026-12-25"
     }
   }
 }
