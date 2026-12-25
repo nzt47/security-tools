@@ -767,6 +767,7 @@ flowchart LR
         agent_subagent_peer_local_handler["agent.subagent.peer_local_handler"]
         agent_subagent_peers["agent.subagent.peers"]:::crosslayer
         agent_subagent_persistence["agent.subagent.persistence"]
+        agent_subagent_resume["agent.subagent.resume"]:::crosslayer
         agent_subagent_role_prompt_library["agent.subagent.role_prompt_library"]:::crosslayer
         agent_subagent_role_templates["agent.subagent.role_templates"]:::crosslayer
         agent_subagent_rounds["agent.subagent.rounds"]:::crosslayer
@@ -2672,6 +2673,7 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_subagent_runs
     agent_server_routes_routes_subagent -.-> agent_subagent_runs
     agent_server_routes_routes_subagent -.-> agent_subagent_runs
+    agent_server_routes_routes_subagent -.-> agent_subagent_resume
     agent_server_routes_routes_subagent -.-> agent_subagent_task_board
     agent_server_routes_routes_subagent -.-> agent_subagent_task_board
     agent_server_routes_routes_subagent -.-> agent_subagent_task_board
@@ -3036,7 +3038,9 @@ flowchart LR
     agent_subagent_executor -.-> agent_autonomy
     agent_subagent_executor --> agent_subagent_role_templates
     agent_subagent_executor --> agent_subagent_autonomy_gate
+    agent_subagent_executor --> agent_subagent_runs
     agent_subagent_executor --> agent_subagent_callback_outbox
+    agent_subagent_executor -.-> agent_audit_facade
     agent_subagent_fork_context -.-> agent_context
     agent_subagent_lifecycle --> agent_subagent_container
     agent_subagent_lifecycle --> agent_subagent_task_board
@@ -3071,6 +3075,17 @@ flowchart LR
     agent_subagent_peers --> agent_subagent_callback_channel
     agent_subagent_peers -.-> agent_task_scheduler
     agent_subagent_persistence --> agent_subagent_container
+    agent_subagent_resume --> agent_subagent
+    agent_subagent_resume -.-> agent_audit_facade
+    agent_subagent_resume --> agent_subagent_delegation
+    agent_subagent_resume -.-> agent_tools_subagent_tools
+    agent_subagent_resume --> agent_subagent_container
+    agent_subagent_resume -.-> agent_tools_subagent_tools
+    agent_subagent_resume --> agent_subagent_role_templates
+    agent_subagent_resume --> agent_subagent_channel
+    agent_subagent_resume -.-> agent_monitoring_tracing
+    agent_subagent_resume --> agent_subagent_llm_factory
+    agent_subagent_resume --> agent_subagent_local_inference
     agent_subagent_role_prompt_library --> agent_subagent_role_templates
     agent_subagent_role_templates -.-> agent_prompt_manager_roles
     agent_subagent_runs -.-> agent_jsonl_history
@@ -3400,15 +3415,18 @@ flowchart LR
     agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_control -.-> agent_subagent_runs
     agent_tools_subagent_control -.-> agent_subagent_runs
+    agent_tools_subagent_control -.-> agent_subagent_resume
     agent_tools_subagent_tools --> agent
     agent_tools_subagent_tools -.-> agent_subagent_default_tools
     agent_tools_subagent_tools -.-> agent_subagent_delegation
     agent_tools_subagent_tools -.-> agent_subagent_delegation
     agent_tools_subagent_tools -.-> agent_subagent_container
     agent_tools_subagent_tools -.-> agent_subagent_channel
+    agent_tools_subagent_tools -.-> agent_audit_facade
     agent_tools_subagent_tools --> agent_tools_goal_tools
     agent_tools_subagent_tools -.-> agent_subagent_fork_context
     agent_tools_subagent_tools -.-> agent_monitoring_tracing
+    agent_tools_subagent_tools -.-> agent_subagent_runs
     agent_tools_subagent_tools -.-> agent_subagent_local_inference
     agent_tools_subagent_tools -.-> agent_subagent_role_templates
     agent_tools_subagent_tools -.-> agent_subagent_llm_factory
@@ -3544,9 +3562,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 895
-- 模块节点数: 769
-- 依赖边数: 2633
-- 跨层调用数: 1681
+- 扫描文件数: 896
+- 模块节点数: 770
+- 依赖边数: 2650
+- 跨层调用数: 1690
 - 违规调用数: 0
 - 动态 import 数: 1
