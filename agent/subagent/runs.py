@@ -60,6 +60,13 @@ MAX_ACTIVE_LIMIT = 128
 
 #: 落盘历史保留（秒）：默认 7 天；进程重启后读回的 running 一律标 interrupted
 PERSIST_TTL_SECONDS = 7 * 24 * 3600
+#: 【2026-12-26 P2-4 收口】保留策略可配置：TTL 天数 + 每树已结束历史条数上限（默认对齐方案稿 7 天 / 200 条）
+PERSIST_TTL_DAYS_ENV = "CP_SUBAGENT_PERSIST_TTL_DAYS"
+PERSIST_MAX_PER_TREE_ENV = "CP_SUBAGENT_PERSIST_MAX_PER_TREE"
+DEFAULT_PERSIST_TTL_DAYS = 7
+DEFAULT_PERSIST_MAX_PER_TREE = 200
+PERSIST_TTL_DAYS_LIMIT = 365
+PERSIST_MAX_PER_TREE_LIMIT = 2000
 
 #: 状态取值（供工具/路由/用例对拍，防口径漂移）
 STATUSES = ("running", "done", "interrupted", "failed")
@@ -153,6 +160,19 @@ def max_active_per_tree() -> int:
     """每树同时 running 的 run 上限（默认 8；CP_SUBAGENT_MAX_ACTIVE_PER_TREE 覆盖，夹在 1..128）。"""
     raw = os.environ.get(MAX_ACTIVE_PER_TREE_ENV, "")
     return _parse_int(raw, DEFAULT_MAX_ACTIVE_PER_TREE, 1, MAX_ACTIVE_LIMIT)
+
+
+def persist_ttl_seconds() -> float:
+    """落盘历史保留秒数（CP_SUBAGENT_PERSIST_TTL_DAYS 覆盖；默认 7 天，夹在 1..365 天）。"""
+    raw = os.environ.get(PERSIST_TTL_DAYS_ENV, "")
+    days = _parse_int(raw, DEFAULT_PERSIST_TTL_DAYS, 1, PERSIST_TTL_DAYS_LIMIT)
+    return float(days) * 24.0 * 3600.0
+
+
+def persist_max_per_tree() -> int:
+    """每棵树保留的已结束落盘历史条数上限（CP_SUBAGENT_PERSIST_MAX_PER_TREE 覆盖；默认 200）。"""
+    raw = os.environ.get(PERSIST_MAX_PER_TREE_ENV, "")
+    return _parse_int(raw, DEFAULT_PERSIST_MAX_PER_TREE, 1, PERSIST_MAX_PER_TREE_LIMIT)
 
 
 def path_depth(path: str) -> int:
@@ -514,17 +534,36 @@ class RunRegistry:
         return removed
 
     def prune(self, ttl_seconds: float = FINISHED_TTL_SECONDS) -> int:
-        """清掉过期或进程重启前遗留的已结束 run（只清已结束的）"""
+        """清掉过期或进程重启前遗留的已结束 run（只清已结束的）。
+
+        持久化历史（persisted=True）按 `CP_SUBAGENT_PERSIST_TTL_DAYS`（默认 7 天）过期，
+        并按 `CP_SUBAGENT_PERSIST_MAX_PER_TREE`（默认 200）限制每树保留条数（超出的淘汰最旧）。
+        """
         now = _now()
+        persisted_ttl = persist_ttl_seconds()
+        max_per_tree = persist_max_per_tree()
         removed = 0
         with self._lock:
             for rid in list(self._runs):
                 handle = self._runs[rid]
-                ttl = PERSIST_TTL_SECONDS if handle.persisted else ttl_seconds
+                ttl = persisted_ttl if handle.persisted else ttl_seconds
                 if handle.status != "running" and now - handle.started_at > ttl:
                     self._runs.pop(rid, None)
                     if handle.persisted:
                         self._remove_meta_safe(rid)
+                    removed += 1
+            # 每树条数上限：只计已结束的持久化历史；保留最新的 max_per_tree 条
+            by_tree: Dict[str, List[RunHandle]] = {}
+            for handle in self._runs.values():
+                if handle.persisted and handle.status != "running":
+                    by_tree.setdefault(tree_key(handle.path), []).append(handle)
+            for rows in by_tree.values():
+                if len(rows) <= max_per_tree:
+                    continue
+                rows.sort(key=lambda h: h.started_at, reverse=True)
+                for old in rows[max_per_tree:]:
+                    self._runs.pop(old.run_id, None)
+                    self._remove_meta_safe(old.run_id)
                     removed += 1
         return removed
 

@@ -1149,6 +1149,16 @@ _c("CP_SUBAGENT_CALLBACK_ALLOW", CAT_SELF_HEALING, "",
         "启动读回只读历史（上次 running → interrupted，不自动恢复；不能 send/interrupt）",
         owner="agent/subagent/runs.py",
         impact="影响面：开启后子代理运行历史跨重启可读；只读，不改变执行/恢复语义"),
+    _b("CP_SUBAGENT_PERSIST_TTL_DAYS", CAT_SELF_HEALING, 7,
+        "子代理落盘历史保留天数（P2-4 收口；默认 7，夹在 1..365；仅 CP_SUBAGENT_PERSIST_ENABLED=1 时有数据）："
+        "prune 时按 started_at 清过期历史（内存 + meta.json）",
+        owner="agent/subagent/runs.py",
+        impact="影响面：调小会更快清理历史 meta（超期 run 不再出现在历史、不可冷恢复）；调大保留更久"),
+    _b("CP_SUBAGENT_PERSIST_MAX_PER_TREE", CAT_SELF_HEALING, 200,
+        "每棵子代理树保留的已结束落盘历史条数上限（P2-4 收口；默认 200，夹在 1..2000）："
+        "超出的按 started_at 淘汰最旧（每树独立计数；只计 persisted 且非 running）",
+        owner="agent/subagent/runs.py",
+        impact="影响面：调小会更快淘汰旧历史（最旧的超限 run 不再可查、不可冷恢复）；调大保留更多"),
     _b("CP_SUBAGENT_MAX_DEPTH", CAT_SELF_HEALING, 1,
         "子代理命名树深度上限（P2-4 P0c；默认 1）：lead/<name> = 1，lead/<name>/<child> = 2；"
         "超限的委派直接拒绝（subagent_tree_limit / E_SUBAGENT_TREE_LIMIT），不排队",

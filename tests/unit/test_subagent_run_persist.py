@@ -135,3 +135,49 @@ def test_control_resolves_run_by_path(tmp_path, monkeypatch):
     monkeypatch.setattr(runs, "run_registry", reg)
     out = sc.run_send("lead/researcher", "继续")
     assert out["ok"] is True and out["run_id"] == h.run_id
+
+
+def test_prune_ttl_days_is_configurable(tmp_path, monkeypatch):
+    reg = _reg(tmp_path, monkeypatch)
+    h = reg.register(subagent="alpha", delegation_id="d-1")
+    reg.finish(h, "done")
+    reg2 = _reg(tmp_path, monkeypatch)
+    monkeypatch.setenv(runs.PERSIST_TTL_DAYS_ENV, "1")
+    target = reg2.get(h.run_id)
+    target.started_at = target.started_at - 2 * 24 * 3600
+    assert reg2.prune() == 1
+    assert reg2.get(h.run_id) is None
+    assert not os.path.exists(reg2._meta_path(h.run_id))
+
+
+def test_prune_caps_persisted_history_per_tree(tmp_path, monkeypatch):
+    monkeypatch.setenv(runs.PERSIST_MAX_PER_TREE_ENV, "2")
+    reg = _reg(tmp_path, monkeypatch)
+    handles = []
+    for i in range(4):
+        h = reg.register(subagent="alpha", delegation_id="d-%d" % i, name="worker-%d" % i)
+        h.started_at = h.started_at - (i + 1) * 10  # finish 落盘的 meta 带这个时间
+        reg.finish(h, "done")
+        handles.append(h)
+    # 条数上限只作用于「持久化历史」（启动读回）：重启后 prune 才淘汰超出部分
+    reg2 = _reg(tmp_path, monkeypatch)
+    assert reg2.prune() == 2
+    kept = {r["run_id"] for r in reg2.list_runs(status="all")}
+    assert kept == {handles[0].run_id, handles[1].run_id}
+    for h in handles[2:]:
+        assert not os.path.exists(reg2._meta_path(h.run_id))
+
+
+def test_persist_limit_env_parsing_clamps_and_falls_back(monkeypatch):
+    monkeypatch.delenv(runs.PERSIST_TTL_DAYS_ENV, raising=False)
+    monkeypatch.delenv(runs.PERSIST_MAX_PER_TREE_ENV, raising=False)
+    assert runs.persist_ttl_seconds() == runs.PERSIST_TTL_SECONDS
+    assert runs.persist_max_per_tree() == runs.DEFAULT_PERSIST_MAX_PER_TREE
+    monkeypatch.setenv(runs.PERSIST_TTL_DAYS_ENV, "abc")
+    monkeypatch.setenv(runs.PERSIST_MAX_PER_TREE_ENV, "abc")
+    assert runs.persist_ttl_seconds() == runs.PERSIST_TTL_SECONDS
+    assert runs.persist_max_per_tree() == runs.DEFAULT_PERSIST_MAX_PER_TREE
+    monkeypatch.setenv(runs.PERSIST_TTL_DAYS_ENV, "0")
+    monkeypatch.setenv(runs.PERSIST_MAX_PER_TREE_ENV, "99999")
+    assert runs.persist_ttl_seconds() == 24 * 3600
+    assert runs.persist_max_per_tree() == runs.PERSIST_MAX_PER_TREE_LIMIT
