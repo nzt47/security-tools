@@ -112,14 +112,27 @@ export const CONTEXT_DESIGN_DOCS: ContextDesignDoc[] = [
   },
   {
     path: 'docs/context_engineering/06_2026-12-19_L3换会话接线.md',
-    title: 'L3 换会话接线（2026-12-19）',
+    title: 'L3 换会话接线（2026-12-19）+ 多信号判定（2026-12-26）',
     tag: '换会话',
     summary:
-      '把 window_policy 的 l3_rollover 判定接成可执行链路：结构化交接 → 新会话 → 注入首条消息 → 旧会话 rollover_to 标记 → SSE rollover 事件 → 前端自动切到新会话（开关 CP_CONTEXT_ROLLOVER，默认 off）。',
+      '把 window_policy 的 l3_rollover 判定接成可执行链路：结构化交接 → 新会话 → 注入首条消息 → 旧会话 rollover_to 标记 → SSE rollover 事件 → 前端自动切到新会话（开关 CP_CONTEXT_ROLLOVER，默认 off）。2026-12-26 补记（§7）：按 Owner《压缩 vs 换新会话：决策逻辑》接入多信号判定（轮次/工具调用/污染度/任务边界/defer/摘要密度），并修复 L3 被水位早退/旧阈值抢先与压缩失败紧循环两个边界。',
     points: [
-      '谁触发：CP_CONTEXT_ROLLOVER=on 且 CP_CONTEXT_POLICY=on 判出 l3_rollover（usage ≥ L3）；失败只记日志、不影响本轮回复。',
+      '谁触发：CP_CONTEXT_ROLLOVER=on 且 CP_CONTEXT_POLICY=on 判出 l3_rollover（usage ≥ L3 或污染度/任务边界）；失败只记日志、不影响本轮回复。',
       '交接用 session_handoff 的确定性 schema（不调 LLM）；新会话沿用 line/agent/project/模型选择；旧会话只加标记、不删历史。',
+      '2026-12-26 多信号：轮次≥30 / 工具调用≥60 → 至少 L1 压缩；污染度（连续失败≥3 或同工具失败≥3）/任务边界（goal 完成/切换、plan 批准）→ L3 换会话；检索命中/同错调试 defer 2 轮；摘要超 CP_SUMMARY_MAX_RATIO → summary_density 换会话；压缩失败退避+连续 3 次熔断。',
       '手动入口 POST /api/context/rollover；审计 context.rollover；控制台仍可用 CP_CONTEXT_ROLLOVER=off 回滚。',
+    ],
+  },
+  {
+    path: 'docs/context_engineering/08_2026-12-26_压缩vs换新会话决策逻辑与落地.md',
+    title: '压缩 vs 换新会话：决策逻辑与云枢落地（2026-12-26）',
+    tag: '决策逻辑',
+    summary:
+      'Owner 提供的《压缩 vs 换新会话：决策逻辑》：压缩看容量、新会话看连续性质量。判断依据不是剩余 token，而是「下一个决策还需要多少当前上下文、且是否仍然可信」；可操作次序为工具结果截断 → 选择性压缩 → Rollover Handoff。',
+    points: [
+      '三问：还依赖早期上下文吗？依赖→压缩，不依赖→换会话；上下文被污染？→换会话；摘要密度不划算？→换会话。',
+      '多信号：token（L1/L2/L3 减法阈值）+ 轮次≥30 + 工具调用≥60 + 污染度（失败尝试/被推翻方案）+ 任务边界（子任务完成/切换目标）；连续调试同错、刚检索命中、前缀缓存命中时推迟压缩。',
+      '云枢落地：window_policy.decide 统一判定；L3 先于水位早退/旧 0.8× 阈值；defer 不豁免 L3/hard；摘要超限标记 summary_density；失败退避/熔断；Rollover Handoff 带目标/验收/进度/决策/约束/实体/下一步/证据。',
     ],
   },
 ]

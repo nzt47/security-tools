@@ -1115,21 +1115,38 @@ describe('ContextManagerBar · 窗口策略与观察（2026-12-15 重构）', ()
     expect(body).toContain('ctx-keep')
   })
 
+  it('上下文管理说明写入压缩 vs 换新会话决策逻辑（QuickNote #145 / 2026-12-26 已落地）', async () => {
+    render(<ContextManagerBar />)
+    expand()
+    await screen.findByTestId('context-policy')
+    fireEvent.click(screen.getByRole('button', { name: /上下文管理说明/ }))
+    const dialog = await screen.findByText(/⑥ 窗口策略/)
+    const body = dialog.parentElement?.parentElement?.textContent ?? document.body.textContent ?? ''
+    expect(body).toContain('⑧ 压缩 vs 换新会话')
+    expect(body).toContain('压缩看容量，新会话看连续性质量')
+    expect(body).toContain('污染度')
+    expect(body).toContain('任务边界')
+    expect(body).toContain('defer')
+    expect(body).toContain('summary_density')
+    expect(body).toContain('Rollover Handoff')
+  })
+
   it('设计文档卡：可折叠、默认收起、放在最下面；展开后列出多篇设计文档（板面不透明）', async () => {
     render(<ContextManagerBar />)
     expand()
     const box = await screen.findByTestId('context-design-docs')
     // 默认收起：文档卡片不渲染；标题带篇数与「展开」
-    expect(box.textContent).toContain('9 篇 · 展开')
+    expect(box.textContent).toContain('10 篇 · 展开')
     expect(screen.queryByRole('button', { name: /在右坞打开文档/ })).toBeNull()
     // 放在展开区最下面（最后一个子节点）
     expect((box.parentElement as HTMLElement).lastElementChild).toBe(box)
     fireEvent.click(screen.getByTestId('context-design-docs-toggle'))
     await waitFor(() => expect(screen.getByTestId('context-design-docs-toggle').getAttribute('aria-expanded')).toBe('true'))
-    expect(box.textContent).toContain('9 篇 · 收起')
+    expect(box.textContent).toContain('10 篇 · 收起')
     expect(box.textContent).toContain('Phase 0 · 现状事实清单')
     expect(box.textContent).toContain('Phase 2 · 会话任务管理机制设计')
     expect(box.textContent).toContain('E0-2 · 大输出 Spill / read_spill 设计')
+    expect(box.textContent).toContain('压缩 vs 换新会话：决策逻辑与云枢落地（2026-12-26）')
     expect(screen.getAllByRole('button', { name: /在右坞打开文档/ }).length).toBeGreaterThanOrEqual(8)
     // 板面不透明：根容器与卡片不带 /xx 透明底
     const toggle = document.querySelector('button[aria-label="点击展开/折叠上下文监视器"]') as HTMLElement

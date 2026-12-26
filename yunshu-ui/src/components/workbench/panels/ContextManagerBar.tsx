@@ -1366,7 +1366,7 @@ export function ContextManagerBar() {
                     （见「窗口策略」卡）。当前模式 <b className="text-slate-100">{policyModeText}</b>：
                     <b className="text-slate-100">off</b> = 逐字旧行为（80% 阈值）；
                     <b className="text-slate-100">shadow</b> = 只记录判定、不改行为（只在旧阈值未触发的检查点记录）；
-                    <b className="text-slate-100">on</b> = 命中 L1/L2 时按策略触发压缩；
+                    <b className="text-slate-100">on</b> = 按多信号判定命中 L1/L2 时触发压缩（轮次/工具/污染/任务边界/defer/摘要密度见 ⑧）；
                     <b className="text-slate-100">L3 换会话</b>：CP_CONTEXT_ROLLOVER=on 时自动（结构化交接 → 新会话 → 首条消息注入 → 自动切换），默认 off 只出判定。
                     压缩结果会落盘（成功/失败/节省率，重启不丢）；<b className="text-slate-100">L0 工具预算</b>默认关（开启后工具 schema 按窗口 18% 裁剪，受保护工具不裁）；
                     <b className="text-slate-100">轮内工具结果累计预算</b>默认关（开启后超 L1 折叠较早工具结果、保留最近 4 条，不持久化历史）。
@@ -1375,6 +1375,23 @@ export function ContextManagerBar() {
                     <span className="text-cyan-400">⑦ 摘要保留（v2）</span>：摘要要求六项硬清单（目标/验收/禁止、已确认事实与来源、进度/已改/测试、未完成与真正阻塞、
                     必须精确的 ID/接口/路径/参数、下一步）+ <b className="text-slate-100">任务状态卡</b>；
                     代码还会确定性追加 <b className="text-slate-100">ctx-keep 保留块</b>（用户明确要求记住的内容 + 实体），不依赖模型记性。
+                  </div>
+                  <div className="rounded-md border border-slate-800/80 bg-slate-950 px-2.5 py-1.5">
+                    <span className="text-cyan-400">⑧ 压缩 vs 换新会话（2026-12-26 多信号判定，已落地）</span>：
+                    <b className="text-slate-100">压缩看容量，新会话看连续性质量</b> —— 判断依据不是「剩余 token 够不够」，
+                    而是「下一个决策还需要多少当前上下文、且是否仍然可信」。现在的判定输入（同一决策树，or 关系）：
+                    <b className="text-slate-100"> token</b>（当前 L1 <b>{fmtK(policy?.l1)}</b> / L2 <b>{fmtK(policy?.l2)}</b> / L3 <b>{fmtK(policy?.l3)}</b> / hard <b>{fmtK(policy?.hard)}</b>，减法阈值见「窗口策略」卡；L3 先于水位 1.10× 早退与旧 0.8× 阈值判定）、
+                    <b className="text-slate-100">轮次</b> ≥ <b>{policy?.turn_trigger ?? '—'}</b> 或 <b className="text-slate-100">工具调用</b> ≥ <b>{policy?.toolcall_trigger ?? '—'}</b>（自上次压缩/处置）⇒ 至少 L1 压缩；
+                    <b className="text-slate-100">污染度</b>（连续工具失败≥3 或同一工具失败≥3）、<b className="text-slate-100">任务边界</b>（goal 完成/切换、plan 批准）⇒ L3 换会话；
+                    <b className="text-slate-100">defer（推迟压缩）</b>：刚检索命中后 2 轮、同一错误≥3 的调试 2 轮，遇 L1/L2 先不压（不豁免 L3/hard）；
+                    <b className="text-slate-100">摘要密度</b>：摘要超过原文比例上限（<code>CP_SUMMARY_MAX_RATIO</code>）⇒ 压缩收益为负，下轮直接换会话（summary_density），不再反复重试压缩。
+                    命中 L1/L2 才进后台压缩（失败至少等一个间隔、连续 3 次失败熔断 pending；memory_summary 停用时清 pending）；
+                    命中 L3 且 <b>{rolloverKnown ? (rolloverOn ? 'CP_CONTEXT_ROLLOVER=on' : 'CP_CONTEXT_ROLLOVER=off') : 'CP_CONTEXT_ROLLOVER=on'}</b> 时执行 <b className="text-slate-100">Rollover Handoff</b>
+                    （目标 / 验收 / 进度 / 决策 / 约束 / 实体 / 下一步 / 坑 / 证据 → 新会话首条注入；旧会话只标记、不删历史）；off 时只出判定。
+                    次序：<b>工具结果截断/spill → 选择性压缩 → Rollover Handoff</b>；换会话的前提是能说清「下一个会话要继承什么」。
+                    <div className="mt-1 text-micro leading-relaxed text-slate-500">
+                      边界（如实）：轮次/工具/污染/检索信号来自工作台回合 steps，非工作台 /api/chat 路径目前只有 token+轮次；信号计数为进程内状态（压缩成功后清零/重启清零）；前缀缓存命中 defer、被推翻方案污染、团队任务板子任务完成边界尚未接线（见 handoff_next context-multisignal-residuals）。设计文档见下方「08 · 压缩 vs 换新会话：决策逻辑与云枢落地」。
+                    </div>
                   </div>
                   <div className="text-micro text-slate-500">
                     提示：水位长期 ≥80% 或摘要严重退化时，建议新建会话继续（CP_CONTEXT_ROLLOVER=on 时 L3 会自动换会话）。
