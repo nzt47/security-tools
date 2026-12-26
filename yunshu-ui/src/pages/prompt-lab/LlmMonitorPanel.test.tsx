@@ -12,7 +12,7 @@
  *   4. 统计条：发送/接收 Tokens 汇总可见。
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react'
 import LlmMonitorPanel from './LlmMonitorPanel'
 
 const h = vi.hoisted(() => ({
@@ -179,6 +179,46 @@ describe('需求③：LLM 通信监控（折叠面板 / Token 替代时间 / 会
     await waitFor(() => expect(screen.getByText('SHORT-SYSTEM')).toBeTruthy())
     expect(screen.getByText(/未省略/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /展开全文/ })).toBeNull()
+  })
+
+  it('长 messages / reasoning / response 也可展开全文，不再只留给 system（QuickNote #146）', async () => {
+    // 复现 Owner 报的 sess_20261225_233913_1fc578f3：user 消息 2346 字符，默认 1000 字截断显示省略 1346 字符，
+    // 此前只有 system 有「展开全文」按钮，点 system 的展开后这行省略仍在。
+    const longUser = 'HEAD-' + 'B'.repeat(2336) + '-TAIL'
+    const longResp = 'RESP-' + 'R'.repeat(6100) + '-END'
+    const longReason = 'THINK-' + 'T'.repeat(4100)
+    h.records = [{
+      ...RECORD,
+      messages: [{ role: 'user', content: longUser }],
+      response_text: longResp,
+      reasoning: longReason,
+    }]
+    render(<LlmMonitorPanel />)
+    await waitFor(() => expect(rowHead()).toBeTruthy())
+    fireEvent.click(rowHead())
+
+    const userMsg = await waitFor(() => {
+      const el = document.querySelector('.lm-msg.user') as HTMLElement | null
+      expect(el).toBeTruthy()
+      return el as HTMLElement
+    })
+    expect(within(userMsg).getByText(/中间省略 1346 字符/)).toBeTruthy()
+    fireEvent.click(within(userMsg).getByRole('button', { name: /展开全文/ }))
+    await waitFor(() => expect(within(userMsg).queryByText(/中间省略/)).toBeNull())
+    expect(within(userMsg).getByText(longUser)).toBeTruthy()
+    expect(within(userMsg).getByRole('button', { name: /收起 user/ })).toBeTruthy()
+
+    const respMsg = document.querySelector('.lm-msg.assistant') as HTMLElement
+    expect(within(respMsg).getByText(/中间省略/)).toBeTruthy()
+    fireEvent.click(within(respMsg).getByRole('button', { name: /展开全文/ }))
+    await waitFor(() => expect(within(respMsg).queryByText(/中间省略/)).toBeNull())
+    expect(within(respMsg).getByText(longResp)).toBeTruthy()
+
+    const reasonMsg = document.querySelector('.lm-msg.reasoning') as HTMLElement
+    expect(within(reasonMsg).getByText(/中间省略/)).toBeTruthy()
+    fireEvent.click(within(reasonMsg).getByRole('button', { name: /展开全文/ }))
+    await waitFor(() => expect(within(reasonMsg).queryByText(/中间省略/)).toBeNull())
+    expect(within(reasonMsg).getByText(longReason)).toBeTruthy()
   })
 
   it('折叠面板：点击行头展开当次详细收发内容，再点收起', async () => {

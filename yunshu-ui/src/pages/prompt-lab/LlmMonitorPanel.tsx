@@ -108,6 +108,41 @@ function truncateMid(text: string, maxLen: number): string {
   return `${t.slice(0, half)}\n\n... [中间省略 ${t.length - maxLen} 字符] ...\n\n${t.slice(-half)}`
 }
 
+/** 可展开/收起的长文本块（QuickNote #146：messages / reasoning / response / tool 参数也要能展开全文，
+ *  不能只有 system 有「展开全文」其它字段仍留着「中间省略」）。省略只是显示截断，不改变原始内容。 */
+function ExpandablePre({
+  text,
+  maxLen,
+  roleLabel,
+  preClassName = 'lm-content',
+}: {
+  text: string
+  maxLen: number
+  roleLabel: string
+  preClassName?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const full = text ?? ''
+  const long = full.length > maxLen
+  return (
+    <>
+      {long && (
+        <div className="mb-1">
+          <Button
+            type="button"
+            variant="default" size="sm"
+            onClick={() => setOpen((v) => !v)}
+            hint={open ? `收起 ${roleLabel} 全文；只读` : `展开查看 ${roleLabel} 全文；只读`}
+          >
+            {open ? `收起 ${roleLabel}` : `展开全文（共 ${full.length} 字符）`}
+          </Button>
+        </div>
+      )}
+      <pre className={preClassName}>{open ? full : truncateMid(full, maxLen)}</pre>
+    </>
+  )
+}
+
 function contentToText(content: unknown): string {
   if (typeof content === 'string') return content
   if (content == null) return ''
@@ -538,10 +573,20 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                         {(r.messages ?? []).map((m, i) => (
                           <div key={`${r.id}-m-${i}`} className={`lm-msg ${String(m.role ?? 'unknown')}`}>
                             <span className="lm-role">{String(m.role ?? 'unknown')}</span>
-                            <pre className="lm-content">{truncateMid(contentToText(m.content), 1000)}</pre>
+                            <ExpandablePre
+                              text={contentToText(m.content)}
+                              maxLen={1000}
+                              roleLabel={String(m.role ?? 'unknown')}
+                            />
                             {(m.tool_calls ?? []).map((tc, j) => (
                               <div key={`${r.id}-m-${i}-tc-${j}`} className="lm-toolcall">
-                                🛠 {tc.function?.name || '?'}({truncateMid(String(tc.function?.arguments ?? ''), 300)})
+                                <div>🛠 {tc.function?.name || '?'}</div>
+                                <ExpandablePre
+                                  text={String(tc.function?.arguments ?? '')}
+                                  maxLen={300}
+                                  roleLabel={`${tc.function?.name || 'tool_call'} 参数`}
+                                  preClassName="lm-content mono"
+                                />
                               </div>
                             ))}
                           </div>
@@ -578,19 +623,24 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                         {r.reasoning && (
                           <div className="lm-msg reasoning">
                             <span className="lm-role">💭 reasoning</span>
-                            <pre className="lm-content">{truncateMid(String(r.reasoning), 4000)}</pre>
+                            <ExpandablePre text={String(r.reasoning)} maxLen={4000} roleLabel="reasoning" />
                           </div>
                         )}
                         {r.response_text && (
                           <div className="lm-msg assistant">
                             <span className="lm-role">assistant</span>
-                            <pre className="lm-content">{truncateMid(String(r.response_text), 6000)}</pre>
+                            <ExpandablePre text={String(r.response_text)} maxLen={6000} roleLabel="assistant" />
                           </div>
                         )}
                         {(r.tool_calls ?? []).map((tc, i) => (
                           <div key={`${r.id}-tc-${i}`} className="lm-msg toolcall">
                             <span className="lm-role">🛠 {tc.function?.name || 'tool_call'}</span>
-                            <pre className="lm-content mono">{truncateMid(String(tc.function?.arguments ?? '{}'), 2000)}</pre>
+                            <ExpandablePre
+                              text={String(tc.function?.arguments ?? '{}')}
+                              maxLen={2000}
+                              roleLabel={`${tc.function?.name || 'tool_call'} 参数`}
+                              preClassName="lm-content mono"
+                            />
                           </div>
                         ))}
                         {r.error && (

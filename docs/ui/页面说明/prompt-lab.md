@@ -23,7 +23,7 @@
 | 导出 | 「导出 JSON / CSV」 | 下载当前因素、试跑提示词与身份模板用于留档/比对；**当前没有导入功能** |
 | 身份提示词 | 对应 Tab | 编辑线上配置（启停/自定义/保存/重置）；「保存配置」只写配置库，「应用到运行时」才写入 system prompt 模板并对后续模型调用生效 |
 | 关联预览跟随 | 左栏身份提示词卡片悬停或键盘聚焦 | 右侧「实时预览」高亮该节在这段模板里的原文（模板节）或右侧清单里的通道/发出说明（非模板节），并滚动到可见位置；「这段文本只是 system message 模板」清单列出所有非模板节（含未启用节，标「未启用（不发出）」），按阶段标签走各自通道 |
-| LLM 通信监控 | 对应 Tab | 只读：请求/响应、耗时、token；每条记录显示 **Session ID 与提问**、行头时间含日期；Token 数优先取**模型 API usage 真值**（未上报才用本地估算，悬浮说明口径）；展开后 system 区显示**实际发送的完整 system prompt**（身份提示词各节 + 主线片段 + 已启用技能的提示词片段，如情感表达、语音交互等），因此会比「身份提示词」Tab 的配置节多出若干节——这是注入内容，不是配置不一致；界面在 **system 上方 + 监控面板说明**两处都注明；长 system 默认只显示首尾各 600 字，点「**展开全文**（共 N 字符）」看完整原文（省略只是显示截断，不改变实际发送内容）；**该按钮在说明文字正下方、system 预览上方**（2026-12-24 从预览下方挪上来：1200 字预览约 60 行，放下面会被挤出视口）；说明文字跟随状态（2026-12-25 QuickNote 1d5c181f）：展开后写「已展开完整原文…点下面收起 system」，≤1200 字写「完整原文、未省略、无需展开」且不出按钮，避免把静态的「当前省略 N 字符」误读成没展开 |
+| LLM 通信监控 | 对应 Tab | 只读：请求/响应、耗时、token；每条记录显示 **Session ID 与提问**、行头时间含日期；Token 数优先取**模型 API usage 真值**（未上报才用本地估算，悬浮说明口径）；展开后 system 区显示**实际发送的完整 system prompt**（身份提示词各节 + 主线片段 + 已启用技能的提示词片段，如情感表达、语音交互等），因此会比「身份提示词」Tab 的配置节多出若干节——这是注入内容，不是配置不一致；界面在 **system 上方 + 监控面板说明**两处都注明；长 system 默认只显示首尾各 600 字，点「**展开全文**（共 N 字符）」看完整原文（省略只是显示截断，不改变实际发送内容）；**该按钮在说明文字正下方、system 预览上方**（2026-12-24 从预览下方挪上来：1200 字预览约 60 行，放下面会被挤出视口）；说明文字跟随状态（2026-12-25 QuickNote 1d5c181f）：展开后写「已展开完整原文…点下面收起 system」，≤1200 字写「完整原文、未省略、无需展开」且不出按钮，避免把静态的「当前省略 N 字符」误读成没展开；**messages / reasoning / response / tool 参数等所有长文本块同样显示首尾 + 「… [中间省略 N 字符] …」并各自提供「展开全文 / 收起 <角色>」**（2026-12-26 QuickNote #146：此前只有 system 可展开，点开 system 后 user 消息仍留着「中间省略」）；省略仅为显示截断，不改变实际发送内容 |
 
 ## 操作指南
 1. 在「提示词实验室」左栏改内容或参数，右栏「试跑提示词」逐字显示会发出去的 user 消息；「本次请求参数」展示随请求发的三个值。鼠标移到左侧某个因素卡片（或键盘聚焦）时，右侧预览会高亮该因素对应的内容。
@@ -46,7 +46,7 @@
 - 页面标题为「提示词」，页头首个 Tab 为「提示词实验室」（原「提示词影响因素」，2026-12-21 改名；历史「提示词实验室」页头与「提示词影响因素」Tab 已不存在）；tab id 仍为 factors，localStorage 键 yunshu:prompt-lab:v1 与深链参数保持兼容。
 
 ## 相关
-- 前端：`yunshu-ui/src/pages/prompt-lab/index.tsx`（页头/Tab/因素编排）、`PreviewPanel.tsx`（提示词/试跑/读数/Token/导出 + 高亮跟随）、`FactorCard.tsx`（悬停/聚焦上抛）、`FactorControl.tsx`、`CustomFactorForm.tsx`、`personalityFactors.ts`（只作旧存档同步）
+- 前端：`yunshu-ui/src/pages/prompt-lab/index.tsx`（页头/Tab/因素编排）、`PreviewPanel.tsx`（提示词/试跑/读数/Token/导出 + 高亮跟随）、`LlmMonitorPanel.tsx`（LLM 通信监控 Tab：逐条记录、长文本展开）、`FactorCard.tsx`（悬停/聚焦上抛）、`FactorControl.tsx`、`CustomFactorForm.tsx`、`personalityFactors.ts`（只作旧存档同步）
 - 引擎与类型：`yunshu-ui/src/lib/promptFactors.ts`（buildPrompt / personalityStyleText / 因素→预览高亮片段 `factorHighlightText` / `requestSummaryOf` / 参数透传）、`yunshu-ui/src/lib/promptFactorTypes.ts`、`yunshu-ui/src/stores/usePromptLabStore.ts`
 - 接口：`POST /api/prompt-lab/llm-preview`（temperature/topP/maxTokens 透传与校验）、`/api/personality`（仅旧存档）、`/api/system-prompt/*`（身份提示词）、`/api/llm-monitor/*`
 - 评估证据：`docs/handoff/evidence/prompt_factors_refactor_20261217.md`
