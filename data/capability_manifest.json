@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-26T19:49:54",
+  "generated_at": "2026-12-26T23:59:24",
   "scope": "仓库可复现口径：data/tool_definitions/*.yaml + data/skill_callability.yaml + data/skills_repo/*/skill.md + data/permission_policies.json + 注册点静态扫描（不含 .gitignore 里的运行时技能目录/台账）",
   "runtime_only_declarations": [
     "global-core-principles",
@@ -6110,7 +6110,7 @@
       "location_source": "declaration",
       "location_derived_source": "executor_boundary",
       "location_evidence": [
-        "调用链（agent.knowledge.tools:kb_lint）在 6 跳内未命中任何跨边界原语；另有 104 个调用点静态无法解析（见 unresolved）",
+        "调用链（agent.knowledge.tools:kb_lint）在 6 跳内未命中任何跨边界原语；另有 102 个调用点静态无法解析（见 unresolved）",
         "声明钉住 location=local，与事实判定一致"
       ],
       "location_declared": "local",
@@ -6120,7 +6120,6 @@
         "CardLight",
         "HealthReport",
         "Path",
-        "SCORE_WEIGHTS.get",
         "SandboxEscapeError",
         "SandboxQuotaExceeded",
         "ThreadPoolExecutor",
@@ -6207,7 +6206,6 @@
         "store_cls",
         "str",
         "suggestions.append",
-        "sum",
         "target.startswith",
         "text.replace",
         "threading.get_ident",
@@ -23749,7 +23747,7 @@
       "location_source": "declaration",
       "location_derived_source": "executor_boundary",
       "location_evidence": [
-        "调用链（agent.knowledge.tools:kb_lint）在 6 跳内未命中任何跨边界原语；另有 104 个调用点静态无法解析（见 unresolved）",
+        "调用链（agent.knowledge.tools:kb_lint）在 6 跳内未命中任何跨边界原语；另有 102 个调用点静态无法解析（见 unresolved）",
         "声明钉住 location=local，与事实判定一致"
       ],
       "location_declared": "local",
@@ -23759,7 +23757,6 @@
         "CardLight",
         "HealthReport",
         "Path",
-        "SCORE_WEIGHTS.get",
         "SandboxEscapeError",
         "SandboxQuotaExceeded",
         "ThreadPoolExecutor",
@@ -23846,7 +23843,6 @@
         "store_cls",
         "str",
         "suggestions.append",
-        "sum",
         "target.startswith",
         "text.replace",
         "threading.get_ident",
