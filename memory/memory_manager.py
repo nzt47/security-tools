@@ -1091,15 +1091,6 @@ class MemoryManager:
                         return False
                     if _action == "l3_rollover":
                         if _rollover_on:
-                            # 任务边界是一次性的：即使随后交接失败，也不让它永久压住旧兜底压缩；
-                            # pollution / usage>=L3 等信号仍然保留，下一轮可再次判定。
-                            try:
-                                with self._signals_lock:
-                                    _cur = self._turn_signals.get(str(session_id or ""))
-                                    if isinstance(_cur, dict):
-                                        _cur["task_boundary"] = False
-                            except Exception:  # noqa: BLE001
-                                pass
                             # 交接编排（plugins/chat.py 收尾）会读取本 detail 执行换会话；压缩器不抢先压。
                             logger.info("[MemoryManager] 策略判定换会话（l3_rollover）：usage=%d %s"
                                         "（压缩器不动作，交收尾交接）",
@@ -1274,6 +1265,9 @@ class MemoryManager:
                     cur["retrieval_left"] = int(cur["retrieval_left"]) - 1
                 if int(cur.get("debug_left") or 0) > 0:
                     cur["debug_left"] = int(cur["debug_left"]) - 1
+                # 任务边界是一次性的：新的一轮开始即清掉上一轮留下的标记（同一轮的 user/assistant
+                # 两次 add_message 都会看到它；交接失败也不长期粘住压缩）。
+                cur["task_boundary"] = False
                 cur["tool_calls"] = int(cur.get("tool_calls") or 0) + int(sig.get("tool_calls") or 0)
                 for ev in (sig.get("outcomes") or []):
                     tool = str(ev.get("tool") or "tool")

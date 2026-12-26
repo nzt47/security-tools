@@ -156,6 +156,9 @@ def test_任务完成边界触发换会话(tmp_path, monkeypatch):
         d = mgr.last_compression_trigger()
         assert d.get('action') == 'l3_rollover'
         assert 'task_boundary' in (d.get('reasons') or [])
+        # 任务边界在同一轮的 user/assistant 两次 add_message 间保持；下一轮 note_turn_signals 清掉
+        assert mgr._turn_signals.get(sid, {}).get('task_boundary') is True
+        mgr.note_turn_signals(sid, steps=[])
         assert mgr._turn_signals.get(sid, {}).get('task_boundary') is False
     finally:
         goal_mod.set_root(old_root)
@@ -216,4 +219,3 @@ def test_摘要超长标记需要换会话(tmp_path, monkeypatch):
         assert any('summary_density' in str(r) for r in (d.get('reasons') or []))
     finally:
         token_meter.reset(sid)
-
