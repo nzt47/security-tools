@@ -490,7 +490,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 onChange={(v) => pickLine(v)}
                 data-testid="assembly-line-pick"
                 aria-label="主线（只收窄委派工具集）"
-                placeholder="不钉主线（与旧行为逐字相同）"
+                placeholder="不钉主线（使用只读调查默认集）"
                 placeholderOptionDisabled={false}
                 options={lines.filter((l) => l.enabled !== false).map((l) => ({
                   label: l.name ? l.name + "（" + l.id + "）" : l.id,
@@ -498,8 +498,8 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                 }))}
               />
               <div className="mt-1 text-caption text-slate-500" data-testid="assembly-line-pick-hint">
-                钉主线只会<strong>减少</strong>分身能用的工具（只读默认集 ∩ 该线装配集），不会放大；
-                不钉 = 与旧行为逐字相同。下面这行由后端按派发路径同一份判定算出。
+                钉主线只会<strong>减少</strong>分身能用的工具（只读调查默认集 ∩ 该线装配集），不会放大；
+                不钉 = 只读调查默认集（读工具 + 隔离调查代码/纯计算沙盒）。下面这行由后端按派发路径同一份判定算出。
               </div>
               {lineLoading && (
                 <div className="mt-1 text-caption text-slate-500">正在算这条线对分身开放什么…</div>
