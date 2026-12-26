@@ -74,3 +74,26 @@ def test_write_without_expect_rejected(monkeypatch):
     r = compiler.compile_intent("写文件", llm_caller=_caller({"status": "ok", "bundle": bad}),
                                 known_tools={"write_file"}, tool_effects={"write_file": "write"})
     assert r["ok"] is False and any(e.get("code") == "MISSING_EXPECT" for e in r["errors"])
+
+def test_default_backend_disabled(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    r = compiler.compile_intent("读文件", use_default_backend=False)
+    assert r["code"] == "COMPILER_BACKEND_UNAVAILABLE"
+
+
+def test_minimal_replan_requires_human_review(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    r = compiler.compile_minimal_replan(
+        "读取 x 文件", _ir(), "s1", "timeout: 30s",
+        llm_caller=_caller({"status": "ok", "bundle": _ir()}),
+        known_tools={"read_file"}, tool_effects={"read_file": "read"})
+    assert r["ok"] is True and r["requires_human_review"] is True, r
+
+
+def test_minimal_replan_uncompilable(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    r = compiler.compile_minimal_replan(
+        "发邮件", _ir(), "s1", "no tool",
+        llm_caller=_caller({"status": "uncompilable", "missing_capabilities": ["mail"]}),
+        known_tools={"read_file"}, tool_effects={"read_file": "read"})
+    assert r["code"] == "UNCOMPILABLE"

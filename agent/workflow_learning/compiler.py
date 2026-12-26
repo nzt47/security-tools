@@ -65,18 +65,44 @@ def _strip_fences(text: str) -> str:
     return t
 
 
+def _default_caller() -> Optional[Callable[[str, str], Any]]:
+    """按 .env 构建真实 LLM 后端（与 session_title/CoT 同口径）；构建失败返回 None。"""
+    try:
+        from agent.context.session_title import build_llm
+        llm = build_llm(timeout=90)
+    except Exception:  # noqa: BLE001
+        llm = None
+    if llm is None:
+        return None
+
+    def _call(system_prompt: str, user_prompt: str):
+        rows = [{"role": "user", "content": user_prompt}]
+        try:
+            return llm.chat(rows, system_prompt=system_prompt, max_tokens=4000,
+                            temperature=0.1,
+                            extra_body={"thinking": {"type": "disabled"}})
+        except TypeError:
+            return llm.chat(rows, system_prompt=system_prompt, max_tokens=4000,
+                            temperature=0.1)
+
+    return _call
+
+
 def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any]] = None,
                    params: Optional[Dict[str, Any]] = None,
                    known_tools: Optional[Iterable[str]] = None,
                    tool_effects: Optional[Dict[str, str]] = None,
-                   max_attempts: int = 2) -> Dict[str, Any]:
+                   max_attempts: int = 2,
+                   use_default_backend: bool = True) -> Dict[str, Any]:
     """编译意图为 IR；返回 {ok, ir|errors, code, attempts, prompt_version}。不抛异常。"""
     if not compiler_enabled():
         return {"ok": False, "code": "COMPILER_DISABLED",
                 "error": "CP_WORKFLOW_COMPILER_ENABLED 未开启（默认关）"}
+    if llm_caller is None and use_default_backend:
+        llm_caller = _default_caller()
     if llm_caller is None:
         return {"ok": False, "code": "COMPILER_BACKEND_UNAVAILABLE",
-                "error": "未注入编译后端（llm_caller）"}
+                "error": "未注入编译后端（llm_caller）且默认后端不可用"}
     text = str(intent or "").strip()
     if not text:
         return {"ok": False, "code": "EMPTY_INTENT", "error": "意图为空"}
@@ -119,3 +145,49 @@ def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any
         errors = check.get("errors") or []
     return {"ok": False, "code": "VALIDATION_FAILED", "errors": errors,
             "attempts": attempts, "prompt_version": PROMPT_VERSION}
+
+def compile_minimal_replan(intent: str, base_ir: Dict[str, Any], failed_step: str,
+                           error: str, *, llm_caller: Optional[Callable[[str, str], Any]] = None,
+                           known_tools: Optional[Iterable[str]] = None,
+                           tool_effects: Optional[Dict[str, str]] = None,
+                           use_default_backend: bool = True) -> Dict[str, Any]:
+    """L2 最小重规划（人审模式）：只围绕失败步骤给候选 IR，绝不自动发布/执行。
+
+    返回 ok/ir 时带 requires_human_review=True；校验失败返回 VALIDATION_FAILED。
+    """
+    if not compiler_enabled():
+        return {"ok": False, "code": "COMPILER_DISABLED",
+                "error": "CP_WORKFLOW_COMPILER_ENABLED 未开启（默认关）"}
+    if llm_caller is None and use_default_backend:
+        llm_caller = _default_caller()
+    if llm_caller is None:
+        return {"ok": False, "code": "COMPILER_BACKEND_UNAVAILABLE",
+                "error": "未注入编译后端（llm_caller）且默认后端不可用"}
+    tools = _resolve_known(known_tools)
+    user = ("【原意图】\n" + str(intent or "")[:800] +
+            "\n【原 IR】\n" + json.dumps(base_ir or {}, ensure_ascii=False)[:6000] +
+            "\n【失败步骤】\n" + str(failed_step or "") +
+            "\n【结构化错误】\n" + str(error or "")[:800] +
+            "\n【可用工具】\n" + _tools_brief(tools, tool_effects) +
+            "\n【要求】只做最小改动：修复失败步骤局部子图，保持其他步骤与参数引用；"
+            "只输出完整 JSON IR（顶层直接是 bundle 对象，不要解释）。")
+    try:
+        raw = llm_caller(_COMPILER_SYSTEM, user)
+        obj = raw if isinstance(raw, dict) else json.loads(_strip_fences(str(raw)))
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "code": "COMPILER_BACKEND_ERROR",
+                "error": str(exc)[:300], "prompt_version": PROMPT_VERSION}
+    if not isinstance(obj, dict):
+        return {"ok": False, "code": "OUTPUT_NOT_OBJECT", "error": "顶层必须是对象"}
+    if str(obj.get("status") or "").lower() == "uncompilable":
+        return {"ok": False, "code": "UNCOMPILABLE",
+                "missing_capabilities": obj.get("missing_capabilities") or [],
+                "prompt_version": PROMPT_VERSION}
+    bundle = obj.get("bundle") if isinstance(obj.get("bundle"), dict) else obj
+    check = validate_workflow_spec(bundle, known_tools=tools, tool_effects=tool_effects)
+    if check.get("ok"):
+        return {"ok": True, "ir": bundle, "requires_human_review": True,
+                "prompt_version": PROMPT_VERSION,
+                "workflow_id": check.get("workflow_id", "")}
+    return {"ok": False, "code": "VALIDATION_FAILED",
+            "errors": check.get("errors") or [], "prompt_version": PROMPT_VERSION}
