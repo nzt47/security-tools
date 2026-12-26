@@ -24,6 +24,12 @@ _COMPILER_SYSTEM = (
     "规则：每步必须声明 step_id 与 tool_name；工具只能用给定清单；变量只能引用"
     "$input/$prev_output/$param.<key>/$step.<n|id>.output；无需 LLM 的流程 workflow_type=toolchain；"
     "write/execute/extend 步骤必须带 expect 断言；禁止编造工具或字段。"
+    "严格 JSON（双引号，不要 markdown 代码块，不要注释，不要解释）。"
+    "顶层字段只能是 id、name、task_signature、workflow_type、steps（以及可选 description/trigger_patterns）。"
+    "每步字段只能是 step_id、tool_name、params_template、expect、retry、side_effect、condition、description、prompt_template、need_llm。"
+    "expect 必须是一个对象，键只能取：non_empty(bool)、contains(str)、not_contains(str)、equals(任意)、regex(str)、json_has_keys(list)、min_chars(int)、max_chars(int)；禁止 type/required/status 等其它键。"
+    "side_effect 只能取 read/write/execute/extend；retry 形如 {\"times\":0}（0..5）。"
+    "示例：{\"status\":\"ok\",\"bundle\":{\"id\":\"c-1\",\"name\":\"读取README\",\"task_signature\":\"读取|README\",\"workflow_type\":\"toolchain\",\"steps\":[{\"step_id\":\"s1\",\"tool_name\":\"read_file\",\"params_template\":{\"path\":\"README.md\"},\"side_effect\":\"read\",\"expect\":{\"non_empty\":true}}]}}"
 )
 
 

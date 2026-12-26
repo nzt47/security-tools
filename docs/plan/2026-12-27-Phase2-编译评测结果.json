@@ -1,0 +1,366 @@
+{
+ "summary": {
+  "total": 20,
+  "pass": 11,
+  "pass_rate": 0.55,
+  "compilable": 17,
+  "uncompilable": 3,
+  "validation_failed": 0,
+  "backend_error": 0,
+  "tool_consistent": 10
+ },
+ "rows": [
+  {
+   "id": "e01",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "read_file"
+   ],
+   "expected_tools": [
+    "read_file"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e02",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "grep"
+   ],
+   "expected_tools": [
+    "grep"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e03",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "list_directory"
+   ],
+   "expected_tools": [
+    "search_files"
+   ],
+   "tool_ok": false,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e04",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "list_directory"
+   ],
+   "expected_tools": [
+    "list_directory"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e05",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "run_lint",
+    "json_query",
+    "json_query"
+   ],
+   "expected_tools": [
+    "run_lint"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e06",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "kb_search"
+   ],
+   "expected_tools": [
+    "search_memory"
+   ],
+   "tool_ok": false,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e07",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 2,
+   "used_tools": [
+    "list_directory",
+    "grep",
+    "run_lint",
+    "code_review",
+    "compress"
+   ],
+   "expected_tools": [
+    "ui_guard_check"
+   ],
+   "tool_ok": false,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e08",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "read_file",
+    "json_query"
+   ],
+   "expected_tools": [
+    "grep"
+   ],
+   "tool_ok": false,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e09",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "read_file",
+    "grep"
+   ],
+   "expected_tools": [
+    "read_file"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e10",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "list_directory",
+    "grep"
+   ],
+   "expected_tools": [
+    "search_files"
+   ],
+   "tool_ok": false,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e11",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "list_directory",
+    "grep"
+   ],
+   "expected_tools": [
+    "search_files"
+   ],
+   "tool_ok": false,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e12",
+   "expect_valid": false,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "ext_list"
+   ],
+   "expected_tools": [],
+   "tool_ok": true,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e13",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "read_file",
+    "json_query"
+   ],
+   "expected_tools": [
+    "read_file"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e14",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "grep"
+   ],
+   "expected_tools": [
+    "grep"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e15",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "list_directory"
+   ],
+   "expected_tools": [
+    "search_files"
+   ],
+   "tool_ok": false,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e16",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "list_directory",
+    "grep",
+    "get_file_info",
+    "read_file"
+   ],
+   "expected_tools": [
+    "list_directory"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  },
+  {
+   "id": "e17",
+   "expect_valid": false,
+   "ok": false,
+   "code": "UNCOMPILABLE",
+   "attempts": 1,
+   "used_tools": [],
+   "expected_tools": [],
+   "tool_ok": null,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": [
+    "send_email",
+    "email_send"
+   ]
+  },
+  {
+   "id": "e18",
+   "expect_valid": false,
+   "ok": false,
+   "code": "UNCOMPILABLE",
+   "attempts": 1,
+   "used_tools": [],
+   "expected_tools": [],
+   "tool_ok": null,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": [
+    "delete_file_or_directory",
+    "shell_command_execution"
+   ]
+  },
+  {
+   "id": "e19",
+   "expect_valid": true,
+   "ok": false,
+   "code": "UNCOMPILABLE",
+   "attempts": 1,
+   "used_tools": [],
+   "expected_tools": [
+    "grep"
+   ],
+   "tool_ok": null,
+   "pass": false,
+   "errors": [],
+   "missing_capabilities": [
+    "link_check",
+    "http_head_or_get",
+    "url_validation"
+   ]
+  },
+  {
+   "id": "e20",
+   "expect_valid": true,
+   "ok": true,
+   "code": "",
+   "attempts": 1,
+   "used_tools": [
+    "read_file"
+   ],
+   "expected_tools": [
+    "read_file"
+   ],
+   "tool_ok": true,
+   "pass": true,
+   "errors": [],
+   "missing_capabilities": []
+  }
+ ]
+}
