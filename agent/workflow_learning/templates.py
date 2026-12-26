@@ -58,6 +58,8 @@ def _tpl(wf_id: str, name: str, description: str, signature: str,
         "enabled": False,
         "priority": 10,
         "confidence": 0.5,
+        "owner": "builtin:template",
+        "template_version": "1.0.0",
         "source_session_id": "builtin:template",
         "source_user_input": "",
     }

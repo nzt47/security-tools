@@ -119,6 +119,9 @@ class LearnedWorkflow(BaseModel):
                           description="优先级 (高者优先匹配)")
     status: WorkflowStatus = WorkflowStatus.ACTIVE
     enabled: bool = True
+    # ── Phase 3 治理字段（additive；默认空/1.0.0）──
+    owner: str = Field("", description="模板 Owner（人/角色）；空 = 未认领")
+    template_version: str = Field("1.0.0", description="模板 semver（治理约定）")
 
     # 元数据
     tags: List[str] = Field(default_factory=list)
