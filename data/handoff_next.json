@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-26T18:22:08+08:00",
+ "updated_at": "2026-12-26T20:20:49+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2507,6 +2507,14 @@
    "title": "上下文监视器设计文案写入「压缩 vs 换新会话」决策逻辑（a0fcdd927）",
    "criteria": "Owner 2026-12-26 直接消息：将本次按《压缩 vs 换新会话：决策逻辑》已完成并部署的设计思想内容写进上下文监视器的设计文案里。",
    "next": "a0fcdd927：ContextManagerBar「上下文管理说明」新增 ⑧（压缩看容量/新会话看连续性质量；多信号 token/轮次/工具/污染度/任务边界/defer/摘要密度；L3 Rollover Handoff；失败退避熔断；边界如实）；contextDesignDocs.ts 更新 06 卡并新增 08 卡（10 篇）；新增 docs/context_engineering/08_2026-12-26_压缩vs换新会话决策逻辑与落地.md。ContextManagerBar.test 49 passed；ui:check/build 通过；前端 CI 51927437851 success；主 CI 51927438005 success（30 jobs）；部署 a0fcdd927 / bundle index-CVjCWNzr.js / pid 82164；_verify_s47_context_ui.py S47_CONTEXT_COPY_UI_VERIFY_OK。"
+  },
+  {
+   "id": "design-audit-refactor-phase0",
+   "status": "open",
+   "priority": "P1",
+   "title": "0 token / 自动生成·自愈·复用 审计与重构 Phase 0（止血+基线+ADR）",
+   "criteria": "Owner 2026-12-26 19:1x 拍板：①仓库转 private 若不影响使用（评估有 Pages/Actions/CodeQL 影响 → 不转，ADR-004）②权限档由会话决定 → 保持 full-access（ADR-005）③启动 Phase 0 ④设计演示场景 S1 ⑤度量改自动化代理指标（ADR-006）。审计报告：docs/plan/2026-12-26-0token与工程闭环设计审计与云枢重构计划.md。",
+   "next": "Phase 0 已完成：循环依赖修复 34450ff50（arch_rules 0 违规、相关单测 124 passed）；依赖修复 62f74975d（vite 8.4.6 / axios 1.23.0 / es-toolkit 1.53.1 / pypdf 7.2.0；orjson×6+×3 medium tolerable_risk、transformers×3 not_used、pillow×3 not_used 已 dismiss）；filelock 4.2.1→4.3.0（requirements.txt，随 deps 提交）；私有/运行期数据出库 14542 文件 02a2edea5（.ci_logs/memory_data/data-feedback/data-logs/data-lifetrace/workspace 云枢记忆；secret scanning #1 已 revoked、open secret=0）；文档 docs/adr/004-006、docs/plan/2026-12-26-Phase0-演示场景S1-健康周报.md、docs/plan/2026-12-26-Phase0-基线盘点与依赖分诊.md、基线脚本 scripts/audit/phase0_baseline.py。基线：会话 105 / 用户消息 577 / 重复率 0.4333（sess_* 命名组 0.2296，探针组 0.6757）；工作流 18（4 active/11 draft/3 archived，累计成功21/失败1）；调度 32/32 python_func zero_token；设置 706。待：历史重写（Owner 窗口）；tar×2 / jsdom·parse5 / electron-builder / rrweb 升级或接受；code scanning 50 分诊；CI 绿+部署验证；Phase 1（工具契约 additive 字段/IR v0/执行器 checkpoint/dry-run/5 种子模板；单一事实源=workflow_learning+capregistry+orchestration）。CI 51943524209 success（30 jobs；首轮 51942082534 Windows 敏感子集报『盘点表与清单不同源』→ c9cad51de 重派生修复）；部署 c9cad51de / bundle index-Dq-2fkmg.js / built_at 2026-12-26T20:19:18+08:00 / pid 82064；data/_verify_s48_phase0.py S48_PHASE0_VERIFY_OK；快照 20:20 审计 99047 / P5 29/30 / open 7 / 反馈 pending 0。"
   }
  ]
 }
