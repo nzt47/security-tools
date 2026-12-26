@@ -475,6 +475,7 @@
 | 2026-12-26 | `f0d62d0` | 90.9% (10/11) | 0 | 1 | 81.47 | — | 0 | ↑ | feat(workflow): Phase 1b checkpoint 断点续跑（失败落盘/续跑跳过已完成/成功清理） |
 | 2026-12-26 | `fbdef94` | 90.9% (10/11) | 0 | 1 | 56.03 | — | 0 | ↑ | feat(workflow): 模板补种后热可见 —— reload_if_changed（list 时按 mtime+size 重载） |
 | 2026-12-26 | `e118f6a` | 91.7% (11/12) | 0 | 1 | 88.25 | — | 0 | ↑ | feat(workflow): Phase 2 IR 校验器（无 LLM）—— schema/工具白名单/effect 一致/expect 必填/引用闭包 |
+| 2026-12-26 | `7004928` | 93.3% (14/15) | 0 | 1 | 61.08 | — | 0 | ↑ | feat(workflow): Phase 2 流程编译器（默认关 CP_WORKFLOW_COMPILER_ENABLED；注入 llm_caller；val |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
