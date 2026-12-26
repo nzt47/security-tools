@@ -80,7 +80,7 @@ flowchart LR
         agent_context_rollover["agent.context.rollover"]
         agent_context_session_bind["agent.context.session_bind"]
         agent_context_session_insight["agent.context.session_insight"]
-        agent_context_session_title["agent.context.session_title"]
+        agent_context_session_title["agent.context.session_title"]:::crosslayer
         agent_context_spill["agent.context.spill"]:::crosslayer
         agent_context_tool_result_pruner["agent.context.tool_result_pruner"]:::crosslayer
         agent_context_window_policy["agent.context.window_policy"]:::crosslayer
@@ -3579,6 +3579,7 @@ flowchart LR
     agent_workflow_engine_observability -.-> agent_monitoring_business_metrics
     agent_workflow_engine_registry -.-> agent_logging_utils
     agent_workflow_learning_compiler -.-> agent_lines_models
+    agent_workflow_learning_compiler -.-> agent_context_session_title
     agent_workflow_learning_executor -.-> agent_observability_tool_trace
     agent_workflow_learning_matcher -.-> agent_logging_utils
     agent_workflow_learning_observability -.-> agent_monitoring_business_metrics
@@ -3596,9 +3597,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 904
+- 扫描文件数: 905
 - 模块节点数: 775
-- 依赖边数: 2679
-- 跨层调用数: 1707
+- 依赖边数: 2680
+- 跨层调用数: 1708
 - 违规调用数: 0
 - 动态 import 数: 1
