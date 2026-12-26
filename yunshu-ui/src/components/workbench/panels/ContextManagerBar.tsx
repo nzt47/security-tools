@@ -1634,6 +1634,7 @@ export function ContextManagerBar() {
                                           loading={restoreBusy}
                                           onClick={() => { void restoreVersion(versionDetail.version) }}
                                           data-testid="summary-restore-confirm"
+                                          hint="确认把该历史摘要恢复为当前生效摘要；会替换当前摘要，完成后可在版本列表查看"
                                         >
                                           确认恢复 v{versionDetail.version}
                                         </Button>

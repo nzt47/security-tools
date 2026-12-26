@@ -153,7 +153,7 @@ export default function UnitStatus() {
           全部
         </Button>
         {families.map((f) => (
-          <Button key={f} type="button" size="xs" variant={family === f ? 'accent' : 'default'} onClick={() => setFamily(f)}>
+          <Button key={f} type="button" size="xs" variant={family === f ? 'accent' : 'default'} onClick={() => setFamily(f)} hint={'筛选「' + (FAMILY_LABEL[f] ?? f) + '」家族的单位；只读'}>
             {FAMILY_LABEL[f] ?? f}
           </Button>
         ))}

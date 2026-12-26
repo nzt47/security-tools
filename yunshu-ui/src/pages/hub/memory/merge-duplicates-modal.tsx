@@ -173,7 +173,7 @@ export default function MergeDuplicatesModal({ skillId, skillName, onClose, onDo
       {msg && <p className="mt-2 text-caption text-emerald-300">{msg}</p>}
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {mergeId && (
-          <Button type="button" variant="default" size="xs" onClick={() => void undo()} disabled={busy !== ''}>
+          <Button type="button" variant="default" size="xs" onClick={() => void undo()} disabled={busy !== ''} hint="撤销这次合并；仅恢复最近一次合并前快照">
             撤销合并（{mergeId}）
           </Button>
         )}

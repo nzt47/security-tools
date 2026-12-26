@@ -493,6 +493,7 @@ export default function ToolsToolset() {
           variant={filter === 'all' ? 'default' : 'ghost'}
           className={filter === 'all' ? 'bg-muted' : undefined}
           onClick={() => setFilter('all')}
+          hint={'显示全部工具（' + merged.length + ' 项）；只改当前筛选'}
         >
           全部 {merged.length}
         </Button>

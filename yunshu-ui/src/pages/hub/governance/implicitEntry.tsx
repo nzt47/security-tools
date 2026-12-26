@@ -122,7 +122,7 @@ export function ImplicitEntryLog({
         <ul className="space-y-1">
           {rows.map((r) => (
             <li key={r.id}>
-              <Button type="button" onClick={() => onReplay?.(r)} disabled={!onReplay} data-cp-implicit-entry={r.entry} className="w-full justify-start" variant="accent" size="xs">
+              <Button type="button" onClick={() => onReplay?.(r)} disabled={!onReplay} data-cp-implicit-entry={r.entry} className="w-full justify-start" variant="accent" size="xs" hint="回放这条隐式入口记录；会跳到对应入口，不会修改历史">
                 <span
                   className={
                     r.outcome === 'ok'

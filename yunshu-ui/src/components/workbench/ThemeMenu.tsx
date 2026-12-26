@@ -68,6 +68,7 @@ export default function ThemeMenu() {
                   data-active={active || undefined}
                   className="w-full justify-start gap-2 rounded-control px-2 py-1.5 text-ui text-foreground hover:bg-muted data-[active]:text-primary"
                   onClick={() => choose(item.id)}
+                  hint={'把界面主题切换为「' + item.label + '」；只影响本机显示'}
                 >
                   <Icon size={13} />
                   <span className="flex-1 text-left">{item.label}</span>

@@ -458,6 +458,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                   className="lm-record-head"
                   aria-expanded={open}
                   onClick={() => setExpanded((prev) => ({ ...prev, [r.id]: !open }))}
+                  hint={open ? '收起这条 LLM 调用记录' : '展开查看这条 LLM 调用记录；只读'}
                 >
                   {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                   <span className="lm-ico">{SOURCE_ICON[String(r.source ?? 'chat')] ?? '💬'}</span>
@@ -525,6 +526,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
                                   type="button"
                                   variant="default" size="sm"
                                   onClick={() => setFullSystem((prev) => ({ ...prev, [r.id]: !spOpen }))}
+                                  hint={spOpen ? '收起 system 全文' : '展开查看 system 全文；只读'}
                                 >
                                   {spOpen ? '收起 system' : `展开全文（共 ${sp.length} 字符）`}
                                 </Button>
@@ -616,7 +618,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
 
       {records.length < total && (
         <div className="pl-monitor-more">
-          <Button type="button" variant="default" size="sm" onClick={() => void load({ append: true })} disabled={loading}>
+          <Button type="button" variant="default" size="sm" onClick={() => void load({ append: true })} disabled={loading} hint="加载更早的 LLM 调用记录；不会删除已有记录">
             <Radio size={12} /> 加载更多（已显示 {records.length}/{total}）
           </Button>
         </div>

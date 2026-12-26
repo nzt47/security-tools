@@ -351,6 +351,7 @@ export default function PromptLab() {
                 type="button"
                 className={`pl-filter-chip ${filter === f ? 'active' : ''}`}
                 onClick={() => setFilter(f)}
+                hint={'只显示「' + (f === 'all' ? '全部' : CATEGORIES.find((c) => c.id === f)?.short) + '」类因素；只改筛选'}
               >
                 {f === 'all' ? '全部' : CATEGORIES.find((c) => c.id === f)?.short}
               </Button>

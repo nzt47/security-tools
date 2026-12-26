@@ -1236,6 +1236,7 @@ export function SettingsPanel({ searchDebounceMs = 250 }: SettingsPanelProps) {
                   variant={active ? 'accent' : 'default'}
                   size="xs"
                   onClick={() => setRisk(f.id)}
+                  hint={'按风险等级筛选设置项（' + f.label + '）；只改当前列表显示'}
                   aria-pressed={active}
                   data-cp-risk-filter={f.id}
                   className="rounded-full"

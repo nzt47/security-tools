@@ -1257,7 +1257,7 @@ function BackfillModal({ data, busy, error, onCancel, onConfirm }: {
       {error && <p className="mt-2 text-caption text-red-400">{error}</p>}
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="default" size="xs" onClick={onCancel} disabled={busy}>取消</Button>
-        <Button type="button" variant="accent" size="xs" onClick={onConfirm} disabled={busy || cands.length === 0}>
+        <Button type="button" variant="accent" size="xs" onClick={onConfirm} disabled={busy || cands.length === 0} hint="确认把选中的候选登记为技能；登记后仍需评审或启用">
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Layers size={12} />} 确认登记({cands.length})
         </Button>
       </div>
@@ -1457,7 +1457,7 @@ function ReportPanel({ item, onClose, onMerge }: { item: SkillItem; onClose: () 
             <Copy size={11} /> 合并重复…
           </Button>
         )}
-        <Button type="button" onClick={onClose} variant="ghost" size="icon-sm"><X size={13} /></Button>
+        <Button type="button" onClick={onClose} variant="ghost" size="icon-sm" aria-label="关闭评估详情" hint="关闭评估详情弹窗；不会修改评估结果"><X size={13} /></Button>
       </div>
       <div className="mb-2 grid max-w-md grid-cols-4 gap-1.5">
         {stat('综合', rv?.score)}{stat('安全', rv?.security_score)}
@@ -1825,7 +1825,8 @@ function FeedModal({ onClose, onPick }: { onClose: () => void; onPick?: (skillId
           ] as const).map(([key, label, n]) => (
             <Button key={key} type="button" role="tab" aria-selected={kindTab === key} size="xs"
               variant={kindTab === key ? 'accent' : 'default'}
-              onClick={() => setKindTab(key)}>
+              onClick={() => setKindTab(key)}
+              hint={'切换到「' + label + '」列表；只改当前视图'}>
               {label}（{n}）
             </Button>
           ))}
@@ -1918,7 +1919,8 @@ function CommandModal({ item, onClose, onDone }: { item: SkillItem; onClose: () 
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         {['info', 'versions', 'execute', 'params'].map((c) => (
           <Button key={c} type="button" size="xs" variant={cmd === c ? 'accent' : 'default'}
-            onClick={() => setCmd(c)}>{c}</Button>
+            onClick={() => setCmd(c)}
+            hint={'切换到 ' + c + ' 命令页；切换本身不会执行，执行需另点下方按钮'}>{c}</Button>
         ))}
       </div>
       {cmd === 'execute' && (

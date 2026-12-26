@@ -192,6 +192,7 @@ export default function RouteCoveragePanel() {
         <Button
           size="sm"
           variant="default"
+          hint="只看已登记应进 UI 但尚未进入的路由；只读"
           active={pendingOnly}
           className="ml-2"
           onClick={() => setPendingOnly((v) => !v)}

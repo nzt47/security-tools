@@ -1014,6 +1014,7 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                 <Button
                   size="xs"
                   variant="default"
+                  hint="把本页失败的子代理任务全部标记为已处理；只移出待介入，不改执行结果"
                   data-testid="board-ack-bulk"
                   onClick={() => act(subagentBoardAck, { task_ids: failedIds, owner: me }, '')}
                 >

@@ -228,7 +228,7 @@ export default function BusinessBoard() {
                   {defs.filter((d) => !catFilter || d.category === catFilter).map((d, i) => (
                     <tr key={(d.name ?? '') + i} className="border-t border-slate-800/60 hover:bg-slate-800/30">
                       <td className="px-1 py-1">
-                        <Button type="button" onClick={() => setMetricName(d.name ?? '')} variant="accent" size="xs">
+                        <Button type="button" onClick={() => setMetricName(d.name ?? '')} variant="accent" size="xs" hint="按该指标筛选并查看治理详情；只读">
                           {d.name ?? ''}
                         </Button>
                       </td>
@@ -316,7 +316,7 @@ export default function BusinessBoard() {
             {traces.length > 0 && (
               <div className="flex flex-col gap-1">
                 {traces.slice(0, 8).map((t, i) => (
-                  <Button key={(t.trace_id ?? '') + i} type="button" onClick={() => setTraceId(t.trace_id ?? '')} variant="default" size="xs">
+                  <Button key={(t.trace_id ?? '') + i} type="button" onClick={() => setTraceId(t.trace_id ?? '')} variant="default" size="xs" hint="查看这条 trace 的调用详情；只读">
                     <span className="font-mono text-micro text-cyan-300">{t.trace_id ?? ''}</span>
                     <span className="text-slate-400">{t.name ?? ''}</span>
                     <span className="ml-auto font-mono text-micro text-slate-500">{Math.round(t.duration_ms ?? 0)}ms</span>

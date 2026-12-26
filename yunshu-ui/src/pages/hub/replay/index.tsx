@@ -305,7 +305,7 @@ export default function ReplayCenter() {
                 {r.size_bytes != null && <span className="text-micro text-slate-500">{fmtBytes(Number(r.size_bytes))}</span>}
                 <span className="ml-auto flex items-center gap-1">
                   <Button type="button" variant="default" size="xs" onClick={() => openDetail(id, 'meta')} aria-label={'回放元数据 ' + id}>元数据</Button>
-                  <Button type="button" variant="default" size="xs" onClick={() => openDetail(id, 'data')} aria-label={'回放数据 ' + id}>数据</Button>
+                  <Button type="button" variant="default" size="xs" onClick={() => openDetail(id, 'data')} aria-label={'回放数据 ' + id} hint="查看该回放的原始数据内容；只读">数据</Button>
                 </span>
               </div>
             )

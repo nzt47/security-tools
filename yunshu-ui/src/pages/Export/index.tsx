@@ -186,7 +186,7 @@ export default function DataExport({ embedded = false }: { embedded?: boolean } 
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             刷新
           </Button>
-          <Button type="button" onClick={handleExport} disabled={exporting || users.length === 0} variant="primary" size="sm">
+          <Button type="button" onClick={handleExport} disabled={exporting || users.length === 0} variant="primary" size="sm" hint="把当前筛选出的用户导出为文件下载；导出期间请勿重复点击">
             {exporting ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />}
             {exporting
               ? `导出中 ${progress}/${users.length}`

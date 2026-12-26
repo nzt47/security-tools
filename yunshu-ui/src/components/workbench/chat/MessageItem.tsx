@@ -62,7 +62,7 @@ function CollapsibleBlock({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className={`${className} ${open ? 'open' : ''}`}>
-      <Button type="button" variant="plain" size="bare" className="wb-step-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button type="button" variant="plain" size="bare" className="wb-step-head" aria-expanded={open} onClick={() => setOpen(!open)} hint={open ? '收起这一步的详细过程' : '展开查看这一步的详细过程；只读'}>
         {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
         {icon}
         <span className="wb-step-title">{title}</span>

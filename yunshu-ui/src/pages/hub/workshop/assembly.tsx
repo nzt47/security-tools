@@ -127,6 +127,7 @@ function StepCard({
         variant="plain"
         size="bare"
         onClick={onToggle}
+        hint={collapsed ? '展开该装配步骤' : '收起该装配步骤'}
         aria-expanded={!collapsed}
         data-testid={'assembly-card-toggle-' + step.id}
         className="flex w-full items-center justify-start gap-2 px-4 py-2.5 text-left"
@@ -552,6 +553,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                       variant={on ? 'accent' : 'default'}
                       className="rounded-full"
                       onClick={() => togglePermission(p)}
+                      hint={(on ? '取消' : '添加') + '该分身的权限「' + p + '」；权限交给沙箱，保存装配后生效'}
                       data-testid={'assembly-permission-' + p}
                       aria-pressed={on}
                     >{p}</Button>
@@ -674,7 +676,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
 function FaceRow({ face, expanded, onToggle }: { face: SovereigntyFace; expanded: boolean; onToggle: () => void }) {
   return (
     <div data-testid={'sovereignty-face-' + face.key}>
-      <Button type="button" onClick={onToggle} aria-expanded={expanded} className="w-full justify-start" variant="default" size="xs">
+      <Button type="button" onClick={onToggle} aria-expanded={expanded} className="w-full justify-start" variant="default" size="xs" hint={expanded ? '收起该主权面的说明' : '展开查看该主权面的说明与开关状态；只读'}>
         <span>{face.label}</span>
         <Badge color={STATE_COLOR[face.state] ?? 'slate'}>{face.state_label}</Badge>
         {face.default_on === false && (

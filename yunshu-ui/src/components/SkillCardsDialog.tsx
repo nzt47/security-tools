@@ -210,7 +210,7 @@ export default function SkillCardsDialog({ open, onClose, initialTab = 'skill' }
             <h2 className="text-ui font-semibold text-slate-100">能力卡</h2>
             <span className="text-caption text-slate-500">我到底有哪些能力</span>
           </div>
-          <Button type="button" onClick={onClose} variant="ghost" size="icon-sm">
+          <Button type="button" onClick={onClose} variant="ghost" size="icon-sm" aria-label="关闭能力卡" hint="关闭能力卡弹窗；不会修改任何技能">
             <X size={14} />
           </Button>
         </div>
@@ -296,6 +296,7 @@ export default function SkillCardsDialog({ open, onClose, initialTab = 'skill' }
                       <Button variant="plain" size="bare"
                         type="button"
                         onClick={() => setExpanded(isOpen ? null : c.skill_id)}
+                        hint={isOpen ? '收起该技能的卡片详情' : '展开该技能的卡片详情；只读'}
                         className="flex w-full items-start justify-start gap-2 px-3 py-2 text-left"
                       >
                         <div className="min-w-0 flex-1">

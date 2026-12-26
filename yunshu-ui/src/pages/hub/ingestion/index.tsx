@@ -611,6 +611,7 @@ export default function IngestionPage() {
                         className="flex w-full items-center gap-2 border-b border-slate-800/60 px-2 py-1.5 text-left text-caption text-slate-300 last:border-b-0 hover:bg-slate-800/50">
                         <Checkbox className="shrink-0" aria-label={'批量选择 ' + c.name} disabled={!c.previewable} checked={batchSel.includes(c.path)} onChange={(e) => setBatchSel((prev) => e.target.checked ? (prev.includes(c.path) ? prev : [...prev, c.path].slice(0, BATCH_MAX)) : prev.filter((x) => x !== c.path))} />
                         <Button variant="plain" size="bare" type="button"
+                          hint="选中该候选并预览（可预览时）；不会直接导入"
                           className="flex min-w-0 flex-1 items-center justify-start gap-2 text-left"
                           onClick={() => {
                             setMode('path'); setPathInput(c.path); resetPlan()
@@ -643,7 +644,7 @@ export default function IngestionPage() {
                     </span>
                     {sources.candidates.length > sourceShown ? (
                       <>
-                        <Button type="button" variant="default" size="xs" onClick={() => setSourceShown((n) => n + SOURCE_PAGE)}>
+                        <Button type="button" variant="default" size="xs" onClick={() => setSourceShown((n) => n + SOURCE_PAGE)} hint="再显示一批候选；不会导入">
                           加载更多（再 {Math.min(SOURCE_PAGE, sources.candidates.length - sourceShown)} 条）
                         </Button>
                         <Button type="button" variant="default" size="xs" onClick={() => setSourceShown(sources.candidates.length)}>
@@ -875,6 +876,7 @@ export default function IngestionPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="accent" size="xs" onClick={() => void doCommit()}
+                    hint={commitLabel + '：只在隔离区生成草稿，不安装、不注册、不启用；登记或启用请去转化评审'}
                     disabled={!confirmed || committing || !!previewing || plan.requires_rewrite || plan.conversion?.decision === 'blocked'}
                     aria-label={commitLabel}>
                     {committing ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}

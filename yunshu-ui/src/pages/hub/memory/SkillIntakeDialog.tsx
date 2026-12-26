@@ -132,7 +132,7 @@ export default function SkillIntakeDialog({ open, onClose }: Props) {
             <h2 className="text-ui font-semibold text-slate-100">入轨助手</h2>
             <span className="text-caption text-slate-500">把技能从「只在本机」变成「在仓库里」</span>
           </div>
-          <Button type="button" onClick={onClose} variant="ghost" size="icon-sm">
+          <Button type="button" onClick={onClose} variant="ghost" size="icon-sm" aria-label="关闭技能入轨说明" hint="关闭技能入轨说明弹窗；不会修改技能或配置">
             <X size={14} />
           </Button>
         </div>

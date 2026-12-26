@@ -51,10 +51,10 @@ export default function ConfirmDialog({
       title={title}
       footer={
         <>
-          <Button variant="default" onClick={onCancel} disabled={loading}>
+          <Button variant="default" onClick={onCancel} disabled={loading} hint="放弃本次操作并关闭确认框；不会提交任何变更">
             {cancelText}
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} loading={loading}>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} loading={loading} hint={danger ? '确认执行这个危险操作；请先核对对象，执行后通常不可撤销' : '确认按当前内容执行；请先核对弹窗里的说明'}>
             {confirmText}
           </Button>
         </>

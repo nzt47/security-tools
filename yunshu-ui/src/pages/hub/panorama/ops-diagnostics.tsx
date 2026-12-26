@@ -299,7 +299,7 @@ export default function OpsDiagnostics() {
             {traces.length > 0 && (
               <div className="mt-1 flex flex-col gap-1">
                 {traces.slice(0, 8).map((t, i) => (
-                  <Button key={(t.trace_id ?? '') + i} type="button" onClick={() => setTraceId(t.trace_id ?? '')} variant="default" size="xs">
+                  <Button key={(t.trace_id ?? '') + i} type="button" onClick={() => setTraceId(t.trace_id ?? '')} variant="default" size="xs" hint="查看该 trace 的调用详情；只读">
                     <span className="font-mono text-micro text-cyan-300">{t.trace_id ?? ''}</span>
                     <span className="text-slate-400">{t.name ?? ''}</span>
                     <span className="ml-auto font-mono text-micro text-slate-500">{Math.round(t.duration_ms ?? 0)}ms</span>

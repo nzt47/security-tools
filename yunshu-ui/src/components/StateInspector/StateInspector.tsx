@@ -48,7 +48,7 @@ const StateInspector: React.FC = () => {
   return (
     <>
       <div className="devconsole-toolbar">
-        <Button variant="plain" size="bare"
+        <Button variant="plain" size="bare" hint="切到状态快照视图；只读，不会改动状态"
           type="button"
           className={`devconsole-btn ${activeView === 'snapshots' ? '' : 'warning'}`}
           onClick={() => {
@@ -63,7 +63,7 @@ const StateInspector: React.FC = () => {
         >
           快照（{snapList.length}）
         </Button>
-        <Button variant="plain" size="bare"
+        <Button variant="plain" size="bare" hint="切到状态时间线视图；只读，不会改动状态"
           type="button"
           className={`devconsole-btn ${activeView === 'timeline' ? '' : 'warning'}`}
           onClick={() => {

@@ -136,10 +136,12 @@ describe('ui/Button', () => {
     expect(screen.getByRole('tooltip').textContent).toContain('把三份周报合成一份')
   })
 
-  it('图标按钮（无可见文案）用 aria-label 当提示', () => {
+  it('图标按钮（无可见文案）优先用 aria-label 查词典，命中时给具体说明而不是泛泛的“点击执行”', () => {
     render(<Button aria-label="导出全部资产">→</Button>)
     fireEvent.focus(screen.getByRole('button', { name: '导出全部资产' }))
-    expect(screen.getByRole('tooltip').textContent).toContain('导出全部资产')
+    const bubble = screen.getByRole('tooltip')
+    expect(bubble.textContent).toContain('把 prompts/memory 等全部资产导出成 JSON 下载')
+    expect(bubble.textContent).not.toContain('点击执行')
   })
 
   it('禁用按钮同样有提示（能解释为什么点不了）', () => {

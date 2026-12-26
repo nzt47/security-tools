@@ -703,6 +703,7 @@ export function ApprovalInboxPanel() {
                 <Button variant="plain" size="bare"
                   key={g.batch_key}
                   type="button"
+                  hint="选中该分组内的待审记录用于批量批准/驳回；此时尚未提交"
                   onClick={() => {
                     const next: Record<string, boolean> = {}
                     g.record_ids.forEach((id) => { next[id] = true })
@@ -722,11 +723,11 @@ export function ApprovalInboxPanel() {
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="批准备注 / 驳回理由（驳回必填）" size="xs" className="w-64" />
-              <Button type="button" variant="primary" size="sm" disabled={!selectedIds.length || busy !== ''}
+              <Button type="button" variant="primary" size="sm" disabled={!selectedIds.length || busy !== ''} hint={busy === 'approve' ? '正在提交批准，请等待结果' : '批量批准所选审批项；会写入审计并执行后续动作'}
                 onClick={approveBatch}>
                 {busy === 'approve' ? '提交中…' : `批准所选（${selectedIds.length}）`}
               </Button>
-              <Button type="button" variant="danger-outline" size="sm" disabled={!selectedIds.length || busy !== ''}
+              <Button type="button" variant="danger-outline" size="sm" disabled={!selectedIds.length || busy !== ''} hint={busy === 'reject' ? '正在提交驳回，请等待结果' : '批量驳回所选审批项；会写入审计并记录原因'}
                 onClick={rejectBatch}>
                 {busy === 'reject' ? '提交中…' : `驳回所选（${selectedIds.length}）`}
               </Button>

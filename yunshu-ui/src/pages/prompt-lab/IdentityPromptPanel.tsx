@@ -300,6 +300,7 @@ function RolePromptSetSection({ roleSets }: { roleSets: RolePromptSetGroup[] }) 
             variant={g.role_id === active?.role_id ? 'primary' : 'default'}
             aria-pressed={g.role_id === active?.role_id}
             onClick={() => { setRoleId(g.role_id); setCopied(''); setCopyErr('') }}
+            hint={'切换到「' + g.role_title + '」角色类型提示词；只切换浏览，不修改分身'}
           >
             {g.role_title}
           </Button>

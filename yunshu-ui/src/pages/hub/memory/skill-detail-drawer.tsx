@@ -841,7 +841,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                 <p className="mt-2 rounded-md border border-emerald-800/60 bg-emerald-950/20 px-2 py-1 text-caption text-emerald-300">{mergeMsg}</p>
               )}
               {mergeId && (
-                <Button type="button" onClick={() => void undoMerge()} disabled={busy === 'merge'} variant="default" size="xs" className="mt-2">
+                <Button type="button" onClick={() => void undoMerge()} disabled={busy === 'merge'} variant="default" size="xs" className="mt-2" hint="撤销这次合并；仅恢复最近一次合并前快照">
                   撤销合并（{mergeId}）
                 </Button>
               )}

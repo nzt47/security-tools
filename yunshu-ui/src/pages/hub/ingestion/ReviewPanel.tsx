@@ -664,7 +664,7 @@ export default function ReviewPanel() {
                     <span className="text-body font-medium text-slate-200">草稿正文</span>
                     {(['SKILL.md', 'CARD.md'] as const).map((file) => (
                       <Button key={file} type="button" size="xs" variant={draftTextFile === file ? 'accent' : 'default'}
-                        aria-label={'查看正文 ' + file} onClick={() => setDraftTextFile(file)}>{file}</Button>
+                        aria-label={'查看正文 ' + file} onClick={() => setDraftTextFile(file)} hint={'查看草稿正文 ' + file + '；只读'}>{file}</Button>
                     ))}
                     {draftText && <span className="text-micro text-slate-500">{draftText.bytes} B{draftText.truncated ? ' · 已截断' : ''}</span>}
                   </div>

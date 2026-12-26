@@ -93,7 +93,7 @@ export default function StoreSearchDialog({ open, onClose, onPick, onPickMany }:
             <span className="mr-auto text-micro text-slate-500">可勾选多条 → 一次填进「URL 来源」（每行一个）；仍逐条走预览 → 安全体检 → 草稿 → 人工登记。</span>
             <span className="text-micro text-slate-400">已选 {selected.length} 条</span>
             {onPickMany && (
-              <Button type="button" variant="accent" size="xs" disabled={selected.length === 0}
+              <Button type="button" variant="accent" size="xs" disabled={selected.length === 0} hint="把已勾选的候选批量设为 URL 来源并关闭弹窗；会回填导入预览，尚未写入"
                 onClick={() => {
                   const urls = results.filter((r) => selected.includes(r.id) && r.download_url).map((r) => r.download_url as string)
                   if (urls.length === 0) return

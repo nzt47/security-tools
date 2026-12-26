@@ -70,6 +70,7 @@ export function TagsField({
               aria-label={`移除${tag}`}
               className="text-(--text-muted) hover:text-(--mascot-error)"
               onClick={() => removeTag(tag)}
+              hint={'从当前标签列表移除「' + tag + '」；保存表单后生效'}
               disabled={disabled}
             >
               ×

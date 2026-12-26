@@ -147,6 +147,7 @@ export function ChatStyleMenu() {
                   variant={bubbleStyle === k ? 'accent' : 'default'}
                   className="flex-1 justify-center"
                   onClick={() => setStyle({ bubbleStyle: k })}
+                  hint={'把对话气泡样式切到「' + CHAT_BUBBLE_STYLES[k].label + '」；只影响本机显示，不会发送消息'}
                 >
                   {CHAT_BUBBLE_STYLES[k].label}
                 </Button>
@@ -165,6 +166,7 @@ export function ChatStyleMenu() {
                   variant={fontSize === k ? 'accent' : 'default'}
                   className="flex-1 justify-center"
                   onClick={() => setStyle({ fontSize: k })}
+                  hint={'把对话字体大小切到「' + CHAT_FONT_SIZES[k].label + '」；只影响本机显示'}
                 >
                   {CHAT_FONT_SIZES[k].label}
                 </Button>

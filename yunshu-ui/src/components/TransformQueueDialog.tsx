@@ -465,7 +465,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
             <span className="text-caption text-slate-500">外来技能转化归档 · 判定/审核/卡片 · 可回滚</span>
           </div>
           {!embedded && onClose && (
-            <Button type="button" onClick={onClose}variant="ghost" size="icon">
+            <Button type="button" onClick={onClose} variant="ghost" size="icon" aria-label="关闭转化队列" hint="关闭转化队列弹窗；不会提交或登记任何内容">
               <X size={14} />
             </Button>
           )}
@@ -739,6 +739,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                 <li key={it.transform_id} className="rounded-lg border border-slate-800 bg-slate-900/50">
                   <Button
                     type="button"
+                    hint={expanded ? '收起该条转化记录的详情' : '展开该条转化记录的详情；只读'}
                     onClick={() => void toggle(it.transform_id)}
                     className="w-full justify-start"
                    variant="default" size="xs">

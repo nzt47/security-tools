@@ -182,7 +182,7 @@ export default function MemoryWorkflowVisual() {
 
           {/* 已保存草稿列表（加载入口） */}
           <div className="relative" ref={dropRef}>
-            <Button type="button" onClick={toggleList} data-testid="ve-open-list-btn" variant="default" size="xs">
+            <Button type="button" onClick={toggleList} data-testid="ve-open-list-btn" variant="default" size="xs" hint="打开已保存的工作流草稿列表；不会覆盖当前编辑">
               {loadingList ? <Loader2 size={12} className="animate-spin" /> : <FolderOpen size={12} />}
               加载
               <ChevronDown size={11} className={`transition-transform ${listOpen ? 'rotate-180' : ''}`} />
@@ -261,7 +261,7 @@ export default function MemoryWorkflowVisual() {
         >
           {status.kind === 'ok' ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
           <span className="min-w-0 flex-1">{status.text}</span>
-          <Button type="button" onClick={() => setStatus(null)} className="shrink-0" variant="ghost" size="icon-sm">
+          <Button type="button" onClick={() => setStatus(null)} className="shrink-0" variant="ghost" size="icon-sm" aria-label="关闭状态提示" hint="关闭这条状态提示；不影响已保存内容">
             <X size={12} />
           </Button>
         </div>

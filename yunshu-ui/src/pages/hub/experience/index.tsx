@@ -141,7 +141,7 @@ export default function ExperiencePanel() {
         <div className="mb-2 text-sm font-medium text-slate-300">检索预览</div>
         <div className="flex gap-2">
           <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void onSearch()} placeholder="输入一个真实问题，看能否命中…" aria-label="检索预览输入" size="md" className="flex-1" />
-          <Button variant="primary" size="md" onClick={() => void onSearch()}>
+          <Button variant="primary" size="md" onClick={() => void onSearch()} hint="按当前问题跑一次本地 BM25 检索预览；只读，不入库">
             <Search size={14} /> 预览
           </Button>
         </div>
@@ -165,7 +165,7 @@ export default function ExperiencePanel() {
         <div className="mb-2 text-sm font-medium text-slate-300">按 batch_id 回滚</div>
         <div className="flex gap-2">
           <Input value={batchId} onChange={(e) => setBatchId(e.target.value)} placeholder="batch_id" aria-label="批次 ID" size="md" className="flex-1" inputClassName="font-mono" />
-          <Button onClick={() => void onRollback()} disabled={!batchId.trim()} variant="danger-outline" size="sm">
+          <Button onClick={() => void onRollback()} disabled={!batchId.trim()} variant="danger-outline" size="sm" hint="按 batch_id 回滚该批入库；会写审计留痕，确认后再执行">
             <Undo2 size={14} /> 回滚
           </Button>
         </div>
@@ -216,7 +216,7 @@ export default function ExperiencePanel() {
               </div>
 
               <div className="flex gap-2">
-                <Button onClick={() => void onReview('accept')} variant="success-outline" size="xs">
+                <Button onClick={() => void onReview('accept')} variant="success-outline" size="xs" hint="把选中的样本标记为已入库；会改变其审核状态并写入台账">
                   <CheckCircle2 size={13} /> 入库
                 </Button>
                 <Button onClick={() => void onReview('reject')} variant="danger-outline" size="xs">

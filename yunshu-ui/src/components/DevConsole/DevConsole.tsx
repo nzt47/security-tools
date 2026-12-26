@@ -261,6 +261,7 @@ const DevConsole: React.FC<DevConsoleProps> = ({
                     activeTab === 'network' ? 'active' : ''
                   }`}
                   onClick={() => setActiveTab('network')}
+                  hint="切到网络请求调试面板；只读，不影响业务数据"
                 >
                   网络
                   <span className="devconsole-tab-count">{networkCount}</span>
@@ -271,6 +272,7 @@ const DevConsole: React.FC<DevConsoleProps> = ({
                     activeTab === 'error' ? 'active' : ''
                   }`}
                   onClick={() => setActiveTab('error')}
+                  hint="切到错误记录调试面板；只读，不修复错误"
                 >
                   错误
                   <span
@@ -287,6 +289,7 @@ const DevConsole: React.FC<DevConsoleProps> = ({
                     activeTab === 'performance' ? 'active' : ''
                   }`}
                   onClick={() => setActiveTab('performance')}
+                  hint="切到性能记录调试面板；只读"
                 >
                   性能
                   <span className="devconsole-tab-count">{perfCount}</span>
@@ -299,6 +302,7 @@ const DevConsole: React.FC<DevConsoleProps> = ({
                       activeTab === tab.key ? 'active' : ''
                     }`}
                     onClick={() => setActiveTab(tab.key)}
+                    hint={'切到「' + tab.label + '」调试面板；只读'}
                   >
                     {tab.label}
                     {tab.count !== undefined && (

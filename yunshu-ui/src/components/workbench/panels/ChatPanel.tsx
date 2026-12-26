@@ -463,6 +463,7 @@ export function ChatPanel() {
                   size="sm"
                   className="justify-start whitespace-normal text-left"
                   onClick={() => sendMessage(s)}
+                  hint="把这条示例建议直接发送给模型；会开始一轮对话"
                   disabled={streaming}
                 >
                   {s}
@@ -544,6 +545,7 @@ export function ChatPanel() {
             {slashHits.map((c, idx) => (
               <Button variant="plain" size="bare"
                 key={c.token}
+                hint={'把斜杠命令 ' + c.token + ' 插入输入框（不发送）；修改任务后可再发送'}
                 type="button"
                 onMouseDown={(e) => { e.preventDefault(); pickSlash(c, false); }}
                 onMouseEnter={() => setHi(idx)}

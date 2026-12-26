@@ -191,6 +191,7 @@ export default function RoleList({ level = 'page' }: { level?: 'page' | 'section
             setScopeRole(r)
             setScopeOpen(true)
           }}
+          hint="设置该角色的数据访问范围；保存后生效"
         >
           <Database className="h-3.5 w-3.5" />
           数据

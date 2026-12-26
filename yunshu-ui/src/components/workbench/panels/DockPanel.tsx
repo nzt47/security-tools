@@ -236,7 +236,7 @@ function DocsPane() {
           <p className="px-2 py-3 text-center text-caption text-slate-500">目录为空</p>
         ) : (
           items.map((it) => (
-            <Button key={it.name} type="button" onClick={() => (it.type === 'dir' ? void loadDir(`${path}/${it.name}`) : void open(it.name))} className="w-full justify-start text-left" variant="default" size="xs">
+            <Button key={it.name} type="button" onClick={() => (it.type === 'dir' ? void loadDir(`${path}/${it.name}`) : void open(it.name))} className="w-full justify-start text-left" variant="default" size="xs" hint={it.type === 'dir' ? '进入该目录浏览文档（只读）' : '打开这份文档查看正文（只读）'}>
               <span className="shrink-0 text-muted-foreground">{it.type === 'dir' ? '📁' : '📄'}</span>
               <span className="truncate">{it.name}</span>
             </Button>
@@ -567,6 +567,7 @@ function BrowserPane() {
               variant="default"
               size="xs"
               className="px-1 font-mono"
+              hint={'向受控浏览器当前焦点发送 ' + k + ' 键'}
               onClick={() => void send({ kind: 'key', key: k })}
             >
               {k}

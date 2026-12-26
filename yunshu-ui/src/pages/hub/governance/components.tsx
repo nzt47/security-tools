@@ -448,6 +448,7 @@ export function ReasonChain({
           （实测框宽 352、内容 523，右坞打开后更明显）。这里改成左对齐 + 两侧各自截断。 */}
       <Button
         type="button"
+        hint={open ? '收起该条件的明细' : '展开查看该条件的明细；只读'}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         className="w-full min-w-0 justify-start whitespace-normal text-left"
@@ -660,7 +661,7 @@ export function PanelHeader({
             </StatusBadge>
           )}
           {datasources && datasources.length > 0 && (
-            <Button type="button" onClick={() => setOpen((v) => !v)} variant="accent" size="xs">
+            <Button type="button" onClick={() => setOpen((v) => !v)} variant="accent" size="xs" hint={'查看该面板用到的 ' + datasources.length + ' 个数据源；只读'}>
               数据源（{datasources.length}）
             </Button>
           )}

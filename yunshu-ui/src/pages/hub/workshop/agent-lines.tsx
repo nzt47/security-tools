@@ -283,6 +283,7 @@ function Toggle({ on, label, hint, onChange }: {
       variant="default"
       active={on}
       onClick={() => onChange(!on)}
+      hint={(on ? '关闭' : '启用') + '该分身的「' + label + '」选项；只改这一项配置'}
       className="gap-2"
     >
       <span className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
