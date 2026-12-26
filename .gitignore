@@ -712,3 +712,13 @@ data/ingestion/
 test-results/
 # 【2026-11-20】规范守卫的检查历史（面板趋势行）：运行期状态，每打开一次面板就追加。
 data/ui_guard_history.jsonl
+
+# ── Phase 0 私有/运行期数据出库（2026-12-26）──
+# 这些目录是私有/运行期留痕，此前已被 git 跟踪 → public 仓库可读；
+# 本次 git rm --cached 出库（本地文件保留）并显式忽略，防回归（Phase 0 安全止血）。
+.ci_logs/
+memory_data/
+data/feedback/
+data/logs/
+data/lifetrace/
+workspace/云枢记忆/
