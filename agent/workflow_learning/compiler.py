@@ -1,0 +1,121 @@
+# -*- coding: utf-8 -*-
+"""流程编译器（Phase 2，2026-12-26）：自然语言意图 → 声明式 IR。
+
+LLM 只在编译期参与；默认关（CP_WORKFLOW_COMPILER_ENABLED=1 才可用）；后端通过 llm_caller
+注入（system_prompt, user_prompt) -> str|dict），便于测试与后续接 ModelRouter。候选 IR 必须经
+validator 校验通过才返回；不可编译时返回 uncompilable 而不是编造能力。
+"""
+from __future__ import annotations
+
+import json
+import os
+from typing import Any, Callable, Dict, Iterable, Optional
+
+from .validator import validate_workflow_spec
+
+SWITCH_ENV = "CP_WORKFLOW_COMPILER_ENABLED"
+PROMPT_VERSION = "p2.0"
+
+_COMPILER_SYSTEM = (
+    "你是流程编译器，不是 Agent。你的唯一职责：把用户意图编译为符合 WorkflowStep(v0) 语义的"
+    "声明式 JSON IR。你不执行、不猜测、不补全。只输出 JSON："
+    "{status:'ok', bundle:{id,name,task_signature,workflow_type:'toolchain'|'hybrid',steps:[...]}}；"
+    "能力不足时输出 {status:'uncompilable', missing_capabilities:[...]}。"
+    "规则：每步必须声明 step_id 与 tool_name；工具只能用给定清单；变量只能引用"
+    "$input/$prev_output/$param.<key>/$step.<n|id>.output；无需 LLM 的流程 workflow_type=toolchain；"
+    "write/execute/extend 步骤必须带 expect 断言；禁止编造工具或字段。"
+)
+
+
+def compiler_enabled() -> bool:
+    return os.environ.get(SWITCH_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _resolve_known(known_tools: Optional[Iterable[str]]) -> Optional[set]:
+    if known_tools is not None:
+        return set(known_tools)
+    try:
+        from agent.lines.models import load_tool_meta
+        return set(load_tool_meta().keys())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _tools_brief(known_tools: Optional[Iterable[str]],
+                 tool_effects: Optional[Dict[str, str]]) -> str:
+    names = sorted(known_tools or [])
+    if not names:
+        return "（未提供工具清单）"
+    parts = []
+    for n in names[:80]:
+        eff = (tool_effects or {}).get(n, "?")
+        parts.append(f"{n}({eff})")
+    return ", ".join(parts)
+
+
+def _strip_fences(text: str) -> str:
+    t = str(text or "").strip()
+    if t.startswith("```"):
+        lines = t.splitlines()
+        if lines:
+            lines = lines[1:]
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]
+        t = "\n".join(lines)
+    return t
+
+
+def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any]] = None,
+                   params: Optional[Dict[str, Any]] = None,
+                   known_tools: Optional[Iterable[str]] = None,
+                   tool_effects: Optional[Dict[str, str]] = None,
+                   max_attempts: int = 2) -> Dict[str, Any]:
+    """编译意图为 IR；返回 {ok, ir|errors, code, attempts, prompt_version}。不抛异常。"""
+    if not compiler_enabled():
+        return {"ok": False, "code": "COMPILER_DISABLED",
+                "error": "CP_WORKFLOW_COMPILER_ENABLED 未开启（默认关）"}
+    if llm_caller is None:
+        return {"ok": False, "code": "COMPILER_BACKEND_UNAVAILABLE",
+                "error": "未注入编译后端（llm_caller）"}
+    text = str(intent or "").strip()
+    if not text:
+        return {"ok": False, "code": "EMPTY_INTENT", "error": "意图为空"}
+    tools = _resolve_known(known_tools)
+    attempts = 0
+    errors: list = []
+    for attempt in range(1, max(1, int(max_attempts)) + 1):
+        attempts = attempt
+        user = f"【用户意图】\n{text}\n"
+        if params:
+            user += f"\n【参数】\n{json.dumps(params, ensure_ascii=False)[:2000]}\n"
+        user += f"\n【可用工具名（名称(effect)）】\n{_tools_brief(tools, tool_effects)}\n"
+        if errors:
+            user += "\n【上次校验错误（机器可读）】\n" + json.dumps(errors, ensure_ascii=False)[:1500]
+        try:
+            raw = llm_caller(_COMPILER_SYSTEM, user)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "code": "COMPILER_BACKEND_ERROR",
+                    "error": str(exc)[:300], "attempts": attempts,
+                    "prompt_version": PROMPT_VERSION}
+        try:
+            obj = raw if isinstance(raw, dict) else json.loads(_strip_fences(str(raw)))
+        except Exception as exc:  # noqa: BLE001
+            errors = [{"code": "OUTPUT_NOT_JSON", "message": str(exc)[:200]}]
+            continue
+        if not isinstance(obj, dict):
+            errors = [{"code": "OUTPUT_NOT_OBJECT", "message": "顶层必须是对象"}]
+            continue
+        if str(obj.get("status") or "").lower() == "uncompilable":
+            return {"ok": False, "code": "UNCOMPILABLE",
+                    "missing_capabilities": obj.get("missing_capabilities") or [],
+                    "attempts": attempts, "prompt_version": PROMPT_VERSION}
+        bundle = obj.get("bundle") if isinstance(obj.get("bundle"), dict) else obj
+        check = validate_workflow_spec(bundle, known_tools=tools,
+                                       tool_effects=tool_effects)
+        if check.get("ok"):
+            return {"ok": True, "ir": bundle, "attempts": attempts,
+                    "prompt_version": PROMPT_VERSION,
+                    "workflow_id": check.get("workflow_id", "")}
+        errors = check.get("errors") or []
+    return {"ok": False, "code": "VALIDATION_FAILED", "errors": errors,
+            "attempts": attempts, "prompt_version": PROMPT_VERSION}

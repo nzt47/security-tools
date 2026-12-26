@@ -1,0 +1,76 @@
+# -*- coding: utf-8 -*-
+"""Phase 2 编译器测试（注入 stub caller，不真调 LLM）。"""
+from __future__ import annotations
+
+import json
+
+from agent.workflow_learning import compiler
+
+
+def _ir(**over):
+    base = {"id": "c-1", "name": "编译测试", "task_signature": "读取|文件",
+            "workflow_type": "toolchain",
+            "steps": [{"step_id": "s1", "tool_name": "read_file",
+                       "params_template": {"path": "x"}}]}
+    base.update(over)
+    return base
+
+
+def _caller(payload):
+    return lambda system_prompt, user_prompt: json.dumps(payload, ensure_ascii=False)
+
+
+def test_disabled_by_default(monkeypatch):
+    monkeypatch.delenv(compiler.SWITCH_ENV, raising=False)
+    called = []
+    r = compiler.compile_intent("读文件", llm_caller=lambda s, u: called.append(1) or "{}")
+    assert r["code"] == "COMPILER_DISABLED" and called == []
+
+
+def test_backend_unavailable(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    r = compiler.compile_intent("读文件")
+    assert r["code"] == "COMPILER_BACKEND_UNAVAILABLE"
+
+
+def test_valid_compile(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    r = compiler.compile_intent("读取 x 文件", llm_caller=_caller({"status": "ok", "bundle": _ir()}),
+                                known_tools={"read_file"}, tool_effects={"read_file": "read"})
+    assert r["ok"] is True and r["ir"]["id"] == "c-1" and r["attempts"] == 1, r
+
+
+def test_uncompilable(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    r = compiler.compile_intent("发外部邮件", llm_caller=_caller(
+        {"status": "uncompilable", "missing_capabilities": ["mail"]}))
+    assert r["code"] == "UNCOMPILABLE" and r["missing_capabilities"] == ["mail"]
+
+
+def test_non_json_then_validation_failed(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    r = compiler.compile_intent("x", llm_caller=lambda s, u: "not json",
+                                known_tools={"read_file"}, tool_effects={"read_file": "read"},
+                                max_attempts=2)
+    assert r["ok"] is False and r["attempts"] == 2
+    assert any(e.get("code") == "OUTPUT_NOT_JSON" for e in r["errors"])
+
+
+def test_invalid_then_valid_retry(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    bad = _ir(steps=[{"step_id": "s1", "tool_name": "nope",
+                      "params_template": {}}])
+    outputs = [_caller({"status": "ok", "bundle": bad}), _caller({"status": "ok", "bundle": _ir()})]
+    seq = iter(outputs)
+    r = compiler.compile_intent("读取 x", llm_caller=lambda s, u: next(seq)(s, u),
+                                known_tools={"read_file"}, tool_effects={"read_file": "read"})
+    assert r["ok"] is True and r["attempts"] == 2, r
+
+
+def test_write_without_expect_rejected(monkeypatch):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    bad = _ir(steps=[{"step_id": "s1", "tool_name": "write_file",
+                      "params_template": {"path": "a", "content": "b"}}])
+    r = compiler.compile_intent("写文件", llm_caller=_caller({"status": "ok", "bundle": bad}),
+                                known_tools={"write_file"}, tool_effects={"write_file": "write"})
+    assert r["ok"] is False and any(e.get("code") == "MISSING_EXPECT" for e in r["errors"])
