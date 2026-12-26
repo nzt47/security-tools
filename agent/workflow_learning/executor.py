@@ -29,6 +29,7 @@
 from __future__ import annotations
 import re
 import threading
+import uuid
 import time
 from functools import partial
 from typing import Any, Callable, Dict, List, Optional
@@ -43,6 +44,7 @@ from .exceptions import (
     WorkflowSchemaError,
     ErrorCode,
 )
+from .contract import evaluate_expect, retry_plan, step_side_effect
 from .observability import logger, emit_metric, track_event, traced_action
 from .blackboard import SharedBlackboard
 from .mode_classifier import (
@@ -267,7 +269,8 @@ class WorkflowExecutor:
 
     def try_execute(self, task_text: str, *,
                     params: Optional[Dict[str, Any]] = None,
-                    min_score: Optional[float] = None) -> WorkflowExecutionResult:
+                    min_score: Optional[float] = None,
+                    dry_run: bool = False) -> WorkflowExecutionResult:
         """尝试匹配并执行本地工作流
 
         【F11-C-2】门槛口径：默认比较**证据分** evidence = sim × confidence；
@@ -339,7 +342,7 @@ class WorkflowExecutor:
                 ctx["agent_mode"] = self._agent_executor is not None
                 if self._agent_executor is None:
                     ctx["agent_degraded"] = True
-            return self._dispatch_by_mode(wf, task_text, params or {}, score, t0)
+            return self._dispatch_by_mode(wf, task_text, params or {}, score, t0, dry_run=dry_run)
 
     # ─── 候选池（F11-C-2：两个分数各自显式取出） ───
 
@@ -382,7 +385,8 @@ class WorkflowExecutor:
     # ─── 直接执行指定工作流 ───
 
     def execute_by_id(self, wf_id: str, task_text: str, *,
-                      params: Optional[Dict[str, Any]] = None) -> WorkflowExecutionResult:
+                      params: Optional[Dict[str, Any]] = None,
+                      dry_run: bool = False) -> WorkflowExecutionResult:
         """按 ID 直接执行工作流 (用于人工触发)
 
         Note: 同样走模式分类 — 4 分支工作流人工触发也应走 Agent 模式,
@@ -393,13 +397,13 @@ class WorkflowExecutor:
             from .exceptions import WorkflowNotFoundError
             raise WorkflowNotFoundError(wf_id)
         t0 = time.time()
-        return self._dispatch_by_mode(wf, task_text, params or {}, 1.0, t0)
+        return self._dispatch_by_mode(wf, task_text, params or {}, 1.0, t0, dry_run=dry_run)
 
     # ─── 模式分发 (try_execute / execute_by_id 共用) ───
 
     def _dispatch_by_mode(self, wf: LearnedWorkflow, task_text: str,
                           params: Dict[str, Any], similarity: float,
-                          t0: float) -> WorkflowExecutionResult:
+                          t0: float, dry_run: bool = False) -> WorkflowExecutionResult:
         """根据模式分类分发执行
 
         - agent + 已配置 AgentExecutor → 转 AgentExecutor (不持 workflow 锁)
@@ -416,7 +420,7 @@ class WorkflowExecutor:
         # 区分 Agent vs DAG: 分支数 > 3 → Agent, 否则 DAG (含条件节点)
         logger.info("[Executor] 模式分发 wf=%s mode=%s branches=%d/%d steps=%d",
                     wf.id, mode, n_branches, AGENT_BRANCH_THRESHOLD, n_steps)
-        if mode == "agent":
+        if mode == "agent" and not dry_run:
             if self._agent_executor is not None:
                 logger.info("[Executor] %s → AgentExecutor "
                             "(分支数 %d > %d 阈值, 不持 workflow 锁, LLM 耗时长)",
@@ -433,14 +437,16 @@ class WorkflowExecutor:
             logger.info("[Executor] %s → DAG 执行 "
                         "(mode=%s, 分支数 %d ≤ %d, 持 _exec_locks 防连点)",
                         wf.id, mode, n_branches, AGENT_BRANCH_THRESHOLD)
-        return self._execute_workflow(wf, task_text, params, similarity)
+        return self._execute_workflow(wf, task_text, params, similarity, dry_run=dry_run)
 
     # ─── 内部 ───
 
     def _execute_workflow(self, wf: LearnedWorkflow, task_text: str,
                           params: Dict[str, Any],
-                          similarity: float) -> WorkflowExecutionResult:
+                          similarity: float, dry_run: bool = False) -> WorkflowExecutionResult:
         t0 = time.time()
+        run_id = uuid.uuid4().hex[:12]
+        step_log: List[Dict[str, Any]] = []
         lock = self._get_lock(wf.id)
         with lock:
             # [TLM-L1] DAG 模式入口日志 — 锁内, 与既有 step 日志同惯例 (轻量 I/O)
@@ -463,7 +469,7 @@ class WorkflowExecutor:
                 # tool_executor；纯 need_llm 步骤的 hybrid 工作流可无工具执行器。
                 has_tool_steps = any(
                     not getattr(s, "need_llm", False) for s in wf.steps)
-                if has_tool_steps and not self._tool_executor:
+                if has_tool_steps and not self._tool_executor and not dry_run:
                     raise WorkflowExecutionError(
                         "未配置工具执行器，无法执行工作流",
                         code=ErrorCode.EXECUTE_FAILED,
@@ -477,54 +483,118 @@ class WorkflowExecutor:
                         # [TLM-L1] 黑板记录跳过, 供后续步骤决策
                         blackboard.record_failure(
                             step.step_id, "condition_not_met")
+                        step_log.append({
+                            "step_id": step.step_id,
+                            "tool": step.tool_name or "",
+                            "side_effect": step_side_effect(step),
+                            "status": "skipped",
+                            "attempts": 0,
+                            "duration_ms": 0.0,
+                            "reason": "condition_not_met",
+                        })
                         continue
 
                     # 解析参数 (传 blackboard 启用 $bb.<step>.<key> 类型化引用)
                     resolved_params = _resolve_template(
                         step.params_template, ctx, blackboard)
+                    need_llm = bool(getattr(step, "need_llm", False))
+                    side_effect = (step_side_effect(step)
+                                   if not need_llm else "llm")
 
-                    # 执行
-                    step_t0 = time.time()
-                    if getattr(step, "need_llm", False):
-                        # 【工作流技能 vs 工作流】步骤级 LLM 混合：
-                        # need_llm=True → 本步由 llm_step_runner 决策/生成，
-                        # 其余步骤仍走本地工具（免 LLM）。
-                        if self._llm_step_runner is None:
-                            raise WorkflowExecutionError(
-                                f"步骤 {step.step_id} 需要 LLM (need_llm=True) "
-                                "但未配置 llm_step_runner",
-                                code=ErrorCode.EXECUTE_FAILED,
-                            )
-                        prompt = _resolve_template(
-                            step.prompt_template or step.description
-                            or f"执行步骤: {step.step_id}", ctx, blackboard)
-                        output = self._llm_step_runner(prompt, ctx)
-                        # 归一化：runner 返回 str；空结果视为失败由调用方兜底
-                        if output is None:
-                            raise WorkflowExecutionError(
-                                f"步骤 {step.step_id} LLM 返回空结果",
-                                code=ErrorCode.EXECUTE_FAILED,
-                            )
-                    else:
-                        # 【真用前置 D3，2026-09-13】工作流回放的工具调用原先**不进**
-                        # ToolTraceRecorder（记录器只装在 ToolCallingService._execute_safe，
-                        # 而这里走的是注入的 tool_executor = agent.tools.call）⇒
-                        # 工具真实执行了却一条工具级轨迹都不落。改为经 traced_tool_call
-                        # 包一层，使"工具级轨迹"不再取决于调用方是谁。
-                        #
-                        # 顺带把"未注入执行器"从 TypeError('NoneType' object is not
-                        # callable) 显式化为 WorkflowExecutionError ——
-                        # 与本文件"边界显性化：执行失败均抛 WorkflowExecutionError"的设计一致。
-                        _tool_exec = self._tool_executor
-                        if _tool_exec is None:
-                            raise WorkflowExecutionError(
-                                f"步骤 {step.step_id} 需要工具执行器但未注入 "
-                                "(set_tool_executor 未被调用)",
-                                code=ErrorCode.EXECUTE_FAILED,
-                            )
-                        output = traced_tool_call(
-                            step.tool_name, resolved_params,
-                            partial(_tool_exec, step.tool_name, resolved_params))
+                    # ── Phase 1 dry-run：只读步骤可真实预检；写/执行/LLM 只出预览 ──
+                    # 不调用工具/不调 LLM/不写统计；输出为占位 dict，供后续参数解析。
+                    if dry_run and (need_llm or side_effect != "read"
+                                    or self._tool_executor is None):
+                        output = {
+                            "_dry_run": True,
+                            "step_id": step.step_id,
+                            "tool": step.tool_name or ("llm" if need_llm else ""),
+                            "side_effect": side_effect,
+                            "params": resolved_params,
+                        }
+                        step_log.append({
+                            "step_id": step.step_id,
+                            "tool": output["tool"],
+                            "side_effect": side_effect,
+                            "status": "would_execute",
+                            "attempts": 0,
+                            "duration_ms": 0.0,
+                            "expect": step.expect or None,
+                            "params": resolved_params,
+                        })
+                        ctx["step"][step.step_id] = {"output": output}
+                        ctx["prev_output"] = output
+                        out_key = step.output_key or "output"
+                        # dry-run 占位输出可能不满足 output_schema；此处跳过 schema 校验
+                        blackboard.set(step.step_id, out_key, output, None)
+                        continue
+
+                    retry_times, retry_backoff_ms = retry_plan(step.retry)
+                    attempts = 1 + retry_times
+                    attempt = 0
+                    for attempt in range(1, attempts + 1):
+                        step_t0 = time.time()
+                        try:
+                            if need_llm:
+                                # 【工作流技能 vs 工作流】步骤级 LLM 混合：
+                                # need_llm=True → 本步由 llm_step_runner 决策/生成，
+                                # 其余步骤仍走本地工具（免 LLM）。
+                                if self._llm_step_runner is None:
+                                    raise WorkflowExecutionError(
+                                        f"步骤 {step.step_id} 需要 LLM (need_llm=True) "
+                                        "但未配置 llm_step_runner",
+                                        code=ErrorCode.EXECUTE_FAILED,
+                                    )
+                                prompt = _resolve_template(
+                                    step.prompt_template or step.description
+                                    or f"执行步骤: {step.step_id}", ctx, blackboard)
+                                output = self._llm_step_runner(prompt, ctx)
+                                # 归一化：runner 返回 str；空结果视为失败由调用方兜底
+                                if output is None:
+                                    raise WorkflowExecutionError(
+                                        f"步骤 {step.step_id} LLM 返回空结果",
+                                        code=ErrorCode.EXECUTE_FAILED,
+                                    )
+                            else:
+                                # 【真用前置 D3，2026-09-13】工作流回放的工具调用经
+                                # traced_tool_call 包一层，使工具级轨迹不取决于调用方。
+                                _tool_exec = self._tool_executor
+                                if _tool_exec is None:
+                                    raise WorkflowExecutionError(
+                                        f"步骤 {step.step_id} 需要工具执行器但未注入 "
+                                        "(set_tool_executor 未被调用)",
+                                        code=ErrorCode.EXECUTE_FAILED,
+                                    )
+                                output = traced_tool_call(
+                                    step.tool_name, resolved_params,
+                                    partial(_tool_exec, step.tool_name, resolved_params))
+                            # ── Phase 1 expect 断言（声明式后置条件；失败参与重试）──
+                            if step.expect:
+                                ok, detail = evaluate_expect(step.expect, output)
+                                if not ok:
+                                    raise WorkflowExecutionError(
+                                        f"步骤 {step.step_id} expect 不满足: {detail}",
+                                        code=ErrorCode.EXECUTE_FAILED,
+                                    )
+                            break
+                        except Exception as exc:  # noqa: BLE001
+                            if attempt < attempts:
+                                if retry_backoff_ms:
+                                    time.sleep(min(60.0, retry_backoff_ms / 1000.0 * attempt))
+                                logger.warning(
+                                    "[Executor] 步骤 %s 第 %d/%d 次失败，重试: %s",
+                                    step.step_id, attempt, attempts, exc)
+                                continue
+                            step_log.append({
+                                "step_id": step.step_id,
+                                "tool": step.tool_name or ("llm" if need_llm else ""),
+                                "side_effect": side_effect,
+                                "status": "failed",
+                                "attempts": attempt,
+                                "duration_ms": round((time.time() - step_t0) * 1000, 2),
+                                "error": str(getattr(exc, "message", exc))[:300],
+                            })
+                            raise
                     step_elapsed = (time.time() - step_t0) * 1000
                     steps_executed += 1
 
@@ -533,17 +603,23 @@ class WorkflowExecutor:
                     ctx["prev_output"] = output
 
                     # [TLM-L1] 黑板写入 — 带 output_schema 校验 (None 则不校验)
-                    # schema 失败抛 WorkflowSchemaError, 由下方 except 捕获
-                    # 注: 用 set（纯内存操作）而非 write 别名，避免锁纪律静态扫描
-                    # (lock_discipline_scan) 将锁内 .write( 误判为阻塞 I/O
                     out_key = step.output_key or "output"
                     blackboard.set(
                         step.step_id, out_key, output, step.output_schema)
 
+                    step_log.append({
+                        "step_id": step.step_id,
+                        "tool": step.tool_name or ("llm" if need_llm else ""),
+                        "side_effect": side_effect,
+                        "status": "passed",
+                        "attempts": attempt,
+                        "duration_ms": round(step_elapsed, 2),
+                        "expect_ok": True if step.expect else None,
+                        "output_preview": str(output)[:120],
+                    })
                     logger.info("[Executor] %s.%s → %s (%.2fms)",
                                 wf.id, step.step_id,
                                 str(output)[:80], step_elapsed)
-
                 # 全部成功
                 success = True
                 final_output = ctx["prev_output"]
@@ -566,10 +642,11 @@ class WorkflowExecutor:
                 error = f"步骤执行异常: {e}"
                 blackboard.record_failure("workflow", "unexpected_error", str(e))
 
-            # 更新工作流统计
-            wf.record_execution(success)
-            self._repo.upsert(wf)
-            self._matcher.register(wf)  # 更新索引中的 confidence
+            # 更新工作流统计（dry-run 不改变统计/索引：预览不是执行）
+            if not dry_run:
+                wf.record_execution(success)
+                self._repo.upsert(wf)
+                self._matcher.register(wf)  # 更新索引中的 confidence
 
             elapsed = (time.time() - t0) * 1000
             result = WorkflowExecutionResult(
@@ -588,6 +665,9 @@ class WorkflowExecutor:
                     getattr(s, "need_llm", False) for s in wf.steps),
                 execution_time_ms=round(elapsed, 2),
                 error=error,
+                run_id=run_id,
+                dry_run=dry_run,
+                step_log=step_log,
             )
 
             emit_metric(
@@ -625,6 +705,15 @@ class WorkflowExecutor:
             })
         except Exception:  # noqa: BLE001  trace 失败不影响主流程
             logger.debug("[Executor] 黑板快照 trace 失败, 已忽略", exc_info=True)
+
+        if not dry_run:
+            try:
+                track_event("wf_steps", {
+                    "workflow_id": wf.id, "run_id": run_id,
+                    "success": result.success, "step_log": step_log,
+                })
+            except Exception:  # noqa: BLE001
+                logger.debug("[Executor] step_log trace 失败, 已忽略", exc_info=True)
 
         # [TLM-L1] 黑板操作审计打印 — 锁外, 排查步骤间数据传递问题
         # operations 在锁内收集(纯内存), 此处锁外批量打印(I/O), 合规

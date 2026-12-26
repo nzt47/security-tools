@@ -272,7 +272,8 @@ class WorkflowLearningService:
 
     def try_execute(self, task_text: str, *,
                     params: Optional[Dict[str, Any]] = None,
-                    min_score: Optional[float] = None) -> WorkflowExecutionResult:
+                    min_score: Optional[float] = None,
+                    dry_run: bool = False) -> WorkflowExecutionResult:
         """新任务到达时先尝试本地工作流
 
         min_score: 覆盖本次执行的匹配阈值（如 orchestrator 拦截层按层配置），
@@ -284,11 +285,14 @@ class WorkflowLearningService:
         交给 LLM**（返回 matched=False 即降级信号）。逃生开关
         `WORKFLOW_LEARNING_GATE_ON_EVIDENCE`（置 0 ⇒ 回到改前的乘性门槛）。
         """
-        return self.executor.try_execute(task_text, params=params, min_score=min_score)
+        return self.executor.try_execute(task_text, params=params, min_score=min_score,
+                                          dry_run=dry_run)
 
     def execute_by_id(self, wf_id: str, task_text: str, *,
-                      params: Optional[Dict[str, Any]] = None) -> WorkflowExecutionResult:
-        return self.executor.execute_by_id(wf_id, task_text, params=params)
+                      params: Optional[Dict[str, Any]] = None,
+                      dry_run: bool = False) -> WorkflowExecutionResult:
+        return self.executor.execute_by_id(wf_id, task_text, params=params,
+                                           dry_run=dry_run)
 
     # ─── 查询 ───
 

@@ -1,0 +1,153 @@
+# -*- coding: utf-8 -*-
+"""Phase 1 IR v0 契约：expect / retry / side_effect + dry-run + 结构化 step log。"""
+from __future__ import annotations
+
+import pytest
+
+from agent.workflow_learning.contract import evaluate_expect, retry_plan
+from agent.workflow_learning.executor import WorkflowExecutor
+from agent.workflow_learning.matcher import WorkflowMatcher
+from agent.workflow_learning.models import LearnedWorkflow, WorkflowStep
+from agent.workflow_learning.repository import WorkflowRepository
+
+
+def _repo(tmp_path):
+    return WorkflowRepository(path=str(tmp_path / "wf.json"))
+
+
+def _wf(steps, **kw):
+    base = dict(id="c-1", name="契约测试", task_signature="契约|测试",
+                workflow_type="toolchain", steps=steps)
+    base.update(kw)
+    return LearnedWorkflow(**base)
+
+
+class TestEvaluateExpect:
+    def test_空_expect_恒过(self):
+        assert evaluate_expect(None, "x") == (True, "")
+        assert evaluate_expect({}, None) == (True, "")
+
+    def test_contains_列表与_non_empty(self):
+        assert evaluate_expect({"contains": ["a", "b"]}, "xxa b")[0] is True
+        assert evaluate_expect({"contains": "z"}, "abc")[0] is False
+        assert evaluate_expect({"non_empty": True}, "  ")[0] is False
+        assert evaluate_expect({"non_empty": True}, {"k": 1})[0] is True
+
+    def test_json_has_keys(self):
+        assert evaluate_expect({"json_has_keys": ["items"]}, '{"items": 1}')[0] is True
+        assert evaluate_expect({"json_has_keys": ["items"]}, "{}")[0] is False
+        assert evaluate_expect({"json_has_keys": ["items"]}, "not-json")[0] is False
+        assert evaluate_expect({"json_has_keys": ["items"]}, {"items": []})[0] is True
+
+    def test_regex_and_chars(self):
+        assert evaluate_expect({"regex": "P5"}, "x P5 y")[0] is True
+        assert evaluate_expect({"max_chars": 3}, "abcd")[0] is False
+        assert evaluate_expect({"min_chars": 3}, "ab")[0] is False
+
+    def test_未知键_fail_closed(self):
+        ok, detail = evaluate_expect({"nope": 1}, "x")
+        assert ok is False and "未知" in detail
+
+
+class TestContractValidation:
+    def test_非法_side_effect_被拒(self):
+        with pytest.raises(ValueError):
+            WorkflowStep(step_id="s1", tool_name="read_file", side_effect="delete")
+
+    def test_非法_expect_被拒(self):
+        with pytest.raises(ValueError):
+            WorkflowStep(step_id="s1", tool_name="read_file", expect={"bogus": 1})
+        with pytest.raises(ValueError):
+            WorkflowStep(step_id="s1", tool_name="read_file", expect={"min_chars": -1})
+
+    def test_retry_越界被拒(self):
+        with pytest.raises(ValueError):
+            WorkflowStep(step_id="s1", tool_name="read_file", retry={"times": 9})
+        with pytest.raises(ValueError):
+            WorkflowStep(step_id="s1", tool_name="read_file", retry={"backoff_ms": -1})
+        assert retry_plan(None) == (0, 0)
+        assert retry_plan({"times": 2, "backoff_ms": 50}) == (2, 50)
+
+
+class TestExecutorDryRunAndExpect:
+    def test_dry_run_写步骤不执行且不记统计(self, tmp_path):
+        repo = _repo(tmp_path)
+        calls = []
+        wf = _wf([WorkflowStep(step_id="w", tool_name="write_file",
+                               params_template={"path": "a.txt", "content": "x"},
+                               side_effect="write", expect={"non_empty": True})])
+        repo.upsert(wf)
+        ex = WorkflowExecutor(repo, WorkflowMatcher(),
+                              tool_executor=lambda n, p: calls.append(n) or "ok")
+        res = ex.execute_by_id(wf.id, "契约测试", dry_run=True)
+        assert calls == []
+        assert res.dry_run is True and res.run_id
+        assert res.step_log[0]["status"] == "would_execute"
+        assert repo.get(wf.id).success_count == 0
+        assert res.step_log[0]["side_effect"] == "write"
+
+    def test_dry_run_只读步骤真实预检并验_expect(self, tmp_path):
+        repo = _repo(tmp_path)
+        calls = []
+        wf = _wf([WorkflowStep(step_id="r", tool_name="read_file",
+                               params_template={"path": "x"},
+                               side_effect="read", expect={"contains": "hello"})])
+        repo.upsert(wf)
+        ex = WorkflowExecutor(repo, WorkflowMatcher(),
+                              tool_executor=lambda n, p: calls.append(n) or "hello world")
+        res = ex.execute_by_id(wf.id, "契约测试", dry_run=True)
+        assert calls == ["read_file"]
+        assert res.success is True
+        assert res.step_log[0]["status"] == "passed"
+        assert res.step_log[0]["expect_ok"] is True
+        assert repo.get(wf.id).success_count == 0
+
+    def test_expect_失败后重试成功(self, tmp_path):
+        repo = _repo(tmp_path)
+        n = {"i": 0}
+
+        def _tool(name, params):
+            n["i"] += 1
+            return "bad" if n["i"] < 2 else "good"
+
+        wf = _wf([WorkflowStep(step_id="r", tool_name="read_file",
+                               params_template={"path": "x"},
+                               side_effect="read", expect={"contains": "good"},
+                               retry={"times": 1, "backoff_ms": 0})])
+        repo.upsert(wf)
+        ex = WorkflowExecutor(repo, WorkflowMatcher(), tool_executor=_tool)
+        res = ex.execute_by_id(wf.id, "契约测试")
+        assert res.success is True
+        assert n["i"] == 2
+        assert res.step_log[0]["status"] == "passed"
+        assert res.step_log[0]["attempts"] == 2
+
+    def test_expect_重试耗尽则失败(self, tmp_path):
+        repo = _repo(tmp_path)
+        calls = []
+        wf = _wf([WorkflowStep(step_id="r", tool_name="read_file",
+                               params_template={"path": "x"},
+                               side_effect="read", expect={"contains": "good"})])
+        repo.upsert(wf)
+        ex = WorkflowExecutor(repo, WorkflowMatcher(),
+                              tool_executor=lambda n, p: calls.append(n) or "bad")
+        res = ex.execute_by_id(wf.id, "契约测试")
+        assert res.success is False
+        assert calls == ["read_file"]
+        assert "expect" in (res.error or "")
+        assert res.step_log[-1]["status"] == "failed"
+        assert res.run_id
+
+    def test_不执行时仍返回_step_log(self, tmp_path):
+        repo = _repo(tmp_path)
+        wf = _wf([WorkflowStep(step_id="s1", tool_name="read_file",
+                               params_template={"path": "x"}, side_effect="read"),
+                  WorkflowStep(step_id="s2", tool_name="read_file",
+                               params_template={"path": "x"}, side_effect="read")])
+        repo.upsert(wf)
+        ex = WorkflowExecutor(repo, WorkflowMatcher(),
+                              tool_executor=lambda n, p: "ok")
+        res = ex.execute_by_id(wf.id, "契约测试")
+        assert res.success is True and len(res.step_log) == 2
+        assert all(x["status"] == "passed" for x in res.step_log)
+        assert res.step_log[0]["attempts"] == 1

@@ -7,6 +7,8 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator, ConfigDict
 
+from .contract import SIDE_EFFECTS, validate_expect, validate_retry
+
 
 class WorkflowStatus(str, enum.Enum):
     DRAFT = "draft"
@@ -48,8 +50,37 @@ class WorkflowStep(BaseModel):
         "", description="need_llm=True 时，本步要 LLM 执行的指令模板"
         "（支持 $input/$prev_output/$step.<n>.output 引用）")
     timeout_ms: int = Field(30000, ge=100, le=600000)
+    # ── Phase 1 IR v0 契约字段（可选；缺省时行为与旧版完全一致）──
+    expect: Optional[Dict[str, Any]] = Field(
+        None, description="后置断言（声明式）：non_empty/contains/not_contains/equals/regex/json_has_keys/min_chars/max_chars")
+    retry: Optional[Dict[str, Any]] = Field(
+        None, description="失败重试：{times: 0..5, backoff_ms: 0..60000}（expect 失败也参与重试）")
+    side_effect: Optional[str] = Field(
+        None, description="副作用分级：read/write/execute/extend；dry-run 仅对 read 做真实预检，未声明按 write 保守处理")
 
     model_config = ConfigDict(use_enum_values=True)
+
+    @field_validator("expect")
+    @classmethod
+    def _validate_expect_field(cls, v):
+        validate_expect(v)
+        return v
+
+    @field_validator("retry")
+    @classmethod
+    def _validate_retry_field(cls, v):
+        validate_retry(v)
+        return v
+
+    @field_validator("side_effect")
+    @classmethod
+    def _validate_side_effect_field(cls, v):
+        if v is None:
+            return v
+        text = str(v).strip().lower()
+        if text not in SIDE_EFFECTS:
+            raise ValueError(f"side_effect 必须是 {SIDE_EFFECTS} 之一")
+        return text
 
 
 class LearnedWorkflow(BaseModel):
@@ -194,3 +225,7 @@ class WorkflowExecutionResult(BaseModel):
     skipped_llm: bool = False  # 是否跳过了 LLM 调用
     execution_time_ms: float = 0.0
     error: Optional[str] = None
+    # ── Phase 1：结构化 step log / dry-run（additive，默认空）──
+    run_id: str = ""
+    dry_run: bool = False
+    step_log: List[Dict[str, Any]] = Field(default_factory=list)
