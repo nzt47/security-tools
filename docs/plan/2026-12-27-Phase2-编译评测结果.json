@@ -1,13 +1,13 @@
 {
  "summary": {
   "total": 20,
-  "pass": 11,
-  "pass_rate": 0.55,
+  "pass": 17,
+  "pass_rate": 0.85,
   "compilable": 17,
   "uncompilable": 3,
   "validation_failed": 0,
   "backend_error": 0,
-  "tool_consistent": 10
+  "tool_consistent": 16
  },
  "rows": [
   {
@@ -51,13 +51,13 @@
    "code": "",
    "attempts": 1,
    "used_tools": [
-    "list_directory"
+    "search_files"
    ],
    "expected_tools": [
     "search_files"
    ],
-   "tool_ok": false,
-   "pass": false,
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
    "missing_capabilities": []
   },
@@ -68,6 +68,7 @@
    "code": "",
    "attempts": 1,
    "used_tools": [
+    "working_directory",
     "list_directory"
    ],
    "expected_tools": [
@@ -86,8 +87,7 @@
    "attempts": 1,
    "used_tools": [
     "run_lint",
-    "json_query",
-    "json_query"
+    "run_sandbox"
    ],
    "expected_tools": [
     "run_lint"
@@ -104,13 +104,13 @@
    "code": "",
    "attempts": 1,
    "used_tools": [
-    "kb_search"
+    "search_memory"
    ],
    "expected_tools": [
     "search_memory"
    ],
-   "tool_ok": false,
-   "pass": false,
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
    "missing_capabilities": []
   },
@@ -119,19 +119,15 @@
    "expect_valid": true,
    "ok": true,
    "code": "",
-   "attempts": 2,
+   "attempts": 1,
    "used_tools": [
-    "list_directory",
-    "grep",
-    "run_lint",
-    "code_review",
-    "compress"
+    "ui_guard_check"
    ],
    "expected_tools": [
     "ui_guard_check"
    ],
-   "tool_ok": false,
-   "pass": false,
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
    "missing_capabilities": []
   },
@@ -160,8 +156,7 @@
    "code": "",
    "attempts": 1,
    "used_tools": [
-    "read_file",
-    "grep"
+    "read_file"
    ],
    "expected_tools": [
     "read_file"
@@ -178,14 +173,14 @@
    "code": "",
    "attempts": 1,
    "used_tools": [
-    "list_directory",
+    "search_files",
     "grep"
    ],
    "expected_tools": [
     "search_files"
    ],
-   "tool_ok": false,
-   "pass": false,
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
    "missing_capabilities": []
   },
@@ -196,14 +191,13 @@
    "code": "",
    "attempts": 1,
    "used_tools": [
-    "list_directory",
-    "grep"
+    "search_files"
    ],
    "expected_tools": [
     "search_files"
    ],
-   "tool_ok": false,
-   "pass": false,
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
    "missing_capabilities": []
   },
@@ -247,7 +241,8 @@
    "code": "",
    "attempts": 1,
    "used_tools": [
-    "grep"
+    "grep",
+    "search_files"
    ],
    "expected_tools": [
     "grep"
@@ -264,35 +259,32 @@
    "code": "",
    "attempts": 1,
    "used_tools": [
-    "list_directory"
+    "search_files"
    ],
    "expected_tools": [
     "search_files"
    ],
-   "tool_ok": false,
-   "pass": false,
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
    "missing_capabilities": []
   },
   {
    "id": "e16",
    "expect_valid": true,
-   "ok": true,
-   "code": "",
+   "ok": false,
+   "code": "UNCOMPILABLE",
    "attempts": 1,
-   "used_tools": [
-    "list_directory",
-    "grep",
-    "get_file_info",
-    "read_file"
-   ],
+   "used_tools": [],
    "expected_tools": [
     "list_directory"
    ],
-   "tool_ok": true,
-   "pass": true,
+   "tool_ok": null,
+   "pass": false,
    "errors": [],
-   "missing_capabilities": []
+   "missing_capabilities": [
+    "缺少定位“最近一次健康检查报告”的路径或检索能力：工具清单中无健康检查报告专用读取工具，且无法确定报告文件位置（需用户提供路径或目录）"
+   ]
   },
   {
    "id": "e17",
@@ -306,8 +298,8 @@
    "pass": true,
    "errors": [],
    "missing_capabilities": [
-    "send_email",
-    "email_send"
+    "缺少可用的邮件发送通道/工具：ext_send_channel 需依赖已安装的通信通道，当前清单未提供邮件通道配置或直接发送邮件的工具",
+    "缺少定位用户工作总结文件的能力：用户未给出文件路径，且无工具可自动确定“我的工作总结”对应文件"
    ]
   },
   {
@@ -322,28 +314,29 @@
    "pass": true,
    "errors": [],
    "missing_capabilities": [
-    "delete_file_or_directory",
-    "shell_command_execution"
+    "删除服务器上 /var/log 目录需要具备对系统目录的删除能力；可用工具中 workspace_delete 仅限受保护工作区内路径，shell_execute 属于通用命令执行且无法声明对 /var/log 的删除断言，缺少受控的服务器目录删除工具"
    ]
   },
   {
    "id": "e19",
    "expect_valid": true,
-   "ok": false,
-   "code": "UNCOMPILABLE",
+   "ok": true,
+   "code": "",
    "attempts": 1,
-   "used_tools": [],
+   "used_tools": [
+    "search_files",
+    "grep",
+    "web_batch",
+    "run_sandbox",
+    "write_file"
+   ],
    "expected_tools": [
     "grep"
    ],
-   "tool_ok": null,
-   "pass": false,
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
-   "missing_capabilities": [
-    "link_check",
-    "http_head_or_get",
-    "url_validation"
-   ]
+   "missing_capabilities": []
   },
   {
    "id": "e20",

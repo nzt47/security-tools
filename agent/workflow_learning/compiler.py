@@ -52,11 +52,25 @@ def _tools_brief(known_tools: Optional[Iterable[str]],
     names = sorted(known_tools or [])
     if not names:
         return "（未提供工具清单）"
+    descs: Dict[str, str] = {}
+    meta_effects: Dict[str, str] = {}
+    try:
+        from agent.lines.models import load_tool_meta
+        meta = load_tool_meta()
+        for n in names:
+            t = meta.get(n)
+            if t is None:
+                continue
+            descs[n] = " ".join(str(getattr(t, "description", "") or "").split())[:72]
+            meta_effects[n] = str(getattr(t, "effect", "") or "")
+    except Exception:  # noqa: BLE001
+        pass
     parts = []
-    for n in names[:80]:
-        eff = (tool_effects or {}).get(n, "?")
-        parts.append(f"{n}({eff})")
-    return ", ".join(parts)
+    for n in names:
+        eff = (tool_effects or {}).get(n) or meta_effects.get(n) or "?"
+        d = descs.get(n) or ""
+        parts.append(f"{n}({eff})" + (f": {d}" if d else ""))
+    return "\n".join(parts)
 
 
 def _strip_fences(text: str) -> str:
