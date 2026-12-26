@@ -35,6 +35,7 @@ def test_压缩成功产出可观测事件与指标(tmp_path, monkeypatch):
     mgr.add_message('assistant', '好的')
     mgr._summarizer._llm.summarize = MagicMock(return_value='有效摘要')
     assert mgr._execute_compression() is True
+
     assert captured, '成功压缩必须记录事件'
     ev = captured[-1]
     assert ev['ok'] is True and ev['reason'] == 'ok'
@@ -179,3 +180,58 @@ def test_摘要长度上限比例可置0关闭(tmp_path, monkeypatch):
     mgr.add_message('user', '请帮我检查这个文件' * 20)
     mgr._summarizer._llm.summarize = MagicMock(return_value='很长' * 3000)
     assert mgr._execute_compression() is True
+
+
+
+def test_L3换会话不被水位早退或旧阈值抢先(tmp_path, monkeypatch):
+    """QuickNote #145 / 2026-12-26：policy=on 时 L3 要先于 floor 早退与旧 0.8× 阈值判定。"""
+    mgr = _mgr(tmp_path)
+    monkeypatch.setattr(mgr, '_token_limit', 65536)
+    sid = 'sess-l3-priority'
+    token_meter.reset(sid)
+    try:
+        token_meter.record(sid, prompt_tokens=49152, window_tokens=65536, source='probe')
+        # 水位落在 43,909：再长 10% 才到 48,300，旧实现会在这一步早退、连 L3 都不判。
+        mgr._set_floor(sid, 43909)
+        monkeypatch.setenv(wp.POLICY_ENV, 'on')
+        monkeypatch.setenv('CP_CONTEXT_ROLLOVER', 'on')
+        msgs = [{'role': 'user', 'content': 'x' * 10}]
+        assert mgr._should_compress_now(msgs, sid) is False
+        detail = mgr.last_compression_trigger()
+        assert detail.get('source') == 'window_policy'
+        assert detail.get('action') == 'l3_rollover'
+        assert int(detail.get('l3') or 0) == 49152
+        assert detail.get('session_id') == sid
+    finally:
+        token_meter.reset(sid)
+
+
+def test_后台压缩失败不清pending但退避_连续三次熔断(tmp_path):
+    """QuickNote #145 / 2026-12-26：失败不再立刻紧循环重试，连续 3 次失败熔断本次 pending。"""
+    import asyncio
+    from memory.memory_manager import AsyncCompressor
+    mgr = _mgr(tmp_path)
+    comp = AsyncCompressor(mgr, interval=60)
+    comp._is_skill_enabled_static = lambda _sid: True
+    calls = []
+    mgr._execute_compression = lambda: calls.append(1) or False
+    comp.request()
+    assert comp.has_pending() is True
+    for _ in range(2):
+        assert asyncio.run(comp._do_compress()) is False
+        assert comp.has_pending() is True
+    assert asyncio.run(comp._do_compress()) is False
+    assert comp.has_pending() is False
+    assert len(calls) == 3
+
+
+def test_后台压缩技能停用时清pending不空转(tmp_path):
+    import asyncio
+    from memory.memory_manager import AsyncCompressor
+    mgr = _mgr(tmp_path)
+    comp = AsyncCompressor(mgr, interval=60)
+    comp._is_skill_enabled_static = lambda _sid: False
+    comp.request()
+    assert asyncio.run(comp._do_compress()) is True
+    assert comp.has_pending() is False
+

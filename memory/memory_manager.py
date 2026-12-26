@@ -86,6 +86,9 @@ class AsyncCompressor:
         self._memory_manager = memory_manager
         self._interval = interval
         self._pending = False
+        # 【QuickNote #145 / 2026-12-26】后台压缩失败计数：失败时退避，连续 3 次失败熔断本次 pending
+        # （此前 _pending 只在成功时清，empty_summary/merge_empty/summary_too_long/error 后会紧循环重试）
+        self._fail_streak = 0
         self._running = False
         self._task = None
         self._lock = threading.Lock()
@@ -190,7 +193,11 @@ class AsyncCompressor:
 
                 if pending:
                     logger.debug(f"[后台压缩循环] 第 {iteration_count} 轮 - 有待处理请求，执行压缩")
-                    await self._do_compress()
+                    ok = await self._do_compress()
+                    if not ok:
+                        # 失败/跳过时至少等到下一个检查间隔再重试，避免 pending 仍为 True 时
+                        # 同一轮内立即反复重试（空摘要/合并空/超长/异常）。
+                        await asyncio.sleep(self._interval)
                 else:
                     logger.debug(f"[后台压缩循环] 第 {iteration_count} 轮 - 无待处理请求，等待 {self._interval}s")
                     await asyncio.sleep(self._interval)
@@ -240,10 +247,14 @@ class AsyncCompressor:
         return True
 
     async def _do_compress(self):
-        """异步执行压缩任务"""
+        """异步执行压缩任务；返回 True = 已处理/成功（清 pending），False = 失败（待退避重试）"""
         if not self._is_skill_enabled_static("memory_summary"):
             logger.debug("[Memory] memory_summary 技能已禁用，跳过压缩")
-            return
+            # 技能被禁用时不能继续每轮紧循环（否则事件循环被空转占满）；清 pending 等下一次触发。
+            with self._lock:
+                self._pending = False
+                self._fail_streak = 0
+            return True
         start_time = time.time()
         logger.warning("┌═══════════════════════════════════════════════")
         logger.warning("│ 🚀 [后台压缩] 开始执行压缩任务")
@@ -268,6 +279,7 @@ class AsyncCompressor:
         if success:
             with self._lock:
                 self._pending = False
+                self._fail_streak = 0
             logger.warning("┌═══════════════════════════════════════════════")
             logger.warning("│ ✅ [后台压缩] 压缩任务完成")
             logger.warning(f"│    ├─ 线程池执行耗时: {exec_elapsed:.2f}ms")
@@ -276,12 +288,20 @@ class AsyncCompressor:
             logger.warning(f"│    └─ {log_event_loop_status()}")
             logger.warning("└═══════════════════════════════════════════════")
         else:
+            with self._lock:
+                self._fail_streak += 1
+                streak = self._fail_streak
+                if streak >= 3:
+                    # 熔断：连续失败不再让 pending 保持 True，等下一次消息/维护检查重新触发。
+                    self._pending = False
             logger.warning("┌═══════════════════════════════════════════════")
             logger.warning("│ ⚠️  [后台压缩] 压缩任务失败或无消息")
             logger.warning(f"│    ├─ 线程池执行耗时: {exec_elapsed:.2f}ms")
             logger.warning(f"│    ├─ 总耗时: {total_elapsed:.2f}ms")
+            logger.warning(f"│    ├─ 连续失败次数: {streak}（{'已熔断本次 pending' if streak >= 3 else '下个间隔再试'}）")
             logger.warning(f"│    └─ {log_event_loop_status()}")
             logger.warning("└═══════════════════════════════════════════════")
+        return bool(success)
 
 
 def _resolve_llm_config(config: dict) -> dict:
@@ -947,6 +967,74 @@ class MemoryManager:
             session_id: 分会话水位用；空串 = 未分会话（旧口径）。
         """
         counted, tool_tokens = self._compress_accounting(messages)
+        # 【QuickNote #145 / 2026-12-26】先做 window_policy 多信号判定，再进入水位早退与旧阈值：
+        #   - L3（换会话）不能被 floor 的 1.10× 早退或旧 0.8× 阈值抢先绕过（否则可能一直压缩永不换会话）；
+        #   - policy=on 时 l1/l2 直接触发压缩；l3 且 CP_CONTEXT_ROLLOVER=on 时压缩器不动作，交收尾编排换会话；
+        #   - policy=off/shadow 保留旧触发顺序（shadow 仍只记录判定、不改行为）。
+        _policy_mode = "off"
+        _policy_detail = None
+        try:
+            from agent.context import window_policy as _wp
+            _policy_mode = _wp.policy_mode()
+            if _policy_mode != "off":
+                _policy = _wp.derive_policy(getattr(self, "_token_limit", 0), 16384)
+                _usage = int(counted or 0)
+                try:
+                    _snap = token_meter.usage(session_id, limit_tokens=self._token_limit)
+                    if _snap:
+                        _usage = max(_usage, int(_snap.get("prompt_tokens") or 0))
+                except Exception:  # noqa: BLE001
+                    pass
+                _decision = _wp.decide(_usage, _policy)
+                _policy_detail = {
+                    "source": "window_policy",
+                    "mode": _policy_mode,
+                    "session_id": str(session_id or ""),
+                    "action": _decision.get("action"),
+                    "reasons": _decision.get("reasons") or [],
+                    "usage_tokens": _usage,
+                    "window": _policy.get("window"),
+                    "l1": _policy.get("l1"),
+                    "l2": _policy.get("l2"),
+                    "l3": _policy.get("l3"),
+                    "hard": _policy.get("hard"),
+                }
+                self._last_trigger_detail = dict(_policy_detail)
+                if _policy_mode == "shadow" and shadow_source:
+                    # 【2026-12-14】shadow 一周收集判定分布：只追加观测日志，不改任何行为。
+                    # 仅在「会话新增消息后的检查」记录（维护线程的重复检查不放大权重）。
+                    try:
+                        from agent.context import policy_shadow as _pshadow
+                        _pshadow.record_decision(
+                            _decision, session_id=str(session_id or ""), mode=_policy_mode,
+                            usage_tokens=_usage, policy=_policy,
+                            counted_tokens=int(counted or 0), tool_tokens=int(tool_tokens or 0),
+                            source=shadow_source)
+                    except Exception:  # noqa: BLE001 观测失败绝不影响判定
+                        pass
+                if _policy_mode == "on":
+                    _action = str(_decision.get("action") or "")
+                    if _action in ("l1_light", "l2_heavy"):
+                        logger.info("[MemoryManager] 策略触发（%s）：usage=%d %s",
+                                    _action, _usage, _decision.get("reasons"))
+                        return True
+                    if _action == "l3_rollover":
+                        _rollover_on = False
+                        try:
+                            from agent.context import rollover as _rollover_mod
+                            _rollover_on = str(_rollover_mod.rollover_mode()) == "on"
+                        except Exception:  # noqa: BLE001
+                            _rollover_on = False
+                        if _rollover_on:
+                            # 交接编排（plugins/chat.py 收尾）会读取本 detail 执行换会话；压缩器不抢先压。
+                            logger.info("[MemoryManager] 策略判定换会话（l3_rollover）：usage=%d %s"
+                                        "（压缩器不动作，交收尾交接）",
+                                        _usage, _decision.get("reasons"))
+                            return False
+                        # 换会话开关关：不让 L3 的“不压缩”挡住旧兜底，继续走下面旧阈值。
+        except Exception:  # noqa: BLE001 策略失败回落旧行为
+            _policy_mode = "off"
+            _policy_detail = None
         # 地板：压过之后正文没再长到 floor * growth 就先不压（否则每来一条消息压一次）
         floor = self._floor_for(session_id)
         if floor and counted < int(floor * getattr(self, "_recompress_growth_ratio", 1.10)):
@@ -978,56 +1066,7 @@ class MemoryManager:
                         float(metered.get("percentage") or 0.0),
                         metered.get("watermark_tokens", 0))
             return True
-        # 【2026-12-14 会话上下文重构】多信号策略（默认 off = 旧行为逐字不变）。
-        # shadow：只把「按策略会怎么判」记进 _last_trigger_detail（供状态接口读数）；
-        # on：按 window_policy.decide 的 l1_light/l2_heavy 触发（l3_rollover 由交接编排负责，不在此触发压缩）。
-        _policy_detail_set = False
-        try:
-            from agent.context import window_policy as _wp
-            _mode = _wp.policy_mode()
-            if _mode != "off":
-                _policy = _wp.derive_policy(getattr(self, "_token_limit", 0), 16384)
-                _usage = int(counted or 0)
-                try:
-                    _snap = token_meter.usage(session_id, limit_tokens=self._token_limit)
-                    if _snap:
-                        _usage = max(_usage, int(_snap.get("prompt_tokens") or 0))
-                except Exception:  # noqa: BLE001
-                    pass
-                _decision = _wp.decide(_usage, _policy)
-                self._last_trigger_detail = {
-                    "source": "window_policy",
-                    "mode": _mode,
-                    "session_id": str(session_id or ""),
-                    "action": _decision.get("action"),
-                    "reasons": _decision.get("reasons") or [],
-                    "usage_tokens": _usage,
-                    "window": _policy.get("window"),
-                    "l1": _policy.get("l1"),
-                    "l2": _policy.get("l2"),
-                    "l3": _policy.get("l3"),
-                    "hard": _policy.get("hard"),
-                }
-                if _mode == "shadow" and shadow_source:
-                    # 【2026-12-14】shadow 一周收集判定分布：只追加观测日志，不改任何行为。
-                    # 仅在「会话新增消息后的检查」记录（维护线程的重复检查不放大权重）。
-                    try:
-                        from agent.context import policy_shadow as _pshadow
-                        _pshadow.record_decision(
-                            _decision, session_id=str(session_id or ""), mode=_mode,
-                            usage_tokens=_usage, policy=_policy,
-                            counted_tokens=int(counted or 0), tool_tokens=int(tool_tokens or 0),
-                            source=shadow_source)
-                    except Exception:  # noqa: BLE001 观测失败绝不影响判定
-                        pass
-                if _mode == "on" and _decision.get("action") in ("l1_light", "l2_heavy"):
-                    logger.info("[MemoryManager] 策略触发（%s）：usage=%d %s",
-                                _decision.get("action"), _usage, _decision.get("reasons"))
-                    return True
-                _policy_detail_set = True
-        except Exception:  # noqa: BLE001 策略失败回落旧行为
-            pass
-        if not _policy_detail_set:
+        if _policy_mode == "off" or _policy_detail is None:
             self._last_trigger_detail = {}
         return False
 
