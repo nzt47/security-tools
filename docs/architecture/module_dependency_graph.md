@@ -898,6 +898,7 @@ flowchart LR
     end
     subgraph workflow_learning [workflow_learning]
         agent_workflow_learning["agent.workflow_learning"]:::crosslayer
+        agent_workflow_learning_compiler["agent.workflow_learning.compiler"]
         agent_workflow_learning_executor["agent.workflow_learning.executor"]
         agent_workflow_learning_generator["agent.workflow_learning.generator"]:::crosslayer
         agent_workflow_learning_matcher["agent.workflow_learning.matcher"]:::crosslayer
@@ -3577,6 +3578,7 @@ flowchart LR
     agent_workflow_engine_observability -.-> agent_logging_utils
     agent_workflow_engine_observability -.-> agent_monitoring_business_metrics
     agent_workflow_engine_registry -.-> agent_logging_utils
+    agent_workflow_learning_compiler -.-> agent_lines_models
     agent_workflow_learning_executor -.-> agent_observability_tool_trace
     agent_workflow_learning_matcher -.-> agent_logging_utils
     agent_workflow_learning_observability -.-> agent_monitoring_business_metrics
@@ -3594,9 +3596,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 903
-- 模块节点数: 774
-- 依赖边数: 2678
-- 跨层调用数: 1706
+- 扫描文件数: 904
+- 模块节点数: 775
+- 依赖边数: 2679
+- 跨层调用数: 1707
 - 违规调用数: 0
 - 动态 import 数: 1

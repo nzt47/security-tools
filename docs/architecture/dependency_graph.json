@@ -438,7 +438,7 @@
       "name": "models",
       "layer": "lines",
       "file_path": "",
-      "in_degree": 22,
+      "in_degree": 23,
       "out_degree": 2
     },
     {
@@ -6166,6 +6166,14 @@
       "name": "registry",
       "layer": "workflow_engine",
       "file_path": "agent/workflow_engine/registry.py",
+      "in_degree": 0,
+      "out_degree": 1
+    },
+    {
+      "path": "agent.workflow_learning.compiler",
+      "name": "compiler",
+      "layer": "workflow_learning",
+      "file_path": "agent/workflow_learning/compiler.py",
       "in_degree": 0,
       "out_degree": 1
     },
@@ -30732,7 +30740,7 @@
       "source_layer": "settings",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 3983,
+      "line": 3987,
       "source_file": "agent/settings/registry.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -30745,7 +30753,7 @@
       "source_layer": "settings",
       "target_layer": "monitoring",
       "import_type": "from_import",
-      "line": 4103,
+      "line": 4107,
       "source_file": "agent/settings/registry.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -40893,6 +40901,19 @@
       "is_dynamic": false
     },
     {
+      "source": "agent.workflow_learning.compiler",
+      "target": "agent.lines.models",
+      "source_layer": "workflow_learning",
+      "target_layer": "lines",
+      "import_type": "from_import",
+      "line": 38,
+      "source_file": "agent/workflow_learning/compiler.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
       "source": "agent.workflow_learning.executor",
       "target": "agent.observability.tool_trace",
       "source_layer": "workflow_learning",
@@ -41011,10 +41032,10 @@
     }
   ],
   "stats": {
-    "total_files": 903,
-    "total_nodes": 774,
-    "total_edges": 2678,
-    "cross_layer_edges": 1706,
+    "total_files": 904,
+    "total_nodes": 775,
+    "total_edges": 2679,
+    "cross_layer_edges": 1707,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
@@ -41047,7 +41068,7 @@
       "dao": 1,
       "descriptors": 4,
       "digestion": 18,
-      "workflow_learning": 10,
+      "workflow_learning": 11,
       "process_distill": 9,
       "subagent": 52,
       "self_healing": 6,
