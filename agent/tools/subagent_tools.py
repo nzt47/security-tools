@@ -20,11 +20,12 @@
        ``agent/orchestrator/lifecycle_manager.py`` 的 ``_initialize_core_systems``）。
        **绝不 new 第二个实例**——分身登记表（``SubagentLifecycleManager._subagents``）
        是实例内状态，第二实例会让 create/destroy/gc/count 各看一半，导致状态分裂。
-    3. **默认授予只读工具子集，写入/Shell 一律不授**（见 ``_DEFAULT_SUBAGENT_TOOLS``）。
+    3. **默认授予调查边界工具子集**（见 ``_DEFAULT_SUBAGENT_TOOLS``）：只读工具 +
+       ``write_file``（仅隔离调查目录） + ``run_sandbox``（纯计算）；共享项目写入/Shell/git 不授。
        不传该参数会让裁剪集为空，而 ``DelegationExecutor`` 一旦发现子代理声称调用了
        裁剪集外的工具就判**整次委派失败**（``E_TOOL_NOT_AUTHORIZED``）⇒ 本工具退化为
-       "只能纯推理"。故默认给读取/检索类，写入与 Shell 不在默认内（子代理声称写文件或
-       执行命令仍会让本次委派失败——这是刻意的：委派默认不改动宿主）。
+       "只能纯推理"。默认只给只读与隔离调查代码例外（共享项目写/执行命令仍会让本次委派失败——
+       委派默认不改动共享宿主）。
        需要放宽/收紧用 ``CP_SUBAGENT_DEFAULT_TOOLS``（逗号分隔；空串=不授任何工具）。
 
 【变易】

@@ -1395,8 +1395,10 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "知识库审计的结构化审计台账路径（append-only JSONL；CI 面与 Agent 面共用）",
        owner="agent/knowledge/audit_entry.py"),
     _a("CP_SUBAGENT_DEFAULT_TOOLS",
-       CAT_SELF_HEALING, "read_file,search_files,list_directory,get_file_info,grep",
-       "委派默认授予子代理的工具子集（逗号分隔；空串 = 不授予任何工具，退化为纯推理委派）",
+       CAT_SELF_HEALING,
+       "read_file,search_files,list_directory,get_file_info,grep,write_file,run_sandbox",
+       "委派默认授予子代理的工具子集（逗号分隔；空串 = 不授予任何工具，退化为纯推理委派）；"
+       "写/执行类按 2026-12-26 调查边界再过滤（write_file 只能写隔离调查目录、run_sandbox 纯计算）",
        owner="agent/tools/subagent_tools.py"),
     # 【B 级理由】它是"一次调用起 N 个真实子代理"的**爆炸半径上限**：调高即按倍数放大
     #   成本与副作用（与 CP_REPAIR_MAX_ROUNDS / META_EDIT_MAX_* 同类，故取更严的 B）。
@@ -1405,10 +1407,12 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        owner="agent/tools/fan_out_tools.py", validator=Validator("int"),
        impact="影响面：并发子代理数量与成本放大倍数（单次调用的爆炸半径）"),
      # 【A 级理由】它只影响「要不要逐任务显式授权」，不改任何工具的能力边界；
-     # 默认关 = 闸门收紧；开 = 回到 2026-12-11 之前的行为（Owner 要的过渡开关）。
+     # 2026-12-26 调查边界先剔除了写/执行/治理类，当前主线工具已无可扣留项；
+     # 开关保留，供未来非调查的 needs_approval 工具使用（届时仍默认关）。
      _a("CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS", CAT_SELF_HEALING, "0",
        "fan_out 全局放行「需确认」工具（1/true/yes/on 开启；默认 0 = 每个任务必须显式 "
-       "allow_approval_tools=true 才授予 shell/写/git 等需确认工具）",
+       "allow_approval_tools=true 才授予）。注：2026-12-26 子代理调查边界会先剔除写/执行/"
+       "治理类工具，当前主线工具已无可扣留项；本开关保留给未来非调查的 needs_approval 工具",
        owner="agent/tools/fan_out_tools.py"),
     _c("APPROVAL_RECORDS_PATH", CAT_SELF_HEALING, None,
        "审批记录落盘路径（只读）", owner="agent/skills_mgmt/approval.py"),
