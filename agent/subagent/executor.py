@@ -62,6 +62,7 @@ from agent.subagent.channel import (
     ChannelInvocation,
     ChannelOutput,
     RawOutput,
+    SubprocessChannelExecutor,
     build_cli_argv,
     default_agent_cli,
     default_max_turns,
@@ -220,6 +221,10 @@ class ExecutionOutcome:
 DELEGATE_SYSTEM_PROMPT = (
     "你是云枢委派出去的子代理执行体。你会收到一份 task_file（八要素上下文包）。"
     "严格在「约束」与「禁止事项」内完成「目标」，并按要求产出「产物格式」。"
+    "你是只读调查子代理：不修改项目文件，不执行 shell，不做 git add/commit/push。"
+    "允许使用只读工具，以及为调查在隔离临时目录写独立辅助代码/用 run_sandbox 做纯计算试验；"
+    "不要改项目文件或其他路径。其它只读或隔离、且不与主线或其他子代理冲突的行为也可以；"
+    "若任务要求修改共享项目文件/执行 git 写操作，请说明这超出只读边界，只给调查结论与建议。"
     "最后一轮必须只输出**单个 JSON 对象**，键包含：status(\"done\")、summary、"
     "artifacts(数组)、self_eval(对象：verdict/score/summary/issues)、tool_calls(数组)。"
     "不要输出 markdown 围栏或任何解释性前后缀。"
@@ -612,6 +617,24 @@ class DelegationExecutor:
                 delegation_id=delegation_id, ok=False, tier="",
                 error_code=e.code, error=str(e), duration_ms=(time.time() - start) * 1000,
                 sub_reason="incomplete_contract", error_detail=e.to_dict())
+
+        # ── 子代理只读边界（Owner 2026-12-26）：外部 agent CLI 通道无法保证只读 ──
+        # 内部 LLM / 本地推理 / 注入桩通道不受此限；外部 CLI 会用它自己的工具写文件/执行 git，
+        # 与「子代理只读调查」边界冲突 ⇒ fail-closed（不启动外部进程）。
+        if self._agent_cli or isinstance(self._channel, SubprocessChannelExecutor):
+            from agent.subagent.readonly_policy import (
+                E_SUBAGENT_READONLY_CHANNEL, READONLY_CHANNEL_BLOCKED_MESSAGE,
+            )
+            self._audit_event(
+                "subagent.delegation.readonly_channel_blocked", ctx,
+                {"channel": "external_cli", "reason": "subagent_readonly_boundary"},
+                status="rejected")
+            return ExecutionOutcome(
+                delegation_id=delegation_id, ok=False, tier="",
+                error_code=E_SUBAGENT_READONLY_CHANNEL,
+                error=READONLY_CHANNEL_BLOCKED_MESSAGE,
+                duration_ms=(time.time() - start) * 1000,
+                sub_reason="subagent_readonly_channel")
 
         subset = self._resolve_subset(ctx, authorized_capabilities)
         # 【P3 scoped 档】把生效记忆档位与自身域传给裁剪器：默认档 scoped=False

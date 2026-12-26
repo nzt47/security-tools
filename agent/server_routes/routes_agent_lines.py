@@ -488,7 +488,8 @@ def _delegate_grant(asm: Any, meta: Dict[str, Any]) -> Dict[str, Any]:
     """
     from agent.tools.subagent_tools import _default_subagent_tools
 
-    requested = [t for t in _default_subagent_tools() if t in meta]
+    from agent.subagent.readonly_policy import filter_allowed_tools
+    requested = [t for t in filter_allowed_tools(_default_subagent_tools()) if t in meta]
     allowed = set(getattr(asm, "tools", ()) or ())
     kept = [t for t in requested if t in allowed]
     dropped = [t for t in requested if t not in allowed]

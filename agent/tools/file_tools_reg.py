@@ -102,6 +102,16 @@ def register_all(dl):
             return {"ok": False, "error": f"write_file 缺少 path 参数。请提供文件路径，如: path=\"/path/to/file.txt\". 收到的参数名: {list(kwargs.keys())}"}
         if not content:
             return {"ok": False, "error": "请提供文件内容（content）"}
+        # 【2026-12-26 Owner 调查边界】子代理执行作用域下 write_file 只能写调查临时目录；
+        # 主智能体上下文（没有作用域）逐字旧行为。越界在这里拒绝，不触达权限/写入。
+        try:
+            from agent.subagent.readonly_policy import scratch_write_denied
+            _scratch_denied = scratch_write_denied(path)
+        except Exception:  # noqa: BLE001 守卫失败按放行（不改变主路径）；子代理边界仍由只读/沙盒闸门兜底
+            _scratch_denied = ""
+        if _scratch_denied:
+            return {"ok": False, "error_code": "E_SUBAGENT_SCRATCH_ONLY",
+                    "error": _scratch_denied, "blocked": True}
         # 安全检查：通过 PermissionSystem 校验
         perm = dl._permission.check_action(f"write_file:{path}", f"写入文件 {path}")
         if not perm.allowed:

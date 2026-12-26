@@ -41,8 +41,8 @@ from agent.subagent.executor import (
 from agent.subagent.toolset import E_TOOL_NOT_AUTHORIZED
 
 TASK_TIMEOUT = 60.0
-TOOLS = ("read_file", "search_docs")
-SUBSET = ("read_file", "search_docs")
+TOOLS = ("read_file", "grep")
+SUBSET = ("read_file", "grep")
 
 
 def make_ctx(**overrides) -> DelegationContext:
@@ -289,7 +289,7 @@ class TestToolTrimGate:
 
     def test_authorized_calls_pass(self, tmp_path, facade):
         channel = RecordingChannel([success_line(tool_calls=[
-            {"name": "read_file"}, {"name": "search_docs"}])])
+            {"name": "read_file"}, {"name": "grep"}])])
         executor = make_executor(tmp_path, channel=channel, facade=facade)
         outcome = executor.execute(make_ctx(), tools=TOOLS,
                                    authorized_capabilities=SUBSET)
@@ -926,3 +926,19 @@ class TestBuildExecutor:
         outcome = executor.execute(make_ctx(), tools=TOOLS,
                                    authorized_capabilities=SUBSET)
         assert outcome.ok is True
+
+
+class TestReadOnlyChannelBlock:
+    """Owner 2026-12-26 只读边界：外部 agent CLI 无法保证只读 ⇒ 委派执行 fail-closed"""
+
+    def test_external_cli_precedence_path_is_blocked(self, tmp_path, monkeypatch):
+        from agent.subagent.executor import build_executor as real_build
+
+        monkeypatch.delenv("CP_SUBAGENT_AGENT_CLI", raising=False)
+        executor = real_build(agent_cli="my-agent", llm=StubLlm([]),
+                              workspace=str(tmp_path))
+        outcome = executor.execute(make_ctx(), tools=TOOLS,
+                                   authorized_capabilities=SUBSET)
+        assert outcome.ok is False
+        assert outcome.error_code == "E_SUBAGENT_READONLY_CHANNEL"
+        assert "外部 agent CLI" in outcome.error

@@ -34,15 +34,21 @@ _ENV_DEFAULT_TOOLS = "CP_SUBAGENT_DEFAULT_TOOLS"
 #: ``E_TOOL_NOT_AUTHORIZED``）。即：不传 ``tools``/``authorized_capabilities`` 时，
 #: 子代理只要报告任何工具调用，委派就整体失败 ⇒ 本工具只能做纯推理，等于不可用。
 #:
-#: 这里给**只读**子集：读文件 / 按名找文件 / 列目录 / 文件信息 / 内容检索（grep）。
-#: 写入（``write_file``/``edit``）与 Shell（``shell_execute``）**刻意不在默认内**——
-#: 子代理声称写文件或执行命令仍会让本次委派失败。放宽用 `CP_SUBAGENT_DEFAULT_TOOLS`。
+#: 这里给**只读调查**子集：读文件 / 按名找文件 / 列目录 / 文件信息 / 内容检索（grep）。
+#: 另按 Owner 2026-12-26 补充允许「独立调查代码/试验」：``write_file`` 只能写隔离调查目录
+#: （工具循环设作用域，write_file 再校验）、``run_sandbox`` 是纯计算沙盒；项目文件写入与
+#: Shell（``shell_execute``）/git 仍不在内。放宽用 `CP_SUBAGENT_DEFAULT_TOOLS`，
+#: 但装配层/裁剪集/工具循环会按 `readonly_policy` 再收一次口（见该模块）。
 _DEFAULT_SUBAGENT_TOOLS: tuple = (
     "read_file",
     "search_files",
     "list_directory",
     "get_file_info",
     "grep",
+    # 【2026-12-26 Owner 补充】调查需要的独立代码/试验：write_file 只能写隔离调查目录
+    # （工具循环设作用域，write_file 再校验），run_sandbox 是纯计算沙盒；项目文件/Shell 仍不在内
+    "write_file",
+    "run_sandbox",
 )
 
 
@@ -51,6 +57,7 @@ def _default_subagent_tools() -> tuple:
 
     未设置该环境变量 ⇒ 用 ``_DEFAULT_SUBAGENT_TOOLS``；
     设置为空串 ⇒ 返回空元组（显式选择"纯推理委派"，不授予任何工具）。
+    非只读工具名会被调用方（readonly_policy）剔除；本模块保持纯 stdlib，不在此读取工具台账。
     """
     raw = os.environ.get(_ENV_DEFAULT_TOOLS)
     if raw is None:

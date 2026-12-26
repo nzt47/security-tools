@@ -457,7 +457,7 @@ function fmtHistoryTime(value?: string): string {
  * 【与「运行中」的分工】上方「运行中」块显示本进程的 run（含刚结束的行，可追加/打断）；
  * 本块只列 persisted=true 的记录（启动时从 data/subagent_runs/ 读回的历史），只读 + 恢复。
  * 【恢复语义如实】恢复 = 新建一次委派（新 run_id / 新 delegation_id，resumed_from 指向旧 run），
- * 旧 run 不改；不继承旧授权/审批/凭据，工具子集按当前默认只读白名单重算；同一 run 最多 2 次。
+ * 旧 run 不改；不继承旧授权/审批/凭据，工具子集按当前调查边界默认工具重算（只读 + 隔离调查代码）；同一 run 最多 2 次。
  * 【默认关】CP_SUBAGENT_RESUME_ENABLED=0 时后端回 403 resume_disabled ⇒ 就地显示后端原因，
  * 不假装成功；运行中控制本身关了（404）则整块隐藏。
  * 【旧记录】老 meta 没有 resume_input（has_resume_input=false）⇒ 恢复按钮禁用并说明原因。
@@ -591,7 +591,7 @@ function SubagentHistory({ onError }: { onError: (msg: string) => void }) {
                             disabled={busy}
                             data-testid={`run-resume-confirm-${runId}`}
                             onClick={() => void resume(runId)}
-                            hint="确认恢复：按当前只读工具子集新建一次委派"
+                            hint="确认恢复：按当前调查边界工具子集新建一次委派"
                           >
                             确认恢复
                           </Button>

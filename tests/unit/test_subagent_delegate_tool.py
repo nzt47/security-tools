@@ -418,8 +418,11 @@ class TestPerCallModelRoleTemperature:
         # ⇒ 子代理只要声称调用工具就整次失败）；写入与 Shell 刻意不在默认内。
         assert set(kwargs["tools"]) == set(subagent_tools._DEFAULT_SUBAGENT_TOOLS)
         assert set(kwargs["authorized_capabilities"]) == set(subagent_tools._DEFAULT_SUBAGENT_TOOLS)
-        for _forbidden in ("write_file", "edit", "shell_execute"):
+        for _forbidden in ("edit", "apply_patch", "shell_execute", "git", "terminal",
+                           "run_program", "software_install", "delegate"):
             assert _forbidden not in kwargs["tools"]
+        # Owner 2026-12-26 补充：独立调查代码允许 write_file（隔离目录）/run_sandbox（纯计算）
+        assert "write_file" in kwargs["tools"] and "run_sandbox" in kwargs["tools"]
 
         assert isinstance(ctx, DelegationContext)
         assert ctx.validate() == ()
@@ -568,9 +571,9 @@ class TestGrantedToolSubset:
     def test_默认子集全是只读工具且不含写入与_Shell(self):
         granted = set(subagent_tools._DEFAULT_SUBAGENT_TOOLS)
         assert granted == {"read_file", "search_files", "list_directory",
-                           "get_file_info", "grep"}
-        assert not granted & {"write_file", "edit", "shell_execute", "run_program",
-                             "software_install", "delegate"}
+                           "get_file_info", "grep", "write_file", "run_sandbox"}
+        assert not granted & {"edit", "apply_patch", "shell_execute", "git", "terminal",
+                              "run_program", "software_install", "delegate"}
 
     def test_默认子集里的工具名都是真实注册名(self):
         """子集必须由真实工具名构成，否则交集为空、闸门反而永远拒绝"""

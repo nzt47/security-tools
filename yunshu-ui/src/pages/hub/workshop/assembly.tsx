@@ -532,7 +532,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
             <p id="step-hands" className="text-body text-slate-400">
               分身的工具集在<strong>委派时</strong>装配（去 govern、去 §5.7 机制 3 硬禁），来源有两个、<strong>别混</strong>：
               <br />· <strong>本页这个分身</strong>：由<strong>上面那个「主线（可选）」下拉</strong>决定 —— 钉了线就按该线<strong>收窄</strong>
-              （只减不增），不钉就是只读默认集（5 个只读工具，与旧行为逐字相同）；下面这条「母体当前生效主线」<strong>不参与</strong>。
+              （只减不增），不钉就是只读调查默认集（读工具 + 隔离调查代码/纯计算沙盒，项目文件与 Shell 不在内）；下面这条「母体当前生效主线」<strong>不参与</strong>。
               <br />· <strong><code>fan_out</code> 的任务</strong>：若没点名 line，会回落到<strong>母体当前生效主线</strong> —— 这是两条委派入口的既有差异，本页改不了。
               <br />要换母体的线，去「主线模板」；要让这个分身少拿工具，用上面的下拉。
             </p>

@@ -640,7 +640,11 @@ def _run_delegate(dl: Any, kwargs: Mapping[str, Any]) -> Dict[str, Any]:
     # ── 步骤 7：真实委派（创建分身 → 执行 → 回收，全部由既有生命周期管理器负责）──
     # tools 与 authorized_capabilities 传同一份只读子集：前者是"向子代理申请可见的清单"，
     # 后者是"授权清单"，SubAgentToolset 取两者交集再减矩阵拒绝项（二者缺一即全是空集）。
-    _granted_tools = _default_subagent_tools()
+    from agent.subagent.readonly_policy import filter_allowed_tools
+    _readonly_dropped: list = []
+    _granted_tools = filter_allowed_tools(_default_subagent_tools(), _readonly_dropped)
+    if _readonly_dropped:
+        logger.warning("[delegate] 调查边界剔除越界工具: %s", _readonly_dropped)
     logger.info("[delegate] 授予子代理工具子集: %s",
                 list(_granted_tools) or "（空：仅纯推理委派）")
     if _truthy(kwargs.get("ralph")):

@@ -32,7 +32,7 @@ from agent.subagent.toolset import (
     tool_spec_names,
 )
 
-SAFE_TOOLS = ("read_file", "search_docs", "summarize")
+SAFE_TOOLS = ("read_file", "grep", "search_files")
 
 
 def make_toolset(requested=None, authorized=None, **kwargs) -> SubAgentToolset:
@@ -103,14 +103,14 @@ class TestTrimmedSubset:
         assert make_toolset().visible_tools() == SAFE_TOOLS
 
     def test_tool_outside_authorized_subset_denied(self):
-        toolset = make_toolset(requested=["read_file", "delete_repo"],
+        toolset = make_toolset(requested=["read_file", "web_search"],
                                authorized=["read_file"])
         assert toolset.visible_tools() == ("read_file",)
-        assert toolset.allows("delete_repo") is False
+        assert toolset.allows("web_search") is False
 
     def test_denied_reason_mentions_authorized_subset(self):
-        toolset = make_toolset(requested=["delete_repo"], authorized=["read_file"])
-        decision = toolset.evaluate("delete_repo")
+        toolset = make_toolset(requested=["web_search"], authorized=["read_file"])
+        decision = toolset.evaluate("web_search")
         assert "授权子集" in decision.reason
         assert decision.matrix_scope == "authorized_subset"
 
@@ -389,7 +389,7 @@ class TestDerivedProtectedToolRules:
     MEMORY_READ_TOOLS = ("search_memory", "search_lifetrace")
     MEMORY_WRITE_TOOLS = ("remember",)
     #: 未被派生的普通工具（对照组：派生不得误伤）
-    SAFE = ("read_file", "write_file", "grep", "web_search")
+    SAFE = ("read_file", "grep", "web_search", "list_directory")
     #: 带 memory 标签但属**共享知识库**的工具（不是 §5.7 机制 3 所指的"私人记忆"）
     KNOWLEDGE_BASE = ("kb_search", "kb_capture")
 
@@ -412,20 +412,20 @@ class TestDerivedProtectedToolRules:
         assert decision.matrix_operation == OP_WRITE_MEMORY
 
     @pytest.mark.parametrize("tool", ("generate_tool", "ext_install", "scan_mcp"))
-    def test_govern_plane_tools_not_hard_denied(self, tool, _fresh_derived_rules):
-        """govern 平面**不**在本表硬禁：其门禁是审批，不是矩阵硬禁
+    def test_govern_plane_tools_not_matrix_hard_denied_but_denied_by_readonly(
+            self, tool, _fresh_derived_rules):
+        """治理平面不靠矩阵硬禁；子代理只读边界（2026-12-26）把它挡在可视化层之外
 
-        这不是漏网，是**分工**：主线档案 ``allow_govern: true`` 显式放行治理工具，
-        放行后由 ``needs_approval`` / HITL 人工确认把关（口径由
-        ``tests/unit/test_fan_out.py::test_显式允许治理的主线才放行且标注审批`` 锁定）。
-        若在此把它们映射成矩阵硬禁，"人工确认后可执行" 会退化成 "永远不可执行"。
-        本用例锁死分工，防止后人把它当"漏洞"重新补成硬禁。
+        治理工具 effect=extend（写/扩展世界）⇒ 被只读边界拒绝，拒绝原因不带矩阵操作；
+        矩阵 hard_denied 仍不把它们列为硬禁（该分工保持不变，审批仍是主智能体侧的门禁）。
         """
         decision = SubAgentToolset.build(
             actor=ACTOR_SUB_AGENT,
             requested=[tool], authorized_capabilities=[tool]).evaluate(tool)
-        assert decision.allowed is True, (
-            f"{tool} 被本表硬禁：治理平面的门禁是审批，不是矩阵硬禁，请勿在此补网")
+        assert decision.allowed is False
+        assert decision.matrix_operation == ""
+        assert "调查边界" in decision.reason
+        assert SubAgentToolset.hard_denied([tool]) == []
 
     @pytest.mark.parametrize("tool", SAFE)
     def test_ordinary_tools_not_caught(self, tool, _fresh_derived_rules):
@@ -435,21 +435,49 @@ class TestDerivedProtectedToolRules:
             requested=[tool], authorized_capabilities=[tool]).evaluate(tool)
         assert decision.allowed is True, f"{tool} 被派生表误伤"
 
-    @pytest.mark.parametrize("tool", KNOWLEDGE_BASE)
-    def test_knowledge_base_tools_not_caught(self, tool, _fresh_derived_rules):
-        """``kb_*`` **不**进硬禁网：它是共享知识库，不是私人记忆
+    def test_knowledge_base_read_not_memory_caught(self, _fresh_derived_rules):
+        """``kb_search``（effect=read）不是私人记忆：不被记忆硬禁，只读边界放行"""
+        decision = SubAgentToolset.build(
+            actor=ACTOR_SUB_AGENT,
+            requested=["kb_search"], authorized_capabilities=["kb_search"]).evaluate("kb_search")
+        assert decision.allowed is True
 
-        ``kb_search`` / ``kb_capture`` 的 YAML 也带 ``memory`` 标签，但语义是
-        "知识检索（知识卡片）" / "收集素材入库到 inbox"，与 §5.7 机制 3 所指的
-        私人记忆子系统（``search_memory``="搜索我的记忆"）不同族。
-        一并硬禁会掐掉 knowledge 主线子代理的检索/入库能力——过度收紧。
-        本用例锁死这条边界，防止后人按标签一刀切。
-        """
+    def test_knowledge_base_write_denied_by_readonly_not_memory(self, _fresh_derived_rules):
+        """``kb_capture`` effect=write：被只读边界拒绝，原因不是私人记忆硬禁"""
+        decision = SubAgentToolset.build(
+            actor=ACTOR_SUB_AGENT,
+            requested=["kb_capture"], authorized_capabilities=["kb_capture"]).evaluate("kb_capture")
+        assert decision.allowed is False
+        assert "调查边界" in decision.reason
+        assert decision.matrix_operation == ""
+
+    @pytest.mark.parametrize("tool", ("apply_patch", "shell_execute",
+                                      "git", "run_program", "terminal", "schedule_create"))
+    def test_write_execute_extend_denied_by_readonly_boundary(self, tool, _fresh_derived_rules):
+        """Owner 2026-12-26：子代理只读调查——写/执行/扩展类一律拒绝（即使显式授权）"""
         decision = SubAgentToolset.build(
             actor=ACTOR_SUB_AGENT,
             requested=[tool], authorized_capabilities=[tool]).evaluate(tool)
-        assert decision.allowed is True, (
-            f"{tool} 被误判为私人记忆读写：知识库工具应放行")
+        assert decision.allowed is False
+        assert decision.matrix_scope == "subagent_readonly"
+        assert "调查边界" in decision.reason
+
+    @pytest.mark.parametrize("tool", ("write_file", "run_sandbox"))
+    def test_investigation_code_exceptions_allowed(self, tool, _fresh_derived_rules):
+        """Owner 2026-12-26 补充：独立调查代码/试验 —— write_file 只写隔离目录、run_sandbox 纯计算"""
+        decision = SubAgentToolset.build(
+            actor=ACTOR_SUB_AGENT,
+            requested=[tool], authorized_capabilities=[tool]).evaluate(tool)
+        assert decision.allowed is True
+
+    @pytest.mark.parametrize("tool", ("present", "ask_user_question"))
+    def test_read_but_non_investigation_tools_denied(self, tool, _fresh_derived_rules):
+        """effect=read 但会登记交付物/挂起等人工：不属于只读调查"""
+        decision = SubAgentToolset.build(
+            actor=ACTOR_SUB_AGENT,
+            requested=[tool], authorized_capabilities=[tool]).evaluate(tool)
+        assert decision.allowed is False
+        assert "不属于只读调查" in decision.reason
 
     def test_every_memory_tool_is_covered(self, _fresh_derived_rules):
         """**防漂移**：YAML 里每个私人记忆类真实工具都必须落在派生表内

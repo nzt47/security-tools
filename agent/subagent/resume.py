@@ -218,7 +218,8 @@ def resume_run(target: str, *, replay: str = "summary", timeout_seconds: Any = N
         # → container → assembly 成环，被 test_arch_cycle_contracts 拦）。默认工具子集直接从
         # agent.subagent.default_tools 取；结果映射在本模块自备（只做叶子字段搬运）。
         from agent.subagent.default_tools import _default_subagent_tools
-        granted = _default_subagent_tools()
+        from agent.subagent.readonly_policy import filter_allowed_tools
+        granted = filter_allowed_tools(_default_subagent_tools())
         llm_res = None
         run_llm = llm
         try:

@@ -396,6 +396,7 @@ def resolve_subagent_assembly(
             **绝不**回退成全量授权）。
     """
     from agent.lines import assemble, resolve_skill_pack
+    from agent.subagent.readonly_policy import INVESTIGATION_EXCEPTIONS, filter_allowed_tools
     # 【插件/MCP 进装配面】运行期注册的工具默认不在 YAML 清单里 ⇒ assembler 按
     # fail-closed 打进 denied_unknown。这里**只**并入运维**显式声明**了
     # plane/effect/risk 的那些（CP_SUBAGENT_RUNTIME_TOOL_DECLS → JSON）；
@@ -410,6 +411,8 @@ def resolve_subagent_assembly(
         base = [t for t in _default_subagent_tools() if t in meta]
         granted = [t for t in base if meta[t].plane != "govern"]
         granted, _dropped = _drop_hard_denied(granted, scoped_memory=scoped_memory)
+        dropped_readonly: List[str] = []
+        granted = filter_allowed_tools(granted, dropped_readonly, scoped_memory=scoped_memory)
         # 【为什么这里用 resolve_skill_pack(None) 而不是 line_skill_pack("") 】
         # line_skill_pack 的入参缺省/为空时会去读**全局激活指针**
         # （agent/lines/integration.py::resolve_line_id）；而本分支的语义恰恰是
@@ -421,8 +424,12 @@ def resolve_subagent_assembly(
             line_id="",
             mode="default-readonly",
             tools=tuple(granted),
-            needs_approval=tuple(t for t in granted if meta[t].needs_approval),
-            note="未指定 line 且无全局激活主线 ⇒ 使用只读默认集（写文件/Shell 不在内）",
+            needs_approval=tuple(t for t in granted if meta[t].needs_approval
+                                 and t not in INVESTIGATION_EXCEPTIONS),
+            note=("未指定 line 且无全局激活主线 ⇒ 只读调查默认集（项目文件/Shell 不在内；"
+                  "独立调查代码可写隔离目录或用 run_sandbox）"
+                  + (f"；调查边界另剔除 {len(dropped_readonly)} 个越界工具：{dropped_readonly}"
+                     if dropped_readonly else "")),
             skills=skills,
             skills_mode=skills_mode,
             skills_note=skills_note,
@@ -454,9 +461,15 @@ def resolve_subagent_assembly(
     # 对 sub_agent 是 ❌，留在授权集里只会变成"授予了却永远调不动"）。
     granted, dropped_protected = _drop_hard_denied(granted, scoped_memory=scoped_memory)
 
-    needs = [t for t in granted if meta[t].needs_approval]
+    dropped_readonly: List[str] = []
+    granted = filter_allowed_tools(granted, dropped_readonly, scoped_memory=scoped_memory)
+
+    needs = [t for t in granted if meta[t].needs_approval
+             and t not in INVESTIGATION_EXCEPTIONS]
     protected_note = (f"；另剔除 {len(dropped_protected)} 个 §5.7 机制 3 硬禁工具"
                       f"（子代理不含记忆读写）：{dropped_protected}") if dropped_protected else ""
+    readonly_note = (f"；调查边界剔除 {len(dropped_readonly)} 个越界工具：{dropped_readonly}"
+                    if dropped_readonly else "")
     if dropped_govern:
         note = (f"沿主线 {profile.id} 装配：已剔除 {len(dropped_govern)} 个 govern 平面工具"
                 f"（{profile.id} 未开启 allow_govern）：{dropped_govern}")
@@ -483,7 +496,7 @@ def resolve_subagent_assembly(
         mode="line",
         tools=tuple(granted),
         needs_approval=tuple(needs),
-        note=note + protected_note,
+        note=note + protected_note + readonly_note,
         skills=skills,
         skills_mode=skills_mode,
         skills_note=skills_note,

@@ -564,7 +564,8 @@ def _granted_tools() -> tuple:
     """
     try:
         from agent.tools.subagent_tools import _default_subagent_tools
-        return tuple(_default_subagent_tools())
+        from agent.subagent.readonly_policy import filter_allowed_tools
+        return tuple(filter_allowed_tools(_default_subagent_tools()))
     except Exception as e:  # noqa: BLE001 白名单不可用 → 纯推理委派（不授予工具）
         logger.warning("[SubagentAPI] 工具白名单不可用，按纯推理委派执行: %s", e)
         return ()
@@ -1969,4 +1970,3 @@ def register_routes(app, state):
             if mapped is not None:
                 return mapped
             return _fail(e, log="看板交接失败")
-

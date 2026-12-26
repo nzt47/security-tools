@@ -167,7 +167,8 @@ class TestSingleSource:
     def test_分身面是真的收紧过的_不是主智能体面的副本(self, client):
         """口径自检：同一份档案，分身面 ⊂ 主智能体面，且差额**逐项可解释**
 
-        差额只允许两种来源：① §5.7 机制 3 硬禁（记忆读写）；② govern 平面被剔。
+        差额只允许三种来源：① §5.7 机制 3 硬禁（记忆读写）；② govern 平面被剔；
+        ③ Owner 2026-12-26 调查边界剔掉的写/执行/扩展工具（effect != read 且非调查代码例外）。
         若将来有人把收紧逻辑删掉，本用例会红；若有人把收紧逻辑改成第三种口径，
         这里也会红（差额里出现既非硬禁也非 govern 的工具）。
         """
@@ -178,6 +179,7 @@ class TestSingleSource:
         assert set(sa["tools"]) <= set(main), "分身面不是主智能体面的子集 ⇒ 装配口径分叉"
 
         from agent.subagent.toolset import SubAgentToolset
+        from agent.subagent.readonly_policy import is_allowed_subagent_tool
 
         hard = set(SubAgentToolset.hard_denied(main))
         meta = load_tool_meta()
@@ -186,7 +188,8 @@ class TestSingleSource:
         for name in dropped:
             assert (
                 name in hard or meta[name].plane == "govern"
-            ), f"{name} 既不是 §5.7 机制 3 硬禁、也不在 govern 平面，却被剔出了分身面"
+                or not is_allowed_subagent_tool(name)
+            ), f"{name} 不属于硬禁/govern/调查边界，却被剔出了分身面"
         assert (
             SubAgentToolset.hard_denied(sa["tools"]) == []
         ), "分身面里混进了 §5.7 机制 3 硬禁工具（授权了也永远调不动）"
@@ -225,9 +228,12 @@ class TestUnnamedReadonlyDefault:
 
         sa = _subagent_assembly_payload("", get_line_registry(), load_tool_meta(), _pool())
         assert set(sa["tools"]) <= set(_default_subagent_tools())
-        assert "write_file" not in sa["tools"]
+        # 独立调查代码例外：write_file（只能写隔离调查目录）/run_sandbox（纯计算）允许；
+        # 项目文件修改与 Shell 不在内。
+        assert "write_file" in sa["tools"] and "run_sandbox" in sa["tools"]
         assert "shell_execute" not in sa["tools"]
-        assert "只读默认集" in sa["note"]
+        assert "edit" not in sa["tools"] and "apply_patch" not in sa["tools"]
+        assert "只读调查默认集" in sa["note"]
 
     def test_preview_对空_id_仍是既有_400(self, client, temp_lines):
         """HTTP 面到不了"未点名"的原因（既有口径，本面不改变它）"""

@@ -23,8 +23,9 @@
     整体拒绝；``check_spec()`` 则扫描工具规格字典里的全部别名槽位。
 
 【依赖纪律】
-    仅依赖 ``agent.security.actor_matrix``（纯表 + 纯函数，零内部依赖），
-    不导入执行器/通道，避免循环依赖。
+    仅依赖 ``agent.security.actor_matrix``（纯表 + 纯函数，零内部依赖）与同包只读边界
+    ``agent.subagent.readonly_policy``（延迟读工具 effect），不导入 agent.tools / 执行器 /
+    通道，避免循环依赖。
 """
 
 from __future__ import annotations
@@ -50,6 +51,11 @@ from agent.security.actor_matrix import (
     PermissionContext,
     PermissionDecision,
     decide,
+)
+
+from agent.subagent.readonly_policy import (
+    deny_reason as _readonly_deny_reason,
+    is_scoped_memory_tool as _is_scoped_memory_tool,
 )
 
 logger = logging.getLogger(__name__)
@@ -606,6 +612,22 @@ class SubAgentToolset:
                     matrix_operation=hard.matrix_operation,
                     matrix_scope=hard.matrix_scope,
                     in_authorized_subset=hard.in_authorized_subset)
+
+        # ── 子代理调查边界（Owner 2026-12-26）：只读 + 调查代码例外，其余硬拒 ──
+        # 放在矩阵之后：记忆读写等既有拒绝原因仍优先回显；矩阵未拦的写/执行/扩展类由本层收口。
+        # 未知 effect 一律拒绝（fail-closed）：新增工具不会因为忘了声明就静默拿到子代理写权限。
+        # scoped 私人记忆域与主线/其他子代理隔离：矩阵已放行时，记忆工具不适用只读边界
+        _scoped_memory_ok = bool(self.scoped_memory) and any(
+            _is_scoped_memory_tool(c) for c in candidates)
+        if not _scoped_memory_ok:
+            for name in candidates:
+                _ro_reason = _readonly_deny_reason(name)
+                if _ro_reason:
+                    _ro_norm = normalize_tool_name(raw)
+                    return ToolDecision(
+                        tool=raw, allowed=False, matched=name, reason=_ro_reason,
+                        matrix_operation="", matrix_scope="subagent_readonly",
+                        in_authorized_subset=(_ro_norm in self.authorized_capabilities))
 
         normalized = normalize_tool_name(raw)
         if normalized in self.authorized_capabilities:

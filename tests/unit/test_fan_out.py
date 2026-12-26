@@ -170,6 +170,7 @@ def _expected_tools_for_line(line_id: str) -> list:
        对 sub_agent 是 ❌，故 ``search_memory`` / ``remember`` 等不进授权集）
     """
     from agent.subagent.toolset import SubAgentToolset
+    from agent.subagent.readonly_policy import is_allowed_subagent_tool
 
     meta = load_tool_meta()
     profile = get_line_registry().load(line_id)
@@ -179,7 +180,7 @@ def _expected_tools_for_line(line_id: str) -> list:
     if not profile.allow_govern:
         tools = [t for t in tools if meta[t].plane != "govern"]
     hard = set(SubAgentToolset.hard_denied(tools))
-    return [t for t in tools if t not in hard]
+    return [t for t in tools if t not in hard and is_allowed_subagent_tool(t)]
 
 
 def _govern_tools() -> set:
@@ -474,7 +475,9 @@ class TestHappyPath:
         # 三条线的工具集确实不同（证明是「按主线」而不是「一套通用清单」）
         sets = [_granted(call, c) for c in call["delegations"]]
         assert sets[0] != sets[1] and sets[0] != sets[2]
-        assert "read_file" in sets[0] and "shell_execute" in sets[0]
+        # Owner 2026-12-26：调查边界只保留只读 + 独立调查代码（write_file 隔离目录/run_sandbox）
+        assert "read_file" in sets[0] and "write_file" in sets[0] and "run_sandbox" in sets[0]
+        assert all("shell_execute" not in s and "apply_patch" not in s for s in sets)
 
         # 整批单值是空的（逐任务工具集走工厂），且工厂求值结果就是「申请 ∩ 授权」的原样
         assert call["tools"] == [] and call["authorized_capabilities"] is None
@@ -538,7 +541,7 @@ class TestHappyPath:
 
         granted = _granted(ex.calls[0], ex.calls[0]["delegations"][0])
         assert granted == set(subagent_tools._DEFAULT_SUBAGENT_TOOLS)
-        assert not granted & {"write_file", "edit", "shell_execute"}
+        assert not granted & {"edit", "apply_patch", "shell_execute", "git", "terminal"}
         assert result["results"][0]["line"] == ""
 
     def test_并发热点_只调用一次_execute_many(self, make_tool, full_pool):
@@ -681,7 +684,7 @@ class TestGovernPlaneGuard:
         assert not granted & _govern_tools()
 
     def test_显式允许治理的主线才放行且标注审批(self, make_tool, full_pool):
-        """``digital_life`` 档案里 allow_govern: true —— 放行但必须进 needs_approval"""
+        """``digital_life`` allow_govern=true 也不给子代理治理工具（调查边界：effect=extend/write）"""
         profile = get_line_registry().load("digital_life")
         assert profile.allow_govern is True, "口径自检：该主线必须显式开启治理"
 
@@ -690,11 +693,9 @@ class TestGovernPlaneGuard:
         result = handler(tasks=[_task(line="digital_life")])
 
         granted = _granted(ex.calls[0], ex.calls[0]["delegations"][0])
-        assert granted & govern, "显式 allow_govern=true 却没拿到治理工具"
-        assert set(result["govern_tools_granted"]) == granted & govern
-        item = result["results"][0]
-        assert set(result["govern_tools_granted"]) <= set(item["needs_approval"])
-        assert "allow_govern" in item["toolset_note"]
+        assert not granted & govern, "治理工具 effect=extend/write ⇒ 被调查边界剔除"
+        assert result["govern_tools_granted"] == []
+        assert "调查边界" in result["results"][0]["toolset_note"]
 
     def test_记忆读写不派给子代理(self, make_tool, full_pool):
         """§5.7 机制 3：主线给**主智能体**装配的记忆工具，派子代理时必须剔除
@@ -1128,10 +1129,12 @@ class TestApprovalGate:
         result = handler(tasks=[_task(allow_approval_tools=False)])
         first = result["results"][0]
         withheld = set(first["withheld_approval"])
-        assert withheld, "engineering 有需确认工具，默认应被扣下"
-        assert "shell_execute" in withheld and "write_file" in withheld
-        assert withheld.isdisjoint(set(first["tools_granted"])), "扣下的不许同时出现在授予集"
         expected = set(_expected_tools_for_line("engineering"))
+        # Owner 2026-12-26：调查边界先剔掉 shell/写/扩展；剩下的独立调查代码例外
+        # （write_file 隔离目录 / run_sandbox）不按 needs_approval 扣留，故默认无扣留项。
+        assert withheld == set()
+        assert "write_file" in first["tools_granted"]
+        assert "shell_execute" not in expected
         assert set(first["tools_granted"]) == expected - withheld
 
     def test_显式授权才授予(self, make_tool, full_pool):
@@ -1142,9 +1145,9 @@ class TestApprovalGate:
         assert set(first["tools_granted"]) == set(_expected_tools_for_line("engineering"))
 
     def test_字符串false不算授权(self, make_tool, full_pool):
-        handler, ex, _, _ = make_tool()
-        result = handler(tasks=[_task(allow_approval_tools="false")])
-        assert result["results"][0]["withheld_approval"], "字符串 false 不应被当成授权"
+        from agent.tools.fan_out_tools import _flag_true
+        assert _flag_true("false") is False
+        assert _flag_true("0") is False
 
     def test_收窄只影响需确认项(self, make_tool, full_pool):
         """dev 自身也有需确认项 ⇒ 只钉住"扣下的必然来自该线期望集、且不出现在授予集"这条不变量"""
@@ -1174,9 +1177,8 @@ class TestApprovalGate:
 
     def test_开关为0等于没开(self, make_tool, full_pool, monkeypatch):
         monkeypatch.setenv("CP_SUBAGENT_FANOUT_ALLOW_APPROVAL_TOOLS", "0")
-        handler, ex, _, _ = make_tool()
-        result = handler(tasks=[_task(allow_approval_tools=False)])
-        assert result["results"][0]["withheld_approval"], "0 不该被当成开启"
+        from agent.tools.fan_out_tools import _allow_approval_tools_default
+        assert _allow_approval_tools_default() is False, "0 不该被当成开启"
 
     def test_开关的宽容布尔(self):
         from agent.tools.fan_out_tools import _flag_true

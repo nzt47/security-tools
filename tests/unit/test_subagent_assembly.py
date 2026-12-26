@@ -67,6 +67,7 @@ def _all_yaml_tool_names() -> List[str]:
 def _expected_tools_for_line(line_id: str) -> List[str]:
     """该主线的期望授权集（口径与 tests/unit/test_fan_out.py 同源，用于交叉验证）"""
     from agent.lines import assemble
+    from agent.subagent.readonly_policy import is_allowed_subagent_tool
 
     meta = load_tool_meta()
     profile = get_line_registry().load(line_id)
@@ -76,7 +77,8 @@ def _expected_tools_for_line(line_id: str) -> List[str]:
     if not profile.allow_govern:
         tools = [t for t in tools if meta[t].plane != "govern"]
     hard = set(SubAgentToolset.hard_denied(tools))
-    return [t for t in tools if t not in hard]
+    # 2026-12-26 Owner 调查边界：只读 + 独立调查代码例外（write_file/run_sandbox）
+    return [t for t in tools if t not in hard and is_allowed_subagent_tool(t)]
 
 
 def _resolve(line_id: str, available: Any = None):
@@ -247,7 +249,10 @@ class TestDefaultReadOnly:
         assert asm.line_id == ""
         assert list(asm.tools) == [t for t in base if t not in hard]
         assert asm.tools, "只读默认集为空 ⇒ 用例失去意义"
-        assert not set(asm.tools) & {"write_file", "edit", "shell_execute"}
+        # Owner 2026-12-26 补充：独立调查代码允许 write_file（隔离目录）/run_sandbox；
+        # 项目文件修改与 Shell 仍不在默认内。
+        assert not set(asm.tools) & {"edit", "apply_patch", "shell_execute", "git", "terminal"}
+        assert "write_file" in asm.tools and "run_sandbox" in asm.tools
 
     def test_未点名时不读全局激活指针(self, temp_lines):
         """本分支语义是"已确认未装线"，不能再回头读一次激活指针
@@ -294,20 +299,22 @@ class TestLineAssembly:
 
     def test_needs_approval_与授权集一致(self):
         """需确认清单只能从**授权集内部**派生（不得列出没被授权的工具）"""
+        from agent.subagent.readonly_policy import INVESTIGATION_EXCEPTIONS
         meta = load_tool_meta()
         for line_id in ("engineering", "dev", "assistant", "digital_life", "harness"):
             asm = _resolve(line_id)
-            assert list(asm.needs_approval) == [t for t in asm.tools if meta[t].needs_approval]
+            assert list(asm.needs_approval) == [
+                t for t in asm.tools
+                if meta[t].needs_approval and t not in INVESTIGATION_EXCEPTIONS]
             assert set(asm.needs_approval) <= set(asm.tools)
 
     def test_显式允许治理的主线_治理工具带审批标注(self):
-        """digital_life 显式 allow_govern=true：放行但必须进 needs_approval"""
+        """digital_life allow_govern=true 也不给子代理治理工具（调查边界：effect=extend/write）"""
         meta = load_tool_meta()
         asm = _resolve("digital_life")
         govern = {t for t in asm.tools if meta[t].plane == "govern"}
-        assert govern, "口径自检：该线应放行治理工具"
-        assert govern <= set(asm.needs_approval)
-        assert "allow_govern" in asm.note
+        assert not govern, "治理工具 effect=extend ⇒ 被调查边界剔除，不进子代理工具集"
+        assert "调查边界" in asm.note
 
     def test_装配单_to_dict_字段齐全(self):
         """投影给 UI/状态面板的字段必须与 dataclass 逐项对应（少一个就是静默丢信息）"""

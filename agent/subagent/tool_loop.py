@@ -8,8 +8,10 @@
 的工具定义交给分身，由分身自己跑，母体只对结果与审计负责。
 
 【边界（不假装，四条）】
-  1. **白名单是硬边界**：只有 `allowed` 内的工具会被执行；白名单外一律拒绝并记
+ 1. **白名单是硬边界**：只有 `allowed` 内的工具会被执行；白名单外一律拒绝并记
      `E_TOOL_NOT_ALLOWED`，**绝不触达后端**。白名单为空 = 一个都不执行（fail-closed）。
+     2026-12-26 Owner 只读边界：即使调用方把写/执行工具放进 `allowed`/`tool_defs`，
+     这里也会按 effect=read 再收一次口（`E_SUBAGENT_READONLY`），且不把它们下发给模型。
   2. **不支持工具调用就如实失败**：LLM 无 `tools`/`on_tool_call` 形参 ⇒ 返回
      `E_TOOL_LOOP_UNSUPPORTED`，**不静默退化成单轮**（由调用方决定是否回退到旧路径）。
   3. **绝不抛**：任何异常收敛成 `ok=False + error_code`，与分身主路径的 fail-soft 一致。
@@ -159,7 +161,28 @@ def run_tool_loop(
             ok=False, error_code=E_TOOL_LOOP_UNSUPPORTED,
             error="LLM 适配器不支持工具调用（chat_stream 缺 tools/on_tool_call 形参）")
 
-    allow = {str(x).strip() for x in (allowed or ()) if str(x or "").strip()}
+    # ── 子代理调查边界（Owner 2026-12-26）：只读 + 独立调查代码例外 ──
+    from agent.subagent.readonly_policy import (
+        E_SUBAGENT_READONLY, READONLY_DENIED_MESSAGE, deny_reason, filter_tool_defs,
+        investigation_scope, is_allowed_subagent_tool, new_scratch_dir,
+    )
+    _dropped_defs: List[str] = []
+    if tool_defs is not None:
+        tool_defs = filter_tool_defs(tool_defs, _dropped_defs)
+        if _dropped_defs:
+            logger.warning("[tool_loop] 调查边界剔除工具定义: %s", _dropped_defs)
+    _raw_allow = {str(x).strip() for x in (allowed or ()) if str(x or "").strip()}
+    _readonly_dropped = sorted(n for n in _raw_allow if not is_allowed_subagent_tool(n))
+    if _readonly_dropped:
+        logger.warning("[tool_loop] 调查边界剔除执行白名单: %s", _readonly_dropped)
+    allow = {n for n in _raw_allow if is_allowed_subagent_tool(n)}
+    # Owner 2026-12-26 补充：独立调查代码可写到隔离临时目录（write_file 会再校验路径）
+    scratch = new_scratch_dir() if "write_file" in allow else ""
+    if scratch:
+        note = ("\n\n【调查临时目录】%s\n"
+                "write_file 只能写到该目录（独立辅助代码/试验脚本，请用该目录下的绝对路径）；禁止修改项目文件；"
+                "可用 run_sandbox 做纯计算试验。需要修改项目请报告主智能体。" % scratch)
+        system_prompt = (system_prompt or "") + note
     cap = max(1, min(int(max_turns), MAX_TURNS_HARD))
     execute = execute or _default_execute
     recorded: List[Dict[str, Any]] = []
@@ -206,7 +229,14 @@ def run_tool_loop(
 
         for call, (name, args_json, _reasoning) in zip(calls_msg, collected):
             started = time.time()
-            if not allow or name not in allow:
+            if deny_reason(name):
+                result: Dict[str, Any] = {
+                    "ok": False, "error_code": E_SUBAGENT_READONLY,
+                    "error": READONLY_DENIED_MESSAGE,
+                }
+                _emit_audit(audit, name, False, E_SUBAGENT_READONLY,
+                            (time.time() - started) * 1000.0)
+            elif not allow or name not in allow:
                 result: Dict[str, Any] = {
                     "ok": False, "error_code": E_TOOL_NOT_ALLOWED,
                     "error": "工具 %s 不在分身授权白名单内（已拒绝，未触达后端）" % name,
@@ -215,7 +245,8 @@ def run_tool_loop(
                             (time.time() - started) * 1000.0)
             else:
                 try:
-                    raw = execute(name, _parse_args(args_json))
+                    with investigation_scope(scratch):
+                        raw = execute(name, _parse_args(args_json))
                 except Exception as e:  # noqa: BLE001 工具异常如实回填
                     result = {"ok": False, "error_code": type(e).__name__,
                               "error": "%s: %s" % (type(e).__name__, e)}
