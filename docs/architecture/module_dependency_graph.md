@@ -765,9 +765,11 @@ flowchart LR
         agent_subagent_observability["agent.subagent.observability"]
         agent_subagent_offline_pack["agent.subagent.offline_pack"]:::crosslayer
         agent_subagent_offline_pack_build["agent.subagent.offline_pack_build"]:::crosslayer
+        agent_subagent_operation_rules["agent.subagent.operation_rules"]
         agent_subagent_peer_local_handler["agent.subagent.peer_local_handler"]
         agent_subagent_peers["agent.subagent.peers"]:::crosslayer
         agent_subagent_persistence["agent.subagent.persistence"]
+        agent_subagent_readonly_policy["agent.subagent.readonly_policy"]:::crosslayer
         agent_subagent_resume["agent.subagent.resume"]:::crosslayer
         agent_subagent_role_prompt_library["agent.subagent.role_prompt_library"]:::crosslayer
         agent_subagent_role_templates["agent.subagent.role_templates"]:::crosslayer
@@ -2400,6 +2402,7 @@ flowchart LR
     agent_server_routes_routes_agent_lines -.-> agent_subagent_assembly
     agent_server_routes_routes_agent_lines -.-> agent_subagent_assembly
     agent_server_routes_routes_agent_lines -.-> agent_tools_subagent_tools
+    agent_server_routes_routes_agent_lines -.-> agent_subagent_readonly_policy
     agent_server_routes_routes_agent_lines --> agent
     agent_server_routes_routes_agent_lines -.-> agent_lines_callability
     agent_server_routes_routes_agent_lines --> agent
@@ -2664,6 +2667,7 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_subagent_role_prompt_library
     agent_server_routes_routes_subagent -.-> agent_subagent_role_templates
     agent_server_routes_routes_subagent -.-> agent_tools_subagent_tools
+    agent_server_routes_routes_subagent -.-> agent_subagent_readonly_policy
     agent_server_routes_routes_subagent -.-> agent_lines
     agent_server_routes_routes_subagent -.-> agent_subagent_fork_context
     agent_server_routes_routes_subagent -.-> agent_subagent_offline_pack
@@ -2969,6 +2973,7 @@ flowchart LR
     agent_subagent_assembly -.-> agent_lines
     agent_subagent_assembly -.-> agent_lines
     agent_subagent_assembly -.-> agent_lines
+    agent_subagent_assembly --> agent_subagent_readonly_policy
     agent_subagent_assembly --> agent_subagent_runtime_tool_decls
     agent_subagent_assembly -.-> agent_lines
     agent_subagent_assembly -.-> agent_skills_mgmt_loader
@@ -3030,6 +3035,7 @@ flowchart LR
     agent_subagent_executor --> agent_subagent_runs
     agent_subagent_executor --> agent_subagent_callback_channel
     agent_subagent_executor --> agent_subagent_local_inference
+    agent_subagent_executor --> agent_subagent_readonly_policy
     agent_subagent_executor -.-> agent_memory_broker
     agent_subagent_executor -.-> agent_memory_broker
     agent_subagent_executor -.-> agent_memory_scoped_store
@@ -3076,16 +3082,22 @@ flowchart LR
     agent_subagent_observability -.-> agent_monitoring_business_metrics
     agent_subagent_offline_pack_build -.-> agent_utils
     agent_subagent_offline_pack_build --> agent_subagent_offline_pack
+    agent_subagent_operation_rules -.-> agent_security_actor_matrix
+    agent_subagent_operation_rules -.-> agent_lines_models
     agent_subagent_peer_local_handler --> agent_subagent_local_inference
     agent_subagent_peer_local_handler --> agent_subagent_tool_loop
     agent_subagent_peers --> agent_subagent_callback_outbox
     agent_subagent_peers --> agent_subagent_callback_channel
     agent_subagent_peers -.-> agent_task_scheduler
     agent_subagent_persistence --> agent_subagent_container
+    agent_subagent_readonly_policy -.-> agent_response_workflows
+    agent_subagent_readonly_policy -.-> agent_security_actor_matrix
+    agent_subagent_readonly_policy --> agent_subagent_operation_rules
     agent_subagent_resume --> agent_subagent
     agent_subagent_resume -.-> agent_audit_facade
     agent_subagent_resume --> agent_subagent_delegation
     agent_subagent_resume --> agent_subagent_default_tools
+    agent_subagent_resume --> agent_subagent_readonly_policy
     agent_subagent_resume --> agent_subagent_container
     agent_subagent_resume --> agent_subagent_llm_factory
     agent_subagent_resume --> agent_subagent_role_templates
@@ -3121,8 +3133,10 @@ flowchart LR
     agent_subagent_templates -.-> agent_audit_facade
     agent_subagent_templates -.-> agent_audit_facade
     agent_subagent_tool_loop -.-> agent_tools
+    agent_subagent_tool_loop --> agent_subagent_readonly_policy
     agent_subagent_toolset -.-> agent_security_actor_matrix
-    agent_subagent_toolset -.-> agent_lines_models
+    agent_subagent_toolset --> agent_subagent_readonly_policy
+    agent_subagent_toolset --> agent_subagent_operation_rules
     agent_subagent_toolset -.-> agent_guardrails
     agent_subagent_toolset --> agent_subagent_sandbox
     agent_system_prompt_config --> agent_logging_utils
@@ -3345,6 +3359,7 @@ flowchart LR
     agent_tools_file_tools_reg -.-> agent_diff_tools
     agent_tools_file_tools_reg -.-> agent_policy_taint
     agent_tools_file_tools_reg -.-> agent_context_spill
+    agent_tools_file_tools_reg -.-> agent_subagent_readonly_policy
     agent_tools_git_tools --> agent
     agent_tools_git_tools -.-> agent_utils
     agent_tools_goal_tools --> agent_tools
@@ -3432,6 +3447,7 @@ flowchart LR
     agent_tools_subagent_tools -.-> agent_subagent_delegation
     agent_tools_subagent_tools -.-> agent_subagent_container
     agent_tools_subagent_tools -.-> agent_subagent_channel
+    agent_tools_subagent_tools -.-> agent_subagent_readonly_policy
     agent_tools_subagent_tools -.-> agent_audit_facade
     agent_tools_subagent_tools --> agent_tools_goal_tools
     agent_tools_subagent_tools -.-> agent_subagent_fork_context
@@ -3575,9 +3591,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 897
-- 模块节点数: 771
-- 依赖边数: 2662
-- 跨层调用数: 1697
+- 扫描文件数: 900
+- 模块节点数: 773
+- 依赖边数: 2676
+- 跨层调用数: 1704
 - 违规调用数: 0
 - 动态 import 数: 1
