@@ -111,7 +111,7 @@ def test_scratch_write_guard_empty_root_denies():
         assert pol.scratch_write_denied("any.py")
 
 
-def test_write_file_handler_blocks_outside_scratch_before_permission(tmp_path):
+def test_write_file_handler_blocks_outside_scratch_before_permission(tmp_path, monkeypatch):
     """真实工具注册处理器：子代理作用域下越界写在触达权限系统前就被拒"""
     from agent import tools as _tools
     from agent.tools import file_tools_reg
@@ -126,8 +126,18 @@ def test_write_file_handler_blocks_outside_scratch_before_permission(tmp_path):
     class _Dl:
         _permission = _Perm()
 
+    captured = {}
+
+    def _capture_register(name, *args, **kwargs):
+        def _deco(fn):
+            captured[name] = fn
+            return fn
+        return _deco
+
+    # 只截获注册函数，不写全局注册表（避免污染同进程后续用例）
+    monkeypatch.setattr(_tools, "register", _capture_register)
     file_tools_reg.register_all(_Dl())
-    handler = _tools._registry["write_file"]["handler"]
+    handler = captured["write_file"]
     root = tmp_path / "scratch"
     root.mkdir()
     with pol.investigation_scope(str(root)):
