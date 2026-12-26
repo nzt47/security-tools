@@ -477,6 +477,7 @@
 | 2026-12-26 | `e118f6a` | 91.7% (11/12) | 0 | 1 | 88.25 | — | 0 | ↑ | feat(workflow): Phase 2 IR 校验器（无 LLM）—— schema/工具白名单/effect 一致/expect 必填/引用闭包 |
 | 2026-12-26 | `7004928` | 93.3% (14/15) | 0 | 1 | 61.08 | — | 0 | ↑ | feat(workflow): Phase 2 流程编译器（默认关 CP_WORKFLOW_COMPILER_ENABLED；注入 llm_caller；val |
 | 2026-12-26 | `37812a5` | 90.9% (10/11) | 0 | 1 | 89.79 | — | 0 | ↑ | chore(derive): 新模块后重派生能力清单/盘点表（AST location_evidence） |
+| 2026-12-26 | `94ae584` | 90.9% (10/11) | 0 | 1 | 45.39 | — | 0 | ↑ | feat(audit): Phase 3 代理指标合报（基线+治理+编译开关/评测集） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
