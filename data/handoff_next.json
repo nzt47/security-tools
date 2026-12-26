@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-26T03:38:40+08:00",
+ "updated_at": "2026-12-26T13:45:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2450,7 +2450,7 @@
    "priority": "P2",
    "title": "上下文量化目标 30 天期末复核（2027-01-18）",
    "criteria": "2026-12-19 Owner 授权代裁定的 30 天目标：X 上下文超限报错 0 次（基线 0）；Y 任务完成率代理 ≥0.68（基线 0.6235）；Y′ 重复提问率 ≤0.30（基线 0.344）；Z 单任务成本 ≤1620 token/完成会话（基线 1799.5）。护栏：saved_ratio mean ≥0.30（before≥4096 样本）、压缩失败率 ≤20%、审计 0 断点、CI 绿。",
-   "next": "2027-01-18 复核：重算 observation_report 的 completion/repeat 代理 + 用 TokenCounter 重算 1799.5 基线同口径的单任务成本；对照 2026-12-19 基线出验收结论。周复核：12-26/01-02/01-09/01-18。 【2026-12-26 第 1 周复核】X=0；Y=0.6735（66/98，未达 ≥0.68）；Y′=0.3345（193/577，未达 ≤0.30）；Z=1514.3（99,945/66，达成 ≤1620，基线 1799.5）；saved_ratio/压缩失败率无样本；窗口内 12-19 后活跃 13 会话全完成、重复 0/16（样本小）。首次未达 ⇒ 保持 on；连续两周未达才回退 shadow。下次复核 2027-01-02，期末 2027-01-18。记录 docs/context_engineering/07_2026-12-26_周复核_量化目标与灰度.md。"
+   "next": "2027-01-18 复核：重算 observation_report 的 completion/repeat 代理 + 用 TokenCounter 重算 1799.5 基线同口径的单任务成本；对照 2026-12-19 基线出验收结论。周复核：12-26/01-02/01-09/01-18。 【2026-12-26 第 1 周复核】X=0；Y=0.6735（66/98，未达 ≥0.68）；Y′=0.3345（193/577，未达 ≤0.30）；Z=1514.3（99,945/66，达成 ≤1620，基线 1799.5）；saved_ratio/压缩失败率无样本；窗口内 12-19 后活跃 13 会话全完成、重复 0/16（样本小）。首次未达 ⇒ 保持 on；连续两周未达才回退 shadow。下次复核 2027-01-02，期末 2027-01-18。记录 docs/context_engineering/07_2026-12-26_周复核_量化目标与灰度.md。 【2026-12-26 QuickNote #145 补记】同日已按 Owner 参考接入多信号压缩/换会话判定（轮次/工具/污染/任务边界/defer/摘要密度；46d3ec94d / 5b166bb3e / 002cd3cf0），本期窗口后半段不再只是 token 判定；01-02 复核按同一 Y/Y′/Z 口径评估。"
   },
   {
    "id": "ingestion-ui-refactor-1219",
@@ -2475,6 +2475,22 @@
    "title": "万能能力转化器首次真用：trae frontend-skill → new_draft → commit → register+enable",
    "criteria": "Owner 12:47「转化器做出来就要启用…该执行就执行，做了就要用」",
    "next": "14:06 实际走通：preview L1/new_draft/low100 → commit draft ing_7673752a791c4306 → POST /api/ingestion/drafts/<id>/register {enable:true,confirm:true} → enabled true；data/skills_repo/frontend-skill/skill.md enabled:true status approved。技能 63→64。"
+  },
+  {
+   "id": "context-multisignal-145",
+   "status": "done",
+   "priority": "P2",
+   "title": "QuickNote #145：压缩 vs 换会话多信号判定 + L3 优先级/失败退避（46d3ec94d / 5b166bb3e / 002cd3cf0）",
+   "criteria": "Owner 2026-12-26 QuickNote #145（feedback 4491d1d2）《压缩 vs 换新会话：决策逻辑》：按此判定自动换会话还是压缩；触发不能只看 token（轮次/工具调用/任务边界/污染度）；连续调试/刚检索推迟压缩；摘要接近原文直接换会话；Rollover Handoff 携带目标/进度/实体/约束。",
+   "next": "已交付并部署 002cd3cf0（bundle index-DkNUOxT0.js / pid 86220 / AdminWT）。① _should_compress_now 先做 window_policy.decide：L3 不被 floor 1.10× 早退/旧 0.8× 抢先；l3 且 rollover on 交收尾换会话；defer 不压；② AsyncCompressor 失败退避、连续 3 次熔断 pending、技能停用清 pending；③ agent/context/turn_signals.py + MemoryManager.note_turn_signals：轮次 30 / 工具调用 60 / 污染度（连续失败或同工具失败≥3）/ 任务边界（goal 完成/切换、plan 批准）/ defer（检索命中 2 轮、同错≥3 调试 2 轮）；chat 收尾传 steps；④ summary_too_long 标记下轮 l3（summary_density）。测试 160 passed；主 CI 51900652141 success（30 jobs）；_verify_s47.py S47_VERIFY_OK；反馈 pending 0。详见口径 §158。"
+  },
+  {
+   "id": "context-multisignal-residuals",
+   "status": "open",
+   "priority": "P3",
+   "title": "压缩/换会话多信号残留：前缀缓存命中 defer、被推翻方案污染、团队任务板子任务完成边界、非工作台路径信号",
+   "criteria": "Owner QuickNote #145 参考中列出的信号尚未全部接线；已接 token/轮次/工具调用/污染度（连续失败+同工具失败）/任务边界（goal 完成/切换+plan 批准）/defer（检索命中+同错调试）/摘要密度（summary_too_long）。",
+   "next": "按需补：① 前缀缓存刚命中 defer（agent.llm_monitor 最近交互 call_cache_hit_ratio/prompt_cache_hit_tokens，注意最多 2 轮）；② 被推翻方案污染计数；③ 团队任务板（TaskBoard）子任务完成边界（按 session/actor 过滤）；④ 非工作台 /api/chat 路径的工具/检索信号（目前只有 token+轮次）；⑤ 信号累计为进程内状态（重启清零），如需跨重启持久化再设计。改动前评估对 2027-01-02 周复核读数的影响。"
   }
  ]
 }
