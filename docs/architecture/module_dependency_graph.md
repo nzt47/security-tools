@@ -3579,6 +3579,7 @@ flowchart LR
     agent_workflow_engine_observability -.-> agent_monitoring_business_metrics
     agent_workflow_engine_registry -.-> agent_logging_utils
     agent_workflow_learning_compiler -.-> agent_lines_models
+    agent_workflow_learning_compiler -.-> agent_lines_models
     agent_workflow_learning_compiler -.-> agent_context_session_title
     agent_workflow_learning_executor -.-> agent_observability_tool_trace
     agent_workflow_learning_matcher -.-> agent_logging_utils
@@ -3599,7 +3600,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 905
 - 模块节点数: 775
-- 依赖边数: 2680
-- 跨层调用数: 1708
+- 依赖边数: 2681
+- 跨层调用数: 1709
 - 违规调用数: 0
 - 动态 import 数: 1

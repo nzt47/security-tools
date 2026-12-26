@@ -438,7 +438,7 @@
       "name": "models",
       "layer": "lines",
       "file_path": "",
-      "in_degree": 23,
+      "in_degree": 24,
       "out_degree": 2
     },
     {
@@ -6175,7 +6175,7 @@
       "layer": "workflow_learning",
       "file_path": "agent/workflow_learning/compiler.py",
       "in_degree": 0,
-      "out_degree": 2
+      "out_degree": 3
     },
     {
       "path": "agent.workflow_learning.executor",
@@ -40915,11 +40915,24 @@
     },
     {
       "source": "agent.workflow_learning.compiler",
+      "target": "agent.lines.models",
+      "source_layer": "workflow_learning",
+      "target_layer": "lines",
+      "import_type": "from_import",
+      "line": 58,
+      "source_file": "agent/workflow_learning/compiler.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.workflow_learning.compiler",
       "target": "agent.context.session_title",
       "source_layer": "workflow_learning",
       "target_layer": "context",
       "import_type": "from_import",
-      "line": 77,
+      "line": 91,
       "source_file": "agent/workflow_learning/compiler.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -41047,8 +41060,8 @@
   "stats": {
     "total_files": 905,
     "total_nodes": 775,
-    "total_edges": 2680,
-    "cross_layer_edges": 1708,
+    "total_edges": 2681,
+    "cross_layer_edges": 1709,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
