@@ -45,6 +45,7 @@ from .exceptions import (
     ErrorCode,
 )
 from .contract import evaluate_expect, retry_plan, step_side_effect
+from .checkpoint_store import load_checkpoint, save_checkpoint, clear_checkpoint
 from .observability import logger, emit_metric, track_event, traced_action
 from .blackboard import SharedBlackboard
 from .mode_classifier import (
@@ -386,7 +387,8 @@ class WorkflowExecutor:
 
     def execute_by_id(self, wf_id: str, task_text: str, *,
                       params: Optional[Dict[str, Any]] = None,
-                      dry_run: bool = False) -> WorkflowExecutionResult:
+                      dry_run: bool = False,
+                      resume_run_id: Optional[str] = None) -> WorkflowExecutionResult:
         """按 ID 直接执行工作流 (用于人工触发)
 
         Note: 同样走模式分类 — 4 分支工作流人工触发也应走 Agent 模式,
@@ -397,13 +399,15 @@ class WorkflowExecutor:
             from .exceptions import WorkflowNotFoundError
             raise WorkflowNotFoundError(wf_id)
         t0 = time.time()
-        return self._dispatch_by_mode(wf, task_text, params or {}, 1.0, t0, dry_run=dry_run)
+        return self._dispatch_by_mode(wf, task_text, params or {}, 1.0, t0, dry_run=dry_run,
+                                   resume_run_id=resume_run_id)
 
     # ─── 模式分发 (try_execute / execute_by_id 共用) ───
 
     def _dispatch_by_mode(self, wf: LearnedWorkflow, task_text: str,
                           params: Dict[str, Any], similarity: float,
-                          t0: float, dry_run: bool = False) -> WorkflowExecutionResult:
+                          t0: float, dry_run: bool = False,
+                          resume_run_id: Optional[str] = None) -> WorkflowExecutionResult:
         """根据模式分类分发执行
 
         - agent + 已配置 AgentExecutor → 转 AgentExecutor (不持 workflow 锁)
@@ -437,13 +441,15 @@ class WorkflowExecutor:
             logger.info("[Executor] %s → DAG 执行 "
                         "(mode=%s, 分支数 %d ≤ %d, 持 _exec_locks 防连点)",
                         wf.id, mode, n_branches, AGENT_BRANCH_THRESHOLD)
-        return self._execute_workflow(wf, task_text, params, similarity, dry_run=dry_run)
+        return self._execute_workflow(wf, task_text, params, similarity, dry_run=dry_run,
+                                      resume_run_id=resume_run_id)
 
     # ─── 内部 ───
 
     def _execute_workflow(self, wf: LearnedWorkflow, task_text: str,
                           params: Dict[str, Any],
-                          similarity: float, dry_run: bool = False) -> WorkflowExecutionResult:
+                          similarity: float, dry_run: bool = False,
+                          resume_run_id: Optional[str] = None) -> WorkflowExecutionResult:
         t0 = time.time()
         run_id = uuid.uuid4().hex[:12]
         step_log: List[Dict[str, Any]] = []
@@ -464,6 +470,18 @@ class WorkflowExecutor:
             # 黑板纯内存操作, 满足 "持锁操作严禁 I/O" 硬约束
             blackboard = SharedBlackboard()
             steps_executed = 0
+            resumed_steps: set = set()
+            if resume_run_id and not dry_run:
+                cp = load_checkpoint(resume_run_id)
+                if isinstance(cp, dict) and cp.get("workflow_id") == wf.id:
+                    run_id = resume_run_id
+                    resumed_steps = set(cp.get("done_steps") or [])
+                    saved_ctx = cp.get("ctx") or {}
+                    if isinstance(saved_ctx, dict):
+                        ctx["step"] = saved_ctx.get("step") or {}
+                        ctx["prev_output"] = saved_ctx.get("prev_output", "")
+                    logger.info("[Executor] 续跑 wf=%s run_id=%s 已完成步骤=%d",
+                                wf.id, run_id, len(resumed_steps))
             try:
                 # 【工作流技能 vs 工作流】仅当存在本地工具步骤时才要求
                 # tool_executor；纯 need_llm 步骤的 hybrid 工作流可无工具执行器。
@@ -476,6 +494,17 @@ class WorkflowExecutor:
                     )
 
                 for step in wf.steps:
+                    if step.step_id in resumed_steps:
+                        step_log.append({
+                            "step_id": step.step_id,
+                            "tool": step.tool_name or "",
+                            "side_effect": step_side_effect(step),
+                            "status": "skipped",
+                            "attempts": 0,
+                            "duration_ms": 0.0,
+                            "reason": "resumed",
+                        })
+                        continue
                     # 条件检查
                     if step.condition and not _eval_condition(step.condition, ctx):
                         logger.info("[Executor] 步骤 %s 条件不满足，跳过",
@@ -718,6 +747,25 @@ class WorkflowExecutor:
 
         # [TLM-L1] 黑板操作审计打印 — 锁外, 排查步骤间数据传递问题
         # operations 在锁内收集(纯内存), 此处锁外批量打印(I/O), 合规
+        # ── Phase 1b checkpoint：锁外写/清（断点续跑）──
+        if not dry_run:
+            try:
+                if success:
+                    clear_checkpoint(run_id)
+                else:
+                    done = set(resumed_steps) | {
+                        str(x.get("step_id")) for x in step_log
+                        if x.get("status") == "passed"}
+                    step_ctx = {
+                        k: v for k, v in (ctx.get("step") or {}).items()
+                        if k in done}
+                    save_checkpoint(run_id, wf.id, task_text, params,
+                                    {"step": step_ctx,
+                                     "prev_output": ctx.get("prev_output", "")},
+                                    sorted(done))
+            except Exception:  # noqa: BLE001  checkpoint 失败不影响结果
+                logger.debug("[Executor] checkpoint 处理失败, 已忽略", exc_info=True)
+
         for op in bb_snapshot.get("operations", []):
             extra = " ".join(
                 f"{k}={v}" for k, v in op.items()

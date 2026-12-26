@@ -290,9 +290,11 @@ class WorkflowLearningService:
 
     def execute_by_id(self, wf_id: str, task_text: str, *,
                       params: Optional[Dict[str, Any]] = None,
-                      dry_run: bool = False) -> WorkflowExecutionResult:
+                      dry_run: bool = False,
+                      resume_run_id: Optional[str] = None) -> WorkflowExecutionResult:
         return self.executor.execute_by_id(wf_id, task_text, params=params,
-                                           dry_run=dry_run)
+                                           dry_run=dry_run,
+                                           resume_run_id=resume_run_id)
 
     # ─── 查询 ───
 

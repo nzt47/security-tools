@@ -718,6 +718,7 @@ data/ui_guard_history.jsonl
 # 本次 git rm --cached 出库（本地文件保留）并显式忽略，防回归（Phase 0 安全止血）。
 .ci_logs/
 memory_data/
+data/workflow_runs/
 data/feedback/
 data/logs/
 data/lifetrace/

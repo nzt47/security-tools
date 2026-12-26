@@ -188,7 +188,8 @@ def register_routes(app, state):
             if not task_text:
                 return jsonify({"ok": False, "error": "缺少 task_text"}), 400
             result = _svc().execute_by_id(wf_id, task_text, params=data.get("params"),
-                                          dry_run=bool(data.get("dry_run")))
+                                          dry_run=bool(data.get("dry_run")),
+                                          resume_run_id=data.get("resume_run_id"))
             return jsonify({"ok": True, "result": result.model_dump()})
         except WorkflowLearningError as e:
             return _err(e)

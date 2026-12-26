@@ -151,3 +151,57 @@ class TestExecutorDryRunAndExpect:
         assert res.success is True and len(res.step_log) == 2
         assert all(x["status"] == "passed" for x in res.step_log)
         assert res.step_log[0]["attempts"] == 1
+
+class TestCheckpointResume:
+    def test_失败落盘_续跑跳过已完成步骤(self, tmp_path, monkeypatch):
+        import agent.workflow_learning.checkpoint_store as cs
+        monkeypatch.setattr(cs, "RUN_DIR", tmp_path / "runs")
+        repo = _repo(tmp_path)
+        calls = {"one": 0, "two": 0}
+        state = {"fail": True}
+
+        def _tool(name, params):
+            calls[params.get("path")] += 1
+            if params.get("path") == "two" and state["fail"]:
+                raise RuntimeError("boom")
+            return name + ":ok"
+
+        wf = _wf([
+            WorkflowStep(step_id="s1", tool_name="read_file",
+                         params_template={"path": "one"}, side_effect="read"),
+            WorkflowStep(step_id="s2", tool_name="read_file",
+                         params_template={"path": "two"}, side_effect="read"),
+        ])
+        repo.upsert(wf)
+        ex = WorkflowExecutor(repo, WorkflowMatcher(), tool_executor=_tool)
+        res = ex.execute_by_id(wf.id, "契约测试")
+        assert res.success is False
+        assert calls == {"one": 1, "two": 1}
+        cp = cs.load_checkpoint(res.run_id)
+        assert cp is not None and cp["done_steps"] == ["s1"]
+        assert cp["ctx"]["step"]["s1"]["output"] == "read_file:ok"
+
+        state["fail"] = False
+        res2 = ex.execute_by_id(wf.id, "契约测试", resume_run_id=res.run_id)
+        assert res2.success is True
+        assert res2.run_id == res.run_id
+        assert calls == {"one": 1, "two": 2}
+        assert res2.step_log[0]["status"] == "skipped"
+        assert res2.step_log[0]["reason"] == "resumed"
+        assert cs.load_checkpoint(res.run_id) is None
+
+    def test_成功与_dry_run_不落_checkpoint(self, tmp_path, monkeypatch):
+        import agent.workflow_learning.checkpoint_store as cs
+        monkeypatch.setattr(cs, "RUN_DIR", tmp_path / "runs")
+        repo = _repo(tmp_path)
+        wf = _wf([WorkflowStep(step_id="s1", tool_name="read_file",
+                               params_template={"path": "x"}, side_effect="read")])
+        repo.upsert(wf)
+        ex = WorkflowExecutor(repo, WorkflowMatcher(),
+                              tool_executor=lambda n, p: "ok")
+        res = ex.execute_by_id(wf.id, "契约测试")
+        assert res.success is True
+        assert cs.load_checkpoint(res.run_id) is None
+        res2 = ex.execute_by_id(wf.id, "契约测试", dry_run=True)
+        assert res2.dry_run is True
+        assert cs.load_checkpoint(res2.run_id) is None
