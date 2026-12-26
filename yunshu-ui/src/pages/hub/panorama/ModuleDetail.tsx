@@ -24,7 +24,10 @@ interface NodeAction {
   action?: string
   label?: string
   description?: string
-  danger?: boolean
+  danger?: boolean | string
+  note?: string
+  method?: string
+  url?: string
 }
 
 interface ModuleDetailPayload {
@@ -40,6 +43,13 @@ interface ModuleDetailPayload {
   actions?: NodeAction[]
   recent_actions?: Record<string, unknown>[]
   error?: string
+}
+
+function actionHint(a: NodeAction): string {
+  const what = String(a.description || a.note || '').trim()
+  const danger = a.danger === true || a.danger === 'high' ? '高危动作' : a.danger === 'medium' ? '中风险动作' : '低风险动作'
+  const api = [a.method, a.url].map((x) => String(x || '').trim()).filter(Boolean).join(' ') || '后端动作接口'
+  return (what ? what + '；' : '') + danger + '：点击后先展开确认条（可填原因），确认执行才会调用 ' + api + ' 并写入审计。'
 }
 
 export default function ModuleDetail({ moduleId, onClose }: { moduleId: string; onClose: () => void }) {
@@ -89,10 +99,12 @@ export default function ModuleDetail({ moduleId, onClose }: { moduleId: string; 
         <span className="font-mono text-micro text-slate-500">{moduleId}</span>
         {data?.status && <span className="text-micro text-slate-400">状态 {data.status}</span>}
         <div className="ml-auto flex items-center gap-1">
-          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label={'刷新模块详情 ' + moduleId}>
+          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label={'刷新模块详情 ' + moduleId}
+            hint="只重新拉取本模块的状态 / 指标 / 动作清单（只读）；不会执行任何动作。">
             {busy === 'load' ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />} 刷新
           </Button>
-          <Button type="button" variant="default" size="xs" onClick={onClose} aria-label={'关闭模块详情 ' + moduleId}>
+          <Button type="button" variant="default" size="xs" onClick={onClose} aria-label={'关闭模块详情 ' + moduleId}
+            hint="收起这个模块的详情面板；不改变模块状态，也不会撤销已执行的动作。">
             <X size={10} /> 关闭
           </Button>
         </div>
@@ -127,7 +139,7 @@ export default function ModuleDetail({ moduleId, onClose }: { moduleId: string; 
                 onClick={() => setPending(pending === key ? '' : key)}
                 disabled={loading}
                 aria-label={'执行动作 ' + key}
-                title={a.description ?? ''}
+                hint={actionHint(a)}
               >
                 <Play size={10} /> {a.label || key}
               </Button>
@@ -147,7 +159,8 @@ export default function ModuleDetail({ moduleId, onClose }: { moduleId: string; 
             placeholder="原因（写入审计）"
             aria-label="动作原因"
           />
-          <Button type="button" variant="danger-outline" size="xs" onClick={() => void run(pending)} disabled={loading} aria-label={'确认执行动作 ' + pending}>
+          <Button type="button" variant="danger-outline" size="xs" onClick={() => void run(pending)} disabled={loading} aria-label={'确认执行动作 ' + pending}
+            hint="立即执行刚才选中的动作并写入审计；点击后不再二次确认，结果会显示在下方。">
             {busy === 'action:' + pending ? <Loader2 size={10} className="animate-spin" /> : null} 确认执行
           </Button>
           <Button type="button" variant="default" size="xs" onClick={() => setPending('')}>取消</Button>

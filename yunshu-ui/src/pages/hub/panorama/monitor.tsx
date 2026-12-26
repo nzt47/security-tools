@@ -355,7 +355,10 @@ export default function PanoramaMonitor({ embedded = false }: { embedded?: boole
                       <div className="flex shrink-0 flex-col items-end gap-1">
                         <Badge color={STATUS_COLOR[m.status ?? ''] ?? 'slate'}>{m.status ?? '?'}</Badge>
                         {m.status_detail && <span className="text-micro text-slate-600">{m.status_detail}</span>}
-                        <Button type="button" onClick={() => setOpenModule(openModule === m.module_id ? '' : m.module_id)} aria-label={'模块详情 ' + m.module_id} variant="default" size="xs">
+                        <Button type="button" onClick={() => setOpenModule(openModule === m.module_id ? '' : m.module_id)} aria-label={'模块详情 ' + m.module_id} variant="default" size="xs"
+                          hint={openModule === m.module_id
+                            ? '收起该模块的详情面板；只读操作，不会执行任何动作或改变模块状态。'
+                            : '展开该模块的后端详情（状态 / 指标 / 动作清单）；只读查询，不会改变模块状态。真正的干预要先点动作、填原因并二次确认，执行会写入审计。'}>
                           {openModule === m.module_id ? '收起' : '详情 / 干预'}
                         </Button>
                       </div>

@@ -27,7 +27,7 @@ function detail() {
     status: 'healthy',
     metrics: { latency_ms: 12 },
     actions: [
-      { action: 'restart', label: '重启', danger: true, description: '重启应用服务' },
+      { action: 'restart', label: '重启', danger: true, description: '重启应用服务', method: 'POST', url: '/api/restart' },
       { action: 'probe', label: '探活' },
     ],
     recent_actions: [],
@@ -58,6 +58,18 @@ describe('ModuleDetail', () => {
     await waitFor(() => expect(api.hubPost).toHaveBeenCalledWith('/api/modules/service.app/actions', {
       action: 'restart', reason: '内存回落', params: {},
     }))
+  })
+
+  it('动作按钮气泡说明具体动作与后果（不是“点击执行该操作”兜底）', async () => {
+    detail()
+    render(<ModuleDetail moduleId="service.app" onClose={() => {}} />)
+    const btn = await screen.findByRole('button', { name: '执行动作 restart' })
+    fireEvent.focus(btn)
+    const tip = await screen.findByRole('tooltip')
+    expect(tip.textContent).toContain('重启应用服务')
+    expect(tip.textContent).toContain('高危动作')
+    expect(tip.textContent).toContain('POST /api/restart')
+    expect(tip.textContent).toContain('写入审计')
   })
 
   it('节点无可执行动作时如实说明', async () => {
