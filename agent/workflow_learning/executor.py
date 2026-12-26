@@ -579,8 +579,9 @@ class WorkflowExecutor:
                             break
                         except Exception as exc:  # noqa: BLE001
                             if attempt < attempts:
-                                if retry_backoff_ms:
-                                    time.sleep(min(60.0, retry_backoff_ms / 1000.0 * attempt))
+                                # 锁纪律：_execute_workflow 持 _exec_locks，锁内禁止 sleep
+                                # （scripts/lock_discipline_scan.py --strict）。退避等待需先
+                                # 移出锁（Phase 1b）；本轮重试立即执行，backoff_ms 仅记录。
                                 logger.warning(
                                     "[Executor] 步骤 %s 第 %d/%d 次失败，重试: %s",
                                     step.step_id, attempt, attempts, exc)

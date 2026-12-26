@@ -25,6 +25,8 @@ EXPECT_KEYS = frozenset({
 RETRY_KEYS = frozenset({"times", "backoff_ms"})
 MAX_RETRY_TIMES = 5
 MAX_BACKOFF_MS = 60000
+#: 注：Phase 1 执行器持工作流锁运行（锁纪律禁止锁内 sleep），backoff_ms 目前只做
+#: 配置/记录、不实际等待；Phase 1b 把重试循环移出锁后再启用退避。
 
 
 def validate_expect(expect: Any) -> None:
