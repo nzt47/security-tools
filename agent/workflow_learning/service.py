@@ -158,6 +158,7 @@ class WorkflowLearningService:
         )
         # 启动时从仓库重建索引（准入否决的条目不会进索引）
         self._rebuild_index()
+        self._repo_sig = self._repo_signature()
 
     def _rebuild_index(self) -> None:
         """从仓库重建匹配器索引"""
@@ -166,6 +167,30 @@ class WorkflowLearningService:
         # 读数据：索引里的是**通过准入**的条数（≠ 仓库条数，含草稿/归档）
         logger.info("[Service] 仓库 %d 个本地工作流，准入入索引 %d 个",
                     len(workflows), len(self.matcher._workflows))
+
+    def _repo_signature(self):
+        """仓库文件签名（mtime_ns+size）；读不到返回 None。"""
+        try:
+            st = self.repo._path.stat()
+            return (st.st_mtime_ns, st.st_size)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def reload_if_changed(self) -> bool:
+        """外部进程改了仓库文件（如定时任务补种模板）时热重载并重建索引。
+
+        返回是否发生了重载；仅在 mtime_ns+size 变化时动作（便宜的 stat 检查）。
+        """
+        sig = self._repo_signature()
+        prev = getattr(self, "_repo_sig", None)
+        if prev is None:
+            self._repo_sig = sig
+            return False
+        if sig == prev:
+            return False
+        self._repo_sig = sig
+        self.reload_repo()
+        return True
 
     def reload_repo(self) -> None:
         """从磁盘重载仓库并重建匹配索引（保留已注入的工具执行器 / 步骤级 LLM runner）。

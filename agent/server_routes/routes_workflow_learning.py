@@ -213,7 +213,13 @@ def register_routes(app, state):
         try:
             enabled_only = request.args.get("enabled_only", "").lower() in (
                 "1", "true", "yes")
-            items = _svc().list_workflows(enabled_only=enabled_only)
+            svc = _svc()
+            try:
+                if svc is not None:
+                    svc.reload_if_changed()
+            except Exception:  # noqa: BLE001 热重载失败不阻断列表
+                pass
+            items = svc.list_workflows(enabled_only=enabled_only)
             payload = {
                 "ok": True,
                 "items": [w.model_dump() for w in items],

@@ -205,3 +205,18 @@ class TestCheckpointResume:
         res2 = ex.execute_by_id(wf.id, "契约测试", dry_run=True)
         assert res2.dry_run is True
         assert cs.load_checkpoint(res2.run_id) is None
+
+class TestReloadIfChanged:
+    def test_外部写入后列表热重载(self, tmp_path):
+        from agent.workflow_learning.service import WorkflowLearningService
+        from agent.workflow_learning.templates import seed_templates
+
+        repo_path = str(tmp_path / "wf.json")
+        svc = WorkflowLearningService(repo_path=repo_path)
+        assert svc.list_workflows() == []
+        out = seed_templates(repo_path)
+        assert out["added"]
+        assert svc.reload_if_changed() is True
+        ids = {w.id for w in svc.list_workflows()}
+        assert "tpl-handoff-open" in ids
+        assert svc.reload_if_changed() is False  # 未再变 → 不重复重载
