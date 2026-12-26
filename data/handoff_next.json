@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-26T14:50:00+08:00",
+ "updated_at": "2026-12-26T16:05:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2491,6 +2491,14 @@
    "title": "压缩/换会话多信号残留：前缀缓存命中 defer、被推翻方案污染、团队任务板子任务完成边界、非工作台路径信号",
    "criteria": "Owner QuickNote #145 参考中列出的信号尚未全部接线；已接 token/轮次/工具调用/污染度（连续失败+同工具失败）/任务边界（goal 完成/切换+plan 批准）/defer（检索命中+同错调试）/摘要密度（summary_too_long）。",
    "next": "按需补：① 前缀缓存刚命中 defer（agent.llm_monitor 最近交互 call_cache_hit_ratio/prompt_cache_hit_tokens，注意最多 2 轮）；② 被推翻方案污染计数；③ 团队任务板（TaskBoard）子任务完成边界（按 session/actor 过滤）；④ 非工作台 /api/chat 路径的工具/检索信号（目前只有 token+轮次）；⑤ 信号累计为进程内状态（重启清零），如需跨重启持久化再设计。改动前评估对 2027-01-02 周复核读数的影响。"
+  },
+  {
+   "id": "quicknote-146-llm-monitor-expand",
+   "status": "done",
+   "priority": "P2",
+   "title": "QuickNote #146：LLM 通信监控 messages/reasoning/response/tool 参数可展开全文（5cdd5521a）",
+   "criteria": "Owner QuickNote #146（feedback 0119563d）：sess_20261225_233913_1fc578f3 即使展开全文仍出现「... [中间省略 1346 字符] ...」",
+   "next": "根因：LlmMonitorPanel 仅 system 有展开，messages 固定 truncateMid(1000)（该 user 消息 2346 字→省略 1346）；reasoning/response/tool 参数同样只截断。修复 5cdd5521a：新增 ExpandablePre，messages(1000)/tool_calls 参数(300)/reasoning(4000)/response_text(6000)/响应 tool_calls 参数(2000) 均可展开/收起；页面说明 prompt-lab.md 同步。LlmMonitorPanel.test 14 passed，ui:check/build 通过；前端 CI 51914006157 success；主 CI 51914006186 attempt 2 success（首跑 windows shard4 test_lockfree_ring_buffer_concurrency 并发偶发，rerun 后绿）；部署 5cdd5521a / bundle index-mnutfNme.js / pid 86792；_verify_s47_lm_ui.py S47_LM_UI_VERIFY_OK。备注：test_lockfree_ring_buffer_concurrency::test_mixed_push_drain_consistency 记录为新的并发偶发 flake（本机单文件 5 passed）。"
   }
  ]
 }
