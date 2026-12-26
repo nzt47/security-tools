@@ -102,7 +102,7 @@ def is_scoped_memory_tool(name: Any) -> bool:
         return False
     try:
         from agent.security.actor_matrix import OP_VIEW_MEMORY, OP_WRITE_MEMORY
-        from agent.subagent.toolset import _all_tool_operation_rules
+        from agent.subagent.operation_rules import all_tool_operation_rules as _all_tool_operation_rules
         return _all_tool_operation_rules().get(text) in (OP_VIEW_MEMORY, OP_WRITE_MEMORY)
     except Exception:  # noqa: BLE001 规则表不可用 ⇒ 不额外放行（fail-closed）
         return False
