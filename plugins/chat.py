@@ -2158,6 +2158,14 @@ def _persist_turn_side_effects(session_id: str, question: str, answer: str,
         #   故不写记忆）。写成 `memory_answer or answer` 会让空串回落到完整正文 ——
         #   那正是审计 P1-1 要防的"把兜底文案写进记忆"（本文件首版就踩了这一步）。
         _mem_text = answer if memory_answer is None else memory_answer
+        # 【Owner QuickNote #145，2026-12-26】把本轮工具/失败/检索信号交给 MemoryManager，
+        # 供 window_policy 做「压缩 vs 换会话」多信号判定（轮次在 memory.add_message 里计）。
+        # 无论本轮是否写记忆（full 模式写记忆在编排器）都记录信号；失败只记日志。
+        if memory is not None and callable(getattr(memory, "note_turn_signals", None)):
+            try:
+                memory.note_turn_signals(session_id, steps=steps or [])
+            except Exception as _sig_err:  # noqa: BLE001 信号失败不得影响回复
+                log.debug("[workbench][SSE] 记录压缩多信号失败（不影响回复）: %s", _sig_err)
         if write_memory and _mem_text.strip() and memory is not None \
                 and callable(getattr(memory, "add_message", None)):
             # 【2026-11-08】带上会话 id：压缩触发按会话分口径（与面板读数同源）

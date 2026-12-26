@@ -436,6 +436,14 @@ class MemoryManager:
             logger.debug("[MemoryManager] 启动回填消息窗口失败: %s", _e)
 
         self._need_compress = False
+        # ── 压缩 / 换会话多信号（Owner QuickNote #145，2026-12-26）────────────
+        # 依据 Owner 参考《压缩 vs 换新会话：决策逻辑》：触发不只看 token，还要轮次、工具调用、
+        # 任务边界、污染度与 defer；阈值/动作由 window_policy.decide 统一判定（压缩 vs 换会话）。
+        # 信号是进程内状态（重启即清；压缩成功后清零，视为一次处置）。
+        self._signals_lock = threading.RLock()
+        self._turn_signals: dict = {}      # {sid: 当前处置周期内的多信号状态}
+        self._boundary_seen: dict = {}     # {sid: {goal_id,goal_state,plan_status}} 上次观察
+        self._rollover_due: dict = {}      # {sid: 需要换会话的明确原因（如 summary_too_long）}
 
         # [2026-08-15 并发修复] 摘要内存缓存：
         # get_context / compress_rounds 原每次同步读 summary.txt +
@@ -749,6 +757,17 @@ class MemoryManager:
                     logger.warning(
                         "│   └─ ✗ 摘要 %d tok 超过长度上限（原文 %d tok × %.2f = %d tok），拒绝落盘",
                         _sum_n, _before_n, _ratio, int(_before_n * _ratio))
+                    # 【Owner QuickNote #145】摘要长度接近原文 ⇒ 压缩收益为负，按参考直接换会话：
+                    # 记住该会话需要换会话的原因（下一次判定会被 window_policy 升为 l3_rollover）；
+                    # 同时清 _need_compress，避免同一会话在 get_context 里反复重试压缩。
+                    try:
+                        with self._signals_lock:
+                            for _due_sid in {str(sid or ""), str(_ssid or "")}:
+                                if _due_sid:
+                                    self._rollover_due[_due_sid] = "summary_too_long"
+                        self._need_compress = False
+                    except Exception:  # noqa: BLE001 标记失败不影响压缩失败返回
+                        pass
                     _note_compaction(False, "summary_too_long")
                     return False
             except Exception:  # noqa: BLE001
@@ -813,6 +832,13 @@ class MemoryManager:
             try:
                 token_meter.note_compaction(sid)
             except Exception:  # noqa: BLE001 水位记录失败不影响压缩结果
+                pass
+            # 【Owner QuickNote #145】压缩成功 = 一次处置：清零轮次/工具/污染/defer 信号与换会话到期标记。
+            try:
+                for _sig_sid in {str(sid or ""), str(_ssid or "")}:
+                    if _sig_sid:
+                        self._reset_turn_signals(_sig_sid)
+            except Exception:  # noqa: BLE001 信号重置失败不影响压缩结果
                 pass
             _note_compaction(True, "ok")
             return True
@@ -973,6 +999,7 @@ class MemoryManager:
         #   - policy=off/shadow 保留旧触发顺序（shadow 仍只记录判定、不改行为）。
         _policy_mode = "off"
         _policy_detail = None
+        _rollover_on = False
         try:
             from agent.context import window_policy as _wp
             _policy_mode = _wp.policy_mode()
@@ -985,7 +1012,45 @@ class MemoryManager:
                         _usage = max(_usage, int(_snap.get("prompt_tokens") or 0))
                 except Exception:  # noqa: BLE001
                     pass
-                _decision = _wp.decide(_usage, _policy)
+                # 任务边界：目标完成/切换、计划批准（首次观察只记不触发）
+                try:
+                    self._update_task_boundary(session_id)
+                except Exception:  # noqa: BLE001
+                    pass
+                with self._signals_lock:
+                    _sig = self._turn_signals.get(str(session_id or ""))
+                    _sig_snap = {
+                        "turns_since": int((_sig or {}).get("turns") or 0),
+                        "tool_calls_since": int((_sig or {}).get("tool_calls") or 0),
+                        "pollution": bool((_sig or {}).get("pollution")),
+                        "task_boundary": bool((_sig or {}).get("task_boundary")),
+                        "retrieval_left": int((_sig or {}).get("retrieval_left") or 0),
+                        "debug_left": int((_sig or {}).get("debug_left") or 0),
+                    }
+                    _rollover_due = str(self._rollover_due.get(str(session_id or "")) or "")
+                _defer = []
+                if _sig_snap["retrieval_left"] > 0:
+                    _defer.append("fresh_retrieval")
+                if _sig_snap["debug_left"] > 0:
+                    _defer.append("debugging_same_error")
+                _decision = _wp.decide(
+                    _usage, _policy,
+                    turns_since=_sig_snap["turns_since"],
+                    tool_calls_since=_sig_snap["tool_calls_since"],
+                    task_boundary=_sig_snap["task_boundary"],
+                    pollution=_sig_snap["pollution"],
+                    defer_reasons=_defer,
+                )
+                # 摘要长度不划算（超长被拒/低密度）⇒ 按 Owner 参考直接换会话。
+                if _rollover_due:
+                    _reasons = list(_decision.get("reasons") or [])
+                    _reasons.append("summary_density:" + _rollover_due)
+                    _decision = {"action": "l3_rollover", "reasons": _reasons}
+                try:
+                    from agent.context import rollover as _rollover_mod
+                    _rollover_on = str(_rollover_mod.rollover_mode()) == "on"
+                except Exception:  # noqa: BLE001
+                    _rollover_on = False
                 _policy_detail = {
                     "source": "window_policy",
                     "mode": _policy_mode,
@@ -998,6 +1063,8 @@ class MemoryManager:
                     "l2": _policy.get("l2"),
                     "l3": _policy.get("l3"),
                     "hard": _policy.get("hard"),
+                    "signals": _sig_snap,
+                    "defer_reasons": _defer,
                 }
                 self._last_trigger_detail = dict(_policy_detail)
                 if _policy_mode == "shadow" and shadow_source:
@@ -1018,14 +1085,21 @@ class MemoryManager:
                         logger.info("[MemoryManager] 策略触发（%s）：usage=%d %s",
                                     _action, _usage, _decision.get("reasons"))
                         return True
+                    if _action == "defer":
+                        logger.info("[MemoryManager] 推迟压缩（defer）：usage=%d %s",
+                                    _usage, _decision.get("reasons"))
+                        return False
                     if _action == "l3_rollover":
-                        _rollover_on = False
-                        try:
-                            from agent.context import rollover as _rollover_mod
-                            _rollover_on = str(_rollover_mod.rollover_mode()) == "on"
-                        except Exception:  # noqa: BLE001
-                            _rollover_on = False
                         if _rollover_on:
+                            # 任务边界是一次性的：即使随后交接失败，也不让它永久压住旧兜底压缩；
+                            # pollution / usage>=L3 等信号仍然保留，下一轮可再次判定。
+                            try:
+                                with self._signals_lock:
+                                    _cur = self._turn_signals.get(str(session_id or ""))
+                                    if isinstance(_cur, dict):
+                                        _cur["task_boundary"] = False
+                            except Exception:  # noqa: BLE001
+                                pass
                             # 交接编排（plugins/chat.py 收尾）会读取本 detail 执行换会话；压缩器不抢先压。
                             logger.info("[MemoryManager] 策略判定换会话（l3_rollover）：usage=%d %s"
                                         "（压缩器不动作，交收尾交接）",
@@ -1035,6 +1109,7 @@ class MemoryManager:
         except Exception:  # noqa: BLE001 策略失败回落旧行为
             _policy_mode = "off"
             _policy_detail = None
+
         # 地板：压过之后正文没再长到 floor * growth 就先不压（否则每来一条消息压一次）
         floor = self._floor_for(session_id)
         if floor and counted < int(floor * getattr(self, "_recompress_growth_ratio", 1.10)):
@@ -1125,6 +1200,8 @@ class MemoryManager:
         })
 
         # 检查 Token 占用（**本会话**最近 COMPRESS_TRIGGER_WINDOW 条；窗口空则回退文件）
+        if role == "user":
+            self._note_user_turn(session_id)
         self._maybe_request_compress(session_id)
 
         return msg_id
@@ -1144,6 +1221,145 @@ class MemoryManager:
         self._pending_session = str(session_id or "")
         self._async_compressor.request()
         return True
+
+
+    # ── 压缩 / 换会话多信号（Owner QuickNote #145，2026-12-26）────────────────
+    @staticmethod
+    def _blank_signal_state() -> dict:
+        return {
+            "turns": 0, "tool_calls": 0, "fail_streak": 0,
+            "tool_failures": {}, "error_counts": {},
+            "pollution": False, "retrieval_left": 0,
+            "debug_left": 0, "debug_done": False,
+            "task_boundary": False, "last_error": "",
+        }
+
+    def _note_user_turn(self, session_id: str = "") -> None:
+        """本会话新增一条 user 消息 ⇒ 自上次处置以来的轮次 +1（多信号之一）。"""
+        sid = str(session_id or "")
+        if not sid:
+            return
+        try:
+            with self._signals_lock:
+                cur = self._turn_signals.get(sid)
+                if not isinstance(cur, dict):
+                    cur = self._blank_signal_state()
+                    self._turn_signals[sid] = cur
+                cur["turns"] = int(cur.get("turns") or 0) + 1
+        except Exception:  # noqa: BLE001 信号失败不影响主链路
+            pass
+
+    def note_turn_signals(self, session_id: str = "", *, steps=None) -> dict:
+        """记录工作台一轮的工具/检索多信号（plugins/chat.py 收尾调用，best-effort）。
+
+        提取口径见 agent/context/turn_signals.py：工具调用数、失败（顺序/工具/错误码）、检索命中。
+        返回当前信号快照（只读副本）；失败返回空字典、绝不抛。
+        """
+        sid = str(session_id or "")
+        if not sid:
+            return {}
+        try:
+            from agent.context import turn_signals as _ts
+            sig = _ts.summarize_turn(steps or [])
+        except Exception:  # noqa: BLE001 提取失败按无信号处理
+            sig = {}
+        try:
+            with self._signals_lock:
+                cur = self._turn_signals.get(sid)
+                if not isinstance(cur, dict):
+                    cur = self._blank_signal_state()
+                    self._turn_signals[sid] = cur
+                # 新一轮开始：先消耗上一轮设置的 defer 轮数（最多 2 轮）
+                if int(cur.get("retrieval_left") or 0) > 0:
+                    cur["retrieval_left"] = int(cur["retrieval_left"]) - 1
+                if int(cur.get("debug_left") or 0) > 0:
+                    cur["debug_left"] = int(cur["debug_left"]) - 1
+                cur["tool_calls"] = int(cur.get("tool_calls") or 0) + int(sig.get("tool_calls") or 0)
+                for ev in (sig.get("outcomes") or []):
+                    tool = str(ev.get("tool") or "tool")
+                    if ev.get("failed"):
+                        code = str(ev.get("error_code") or "error")
+                        cur["fail_streak"] = int(cur.get("fail_streak") or 0) + 1
+                        tf = cur.get("tool_failures")
+                        if not isinstance(tf, dict):
+                            tf = {}
+                            cur["tool_failures"] = tf
+                        tf[tool] = int(tf.get(tool) or 0) + 1
+                        ec = cur.get("error_counts")
+                        if not isinstance(ec, dict):
+                            ec = {}
+                            cur["error_counts"] = ec
+                        ec[code] = int(ec.get(code) or 0) + 1
+                        if int(cur["fail_streak"]) >= 3 or int(tf[tool]) >= 3:
+                            cur["pollution"] = True
+                        if int(ec[code]) >= 3 and not cur.get("debug_done"):
+                            # 连续调试同一报错：推迟压缩（最多 2 轮；不豁免 L3/hard）
+                            cur["debug_left"] = 2
+                            cur["debug_done"] = True
+                        cur["last_error"] = code
+                    else:
+                        cur["fail_streak"] = 0
+                if sig.get("retrieval"):
+                    # 刚拿到关键检索结果：未来 2 轮推迟压缩
+                    cur["retrieval_left"] = 2
+                return {k: (dict(v) if isinstance(v, dict) else v) for k, v in cur.items()}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _reset_turn_signals(self, session_id: str = "") -> None:
+        """一次成功处置（压缩）后清零信号；任务边界观察记录保留（防重复触发）。"""
+        sid = str(session_id or "")
+        if not sid:
+            return
+        with self._signals_lock:
+            self._turn_signals.pop(sid, None)
+            self._rollover_due.pop(sid, None)
+
+    def _update_task_boundary(self, session_id: str = "") -> bool:
+        """观察 goal / plan 状态，检测任务完成/切换/批准边界（首次观察不触发）。"""
+        sid = str(session_id or "")
+        if not sid:
+            return False
+        goal_id = ""
+        goal_state = ""
+        plan_status = ""
+        try:
+            from agent.context import goal as _goal
+            gs = _goal.get_state(sid)
+            goal_id = str(gs.get("goal_id") or "")
+            goal_state = str(gs.get("state") or "")
+        except Exception:  # noqa: BLE001 目标状态不可用不影响
+            pass
+        try:
+            from agent.context import plan_mode as _pm
+            ps = _pm.get_state(sid)
+            plan_status = str(ps.get("status") or "")
+        except Exception:  # noqa: BLE001
+            pass
+        with self._signals_lock:
+            prev = self._boundary_seen.get(sid)
+            boundary = False
+            if isinstance(prev, dict):
+                prev_goal = str(prev.get("goal_id") or "")
+                prev_state = str(prev.get("goal_state") or "")
+                prev_plan = str(prev.get("plan_status") or "")
+                if goal_id and prev_goal and goal_id != prev_goal:
+                    boundary = True
+                if goal_state == "completed" and prev_state != "completed":
+                    boundary = True
+                if plan_status == "approved" and prev_plan != "approved":
+                    boundary = True
+            self._boundary_seen[sid] = {
+                "goal_id": goal_id, "goal_state": goal_state, "plan_status": plan_status,
+            }
+            if boundary:
+                cur = self._turn_signals.get(sid)
+                if not isinstance(cur, dict):
+                    cur = self._blank_signal_state()
+                    self._turn_signals[sid] = cur
+                cur["task_boundary"] = True
+            return boundary
+
 
     def find_message(self, msg_id: str) -> dict | None:
         """按 id 查一条长期记忆（先内存窗口，再落盘文件）；找不到返回 None。"""
@@ -1222,6 +1438,8 @@ class MemoryManager:
         #   若不提到外面就会出现"低重要性消息堆到超阈值也不触发压缩"的新洞。
         #   故这里恢复"每次必查"，与 add_message 的既有语义一致。
         # 【2026-10-02】工具结果单独计量；【2026-11-08】触发池按会话（口径只有一份）
+        if role == "user":
+            self._note_user_turn(session_id)
         self._maybe_request_compress(session_id)
 
         return msg_id
