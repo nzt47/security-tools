@@ -1267,6 +1267,11 @@
       "intent": "should_not_be_in_ui",
       "area": "工作流学习",
       "note": "Phase 2 L2 最小重规划候选 API（默认关、token 保护；人审 CLI：scripts/workflow_compile_review.py；不保存/不执行）"
+    },
+    "/api/workflow-learning/review/accept": {
+      "intent": "should_not_be_in_ui",
+      "area": "工作流学习",
+      "note": "Phase 2 L2 人审批准（默认需显式 approve；仅存 draft/disabled；CLI scripts/workflow_compile_review.py accept）"
     }
   }
 }

@@ -285,7 +285,7 @@ class TestCompilerRoutes:
 
         def fake_replan(intent, base_ir, failed_step, error, **kw):
             seen.update(failed_step=failed_step, error=error, has_steps=bool(base_ir.get("steps")))
-            return {"ok": True, "ir": {"id": wf_svc[1].id},
+            return {"ok": True, "ir": wf_svc[1].model_dump(),
                     "requires_human_review": True}
 
         monkeypatch.setattr(compiler, "compile_minimal_replan", fake_replan)
@@ -297,6 +297,8 @@ class TestCompilerRoutes:
         body = r.get_json()
         assert body["ok"] is True and body["requires_human_review"] is True
         assert seen["failed_step"] == "s1" and seen["has_steps"] is True
+        assert body["review"]["diff"]["summary"]["changed"] == 0
+        assert body["review"]["dry_run"]["success"] is True
 
     def test_replan_unknown_workflow_404(self, client, monkeypatch):
         monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
@@ -304,3 +306,65 @@ class TestCompilerRoutes:
         r = c.post("/api/workflow-learning/replan",
                    json={"workflow_id": "nope", "failed_step": "s1"})
         assert r.status_code == 404
+
+class TestReviewAccept:
+    """L2 人审批准：显式 approve → 校验 → dry-run → 只存 draft/disabled。"""
+
+    def _candidate(self, wid="c-acc-1"):
+        return {
+            "id": wid, "name": "人审候选", "task_signature": "读取|README",
+            "workflow_type": "toolchain",
+            "steps": [{"step_id": "s1", "tool_name": "read_file",
+                       "params_template": {"path": "README.md"},
+                       "side_effect": "read", "expect": {"non_empty": True}}],
+        }
+
+    def test_requires_explicit_approve(self, client, wf_svc, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        c, svc = client
+        r = c.post("/api/workflow-learning/review/accept",
+                   json={"candidate": self._candidate()})
+        assert r.status_code == 400 and r.get_json()["code"] == "NEEDS_HUMAN_APPROVAL"
+        assert svc.repo.get("c-acc-1") is None
+
+    def test_accept_saves_draft_disabled(self, client, wf_svc, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        c, svc = client
+        r = c.post("/api/workflow-learning/review/accept",
+                   json={"candidate": self._candidate(), "approve": True})
+        assert r.status_code == 201, r.get_json()
+        wf = svc.repo.get("c-acc-1")
+        assert wf is not None and wf.enabled is False
+        assert getattr(wf.status, "value", wf.status) == "draft"
+        assert wf.owner == "human-review"
+
+    def test_accept_collision_creates_new_id(self, client, wf_svc, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        c, svc = client
+        existing = wf_svc[1]
+        r = c.post("/api/workflow-learning/review/accept",
+                   json={"candidate": self._candidate(existing.id), "approve": True})
+        assert r.status_code == 201, r.get_json()
+        body = r.get_json()
+        assert body["workflow"]["id"] != existing.id
+        assert svc.repo.get(existing.id).enabled == existing.enabled
+
+    def test_accept_dry_run_failure_does_not_save(self, client, wf_svc, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        from types import SimpleNamespace
+        c, svc = client
+        monkeypatch.setattr(svc, "dry_run_candidate",
+                            lambda wf, task, params=None: SimpleNamespace(
+                                success=False, dry_run=True, steps_executed=1,
+                                error="boom", step_log=[]))
+        r = c.post("/api/workflow-learning/review/accept",
+                   json={"candidate": self._candidate(), "approve": True})
+        assert r.status_code == 400 and r.get_json()["code"] == "DRY_RUN_FAILED"
+        assert svc.repo.get("c-acc-1") is None
+
+    def test_accept_invalid_candidate_rejected(self, client, wf_svc, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        c, svc = client
+        r = c.post("/api/workflow-learning/review/accept",
+                   json={"candidate": {"id": "bad"}, "approve": True})
+        assert r.status_code == 400 and r.get_json()["code"] == "VALIDATION_FAILED"

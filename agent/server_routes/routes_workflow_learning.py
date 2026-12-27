@@ -78,6 +78,21 @@ def _err(e: WorkflowLearningError, default_status: int = 400):
     return jsonify(e.to_dict()), status
 
 
+def _review_dry_run(ir: dict, task_text: str, params=None) -> dict:
+    """对候选 IR 做 dry-run（只读真执行/写与 LLM 仅预览）；返回精简结果。"""
+    from agent.workflow_learning.models import LearnedWorkflow
+    wf = LearnedWorkflow(**ir)
+    res = _svc().dry_run_candidate(wf, task_text, params=params)
+    keys = ("step_id", "tool", "side_effect", "status", "attempts",
+            "expect_ok", "backoff_ms", "error")
+    steps = []
+    for row in (res.step_log or [])[:40]:
+        steps.append({k: row.get(k) for k in keys if k in row})
+    return {"success": bool(res.success), "dry_run": bool(res.dry_run),
+            "steps_executed": int(res.steps_executed or 0),
+            "error": res.error, "step_log": steps}
+
+
 def register_routes(app, state):
     """注册工作流学习系统路由"""
 
@@ -245,9 +260,62 @@ def register_routes(app, state):
                                 "error": "重规划候选未通过校验（不可发布/执行）",
                                 "errors": result.get("errors") or [],
                                 "missing_capabilities": result.get("missing_capabilities") or []}), 400
-            return jsonify({"ok": True, "requires_human_review": True, "candidate": result})
+            from agent.workflow_learning.review import diff_workflow_ir
+            candidate_ir = result.get("ir") or {}
+            diff = diff_workflow_ir(base_ir, candidate_ir, failed_step=failed_step)
+            params = data.get("params") if isinstance(data.get("params"), dict) else None
+            dry = _review_dry_run(candidate_ir, intent, params)
+            return jsonify({"ok": True, "requires_human_review": True,
+                            "candidate": result,
+                            "review": {"diff": diff, "dry_run": dry}})
         except WorkflowNotFoundError as e:
             return _err(e)
+        except Exception as e:  # noqa: BLE001
+            return _fail(e)
+    @app.route("/api/workflow-learning/review/accept", methods=["POST"])
+    @trace_route("WorkflowLearning")
+    @require_token
+    @log_request(show_response=False)
+    def api_wf_review_accept():
+        """显式人审批准候选 → 校验 → dry-run → 存为 draft/disabled（不执行、不启用）。
+
+        Body: {candidate, approve: true, task_text?, params?, source?}
+        """
+        try:
+            from agent.workflow_learning import compiler
+            if not compiler.compiler_enabled():
+                return jsonify({"ok": False, "code": "COMPILER_DISABLED",
+                                "error": "流程编译器未开启（CP_WORKFLOW_COMPILER_ENABLED 默认关）"}), 403
+            data = request.get_json(silent=True) or {}
+            if data.get("approve") is not True:
+                return jsonify({"ok": False, "code": "NEEDS_HUMAN_APPROVAL",
+                                "error": "必须显式 approve=true 才能保存候选"}), 400
+            candidate = data.get("candidate")
+            if not isinstance(candidate, dict):
+                return jsonify({"ok": False, "code": "VALIDATION_ERROR",
+                                "error": "缺少 candidate 对象"}), 400
+            from agent.workflow_learning.validator import validate_workflow_spec
+            check = validate_workflow_spec(candidate)
+            if not check.get("ok"):
+                return jsonify({"ok": False, "code": "VALIDATION_FAILED",
+                                "error": "候选 IR 未通过校验",
+                                "errors": check.get("errors") or []}), 400
+            task_text = str(data.get("task_text") or candidate.get("task_signature")
+                            or candidate.get("name") or "review")
+            params = data.get("params") if isinstance(data.get("params"), dict) else None
+            dry = _review_dry_run(candidate, task_text, params)
+            if not dry.get("success"):
+                return jsonify({"ok": False, "code": "DRY_RUN_FAILED",
+                                "error": "候选 dry-run 未通过（不保存）",
+                                "dry_run": dry}), 400
+            from agent.workflow_learning.review import to_draft_workflow
+            svc = _svc()
+            wf = to_draft_workflow(candidate, svc.repo)
+            svc.repo.upsert(wf)
+            logger.info("[workflow-learning] 人审批准候选 → draft/disabled id=%s source=%s",
+                        wf.id, str(data.get("source") or "review")[:32])
+            return jsonify({"ok": True, "workflow": wf.model_dump(),
+                            "dry_run": dry, "requires_human_review": True}), 201
         except Exception as e:  # noqa: BLE001
             return _fail(e)
     @app.route("/api/workflow-learning/execute/<wf_id>", methods=["POST"])

@@ -1,23 +1,23 @@
 {
-  "generated_at": "2026-12-27T09:52:40",
+  "generated_at": "2026-12-27T10:35:54",
   "totals": {
-    "routes": 599,
-    "live": 599,
+    "routes": 600,
+    "live": 600,
     "dead_copy": 0,
     "dead_definitions": 0,
     "ui": 537,
-    "cli_script": 16,
+    "cli_script": 17,
     "runtime_only": 11,
     "unreferenced": 35,
     "live_by_category": {
       "ui": 537,
-      "cli_script": 16,
+      "cli_script": 17,
       "runtime_only": 11,
       "unreferenced": 35
     },
     "by_intent": {
       "should_be_in_ui": 476,
-      "should_not_be_in_ui": 83,
+      "should_not_be_in_ui": 84,
       "unclassified": 40
     },
     "by_domain": {
@@ -31,7 +31,7 @@
       "管理与后台": 19,
       "调度与任务": 28,
       "业务与评估": 18,
-      "技能与工具": 145,
+      "技能与工具": 146,
       "认知与学习": 6,
       "开发与内部": 14,
       "记忆与知识": 42
@@ -14281,7 +14281,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:478"
+        "agent/server_routes/routes_workflow_learning.py:542"
       ],
       "description": "批量把外部 agent 的技能转换为本地技能（自动合并/加强/新建）",
       "description_source": "handler",
@@ -14306,7 +14306,7 @@
         "scripts/workflow_compile_review.py"
       ],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:180"
+        "agent/server_routes/routes_workflow_learning.py:195"
       ],
       "description": "把意图编译为候选 IR（requires_human_review=True；不保存/不执行）。",
       "description_source": "handler",
@@ -14331,7 +14331,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:429"
+        "agent/server_routes/routes_workflow_learning.py:493"
       ],
       "description": "把外部 agent 的技能描述翻译为云枢 SKILL 并注册",
       "description_source": "handler",
@@ -14356,7 +14356,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:417"
+        "agent/server_routes/routes_workflow_learning.py:481"
       ],
       "description": "列出当前可转换为 Skill 的工作流（满足质量门控且未转换过）",
       "description_source": "handler",
@@ -14382,7 +14382,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:253"
+        "agent/server_routes/routes_workflow_learning.py:317"
       ],
       "description": "按 ID 直接执行工作流 (人工触发)",
       "description_source": "handler",
@@ -14407,7 +14407,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:88"
+        "agent/server_routes/routes_workflow_learning.py:103"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -14432,7 +14432,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:101"
+        "agent/server_routes/routes_workflow_learning.py:116"
       ],
       "description": "从一次成功的 LLM 交互中学习方法",
       "description_source": "handler",
@@ -14457,7 +14457,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:134"
+        "agent/server_routes/routes_workflow_learning.py:149"
       ],
       "description": "模拟匹配 — 返回候选工作流列表 (不执行)",
       "description_source": "handler",
@@ -14482,13 +14482,38 @@
         "scripts/workflow_compile_review.py"
       ],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:217"
+        "agent/server_routes/routes_workflow_learning.py:232"
       ],
       "description": "围绕失败步骤生成最小重规划候选（requires_human_review=True；不保存/不执行）。",
       "description_source": "handler",
       "intent": "should_not_be_in_ui",
       "intent_area": "工作流学习",
       "intent_note": "Phase 2 L2 最小重规划候选 API（默认关、token 保护；人审 CLI：scripts/workflow_compile_review.py；不保存/不执行）",
+      "ui_pending": false,
+      "domain": "技能与工具"
+    },
+    {
+      "path": "/api/workflow-learning/review/accept",
+      "norm": "/api/workflow-learning/review/accept",
+      "methods": [
+        "POST"
+      ],
+      "category": "cli_script",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [
+        "scripts/workflow_compile_review.py"
+      ],
+      "where": [
+        "agent/server_routes/routes_workflow_learning.py:275"
+      ],
+      "description": "显式人审批准候选 → 校验 → dry-run → 存为 draft/disabled（不执行、不启用）。",
+      "description_source": "handler",
+      "intent": "should_not_be_in_ui",
+      "intent_area": "工作流学习",
+      "intent_note": "Phase 2 L2 人审批准（默认需显式 approve；仅存 draft/disabled；CLI scripts/workflow_compile_review.py accept）",
       "ui_pending": false,
       "domain": "技能与工具"
     },
@@ -14507,7 +14532,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:153"
+        "agent/server_routes/routes_workflow_learning.py:168"
       ],
       "description": "尝试匹配并执行本地工作流 (优先于 LLM)",
       "description_source": "handler",
@@ -14533,7 +14558,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:280"
+        "agent/server_routes/routes_workflow_learning.py:344"
       ],
       "description": "列出所有工作流（**已迁移到统一信封**）。",
       "description_source": "handler",
@@ -14560,8 +14585,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:312",
-        "agent/server_routes/routes_workflow_learning.py:324"
+        "agent/server_routes/routes_workflow_learning.py:376",
+        "agent/server_routes/routes_workflow_learning.py:388"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -14586,7 +14611,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:377"
+        "agent/server_routes/routes_workflow_learning.py:441"
       ],
       "description": "把指定工作流抽象为 Skill 并注册到 skills_mgmt",
       "description_source": "handler",
@@ -14611,7 +14636,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:358"
+        "agent/server_routes/routes_workflow_learning.py:422"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -14637,7 +14662,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:337"
+        "agent/server_routes/routes_workflow_learning.py:401"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -15364,5 +15389,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "b599cebc82ad3f8f"
+  "content_hash": "c2b03e4340c1b527"
 }

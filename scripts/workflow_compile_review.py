@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ENDPOINTS = {
     "compile": "/api/workflow-learning/compile",
     "replan": "/api/workflow-learning/replan",
+    "accept": "/api/workflow-learning/review/accept",
 }
 
 
@@ -70,8 +71,25 @@ def main(argv=None) -> int:
     r.add_argument("--failed-step", required=True)
     r.add_argument("--error", default="")
     r.add_argument("--intent", default="")
+    a = sub.add_parser("accept")
+    a.add_argument("--candidate", required=True, help="候选 IR 的 JSON 文件路径")
+    a.add_argument("--approve", action="store_true", help="显式人审批准")
+    a.add_argument("--task-text", default="")
+    a.add_argument("--source", default="cli")
     args = ap.parse_args(argv)
-    if args.cmd == "compile":
+    if args.cmd == "accept":
+        if not args.approve:
+            print("必须显式加 --approve 才能保存候选（存为 draft/disabled，不执行/不启用）",
+                  file=sys.stderr)
+            return 2
+        try:
+            candidate = json.loads(Path(args.candidate).read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            raise SystemExit("读取候选 JSON 失败: %s" % exc)
+        body = {"candidate": candidate, "approve": True, "source": args.source}
+        if args.task_text:
+            body["task_text"] = args.task_text
+    elif args.cmd == "compile":
         body = {"intent": args.intent, "max_attempts": args.max_attempts}
         if args.params:
             try:
