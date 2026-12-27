@@ -1323,9 +1323,13 @@ jobs:
         # 退出码：0=正常，1=告警，2=解析失败
         # 【根因修复 CHG-2026-0830】阈值 1ms 对 CI runner 过紧（平均 19.7 告警/天，
         # 两个月堆积 690 个告警 Issue）。放宽至 5ms 且支持仓库变量 P99_THRESHOLD_MS 覆盖。
+        # 【2026-12-27 再校准】5ms 对场景 C（并发 5 + 冷缓存 + 同步 IO）仍贴着噪声底：
+        # 近期 CI 实测 P99 在 4.89ms~259.3ms 间大幅波动（#1634 反复触发）。与真正性能护栏
+        # tests/performance/test_l2_perf_regression.py「并发 P99 < 2s」对齐，默认改 2000ms；
+        # 仍支持仓库变量 P99_THRESHOLD_MS 覆盖；真正退化由护栏测试判红。
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          P99_THRESHOLD_MS: ${{ vars.P99_THRESHOLD_MS || '5' }}
+          P99_THRESHOLD_MS: ${{ vars.P99_THRESHOLD_MS || '2000' }}
         run: |
           set +e
           python scripts/monitor_l2_p99.py \
