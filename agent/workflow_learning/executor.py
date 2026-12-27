@@ -402,6 +402,15 @@ class WorkflowExecutor:
         return self._dispatch_by_mode(wf, task_text, params or {}, 1.0, t0, dry_run=dry_run,
                                    resume_run_id=resume_run_id)
 
+    def dry_run_candidate(self, wf: LearnedWorkflow, task_text: str, *,
+                          params: Optional[Dict[str, Any]] = None) -> WorkflowExecutionResult:
+        """对**未入库**候选 IR 做 dry-run（不记统计、不改索引、不落 checkpoint）。
+
+        与 execute_by_id(dry_run=True) 同分发语义；agent 模式在 dry_run 下不会调用 AgentExecutor。
+        """
+        return self._dispatch_by_mode(wf, task_text, params or {}, 1.0, time.time(),
+                                      dry_run=True)
+
     # ─── 模式分发 (try_execute / execute_by_id 共用) ───
 
     def _dispatch_by_mode(self, wf: LearnedWorkflow, task_text: str,

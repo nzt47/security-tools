@@ -321,6 +321,10 @@ class WorkflowLearningService:
                                            dry_run=dry_run,
                                            resume_run_id=resume_run_id)
 
+    def dry_run_candidate(self, workflow, task_text: str, *, params=None):
+        """dry-run 候选 IR（不保存、不记统计、不执行副作用步骤）。"""
+        return self.executor.dry_run_candidate(workflow, task_text, params=params)
+
     # ─── 查询 ───
 
     def list_workflows(self, *, enabled_only: bool = False) -> List[LearnedWorkflow]:

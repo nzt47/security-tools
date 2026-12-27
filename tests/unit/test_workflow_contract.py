@@ -247,3 +247,15 @@ class TestBackoffLockDiscipline:
         assert res.success is True and calls["n"] == 2
         assert res.step_log[0]["attempts"] == 2
         assert res.step_log[0]["backoff_ms"] == 200
+
+def test_dry_run_candidate_does_not_record_stats(tmp_path):
+    repo = _repo(tmp_path)
+    wf = _wf([WorkflowStep(step_id="s1", tool_name="read_file",
+                           params_template={"path": "x"}, side_effect="read")])
+    repo.upsert(wf)
+    ex = WorkflowExecutor(repo, WorkflowMatcher(),
+                          tool_executor=lambda name, params: "ok")
+    res = ex.dry_run_candidate(wf, "任务", params={})
+    assert res.dry_run is True and res.success is True
+    assert repo.get(wf.id).success_count == 0
+    assert repo.get(wf.id).failure_count == 0
