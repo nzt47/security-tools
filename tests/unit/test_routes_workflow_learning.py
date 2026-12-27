@@ -228,3 +228,79 @@ class TestBodylessPost:
         r = c.post(f"/api/workflow-learning/workflows/{wf.id}/toggle", json={"enabled": False})
         assert r.status_code == 200
         assert svc.get(wf.id).enabled is False
+
+
+class TestCompilerRoutes:
+    """Phase 2 编译/L2 重规划 HTTP 入口（默认关，仅返回候选、需人审）。"""
+
+    def test_compile_disabled_by_default(self, client, monkeypatch):
+        monkeypatch.delenv("CP_WORKFLOW_COMPILER_ENABLED", raising=False)
+        c, _ = client
+        r = c.post("/api/workflow-learning/compile", json={"intent": "读取 README"})
+        assert r.status_code == 403
+        assert r.get_json().get("code") == "COMPILER_DISABLED"
+
+    def test_compile_returns_candidate_requires_review(self, client, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        import agent.workflow_learning.compiler as compiler
+        seen = {}
+
+        def fake_compile(intent, **kw):
+            seen.update(intent=intent, **kw)
+            return {"ok": True, "ir": {"id": "c-1"}, "attempts": 1}
+
+        monkeypatch.setattr(compiler, "compile_intent", fake_compile)
+        c, _ = client
+        r = c.post("/api/workflow-learning/compile",
+                   json={"intent": "读取 README", "params": {"a": 1}})
+        assert r.status_code == 200
+        body = r.get_json()
+        assert body["ok"] is True and body["requires_human_review"] is True
+        assert body["candidate"]["ir"]["id"] == "c-1"
+        assert seen["intent"] == "读取 README" and seen["params"] == {"a": 1}
+
+    def test_compile_validation_failed_returns_400(self, client, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        import agent.workflow_learning.compiler as compiler
+        monkeypatch.setattr(compiler, "compile_intent",
+                            lambda intent, **kw: {"ok": False,
+                                                  "code": "VALIDATION_FAILED",
+                                                  "errors": [{"code": "MISSING_EXPECT"}]})
+        c, _ = client
+        r = c.post("/api/workflow-learning/compile", json={"intent": "写文件"})
+        assert r.status_code == 400
+        body = r.get_json()
+        assert body["ok"] is False and body["code"] == "VALIDATION_FAILED"
+
+    def test_compile_rejects_missing_intent(self, client, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        c, _ = client
+        r = c.post("/api/workflow-learning/compile", json={})
+        assert r.status_code == 400 and r.get_json()["code"] == "VALIDATION_ERROR"
+
+    def test_replan_returns_candidate(self, client, wf_svc, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        import agent.workflow_learning.compiler as compiler
+        seen = {}
+
+        def fake_replan(intent, base_ir, failed_step, error, **kw):
+            seen.update(failed_step=failed_step, error=error, has_steps=bool(base_ir.get("steps")))
+            return {"ok": True, "ir": {"id": wf_svc[1].id},
+                    "requires_human_review": True}
+
+        monkeypatch.setattr(compiler, "compile_minimal_replan", fake_replan)
+        c, _ = client
+        wf = wf_svc[1]
+        r = c.post("/api/workflow-learning/replan",
+                   json={"workflow_id": wf.id, "failed_step": "s1", "error": "boom"})
+        assert r.status_code == 200
+        body = r.get_json()
+        assert body["ok"] is True and body["requires_human_review"] is True
+        assert seen["failed_step"] == "s1" and seen["has_steps"] is True
+
+    def test_replan_unknown_workflow_404(self, client, monkeypatch):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        c, _ = client
+        r = c.post("/api/workflow-learning/replan",
+                   json={"workflow_id": "nope", "failed_step": "s1"})
+        assert r.status_code == 404

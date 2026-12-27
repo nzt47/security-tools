@@ -173,6 +173,83 @@ def register_routes(app, state):
         except Exception as e:  # noqa: BLE001
             return _fail(e)
 
+    # ═══════════════════════════════════════════════════
+    #  编译 / L2 最小重规划（Phase 2；默认关；只返回候选，不执行/不入库）
+    # ═══════════════════════════════════════════════════
+
+    @app.route("/api/workflow-learning/compile", methods=["POST"])
+    @trace_route("WorkflowLearning")
+    @require_token
+    @log_request(show_response=False)
+    def api_wf_compile():
+        """把意图编译为候选 IR（requires_human_review=True；不保存/不执行）。
+
+        Body: {intent, params?, max_attempts?}；需 CP_WORKFLOW_COMPILER_ENABLED=1。
+        """
+        try:
+            from agent.workflow_learning import compiler
+            if not compiler.compiler_enabled():
+                return jsonify({"ok": False, "code": "COMPILER_DISABLED",
+                                "error": "流程编译器未开启（CP_WORKFLOW_COMPILER_ENABLED 默认关）"}), 403
+            data = request.get_json(silent=True) or {}
+            intent = str(data.get("intent") or data.get("task_text") or "").strip()
+            if not intent:
+                return jsonify({"ok": False, "code": "VALIDATION_ERROR", "error": "缺少 intent"}), 400
+            params = data.get("params")
+            if params is not None and not isinstance(params, dict):
+                return jsonify({"ok": False, "code": "VALIDATION_ERROR", "error": "params 必须是对象"}), 400
+            try:
+                max_attempts = max(1, min(int(data.get("max_attempts", 2)), 3))
+            except Exception:  # noqa: BLE001
+                return jsonify({"ok": False, "code": "VALIDATION_ERROR",
+                                "error": "max_attempts 必须是整数"}), 400
+            result = compiler.compile_intent(intent, params=params, max_attempts=max_attempts)
+            if not result.get("ok"):
+                return jsonify({"ok": False, "code": result.get("code") or "COMPILE_FAILED",
+                                "error": "候选 IR 未通过校验（不可发布/执行）",
+                                "errors": result.get("errors") or [],
+                                "missing_capabilities": result.get("missing_capabilities") or [],
+                                "attempts": result.get("attempts")}), 400
+            return jsonify({"ok": True, "requires_human_review": True, "candidate": result})
+        except Exception as e:  # noqa: BLE001
+            return _fail(e)
+
+    @app.route("/api/workflow-learning/replan", methods=["POST"])
+    @trace_route("WorkflowLearning")
+    @require_token
+    @log_request(show_response=False)
+    def api_wf_replan():
+        """围绕失败步骤生成最小重规划候选（requires_human_review=True；不保存/不执行）。
+
+        Body: {workflow_id, failed_step, error?, intent?}；需 CP_WORKFLOW_COMPILER_ENABLED=1。
+        """
+        try:
+            from agent.workflow_learning import compiler
+            if not compiler.compiler_enabled():
+                return jsonify({"ok": False, "code": "COMPILER_DISABLED",
+                                "error": "流程编译器未开启（CP_WORKFLOW_COMPILER_ENABLED 默认关）"}), 403
+            data = request.get_json(silent=True) or {}
+            workflow_id = str(data.get("workflow_id") or "").strip()
+            failed_step = str(data.get("failed_step") or "").strip()
+            if not workflow_id or not failed_step:
+                return jsonify({"ok": False, "code": "VALIDATION_ERROR",
+                                "error": "缺少 workflow_id 或 failed_step"}), 400
+            wf = _svc().get(workflow_id)
+            base_ir = wf.model_dump()
+            intent = str(data.get("intent") or getattr(wf, "source_user_input", "")
+                         or getattr(wf, "task_signature", "") or "")
+            result = compiler.compile_minimal_replan(
+                intent, base_ir, failed_step, str(data.get("error") or ""))
+            if not result.get("ok"):
+                return jsonify({"ok": False, "code": result.get("code") or "REPLAN_FAILED",
+                                "error": "重规划候选未通过校验（不可发布/执行）",
+                                "errors": result.get("errors") or [],
+                                "missing_capabilities": result.get("missing_capabilities") or []}), 400
+            return jsonify({"ok": True, "requires_human_review": True, "candidate": result})
+        except WorkflowNotFoundError as e:
+            return _err(e)
+        except Exception as e:  # noqa: BLE001
+            return _fail(e)
     @app.route("/api/workflow-learning/execute/<wf_id>", methods=["POST"])
     @trace_route("WorkflowLearning")
     @require_token
