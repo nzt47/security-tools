@@ -723,3 +723,9 @@ data/feedback/
 data/logs/
 data/lifetrace/
 workspace/云枢记忆/
+
+# ADR-007 运行时默认文件（代码内置默认 + 本地覆盖，不入库）
+/data/system_prompt.txt
+/data/system_prompt_config.json
+/data/tools_config.json
+/data/handoff_state.json
