@@ -41099,7 +41099,7 @@
       "source_layer": "workflow_learning",
       "target_layer": "lines",
       "import_type": "from_import",
-      "line": 141,
+      "line": 143,
       "source_file": "agent/workflow_learning/governance.py",
       "is_cross_layer": true,
       "is_violation": false,
