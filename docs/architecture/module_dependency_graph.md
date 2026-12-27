@@ -2776,8 +2776,10 @@ flowchart LR
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_review
+    agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_review
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_validator
+    agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_review
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_review
     agent_server_routes_routes_workflow_learning -.-> agent_state_manager
     agent_server_routes_routes_workflow_learning -.-> agent_state_manager
@@ -3610,7 +3612,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 907
 - 模块节点数: 777
-- 依赖边数: 2689
-- 跨层调用数: 1717
+- 依赖边数: 2691
+- 跨层调用数: 1719
 - 违规调用数: 0
 - 动态 import 数: 1
