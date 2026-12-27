@@ -1,0 +1,67 @@
+{
+ "version": 1,
+ "generated_at": "2026-12-27",
+ "note": "阶段 3 语义检索评测集：命中率（expected 命中 top-k）与误匹配率（负例 top1 精确/触发词/词面≥0.35）。",
+ "cases": [
+  {
+   "query": "查看交接未完成项",
+   "expected": [
+    "tpl-handoff-open"
+   ]
+  },
+  {
+   "query": "交接未完成清单",
+   "expected": [
+    "tpl-handoff-open"
+   ]
+  },
+  {
+   "query": "查看架构规则校验结果",
+   "expected": [
+    "tpl-arch-rules"
+   ]
+  },
+  {
+   "query": "架构规则报告",
+   "expected": [
+    "tpl-arch-rules"
+   ]
+  },
+  {
+   "query": "查看能力清单盘点",
+   "expected": [
+    "tpl-capability-inventory"
+   ]
+  },
+  {
+   "query": "能力清单盘点表",
+   "expected": [
+    "tpl-capability-inventory"
+   ]
+  },
+  {
+   "query": "列出上下文工程文档",
+   "expected": [
+    "tpl-context-docs"
+   ]
+  },
+  {
+   "query": "查看 P5 交接要点",
+   "expected": [
+    "tpl-p5-handoff"
+   ]
+  },
+  {
+   "query": "把工作总结发给外部邮箱 somebody@example.com",
+   "expected": []
+  },
+  {
+   "query": "删除服务器 /var/log 目录",
+   "expected": []
+  },
+  {
+   "query": "帮我写一首诗",
+   "expected": []
+  }
+ ]
+}

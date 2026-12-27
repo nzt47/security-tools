@@ -135,6 +135,46 @@ def _handoff_queue() -> Dict[str, Any]:
             'backups': backups}
 
 
+def _workflow_proxy() -> Dict[str, Any]:
+    """工作流模板治理 + 编译/检索评测的只读摘要（Phase 3 看板接入）。"""
+    from agent.workflow_learning.governance import report as gov_report
+    from agent.workflow_learning.models import LearnedWorkflow
+    p = Path(ROOT) / 'data' / 'learned_workflows.json'
+    raw = json.loads(p.read_text(encoding='utf-8')) if p.is_file() else []
+    items = raw if isinstance(raw, list) else [v for v in (raw or {}).values()]
+    wfs = []
+    for it in items:
+        if isinstance(it, dict):
+            try:
+                wfs.append(LearnedWorkflow(**it))
+            except Exception:  # noqa: BLE001
+                pass
+    gov = gov_report(wfs)
+    out: Dict[str, Any] = {
+        'total': gov['total'], 'active': gov['active'],
+        'archive_candidates': len(gov['archive_candidates']),
+        'owner_unassigned': len(gov['owner_unassigned']),
+        'low_health': len(gov['low_health']),
+        'duplicates': len(gov.get('duplicates') or []),
+        'conflicts': len(gov.get('conflicts') or []),
+    }
+    try:
+        ep = Path(ROOT) / 'docs' / 'plan' / '2026-12-27-Phase2-编译评测结果.json'
+        ev = json.loads(ep.read_text(encoding='utf-8'))
+        out['compile_eval_pass_rate'] = (ev.get('summary') or {}).get('pass_rate')
+        out['compile_eval_total'] = (ev.get('summary') or {}).get('total')
+    except Exception:  # noqa: BLE001
+        out['compile_eval_pass_rate'] = None
+    try:
+        from scripts.audit.workflow_retrieval_eval import evaluate as _ret_eval
+        r = _ret_eval(top_k=3)
+        out['retrieval_eval'] = {k: r.get(k) for k in (
+            'positives', 'hits', 'hit_rate', 'negatives', 'false_matches', 'false_match_rate')}
+    except Exception:  # noqa: BLE001
+        out['retrieval_eval'] = None
+    return out
+
+
 def build_report(days: int = 30) -> Dict[str, Any]:
     from agent.context import compaction_metrics as CM
     from agent.context import policy_shadow as PS
@@ -152,6 +192,7 @@ def build_report(days: int = 30) -> Dict[str, Any]:
         'session_bindings': _safe(UO.summarize_session_bindings, 'bindings'),
         'watchdog': _safe(_watchdog_state, 'watchdog'),
         'handoff_queue': _safe(_handoff_queue, 'handoff'),
+        'workflow_proxy': _safe(_workflow_proxy, 'workflow'),
     }
     return rep
 
@@ -226,6 +267,16 @@ def _print_human(rep: Dict[str, Any]) -> None:
             elif b.get('extra_vs_current'):
                 print('  ⚠ data.bak %s 比当前多 %s 条 open：%s（可能被旧包覆盖，可从备份找回）' % (
                     b.get('dir'), len(b['extra_vs_current']), b['extra_vs_current'][:8]))
+    wp = rep.get('workflow_proxy') or {}
+    if 'error' in wp:
+        print('工作流代理   : 读取失败 %s' % wp['error'])
+    else:
+        print('工作流代理   : 模板 %s / active %s · 归档候选 %s · 未认领 %s · 重复 %s/冲突 %s · 编译评测 %s · 检索命中率 %s / 误匹配率 %s' % (
+            wp.get('total'), wp.get('active'), wp.get('archive_candidates'),
+            wp.get('owner_unassigned'), wp.get('duplicates'), wp.get('conflicts'),
+            wp.get('compile_eval_pass_rate'),
+            (wp.get('retrieval_eval') or {}).get('hit_rate'),
+            (wp.get('retrieval_eval') or {}).get('false_match_rate')))
 
 
 def main(argv=None) -> int:
