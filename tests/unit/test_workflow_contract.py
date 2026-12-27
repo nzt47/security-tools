@@ -261,6 +261,7 @@ def test_dry_run_candidate_does_not_record_stats(tmp_path):
     assert repo.get(wf.id).failure_count == 0
 
 def test_execute_by_id_with_backoff_sleeps_outside_and_resumes(tmp_path, monkeypatch):
+    import time as _time
     import agent.workflow_learning.executor as ex_mod
     from agent.workflow_learning.models import WorkflowStep
     repo = _repo(tmp_path)
@@ -277,7 +278,15 @@ def test_execute_by_id_with_backoff_sleeps_outside_and_resumes(tmp_path, monkeyp
                            retry={"times": 2, "backoff_ms": 50})])
     repo.upsert(wf)
     ex = WorkflowExecutor(repo, WorkflowMatcher(), tool_executor=_tool)
-    monkeypatch.setattr(ex_mod.time, "sleep", lambda s: calls["sleep"].append(s))
+
+    class _TimeProxy:
+        def sleep(self, seconds):
+            calls["sleep"].append(seconds)
+
+        def __getattr__(self, name):
+            return getattr(_time, name)
+
+    monkeypatch.setattr(ex_mod, "time", _TimeProxy())
     res = ex.execute_by_id_with_backoff(wf.id, "任务", params={})
     assert res.success is True and calls["n"] == 2
     assert calls["sleep"] == [0.05]
