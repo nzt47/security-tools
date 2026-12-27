@@ -73,3 +73,19 @@ def test_drift_detection(tmp_path):
     assert {"tool_missing", "path_missing"} <= codes
     rep = report([w], root=tmp_path)
     assert "d-1" in rep["drift"]
+
+def test_plan_recompile_queue_priority_and_cap():
+    from agent.workflow_learning.governance import RECOMPILE_SLA_HOURS, plan_recompile_queue
+    w1 = _wf(id="q-1", priority=90, owner="x", status="active")
+    w2 = _wf(id="q-2", priority=10, owner="y", status="active")
+    drift = [
+        {"workflow_id": "q-2", "reasons": [{"code": "path_missing"}]},
+        {"workflow_id": "q-1", "reasons": [{"code": "tool_missing"}]},
+    ]
+    q = plan_recompile_queue([w1, w2], drift=drift, max_per_day=1)
+    assert q["scheduled"][0]["workflow_id"] == "q-1"
+    assert q["deferred"][0]["workflow_id"] == "q-2"
+    assert q["scheduled"][0]["queue_status"] == "scheduled"
+    assert q["deferred"][0]["queue_status"] == "deferred"
+    assert q["sla_hours"] == RECOMPILE_SLA_HOURS == 24
+    assert q["max_per_day"] == 1

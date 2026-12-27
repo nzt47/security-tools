@@ -118,6 +118,7 @@ def report(workflows: Iterable[Any], *, now: Optional[datetime] = None,
     items = [assessment(w, now=now, idle_days=idle_days) for w in ws]
     dc = duplicates_conflicts(ws)
     drift = detect_drift(ws, root=root)
+    queue = plan_recompile_queue(ws, drift=drift)
     return {
         "total": len(items),
         "active": sum(1 for i in items if i["status"] == "active"),
@@ -128,6 +129,7 @@ def report(workflows: Iterable[Any], *, now: Optional[datetime] = None,
         "conflicts": dc["conflicts"],
         "drift": sorted(d["workflow_id"] for d in drift),
         "drift_details": drift,
+        "recompile_queue": queue,
         "items": items,
     }
 
@@ -167,3 +169,37 @@ def detect_drift(workflows: Iterable[Any], *, known_tools: Optional[Iterable[str
             out.append({"workflow_id": str(getattr(wf, "id", "") or ""),
                         "reasons": reasons})
     return out
+
+#: Phase 3 重编译队列约定：每日上限默认 10、SLA 24h（无状态规划；实际调度由后续任务器接入）
+RECOMPILE_MAX_PER_DAY = 10
+RECOMPILE_SLA_HOURS = 24
+
+
+def plan_recompile_queue(workflows: Iterable[Any], *, drift: Optional[List[Dict[str, Any]]] = None,
+                         max_per_day: int = RECOMPILE_MAX_PER_DAY) -> Dict[str, Any]:
+    """无状态重编译队列规划：按 priority 高→低、漂移原因数多→少排序，截断每日上限。"""
+    ws = list(workflows)
+    by_id = {str(getattr(w, "id", "") or ""): w for w in ws}
+    dr = drift if drift is not None else detect_drift(ws)
+    entries: List[Dict[str, Any]] = []
+    for d in dr:
+        wid = str(d.get("workflow_id") or "")
+        wf = by_id.get(wid)
+        try:
+            priority = int(getattr(wf, "priority", 50) or 50)
+        except Exception:  # noqa: BLE001
+            priority = 50
+        entries.append({"workflow_id": wid, "priority": priority,
+                        "reason_count": len(d.get("reasons") or []),
+                        "reasons": d.get("reasons") or []})
+    entries.sort(key=lambda e: (-e["priority"], -e["reason_count"], e["workflow_id"]))
+    cap = max(0, int(max_per_day))
+    scheduled = entries[:cap]
+    deferred = entries[cap:]
+    for e in scheduled:
+        e["queue_status"] = "scheduled"
+    for e in deferred:
+        e["queue_status"] = "deferred"
+    return {"sla_hours": RECOMPILE_SLA_HOURS, "max_per_day": cap,
+            "scheduled": scheduled, "deferred": deferred,
+            "note": "无状态批量规划；每日上限由调度器执行"}
