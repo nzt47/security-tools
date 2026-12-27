@@ -1,22 +1,22 @@
 {
-  "generated_at": "2026-12-27T10:35:54",
+  "generated_at": "2026-12-27T18:06:21",
   "totals": {
-    "routes": 600,
-    "live": 600,
+    "routes": 602,
+    "live": 602,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 537,
+    "ui": 539,
     "cli_script": 17,
     "runtime_only": 11,
     "unreferenced": 35,
     "live_by_category": {
-      "ui": 537,
+      "ui": 539,
       "cli_script": 17,
       "runtime_only": 11,
       "unreferenced": 35
     },
     "by_intent": {
-      "should_be_in_ui": 476,
+      "should_be_in_ui": 478,
       "should_not_be_in_ui": 84,
       "unclassified": 40
     },
@@ -26,7 +26,7 @@
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 52,
-      "对话与会话": 66,
+      "对话与会话": 68,
       "资产与文件": 21,
       "管理与后台": 19,
       "调度与任务": 28,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 541,
+  "frontend_endpoints": 543,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -66,7 +66,7 @@
         "scripts/_check_page.py"
       ],
       "where": [
-        "app_server.py:2259"
+        "app_server.py:2269"
       ],
       "description": "首页：重定向到统一工作台（2026-10-03 R0-b legacy 收敛）。",
       "description_source": "handler",
@@ -1681,7 +1681,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:4495"
+        "plugins/chat.py:4531"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -4456,7 +4456,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:1937"
+        "app_server.py:1947"
       ],
       "description": "混合检索器（embedding worker）健康状态（**只读**；永不 500）。",
       "description_source": "handler",
@@ -7261,7 +7261,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_plan_mode.py:104"
+        "agent/server_routes/routes_plan_mode.py:113"
       ],
       "description": "批准 / 拒绝 / 反馈 / 回滚 {session_id, action, feedback?, version?}",
       "description_source": "handler",
@@ -7704,7 +7704,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:3597"
+        "plugins/chat.py:3606"
       ],
       "description": "提示词实验室「真实接口」的后端代理（2026-10-14 修 404）。",
       "description_source": "handler",
@@ -13221,7 +13221,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2415"
+        "app_server.py:2425"
       ],
       "description": "测试端点：测试除法运算（正常情况）",
       "description_source": "handler",
@@ -13246,7 +13246,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2391"
+        "app_server.py:2401"
       ],
       "description": "测试端点：触发除零错误以验证堆栈捕获",
       "description_source": "handler",
@@ -13271,7 +13271,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2404"
+        "app_server.py:2414"
       ],
       "description": "测试端点：触发空指针错误以验证堆栈捕获",
       "description_source": "handler",
@@ -14267,6 +14267,57 @@
       "domain": "系统与配置"
     },
     {
+      "path": "/api/work-mode/mode",
+      "norm": "/api/work-mode/mode",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_work_mode.py:59"
+      ],
+      "description": "切换工作模式 {session_id, mode: manual|auto}",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话管理/工作模式",
+      "intent_note": "2026-12-27 Owner #149 工作模式（自动）：状态读取（GET /state）+ 切换（POST /mode）。消费方是会话页输入区与「计划」并列的「自动」开关（yunshu-ui/src/components/workbench/panels/ChatPanel.tsx / lib/workModeApi.ts）。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/work-mode/state",
+      "norm": "/api/work-mode/state",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts",
+        "yunshu-ui/src/lib/workModeApi.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_work_mode.py:44"
+      ],
+      "description": "工作模式状态（只读；默认 manual）",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话管理/工作模式",
+      "intent_note": "2026-12-27 Owner #149 工作模式（自动）：状态读取（GET /state）+ 切换（POST /mode）。消费方是会话页输入区与「计划」并列的「自动」开关（yunshu-ui/src/components/workbench/panels/ChatPanel.tsx / lib/workModeApi.ts）。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
       "path": "/api/workflow-learning/batch-convert-external-skills",
       "norm": "/api/workflow-learning/batch-convert-external-skills",
       "methods": [
@@ -14281,7 +14332,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:542"
+        "agent/server_routes/routes_workflow_learning.py:565"
       ],
       "description": "批量把外部 agent 的技能转换为本地技能（自动合并/加强/新建）",
       "description_source": "handler",
@@ -14306,7 +14357,7 @@
         "scripts/workflow_compile_review.py"
       ],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:195"
+        "agent/server_routes/routes_workflow_learning.py:200"
       ],
       "description": "把意图编译为候选 IR（requires_human_review=True；不保存/不执行）。",
       "description_source": "handler",
@@ -14331,7 +14382,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:493"
+        "agent/server_routes/routes_workflow_learning.py:516"
       ],
       "description": "把外部 agent 的技能描述翻译为云枢 SKILL 并注册",
       "description_source": "handler",
@@ -14356,7 +14407,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:481"
+        "agent/server_routes/routes_workflow_learning.py:504"
       ],
       "description": "列出当前可转换为 Skill 的工作流（满足质量门控且未转换过）",
       "description_source": "handler",
@@ -14382,7 +14433,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:317"
+        "agent/server_routes/routes_workflow_learning.py:336"
       ],
       "description": "按 ID 直接执行工作流 (人工触发)",
       "description_source": "handler",
@@ -14482,7 +14533,7 @@
         "scripts/workflow_compile_review.py"
       ],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:232"
+        "agent/server_routes/routes_workflow_learning.py:237"
       ],
       "description": "围绕失败步骤生成最小重规划候选（requires_human_review=True；不保存/不执行）。",
       "description_source": "handler",
@@ -14507,7 +14558,7 @@
         "scripts/workflow_compile_review.py"
       ],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:275"
+        "agent/server_routes/routes_workflow_learning.py:286"
       ],
       "description": "显式人审批准候选 → 校验 → dry-run → 存为 draft/disabled（不执行、不启用）。",
       "description_source": "handler",
@@ -14532,7 +14583,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:168"
+        "agent/server_routes/routes_workflow_learning.py:173"
       ],
       "description": "尝试匹配并执行本地工作流 (优先于 LLM)",
       "description_source": "handler",
@@ -14558,7 +14609,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:344"
+        "agent/server_routes/routes_workflow_learning.py:367"
       ],
       "description": "列出所有工作流（**已迁移到统一信封**）。",
       "description_source": "handler",
@@ -14585,8 +14636,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:376",
-        "agent/server_routes/routes_workflow_learning.py:388"
+        "agent/server_routes/routes_workflow_learning.py:399",
+        "agent/server_routes/routes_workflow_learning.py:411"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -14611,7 +14662,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:441"
+        "agent/server_routes/routes_workflow_learning.py:464"
       ],
       "description": "把指定工作流抽象为 Skill 并注册到 skills_mgmt",
       "description_source": "handler",
@@ -14636,7 +14687,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:422"
+        "agent/server_routes/routes_workflow_learning.py:445"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -14662,7 +14713,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:401"
+        "agent/server_routes/routes_workflow_learning.py:424"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -14966,7 +15017,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2306"
+        "app_server.py:2316"
       ],
       "description": "云枢 React SPA 入口（build:flask 同步自 yunshu-ui/dist → templates/yunshu.html）。",
       "description_source": "handler",
@@ -15327,7 +15378,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2370"
+        "app_server.py:2380"
       ],
       "description": "[简易] 用户行为回放页面",
       "description_source": "handler",
@@ -15352,7 +15403,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2362"
+        "app_server.py:2372"
       ],
       "description": "搜索引擎状态监控页面",
       "description_source": "handler",
@@ -15378,7 +15429,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2343"
+        "app_server.py:2353"
       ],
       "description": "云枢 Web 应用 — 感知底座 + 数字生命对话",
       "description_source": "module",
@@ -15389,5 +15440,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "c2b03e4340c1b527"
+  "content_hash": "cbc6398377e9d0a5"
 }

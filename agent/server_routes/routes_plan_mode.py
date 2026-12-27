@@ -94,6 +94,15 @@ def register_routes(app, state=None):
             return jsonify({"ok": False, "error": "enabled 必须是布尔值"}), 400
         try:
             result = plan_mode.enter(sid) if enabled else plan_mode.exit(sid)
+            # 【2026-12-27 #149】自动工作模式与计划模式互斥：进入计划模式时关闭自动模式
+            # （计划模式要求批准后才执行，自动模式要求无需等待确认；安全边界取严）
+            if enabled:
+                try:
+                    from agent.context import work_mode
+                    if work_mode.is_auto(sid):
+                        work_mode.set_mode(sid, "manual", reason="plan_mode")
+                except Exception:  # noqa: BLE001 联动失败不阻断进入计划模式
+                    pass
             return jsonify(_flatten(result))
         except plan_mode.PlanModeError as exc:
             return jsonify({"ok": False, "code": exc.code, "error": exc.message}), 400

@@ -336,6 +336,12 @@ class SessionManager:
             delete_goal(session_id)
         except Exception as e:  # noqa: BLE001 目标存储故障不阻断会话删除
             logger.debug("清理会话目标失败: %s", e)
+        # 【2026-12-27 #149】工作模式（自动）状态落 data/logs/work_mode/，会话删除时一并清理
+        try:
+            from agent.context.work_mode import delete_work_mode
+            delete_work_mode(session_id)
+        except Exception as e:  # noqa: BLE001 工作模式存储故障不阻断会话删除
+            logger.debug("清理会话工作模式失败: %s", e)
 
         import shutil
         session_dir = self._sessions_dir / session_id

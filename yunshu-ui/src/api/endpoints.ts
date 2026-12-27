@@ -272,6 +272,15 @@ export const PLAN_MODE_SET = '/api/plan-mode/mode';
 export const PLAN_MODE_DECISION = '/api/plan-mode/decision';
 
 // ═══════════════════════════════════════════════════════════════
+//  工作模式（/api/work-mode/*，2026-12-27 Owner #149）
+//  与「计划」并列的「自动」开关：会话级自动推进（默认关）。
+// ═══════════════════════════════════════════════════════════════
+/** 工作模式状态（?session_id=，只读；无记录返回 manual 默认态） */
+export const WORK_MODE_STATE = '/api/work-mode/state';
+/** 切换工作模式（POST {session_id, mode: manual|auto}，需令牌） */
+export const WORK_MODE_SET = '/api/work-mode/mode';
+
+// ═══════════════════════════════════════════════════════════════
 //  目标模式（/api/goal/*，E1-2）
 // ═══════════════════════════════════════════════════════════════
 /** 目标状态 + 最近事件（?session_id=，只读） */

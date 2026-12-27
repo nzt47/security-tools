@@ -1587,6 +1587,16 @@ except Exception as e:
     _record_route_failure("计划模式路由", e)
 
 # ════════════════════════════════════════════════════════════
+#  工作模式（自动）路由（/api/work-mode/*，2026-12-27 #149）
+# ════════════════════════════════════════════════════════════
+try:
+    from agent.server_routes.routes_work_mode import register_routes as reg_work_mode
+    reg_work_mode(app, lambda: None)
+    logger.info("工作模式路由已注册 (/api/work-mode/*)")
+except Exception as e:
+    _record_route_failure("工作模式路由", e)
+
+# ════════════════════════════════════════════════════════════
 #  E1-2d Goal 路由（/api/goal/*）
 # ════════════════════════════════════════════════════════════
 try:

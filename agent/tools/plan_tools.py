@@ -46,6 +46,7 @@ import json
 import logging
 import os
 import threading
+import contextvars
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -114,6 +115,31 @@ _STATE_UPDATED: Dict[str, str] = {}
 #: 用 ``RLock``（可重入）：``load_todos`` 等入口可能在同一线程内嵌套取锁。
 _STATE_LOCK = threading.RLock()
 
+#: 【2026-12-27 #149】请求级会话键绑定（工作台流式入口显式传入 session_id；
+#: 此前工作台路径没有 TraceContext ⇒ todo_write 全部落到 default 共享槽位）。
+_SESSION_CTX = contextvars.ContextVar("plan_tools_session", default="")
+
+
+def bind_session(session_key: str):
+    """请求入口绑定当前会话键（返回 token，配合 reset_session 还原）。"""
+    try:
+        return _SESSION_CTX.set(str(session_key or ""))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def reset_session(token) -> None:
+    """还原 bind_session 绑定的上下文（token 为空/失效时静默）。"""
+    if token is None:
+        return
+    try:
+        _SESSION_CTX.reset(token)
+    except Exception:  # noqa: BLE001
+        try:
+            _SESSION_CTX.set("")
+        except Exception:  # noqa: BLE001
+            pass
+
 
 # ════════════════════════════════════════════════════════════
 #  会话键 — 优先复用既有 Trace 上下文
@@ -138,6 +164,12 @@ def _current_session_key() -> str:
       不能升级成"工具调用失败"（调用侧 ``_resolve_session_key`` 另有一层兜底，
       防的是本函数自身抛异常的情形）。
     """
+    try:
+        bound = str(_SESSION_CTX.get() or "").strip()
+        if bound:
+            return bound
+    except Exception:  # noqa: BLE001 请求级绑定读失败退回 Trace 上下文
+        pass
     try:
         from agent.observability.trace_v2 import TraceContext  # noqa: PLC0415 惰性导入
         ctx = TraceContext.current()

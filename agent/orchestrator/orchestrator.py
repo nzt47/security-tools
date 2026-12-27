@@ -4602,6 +4602,15 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 目标提示注入失败不影响本轮
             pass
 
+        # ── 2026-12-27 #149 工作模式（自动）：稳定块追加（与工作台同一口径；仅 auto 注入）──
+        try:
+            from agent.context.work_mode import system_directive as _wm_directive
+            _wm_block = _wm_directive(session_id or getattr(self, "_session_id", None))
+            if _wm_block:
+                system_prompt = append_to_stable_block(system_prompt, _wm_block)
+        except Exception:  # noqa: BLE001 工作模式提示注入失败不影响本轮
+            pass
+
         # DSH ↔ 云枢 协作状态（2026-12-15）：与 _call_llm 同一口径，放在易变尾簇。
         try:
             from agent.collab.context_block import prompt_block_for_workbench as _collab_text2

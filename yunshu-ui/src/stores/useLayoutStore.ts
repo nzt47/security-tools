@@ -26,7 +26,7 @@ import {
   stripPanels,
   type PanelId,
 } from '../lib/mosaic';
-import { createChatStream, type AskState, type GoalState, type PlanState, type PresentedFile, type ThinkingStatus } from '../lib/sse';
+import { createChatStream, type AskState, type GoalState, type PlanState, type PresentedFile, type ThinkingStatus, type WorkModeState } from '../lib/sse';
 import type { RolloverNotice } from '../lib/sse';
 import type { ChangesState } from '../lib/changesApi';
 import { useChatPrefsStore } from './useChatPrefsStore';
@@ -162,6 +162,9 @@ interface LayoutStore {
   /** 当前会话的目标状态（E1-2；GoalBar 在 E1-2d 消费，driver 在 c 片即刻生效） */
   goal: GoalState | null;
   setGoal: (v: GoalState | null) => void;
+  /** 当前会话的工作模式（2026-12-27 #149；plan 旁「自动」开关 + SSE work_mode 事件） */
+  workMode: WorkModeState | null;
+  setWorkMode: (v: WorkModeState | null) => void;
   /** 当前待回答的结构化问题（E1-3a；QuestionCard 消费） */
   pendingAsk: AskState | null;
   setPendingAsk: (v: AskState | null) => void;
@@ -285,6 +288,7 @@ export const useLayoutStore = create<LayoutStore>()(
       pendingApproval: null,
       plan: null,
       goal: null,
+      workMode: null,
       pendingAsk: null,
       presented: null,
       changes: null,
@@ -416,6 +420,8 @@ export const useLayoutStore = create<LayoutStore>()(
         let sawDone = false;
         // E1-2c：goal 事件的 auto_continue（等本轮收尾、streaming=false 后再发下一轮）
         let pendingGoalPrompt: string | null = null;
+        // 【2026-12-27 #149】工作模式（自动）的 auto_continue 续跑提示（与 goal 二选一，goal 优先）
+        let pendingWorkModePrompt: string | null = null;
         try {
           // 携带当前激活会话 ID → 后端按该会话落盘（多会话持久化关键）
           const sessionId = get().activeSessionId ?? undefined;
@@ -485,12 +491,19 @@ export const useLayoutStore = create<LayoutStore>()(
               // L3 换会话（2026-12-19）：后端已建新会话并注入交接文档；由页面在流结束后切换。
               // 收到它时清掉 goal 的自动续跑，避免下一轮又发回旧会话。
               pendingGoalPrompt = null;
+              pendingWorkModePrompt = null;
               set({ rolloverNotice: event.rollover });
             } else if (event.type === 'goal') {
               // 目标状态（E1-2）：只驱动 GoalBar/driver，不进对话正文。
               set({ goal: event.goal });
               if (event.auto_continue && event.next_prompt) {
                 pendingGoalPrompt = event.next_prompt;
+              }
+            } else if (event.type === 'work_mode') {
+              // 【2026-12-27 #149】工作模式（自动）状态 + 自动续跑（先于 done 到达）
+              set({ workMode: event.work_mode });
+              if (event.work_mode?.auto_continue && event.work_mode?.next_prompt) {
+                pendingWorkModePrompt = event.work_mode.next_prompt;
               }
             } else if (event.type === 'error') {
               // 服务端显式报错：在正文里留下证据，并把该条回复标为 error（不再假装正常结束）
@@ -554,6 +567,11 @@ export const useLayoutStore = create<LayoutStore>()(
             const next = pendingGoalPrompt;
             pendingGoalPrompt = null;
             // 服务端已按 max_rounds 控制轮次；这里只是"把下一轮交给同一条对话链路"。
+            void get().sendMessage(next);
+          } else if (pendingWorkModePrompt) {
+            const next = pendingWorkModePrompt;
+            pendingWorkModePrompt = null;
+            // 【2026-12-27 #149】自动模式续跑：由后端判据决定是否续跑与轮次上限。
             void get().sendMessage(next);
           }
         } catch (err) {
@@ -715,6 +733,7 @@ export const useLayoutStore = create<LayoutStore>()(
       setPendingApproval: (v) => set({ pendingApproval: v }),
       setPlan: (v) => set({ plan: v }),
       setGoal: (v) => set({ goal: v }),
+      setWorkMode: (v) => set({ workMode: v }),
       setPendingAsk: (v) => set({ pendingAsk: v }),
       setPresented: (v) => set({ presented: v }),
       setChanges: (v) => set({ changes: v }),
@@ -731,6 +750,7 @@ export const useLayoutStore = create<LayoutStore>()(
           activeSessionId: id,
           plan: s.activeSessionId === id ? s.plan : null,
           goal: s.activeSessionId === id ? s.goal : null,
+          workMode: s.activeSessionId === id ? s.workMode : null,
           pendingAsk: s.activeSessionId === id ? s.pendingAsk : null,
           presented: s.activeSessionId === id ? s.presented : null,
           changes: s.activeSessionId === id ? s.changes : null,

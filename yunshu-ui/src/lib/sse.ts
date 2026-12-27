@@ -43,6 +43,23 @@ export interface GoalState {
   recent_events?: { seq: number; at: string; type: string }[];
 }
 
+/** 工作模式（2026-12-27 Owner #149）：manual（默认关）/ auto（自动推进） */
+export type WorkMode = 'manual' | 'auto';
+
+export interface WorkModeState {
+  session_id: string;
+  mode: WorkMode;
+  is_auto?: boolean;
+  round: number;
+  max_rounds: number;
+  stop_reason?: string;
+  /** 仅 SSE work_mode 事件携带：是否自动续跑 / 续跑提示（普通用户消息发出） */
+  auto_continue?: boolean;
+  next_prompt?: string;
+  todo_total?: number;
+  todo_remaining?: number;
+}
+
 /** 结构化提问（E1-3a） */
 export interface AskOption {
   id: string;
@@ -135,6 +152,11 @@ export type StreamEvent =
    * 客户端用普通 ``sendMessage`` 续跑一轮（同一对话链路；轮次上限由服务端控制）。
    */
   | { type: 'goal'; goal: GoalState; auto_continue?: boolean; next_prompt?: string }
+  /**
+   * 工作模式（自动）状态（2026-12-27 Owner #149）：每轮收尾时下发（先于 done）。
+   * auto_continue 为真时带 next_prompt，客户端用普通 sendMessage 续跑下一轮。
+   */
+  | { type: 'work_mode'; work_mode: WorkModeState }
   /** 结构化提问（E1-3a）：工具返回 USER_INPUT_REQUIRED 时下发；前端内联成卡。 */
   | { type: 'ask'; ask: AskState }
   /** 交付声明（E1-3a）：present 工具成功后下发；前端在回复下方成卡。 */

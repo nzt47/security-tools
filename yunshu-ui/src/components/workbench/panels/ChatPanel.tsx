@@ -32,6 +32,8 @@ import { getPlan, setPlanMode } from '@/lib/planApi';
 // E1-2d 目标：进度条只嵌会话页（不新增叶子）
 import { GoalBar } from '../chat/GoalBar';
 import { getGoal } from '@/lib/goalApi';
+// 【2026-12-27 #149】工作模式（自动）：与「计划」并列的工具栏开关
+import { getWorkMode, setWorkMode as setWorkModeApi } from '@/lib/workModeApi';
 // E1-3a 交互：提问卡 + 交付卡
 import { QuestionCard } from '../chat/QuestionCard';
 import { PresentCard } from '../chat/PresentCard';
@@ -68,6 +70,8 @@ export function ChatPanel() {
   const setPlan = useLayoutStore((s) => s.setPlan);
   const goal = useLayoutStore((s) => s.goal);
   const setGoal = useLayoutStore((s) => s.setGoal);
+  const workMode = useLayoutStore((s) => s.workMode);
+  const setWorkMode = useLayoutStore((s) => s.setWorkMode);
   const pendingAsk = useLayoutStore((s) => s.pendingAsk);
   const setPendingAsk = useLayoutStore((s) => s.setPendingAsk);
   const presented = useLayoutStore((s) => s.presented);
@@ -76,11 +80,15 @@ export function ChatPanel() {
   const changeScope = useLayoutStore((s) => s.changeScope);
   const setChangeScope = useLayoutStore((s) => s.setChangeScope);
   const [planBusy, setPlanBusy] = useState(false);
+  const [workModeBusy, setWorkModeBusy] = useState(false);
+  const [workModeErr, setWorkModeErr] = useState('');
 
   // 切会话 / 刷新页面时回填计划状态（状态在磁盘上，会话恢复后仍在）
   useEffect(() => {
     if (!activeSessionId) {
       setPlan(null);
+      setWorkMode(null);
+      setWorkModeErr('');
       return;
     }
     let cancelled = false;
@@ -90,11 +98,15 @@ export function ChatPanel() {
     getGoal(activeSessionId)
       .then((g) => { if (!cancelled) setGoal(g); })
       .catch(() => { /* 目标端点不可用不影响对话 */ });
+    // 【2026-12-27 #149】工作模式回填（默认 manual；切会话即换本会话状态）
+    getWorkMode(activeSessionId)
+      .then((w) => { if (!cancelled) setWorkMode(w); })
+      .catch(() => { /* 工作模式端点不可用不影响对话 */ });
     getPendingAsk(activeSessionId)
       .then((q) => { if (!cancelled) setPendingAsk(q); })
       .catch(() => { /* 提问端点不可用不影响对话 */ });
     return () => { cancelled = true; };
-  }, [activeSessionId, setPlan, setGoal, setPendingAsk]);
+  }, [activeSessionId, setPlan, setGoal, setWorkMode, setPendingAsk]);
 
   // 一轮跑完（streaming true→false）再拉变更卡：检查点由工具执行后的后台快照生成，
   // 流还没结束时拉会拿到上一轮的快照。切会话时清空，避免显示别的会话的变更。
@@ -117,10 +129,27 @@ export function ChatPanel() {
     setPlanBusy(true);
     try {
       setPlan(await setPlanMode(activeSessionId, !plan?.plan_mode));
+      // 进入计划模式时后端会关闭自动模式（互斥）；重新拉一次保持按钮状态一致
+      getWorkMode(activeSessionId).then((w) => setWorkMode(w)).catch(() => {})
     } catch {
       /* 令牌/网络失败时保持原状，用户可从计划卡错误区看到具体原因 */
     } finally {
       setPlanBusy(false);
+    }
+  };
+
+  // 【2026-12-27 #149】切换工作模式（自动）：默认关；计划模式开启时按钮禁用（互斥）
+  const toggleWorkMode = async () => {
+    if (!activeSessionId || workModeBusy) return;
+    setWorkModeBusy(true);
+    setWorkModeErr('');
+    try {
+      const next = workMode?.mode === 'auto' ? 'manual' : 'auto';
+      setWorkMode(await setWorkModeApi(activeSessionId, next));
+    } catch (e) {
+      setWorkModeErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setWorkModeBusy(false);
     }
   };
 
@@ -603,6 +632,37 @@ export function ChatPanel() {
                   <Badge tone="warning" size="sm" data-testid="plan-pending-badge">待批</Badge>
                 )}
               </Button>
+              {/* 【2026-12-27 Owner #149】工作模式：自动（与「计划」并列）。默认关；
+                  开启后每轮自动续跑（todo 清单未完成时），自主决策并同步告知；
+                  与计划模式互斥（计划模式要求批准后才执行，自动模式要求无需等待确认）。 */}
+              <Button
+                data-testid="work-mode-toggle"
+                onClick={() => void toggleWorkMode()}
+                aria-pressed={workMode?.mode === 'auto'}
+                disabled={!activeSessionId || workModeBusy || (!!plan?.plan_mode && workMode?.mode !== 'auto')}
+                title={
+                  plan?.plan_mode && workMode?.mode !== 'auto'
+                    ? '自动模式与计划模式互斥：请先退出计划模式再开启自动模式'
+                    : workMode?.mode === 'auto'
+                      ? `退出自动工作模式（当前第 ${workMode.round}/${workMode.max_rounds} 轮；再点关闭）`
+                      : '工作模式：自动 —— 自动梳理待办与计划、每轮自动续跑、自主决策并同步告知，运行中自动判断压缩或换会话'
+                }
+                size="toolbar"
+                variant="default"
+                active={workMode?.mode === 'auto'}
+              >
+                ⚡ 自动
+                {workMode?.mode === 'auto' && workMode.round > 0 && (
+                  <Badge tone="primary" size="sm" data-testid="work-mode-round">
+                    {workMode.round}/{workMode.max_rounds}
+                  </Badge>
+                )}
+              </Button>
+              {workModeErr && (
+                <span data-testid="work-mode-error" className="max-w-52 truncate text-micro text-red-400" title={workModeErr}>
+                  {workModeErr}
+                </span>
+              )}
               {/* 模型选择 + 推理等级（2026-12-15 Owner：取代页头「LLM 自检」；与「计划」同一行靠右，DSH 同款） */}
               <div className="ml-auto flex items-center gap-2">
                 <SessionLlmMenus sessionId={activeSessionId ?? null} />

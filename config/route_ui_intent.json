@@ -318,6 +318,11 @@
       "area": "会话管理/计划模式",
       "note": "E1-1 计划模式：状态读取（GET /state）+ 进入/退出（POST /mode）+ 批准/拒绝/反馈/回滚（POST /decision）。消费方是会话页对话区的计划卡（yunshu-ui/src/components/workbench/chat/PlanCard.tsx）。"
     },
+    "/api/work-mode/*": {
+      "intent": "should_be_in_ui",
+      "area": "会话管理/工作模式",
+      "note": "2026-12-27 Owner #149 工作模式（自动）：状态读取（GET /state）+ 切换（POST /mode）。消费方是会话页输入区与「计划」并列的「自动」开关（yunshu-ui/src/components/workbench/panels/ChatPanel.tsx / lib/workModeApi.ts）。"
+    },
     "/api/diagnostics": {
       "intent": "should_be_in_ui",
       "area": "诊断面板",

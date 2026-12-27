@@ -856,4 +856,22 @@ describe('L3 换会话：SSE rollover → 自动切到续接会话（2026-12-19�
     await waitFor(() => expect(useLayoutStore.getState().activeSessionId).toBe('sess-new'));
     expect(useLayoutStore.getState().rolloverNotice).toBeNull();
   });
+
+  it('自动工作模式下换会话后自动发一条续跑提示（流程不断，2026-12-27 #149）', async () => {
+    render(<WorkbenchChatPage />);
+    await waitFor(() => expect(useLayoutStore.getState().activeSessionId).toBe('sess-b'));
+    // 捕获自动续跑发出的消息（替换 sendMessage，避免真实 SSE）
+    const sent: string[] = [];
+    const origSend = useLayoutStore.getState().sendMessage;
+    useLayoutStore.setState({
+      workMode: { session_id: 'sess-b', mode: 'auto', round: 1, max_rounds: 32 },
+      sendMessage: async (t: string) => { sent.push(t); },
+      rolloverNotice: {
+        from_session_id: 'sess-b', to_session_id: 'sess-new', title: '续 · 会话 B',
+      },
+    });
+    await waitFor(() => expect(useLayoutStore.getState().activeSessionId).toBe('sess-new'));
+    await waitFor(() => expect(sent.some((t) => t.includes('自动模式 · 续跑'))).toBe(true));
+    useLayoutStore.setState({ sendMessage: origSend });
+  });
 });

@@ -48,6 +48,12 @@ import GenerateRequirementModal from '@/pages/hub/memory/generate-requirement-mo
 /** 最近一次使用的会话（localStorage 记忆，重开页面恢复） */
 const LAST_SESSION_KEY = 'yunshu.session.last'
 
+/** 【2026-12-27 #149】自动工作模式换会话后的续跑提示（普通用户消息；后端继续自动驱动） */
+const AUTO_ROLLOVER_PROMPT =
+  '【自动模式 · 续跑】已自动换到新会话（交接文档见上）。请继续按交接文档与 todo 清单推进未完成的任务；' +
+  '无需等待用户确认；遇需要决策确认的节点自主判断并说明理由；有新任务列入清单；' +
+  '全部完成后说明「自动模式任务全部完成」。'
+
 /** 把 API 错误转成可读提示：401（FLASK_API_TOKEN 保护）给出重试指引 */
 function toHumanError(e: unknown): string {
   if (e instanceof ApiError && e.status === 401) {
@@ -158,7 +164,7 @@ export default function WorkbenchChatPage() {
    */
   const activateSession = useCallback(
     (id: string, opts?: { reload?: boolean }) => {
-      if (!id) return
+      if (!id) return Promise.resolve()
       const changed = id !== useLayoutStore.getState().activeSessionId
       setSessionId(id)
       setActiveSession(id)
@@ -166,9 +172,11 @@ export default function WorkbenchChatPage() {
       setTurnHistoryOpen(false)
       if (changed || opts?.reload) {
         clearConversation()
-        void loadSessionHistory(id)
+        const loaded = loadSessionHistory(id)
         void sessionApi.setCurrent(id).catch(() => {})
+        return loaded
       }
+      return Promise.resolve()
     },
     [clearConversation, loadSessionHistory, setActiveSession],
   )
@@ -265,6 +273,8 @@ export default function WorkbenchChatPage() {
     if (!rolloverNotice || !rolloverNotice.to_session_id) return
     if (streaming) return
     const to = rolloverNotice.to_session_id
+    // 【2026-12-27 #149】换会话前记住是否处于自动工作模式（新会话会继承自动模式）
+    const wasAuto = useLayoutStore.getState().workMode?.mode === 'auto'
     setRolloverNotice(null)
     void (async () => {
       try {
@@ -273,8 +283,16 @@ export default function WorkbenchChatPage() {
       } catch {
         /* 静默：列表还会随 streaming 变化再刷一次 */
       }
+      await activateSession(to, { reload: true })
+      // 自动工作模式：切到新会话并等历史（交接文档）加载完后，自动发一条续跑提示，流程不断
+      if (wasAuto) {
+        try {
+          await useLayoutStore.getState().sendMessage(AUTO_ROLLOVER_PROMPT)
+        } catch {
+          /* 发不出去就停在新会话，用户可手动继续 */
+        }
+      }
     })()
-    activateSession(to, { reload: true })
   }, [rolloverNotice, streaming, activateSession, setRolloverNotice])
 
   // ── 会话操作 ──────────────────────────────────────────────

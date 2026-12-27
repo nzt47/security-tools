@@ -24,7 +24,8 @@
         "/api/session-groups",
         "/api/session-search",
         "/api/sessions",
-        "/api/voice"
+        "/api/voice",
+        "/api/work-mode"
       ]
     },
     {

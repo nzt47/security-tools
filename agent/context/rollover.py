@@ -126,6 +126,15 @@ def rollover_session(
         summary = _default_summary(sid)
     if goal_state is None:
         goal_state = _default_goal_state(sid)
+    # 【2026-12-27 #149】自动工作模式：把该会话的 todo 清单带进交接文档
+    if todos is None:
+        try:
+            from agent.context import work_mode as _wm_todos
+            if _wm_todos.is_auto(sid):
+                from agent.tools import plan_tools as _pt_todos
+                todos = _pt_todos.load_todos(session_key=sid)
+        except Exception:  # noqa: BLE001 读待办失败不影响交接
+            pass
 
     doc = H.build_handoff(sid, messages, summary=str(summary or ""),
                           goal_state=goal_state, todos=todos)
@@ -161,6 +170,16 @@ def rollover_session(
         pass
 
     mgr.add_message(new_id, "user", _SEED_PREFIX + text)
+    # 【2026-12-27 #149】自动工作模式：换会话后继承自动模式与待办清单，自动流程不中断
+    try:
+        from agent.context import work_mode as _wm_copy
+        if _wm_copy.is_auto(sid):
+            _wm_copy.set_mode(new_id, "auto", reason="rollover")
+            if isinstance(todos, list) and todos:
+                from agent.tools import plan_tools as _pt_copy
+                _pt_copy.write_todos(todos, session_key=new_id)
+    except Exception:  # noqa: BLE001 继承失败不影响新会话可用
+        pass
     try:
         mgr.update_session_metadata(
             sid, rollover_to=new_id, rollover_at=_now_iso(),
@@ -201,12 +220,18 @@ def rollover_session(
 
 
 def maybe_auto_rollover(session_id: str, trigger_detail: Any, *, session_mgr=None, root=None):
-    """工作台一轮收尾后调用：仅当 switch=on 且 window_policy 判 l3_rollover 才执行。
+    """工作台一轮收尾后调用：仅当 switch=on（或会话处于自动工作模式）且 window_policy 判 l3_rollover 才执行。
 
     返回 rollover_session 的结果；不满足条件返回 None（绝不在非 L3 时建会话）。
     trigger_detail 取 MemoryManager.last_compression_trigger()（_should_compress_now 写入）。
     """
-    if rollover_mode() != "on":
+    _auto_mode = False
+    try:
+        from agent.context import work_mode as _wm_r
+        _auto_mode = _wm_r.is_auto(session_id)
+    except Exception:  # noqa: BLE001 读工作模式失败按非自动
+        _auto_mode = False
+    if rollover_mode() != "on" and not _auto_mode:
         return None
     d = trigger_detail if isinstance(trigger_detail, dict) else {}
     if str(d.get("source") or "") != "window_policy":

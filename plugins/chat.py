@@ -2926,6 +2926,15 @@ def _workbench_real_stream(question, session_id="", mode="plain", resume_user_me
     except Exception as _ge2:  # noqa: BLE001 目标提示注入失败不影响对话
         logger.debug("[workbench][SSE] 目标提示注入失败: %s", _ge2)
 
+    # ── 2026-12-27 #149 工作模式（自动）：稳定块追加（仅 auto 注入）──
+    try:
+        from agent.context.work_mode import system_directive as _wm_directive
+        _wm_block = _wm_directive(session_id)
+        if _wm_block:
+            SYSTEM_PROMPT = SYSTEM_PROMPT + "\n\n" + _wm_block
+    except Exception as _wme2:  # noqa: BLE001 工作模式提示注入失败不影响对话
+        logger.debug("[workbench][SSE] 工作模式提示注入失败: %s", _wme2)
+
     # ══════════════════════════════════════════════════════════════════════
     #  上下文预算与单次回复上限（2026-10-02：让工作台真正吃到面板上的旋钮）
     # ══════════════════════════════════════════════════════════════════════
@@ -4038,6 +4047,14 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
         _line_token = _bind_line(session_id, _sm_line)
     except Exception as _le:  # noqa: BLE001 绑不上就跟随全局，不阻断对话
         _turn_log.debug("[workbench][SSE] 会话主线绑定失败（跟随全局）: %s", _le)
+    # 【2026-12-27 #149】todo_write 的会话键：工作台路径没有 TraceContext ⇒
+    #   显式绑定请求级会话键，避免所有会话的清单都落到 default 共享槽位。
+    _todo_session_token = None
+    try:
+        from agent.tools import plan_tools as _plan_tools
+        _todo_session_token = _plan_tools.bind_session(session_id)
+    except Exception as _pte:  # noqa: BLE001 绑定失败退回默认键，不阻断对话
+        _turn_log.debug("[workbench][SSE] todo 会话键绑定失败: %s", _pte)
     # ── 2026-12-19 L3 换会话接线：本轮收尾持久化要在 done 之前做 ──
     _turn_finalized = False
 
@@ -4117,6 +4134,19 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
                         _goal_state = _record_goal_turn(session_id, _turn_id)
                         if _goal_state:
                             yield _sse_event({"type": "goal", "goal": _goal_state})
+                        # 【2026-12-27 #149】工作模式（自动）driver 事件（先于 done）
+                        try:
+                            from agent.context import work_mode as _work_mode
+                            _wm_payload = _work_mode.after_turn(
+                                session_id, _turn_id,
+                                goal_auto_continue=bool(
+                                    isinstance(_goal_state, dict)
+                                    and _goal_state.get("auto_continue")),
+                            )
+                            if _wm_payload:
+                                yield _sse_event({"type": "work_mode", "work_mode": _wm_payload})
+                        except Exception as _wme:  # noqa: BLE001 驱动故障不阻断本轮回复
+                            _turn_log.warning("[workbench][SSE] 自动工作模式 driver 失败（不影响回复）: %s", _wme)
                         # 【2026-12-19 L3 换会话】收尾持久化（完成后才判 l3）→ 发 rollover 事件
                         completed = True
                         _finalize_turn_effects(True)
@@ -4197,6 +4227,12 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
             try:
                 from agent.lines import reset_session_line as _reset_line
                 _reset_line(_line_token)
+            except Exception:  # noqa: BLE001 复位失败不影响响应
+                pass
+        if _todo_session_token is not None:
+            try:
+                from agent.tools import plan_tools as _plan_tools_reset
+                _plan_tools_reset.reset_session(_todo_session_token)
             except Exception:  # noqa: BLE001 复位失败不影响响应
                 pass
         if _inbox_activity:

@@ -36,8 +36,48 @@
 - 台账 `data/session_turns.jsonl` 是运行期留痕（已 gitignore，不提交）；每会话只保留最近 8 轮用于展示/崩溃循环判定。
 - 无候选时不渲染；卡片只显示前 3 条，其余以数量提示。
 
+## 工作模式：自动（2026-12-27 Owner #149）
+
+### 一句话
+
+会话页输入区工具条里与「计划」并列的「⚡ 自动」开关：默认关；开启后助手自动梳理待办与计划、每轮自动续跑、自主决策并同步告知，运行中由上下文策略自动判断压缩还是换会话。
+
+### 设计目的
+
+让长任务（多步待办 / 全部规划内任务）在一次开启后连续推进，不必每轮手动发「继续」；同时对失控烧 token、跳过人工审批、与计划模式安全边界冲突保持默认关与 fail-closed。
+
+### 能做什么
+
+- 开关状态：`GET /api/work-mode/state?session_id=` 回填；`POST /api/work-mode/mode {session_id, mode: manual|auto}` 切换（需令牌）。按会话存储（`data/logs/work_mode/<sha256(session)[:32]>.json`，运行期不提交），默认 `manual`。
+- 自动推进：开启后系统提示注入「[工作模式：自动]」指令：用 `todo_write` 维护待办清单（按会话隔离）、无需等待确认逐项推进、遇决策点自主判断并说明理由、新任务入清单、全部完成后标 completed 并说明「自动模式任务全部完成」。
+- 自动续跑：每轮收尾后端 driver 判断（先于 `done` 发 `work_mode` SSE 事件）：todo 清单有未完成项 ⇒ `auto_continue` + `next_prompt`，前端用同一条 `sendMessage` 续跑；全部完成 ⇒ `tasks_completed` 停止；没有待办清单 ⇒ `no_plan` 停止（fail-closed）；单次开启最多 32 轮（`max_rounds`）。
+- 目标优先：若会话同时有 active 目标，由既有目标 driver 接管续跑，自动模式不重复续跑。
+- 压缩/换会话：运行期窗口策略自动判断压缩（L1/L2）或换会话（L3）；L3 换会话时自动模式与 todo 清单继承到新会话，页面切到新会话后自动发一条续跑提示保持连续。
+- 互斥：计划模式开启时「自动」按钮禁用（后端 409 `plan_mode_active`）；进入计划模式会关闭自动模式（计划模式要求批准后才执行，安全边界取严）。
+- 状态可视化：开启后按钮高亮，跑过轮次后显示 `轮次/上限` 徽标；切换失败在按钮旁显示原因。
+
+### 操作指南
+
+1. 打开工作台「会话任务」页，当前会话无计划模式时，点输入区工具条的「⚡ 自动」开启。
+2. 发送任务描述（可含多项待办）；助手会先写 todo 清单并开始执行，每轮结束后自动续跑。
+3. 需要人工介入：再点一次「⚡ 自动」关闭（停止后续续跑；当前轮不受影响），或点「停止生成」。
+4. 想先只读调研出计划再执行：先退出/不要开启自动模式，用「🧭 计划」。
+5. 换会话后若进入自动续接会话，页面会自动发一条「自动模式 · 续跑」用户消息继续推进。
+
+### 边界与注意
+
+- 默认关：从未开启的会话 `mode=manual`；状态只在该会话显式切换时写盘。
+- 自动模式不绕过权限/审批：工具级审批（如 L2 确认）仍照常生效；需要审批或缺少凭据时助手应停下说明阻塞原因。
+- 自动续跑只认「todo 清单未完成」这一可见计划；没写清单或全部完成即停止，不会在无计划时空转（fail-closed）。
+- 轮次上限 32：到上限写 `stop_reason=max_rounds` 停止，需重新开关或用户追加消息后再走。
+- 跨会话隔离：todo 清单按 session_id 绑定（工作台回合显式绑定请求级会话键）；旧版本落在 `default` 共享槽位的历史清单不会自动迁移。
+- 运行期状态文件 `data/logs/work_mode/*.json` 不提交 Git；删除会话时一并清理。
+
 ## 相关
 
+- 工作模式后端：`agent/context/work_mode.py`、`agent/server_routes/routes_work_mode.py`、`plugins/chat.py`（SSE 驱动与指令注入）、`agent/context/rollover.py`（换会话继承）
+- 工作模式前端：`yunshu-ui/src/lib/workModeApi.ts`、`yunshu-ui/src/components/workbench/panels/ChatPanel.tsx`、`yunshu-ui/src/stores/useLayoutStore.ts`、`yunshu-ui/src/workbench/WorkbenchChatPage.tsx`
+- 联机帮助：无（按钮 title 已就地说明；工作台会话页目前没有独立 Help 组件）
 - 后端接口：`GET /api/sessions/interrupted`、`POST /api/sessions/<id>/resume`、`POST /api/sessions/<id>/dismiss`（`agent/server_routes/routes_session_insight.py`）
 - 台账/动作：`agent/session_turns.py`；工作台回合接线：`plugins/chat.py::workbench_turn_stream`（`resume_user_message` 避免重复用户消息）
 - 组件：`yunshu-ui/src/components/workbench/chat/InterruptedTurnsCard.tsx`；页面：`yunshu-ui/src/workbench/WorkbenchChatPage.tsx`

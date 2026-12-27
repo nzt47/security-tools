@@ -220,3 +220,30 @@ def test_sse_rollover_event_before_done(tmp_path, monkeypatch):
     tail = mgr.get_messages(sid, limit=0)[-2:]
     assert [r["role"] for r in tail] == ["user", "assistant"]
     assert len(mem.writes) == 2
+
+def test_自动工作模式换会话继承模式与待办(tmp_path, monkeypatch):
+    from agent.context import work_mode as WM
+    from agent.tools import plan_tools as PT
+
+    WM.set_root(str(tmp_path / "work_mode"))
+    old_ov = PT._TODOS_PATH_OVERRIDE
+    PT._TODOS_PATH_OVERRIDE = str(tmp_path / "todos.json")
+    PT._reset_state()
+    try:
+        monkeypatch.setenv("CP_CONTEXT_ROLLOVER", "off")
+        mgr, sid = _seed(tmp_path)
+        root = tmp_path / "handoffs"
+        WM.set_mode(sid, "auto")
+        PT.write_todos([{"content": "剩余任务", "status": "pending"}], session_key=sid)
+        detail = {"source": "window_policy", "mode": "on", "action": "l3_rollover",
+                  "session_id": sid, "usage_tokens": 50000, "reasons": ["usage>=l3"]}
+        got = R.maybe_auto_rollover(sid, detail, session_mgr=mgr, root=root)
+        assert got and got["ok"]
+        to = got["to_session_id"]
+        # 自动模式与 todo 清单继承到新会话，自动流程不中断
+        assert WM.is_auto(to) is True
+        assert [t["content"] for t in PT.load_todos(session_key=to)] == ["剩余任务"]
+    finally:
+        PT._reset_state()
+        PT._TODOS_PATH_OVERRIDE = old_ov
+        WM.set_root(None)
