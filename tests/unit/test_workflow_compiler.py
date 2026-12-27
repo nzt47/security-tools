@@ -97,3 +97,30 @@ def test_minimal_replan_uncompilable(monkeypatch):
         llm_caller=_caller({"status": "uncompilable", "missing_capabilities": ["mail"]}),
         known_tools={"read_file"}, tool_effects={"read_file": "read"})
     assert r["code"] == "UNCOMPILABLE"
+
+def test_default_backend_budget_exceeded(monkeypatch, tmp_path):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    monkeypatch.setenv("CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT", "1")
+    monkeypatch.setattr(compiler, "BUDGET_FILE", tmp_path / "budget.json")
+    monkeypatch.setattr(compiler, "_default_caller",
+                        lambda: _caller({"status": "ok", "bundle": _ir()}))
+    kw = dict(known_tools={"read_file"}, tool_effects={"read_file": "read"})
+    r1 = compiler.compile_intent("读取 x", **kw)
+    assert r1["ok"] is True
+    assert r1["schema_version"] == "workflow-ir-v0"
+    assert r1["compiler_model"]
+    assert r1["budget"]["used"] == 1
+    r2 = compiler.compile_intent("读取 x", **kw)
+    assert r2["ok"] is False and r2["code"] == "COMPILER_BUDGET_EXCEEDED"
+    data = json.loads((tmp_path / "budget.json").read_text(encoding="utf-8"))
+    assert data["used"] == 1
+
+
+def test_injected_caller_bypasses_budget(monkeypatch, tmp_path):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    monkeypatch.setenv("CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT", "0")
+    monkeypatch.setattr(compiler, "BUDGET_FILE", tmp_path / "budget.json")
+    r = compiler.compile_intent("读取 x", llm_caller=_caller({"status": "ok", "bundle": _ir()}),
+                                known_tools={"read_file"}, tool_effects={"read_file": "read"})
+    assert r["ok"] is True
+    assert not (tmp_path / "budget.json").exists()

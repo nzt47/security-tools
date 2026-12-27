@@ -7,14 +7,21 @@ validator 校验通过才返回；不可编译时返回 uncompilable 而不是�
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Optional
 
 from .validator import validate_workflow_spec
 
 SWITCH_ENV = "CP_WORKFLOW_COMPILER_ENABLED"
+BUDGET_ENV = "CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT"
 PROMPT_VERSION = "p2.0"
+SCHEMA_VERSION = "workflow-ir-v0"
+DEFAULT_DAILY_CALL_LIMIT = 100
+#: 运行期预算计数（不提交；data/logs 为既有运行期目录，避免新增 data/ 顶层名）
+BUDGET_FILE = Path(__file__).resolve().parents[2] / "data" / "logs" / "workflow_compiler_budget.json"
 
 _COMPILER_SYSTEM = (
     "你是流程编译器，不是 Agent。你的唯一职责：把用户意图编译为符合 WorkflowStep(v0) 语义的"
@@ -31,6 +38,59 @@ _COMPILER_SYSTEM = (
     "side_effect 只能取 read/write/execute/extend；retry 形如 {\"times\":0}（0..5）。"
     "示例：{\"status\":\"ok\",\"bundle\":{\"id\":\"c-1\",\"name\":\"读取README\",\"task_signature\":\"读取|README\",\"workflow_type\":\"toolchain\",\"steps\":[{\"step_id\":\"s1\",\"tool_name\":\"read_file\",\"params_template\":{\"path\":\"README.md\"},\"side_effect\":\"read\",\"expect\":{\"non_empty\":true}}]}}"
 )
+
+
+def _today() -> str:
+    return datetime.date.today().isoformat()
+
+
+def daily_call_limit() -> int:
+    """编译器日 LLM 调用上限（0=完全禁止；未配置默认 100）；非法值回落默认。"""
+    raw = os.environ.get("CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT", "").strip()
+    if not raw:
+        return DEFAULT_DAILY_CALL_LIMIT
+    try:
+        return max(0, min(int(raw), 10000))
+    except Exception:  # noqa: BLE001
+        return DEFAULT_DAILY_CALL_LIMIT
+
+
+def budget_status() -> Dict[str, Any]:
+    limit = daily_call_limit()
+    today = _today()
+    used = 0
+    try:
+        data = json.loads(Path(BUDGET_FILE).read_text(encoding="utf-8"))
+        if str(data.get("date") or "") == today:
+            used = int(data.get("used") or 0)
+    except Exception:  # noqa: BLE001
+        pass
+    return {"date": today, "used": used, "limit": limit,
+            "remaining": max(0, limit - used)}
+
+
+def _consume_call_budget() -> tuple:
+    """best-effort 日计数（单进程内原子 replace；不持锁做 I/O）。"""
+    status = budget_status()
+    if status["used"] >= status["limit"]:
+        return False, status
+    used = status["used"] + 1
+    try:
+        path = Path(BUDGET_FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps({"date": status["date"], "used": used}),
+                       encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001
+        pass
+    return True, {"date": status["date"], "used": used,
+                  "limit": status["limit"],
+                  "remaining": max(0, status["limit"] - used)}
+
+
+def _compiler_model() -> str:
+    return (os.environ.get("LLM_MODEL", "").strip() or "default")
 
 
 def compiler_enabled() -> bool:
@@ -118,8 +178,10 @@ def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any
     if not compiler_enabled():
         return {"ok": False, "code": "COMPILER_DISABLED",
                 "error": "CP_WORKFLOW_COMPILER_ENABLED 未开启（默认关）"}
+    default_backend = False
     if llm_caller is None and use_default_backend:
         llm_caller = _default_caller()
+        default_backend = llm_caller is not None
     if llm_caller is None:
         return {"ok": False, "code": "COMPILER_BACKEND_UNAVAILABLE",
                 "error": "未注入编译后端（llm_caller）且默认后端不可用"}
@@ -137,6 +199,13 @@ def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any
         user += f"\n【可用工具名（名称(effect)）】\n{_tools_brief(tools, tool_effects)}\n"
         if errors:
             user += "\n【上次校验错误（机器可读）】\n" + json.dumps(errors, ensure_ascii=False)[:1500]
+        if default_backend:
+            ok_budget, budget = _consume_call_budget()
+            if not ok_budget:
+                return {"ok": False, "code": "COMPILER_BUDGET_EXCEEDED",
+                        "error": "编译器日调用预算已用尽（CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT）",
+                        "budget": budget, "attempts": attempts,
+                        "prompt_version": PROMPT_VERSION}
         try:
             raw = llm_caller(_COMPILER_SYSTEM, user)
         except Exception as exc:  # noqa: BLE001
@@ -161,6 +230,9 @@ def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any
         if check.get("ok"):
             return {"ok": True, "ir": bundle, "attempts": attempts,
                     "prompt_version": PROMPT_VERSION,
+                    "schema_version": SCHEMA_VERSION,
+                    "compiler_model": _compiler_model(),
+                    **({"budget": budget_status()} if default_backend else {}),
                     "workflow_id": check.get("workflow_id", "")}
         errors = check.get("errors") or []
     return {"ok": False, "code": "VALIDATION_FAILED", "errors": errors,
@@ -178,8 +250,10 @@ def compile_minimal_replan(intent: str, base_ir: Dict[str, Any], failed_step: st
     if not compiler_enabled():
         return {"ok": False, "code": "COMPILER_DISABLED",
                 "error": "CP_WORKFLOW_COMPILER_ENABLED 未开启（默认关）"}
+    default_backend = False
     if llm_caller is None and use_default_backend:
         llm_caller = _default_caller()
+        default_backend = llm_caller is not None
     if llm_caller is None:
         return {"ok": False, "code": "COMPILER_BACKEND_UNAVAILABLE",
                 "error": "未注入编译后端（llm_caller）且默认后端不可用"}
@@ -191,6 +265,12 @@ def compile_minimal_replan(intent: str, base_ir: Dict[str, Any], failed_step: st
             "\n【可用工具】\n" + _tools_brief(tools, tool_effects) +
             "\n【要求】只做最小改动：修复失败步骤局部子图，保持其他步骤与参数引用；"
             "只输出完整 JSON IR（顶层直接是 bundle 对象，不要解释）。")
+    if default_backend:
+        ok_budget, budget = _consume_call_budget()
+        if not ok_budget:
+            return {"ok": False, "code": "COMPILER_BUDGET_EXCEEDED",
+                    "error": "编译器日调用预算已用尽（CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT）",
+                    "budget": budget, "prompt_version": PROMPT_VERSION}
     try:
         raw = llm_caller(_COMPILER_SYSTEM, user)
         obj = raw if isinstance(raw, dict) else json.loads(_strip_fences(str(raw)))
@@ -208,6 +288,9 @@ def compile_minimal_replan(intent: str, base_ir: Dict[str, Any], failed_step: st
     if check.get("ok"):
         return {"ok": True, "ir": bundle, "requires_human_review": True,
                 "prompt_version": PROMPT_VERSION,
+                "schema_version": SCHEMA_VERSION,
+                "compiler_model": _compiler_model(),
+                **({"budget": budget_status()} if default_backend else {}),
                 "workflow_id": check.get("workflow_id", "")}
     return {"ok": False, "code": "VALIDATION_FAILED",
             "errors": check.get("errors") or [], "prompt_version": PROMPT_VERSION}
