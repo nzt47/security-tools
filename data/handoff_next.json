@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-27T18:58:00+08:00",
+ "updated_at": "2026-12-27T19:26:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2542,11 +2542,11 @@
   },
   {
    "id": "approval-inbox-topbar-popup",
-   "status": "open",
+   "status": "done",
    "priority": "P2",
    "title": "审批收件箱：顶栏也做一个如「报警」一样的弹出窗口",
    "criteria": "顶栏新增审批入口（与报警器同形态）：显示待审数量，弹出窗口列出待审单据并可直接批准/驳回（沿用既有审批链：会话+CSRF+单次链接+安全常量），支持查看全部跳转审批收件箱页；默认只列需人工裁决项（与收件箱一致，不含对话内弹窗）；补测试、UI 说明、CI、部署；完成后 resolve 反馈 #152。",
-   "next": "来自 pending QuickNote #152（feedback_id 05b8d7f4，2026-12-27 18:55）：审批收件箱 在顶栏也做一个如 报警 一样的弹出窗口。"
+   "next": "来自 pending QuickNote #152（feedback_id 05b8d7f4，2026-12-27 18:55）：审批收件箱 在顶栏也做一个如 报警 一样的弹出窗口。 【2026-12-27 19:2x 已完成】54f3d013a（部署 54f3d013a）：顶栏「审批」入口（同报警器形态，位于报警旁）：待审数量徽标 + 弹出窗口（pending_review 前 5 条、60s 轮询、可勾选含对话内弹窗），单条批准/驳回沿用审批链（batchLink→batchDecide，按钮在 ApprovalZone Shadow DOM），失败不显示假数字并写明原因，「查看全部」跳 governance/approvals；ApprovalBell 7 + U2 zone 1 passed，ui:check 通过；前端 CI 52098127333 success、主 CI 52098127340 success；真机 /api/version 一致、approvals/inbox 200（pending_total 2 / inline_hidden 2）、bundle index-qK7sufUx.js 含 approval-bell；反馈 #152 (05b8d7f4) resolve 200，pending 0。"
   }
  ]
 }
