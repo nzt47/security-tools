@@ -38,3 +38,22 @@ def test_low_health_warning():
     wf = _wf(success_count=1, failure_count=9, owner="x")
     a = assessment(wf, now=NOW)
     assert a["health"] == 0.1 and "low_health" in a["warnings"]
+
+def test_default_owner_rules():
+    a = assessment(_wf(id="tpl-x"))
+    assert a["owner"] == "builtin:template" and a["owner_source"] == "default:template"
+    assert "owner_unassigned" not in a["warnings"]
+    b = assessment(_wf(id="wf-x", source_session_id="sess-1"))
+    assert b["owner"] == "session:sess-1" and b["owner_source"] == "default:session"
+    assert "owner_unassigned" not in b["warnings"]
+
+
+def test_duplicates_and_active_conflicts():
+    from agent.workflow_learning.governance import report
+    w1 = _wf(id="w1", task_signature="读取|文件", status="active", enabled=True, owner="a")
+    w2 = _wf(id="w2", task_signature=" 读取|文件 ", status="active", enabled=True, owner="b")
+    w3 = _wf(id="w3", task_signature="读取|文件", status="draft", enabled=False, owner="c")
+    rep = report([w1, w2, w3])
+    assert rep["duplicates"] == [{"task_signature": "读取|文件", "workflow_ids": ["w1", "w2", "w3"]}]
+    assert rep["conflicts"] == [{"task_signature": "读取|文件", "active_ids": ["w1", "w2"]}]
+    assert rep["duplicates"] and rep["total"] == 3

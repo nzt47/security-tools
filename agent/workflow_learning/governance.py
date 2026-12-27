@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
-"""模板治理（Phase 3，2026-12-26）：Owner / semver / 健康分 / 归档候选（纯函数，无 I/O）。
+"""模板治理（Phase 3，2026-12-26）：Owner / semver / 健康分 / 归档候选 / 重复冲突（纯函数，无 I/O）。
 
 口径：健康分 = 成功次数 ÷ 总运行次数（无运行 = 0.5 未验证）；
 归档候选 = 活跃模板且距最近使用/创建 ≥ idle_days（默认 60 天）；
-低健康 = 运行 ≥5 且健康分 <0.5；未认领 = owner 为空。只读，不改仓库。
+低健康 = 运行 ≥5 且健康分 <0.5；Owner 默认归属：显式 owner > builtin:template（内置/种子）> session:<session_id>；
+重复 = 未归档且 task_signature 归一化相同；冲突 = 重复组中 active+enabled 多于 1 个。只读，不改仓库。
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 
 def success_rate(wf: Any) -> Optional[float]:
@@ -23,11 +24,30 @@ def health_score(wf: Any) -> float:
     return 0.5 if rate is None else float(rate)
 
 
+def _status(wf: Any) -> str:
+    st = getattr(wf, "status", "")
+    return str(getattr(st, "value", st) or "")
+
+
 def _parse_dt(value: Any) -> Optional[datetime]:
     try:
         return datetime.fromisoformat(str(value))
     except Exception:  # noqa: BLE001
         return None
+
+
+def effective_owner(wf: Any) -> Tuple[str, str]:
+    """默认归属规则：显式 owner > builtin:template > session:<source_session_id>。"""
+    owner = str(getattr(wf, "owner", "") or "").strip()
+    if owner:
+        return owner, "explicit"
+    wid = str(getattr(wf, "id", "") or "")
+    src = str(getattr(wf, "source_session_id", "") or "").strip()
+    if src == "builtin:template" or wid.startswith("tpl-"):
+        return "builtin:template", "default:template"
+    if src:
+        return "session:" + src, "default:session"
+    return "", "unassigned"
 
 
 def assessment(wf: Any, *, now: Optional[datetime] = None, idle_days: int = 60) -> Dict[str, Any]:
@@ -41,8 +61,8 @@ def assessment(wf: Any, *, now: Optional[datetime] = None, idle_days: int = 60) 
     idle = (now - ref) if ref else None
     idle_d = idle.days if idle is not None else None
     health = health_score(wf)
-    owner = str(getattr(wf, "owner", "") or "").strip()
-    status = str(getattr(wf, "status", "") or "")
+    owner, owner_source = effective_owner(wf)
+    status = _status(wf)
     warnings: List[str] = []
     if not owner:
         warnings.append("owner_unassigned")
@@ -53,6 +73,7 @@ def assessment(wf: Any, *, now: Optional[datetime] = None, idle_days: int = 60) 
     return {
         "workflow_id": str(getattr(wf, "id", "") or ""),
         "owner": owner,
+        "owner_source": owner_source,
         "template_version": str(getattr(wf, "template_version", "") or ""),
         "status": status,
         "runs": runs,
@@ -66,14 +87,43 @@ def assessment(wf: Any, *, now: Optional[datetime] = None, idle_days: int = 60) 
     }
 
 
+def duplicates_conflicts(workflows: Iterable[Any]) -> Dict[str, Any]:
+    """重复/冲突检测：未归档、task_signature 归一化相同即重复；重复组里 active+enabled 多于 1 个即冲突。"""
+    groups: Dict[str, List[Any]] = {}
+    for w in workflows:
+        if _status(w) == "archived":
+            continue
+        sig = " ".join(str(getattr(w, "task_signature", "") or "").split()).lower()
+        if not sig:
+            continue
+        groups.setdefault(sig, []).append(w)
+    duplicates: List[Dict[str, Any]] = []
+    conflicts: List[Dict[str, Any]] = []
+    for sig in sorted(groups):
+        ws = groups[sig]
+        if len(ws) <= 1:
+            continue
+        ids = sorted(str(getattr(w, "id", "") or "") for w in ws)
+        duplicates.append({"task_signature": sig, "workflow_ids": ids})
+        active = [str(getattr(w, "id", "") or "") for w in ws
+                  if _status(w) == "active" and bool(getattr(w, "enabled", False))]
+        if len(active) > 1:
+            conflicts.append({"task_signature": sig, "active_ids": sorted(active)})
+    return {"duplicates": duplicates, "conflicts": conflicts}
+
+
 def report(workflows: Iterable[Any], *, now: Optional[datetime] = None,
            idle_days: int = 60) -> Dict[str, Any]:
-    items = [assessment(w, now=now, idle_days=idle_days) for w in workflows]
+    ws = list(workflows)
+    items = [assessment(w, now=now, idle_days=idle_days) for w in ws]
+    dc = duplicates_conflicts(ws)
     return {
         "total": len(items),
         "active": sum(1 for i in items if i["status"] == "active"),
         "archive_candidates": sorted(i["workflow_id"] for i in items if i["archive_candidate"]),
         "owner_unassigned": sorted(i["workflow_id"] for i in items if "owner_unassigned" in i["warnings"]),
         "low_health": sorted(i["workflow_id"] for i in items if "low_health" in i["warnings"]),
+        "duplicates": dc["duplicates"],
+        "conflicts": dc["conflicts"],
         "items": items,
     }

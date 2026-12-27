@@ -60,6 +60,8 @@ def main(argv=None) -> int:
     print("归档候选:", ", ".join(rep["archive_candidates"]) or "（无）")
     print("未认领 Owner:", ", ".join(rep["owner_unassigned"][:15]) or "（无）")
     print("低健康:", ", ".join(rep["low_health"]) or "（无）")
+    print("重复组:", "; ".join("%s→%s" % (d["task_signature"], ",".join(d["workflow_ids"])) for d in rep.get("duplicates") or []) or "（无）")
+    print("活跃冲突:", "; ".join("%s→%s" % (c["task_signature"], ",".join(c["active_ids"])) for c in rep.get("conflicts") or []) or "（无）")
     for it in sorted(rep["items"], key=lambda x: (x["health"], x["runs"]))[:10]:
         print(" - %s health=%.2f runs=%d idle=%s warnings=%s" % (
             it["workflow_id"], it["health"], it["runs"], it["idle_days"],

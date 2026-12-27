@@ -58,6 +58,8 @@ def build(*, with_api: bool = False) -> dict:
             "archive_candidates": gov["archive_candidates"],
             "owner_unassigned_count": len(gov["owner_unassigned"]),
             "low_health": gov["low_health"],
+            "duplicates": gov.get("duplicates") or [],
+            "conflicts": gov.get("conflicts") or [],
         },
         "governance_items": gov["items"],
         "compiler": {
@@ -83,8 +85,9 @@ def main(argv=None) -> int:
     print("重复请求（合并）: %s / %s = %s" % (sr.get("user_messages"), sr.get("distinct_normalized"), sr.get("duplicate_rate_all")))
     wf = b.get("workflows") or {}
     print("工作流: total=%s status=%s" % (wf.get("total"), wf.get("status")))
-    print("治理: total=%s active=%s owner_unassigned=%s archive_candidates=%s low_health=%s" % (
-        g["total"], g["active"], g["owner_unassigned_count"], len(g["archive_candidates"]), len(g["low_health"])))
+    print("治理: total=%s active=%s owner_unassigned=%s archive_candidates=%s low_health=%s duplicates=%s conflicts=%s" % (
+        g["total"], g["active"], g["owner_unassigned_count"], len(g["archive_candidates"]), len(g["low_health"]),
+        len(g.get("duplicates") or []), len(g.get("conflicts") or [])))
     print("编译器: switch=%s enabled=%s eval_set=%s" % (c["switch"], c["enabled"], c["eval_set_items"]))
     if b.get("scheduler"):
         print("调度:", json.dumps(b["scheduler"], ensure_ascii=False))
