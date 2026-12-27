@@ -251,5 +251,6 @@ def build_learned_workflow(workflow: Dict[str, Any], *, draft_id: str = "",
         status="active",
         enabled=False,
         source_user_input=f"ingestion draft {draft_id}".strip(),
+        owner=(f"ingestion:{draft_id}" if draft_id else "ingestion"),
         tags=["ingestion"],
     )

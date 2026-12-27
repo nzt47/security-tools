@@ -164,6 +164,22 @@ class TestWorkflowRegister:
         wf = captured["wf"]
         assert wf.workflow_type == "hybrid"
         assert all(s.need_llm and s.prompt_template for s in wf.steps)
+        assert wf.owner == "skill:demo", "来源技能可追溯时 owner 记 skill:<id>（否则治理报未认领）"
+
+    def test_register_workflow_without_skill_id_falls_back_to_ingestion(self, tmp_path, monkeypatch):
+        captured = {}
+
+        class _Repo:
+            def upsert(self, wf):
+                captured["wf"] = wf
+
+        import agent.workflow_learning.repository as repo_mod
+        monkeypatch.setattr(repo_mod, "WorkflowRepository", lambda *a, **k: _Repo())
+        root = self._draft(tmp_path, steps=1, bound=True)
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        manifest.pop("skill_id", None)
+        register_mod.register_workflow(root, manifest)
+        assert captured["wf"].owner == "ingestion"
 
     def test_step_without_tool_and_description_is_rejected(self, tmp_path, monkeypatch):
         class _Repo:

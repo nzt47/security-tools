@@ -447,6 +447,10 @@ def register_workflow(root: Path, manifest: Dict[str, Any], *, enable: bool = Fa
     from agent.workflow_learning.models import LearnedWorkflow, WorkflowStep, WorkflowStatus
     from agent.workflow_learning.repository import WorkflowRepository
 
+    # 模板 Owner：来源技能可追溯时记 `skill:<id>`，否则归 `ingestion`。空 owner 会让治理报告
+    # 一直报 owner_unassigned（2026-12-27 实测 3 个 active 已启用工作流均缺 owner）。
+    _skill_id = str(manifest.get("skill_id") or "").strip()
+    _owner = ("skill:" + _skill_id) if _skill_id else "ingestion"
     wf = LearnedWorkflow(
         id=str(raw.get("id") or manifest.get("skill_id") or "").strip(),
         name=str(raw.get("name") or "").strip() or str(manifest.get("skill_name") or ""),
@@ -459,6 +463,7 @@ def register_workflow(root: Path, manifest: Dict[str, Any], *, enable: bool = Fa
         # 有 LLM 步就必须声明 hybrid（模型里 toolchain 禁含 need_llm 步骤）；这条校验
         # 是模型自己抛的，不靠调用方记得 —— 这里只按实际步型如实声明。
         workflow_type="hybrid" if llm_steps else "toolchain",
+        owner=_owner,
         tags=["ingestion", "ingested"],
     )
     repo = WorkflowRepository()

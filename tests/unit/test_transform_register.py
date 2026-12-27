@@ -260,6 +260,34 @@ def test_工作流草稿未绑定工具拒绝登记(tmp_path):
     assert jobs.get_job(job["job_id"], root=tmp_path)["status"] == "candidate"
 
 
+def test_工作流草稿登记带上来源技能_owner(tmp_path, monkeypatch):
+    """空 owner 会让治理报告长期报 owner_unassigned（2026-12-27 实测 3 个 active 模板）。"""
+    tdir = tmp_path / "drafts" / "ing_wf"
+    (tdir / "workflows").mkdir(parents=True)
+    (tdir / "workflows" / "wf-demo.json").write_text(json.dumps({
+        "id": "wf-demo", "name": "演示工作流", "status": "draft", "enabled": False,
+        "steps": [{"step_id": "step_1", "tool_name": "read_file", "params_template": {}}],
+    }, ensure_ascii=False), encoding="utf-8")
+    (tdir / "manifest.json").write_text(json.dumps({"skill_id": "office-transform"}), encoding="utf-8")
+    job = jobs.upsert_job(source="ingestion", source_ref="ing_wf", form="workflow",
+                          title="演示", artifacts=str(tdir), root=tmp_path)
+    captured = {}
+
+    class FakeSvc:
+        def get(self, wid):
+            return None
+
+        def register_workflow(self, wf):
+            captured["wf"] = wf
+
+    import agent.state_manager as state_mod
+    monkeypatch.setattr(state_mod, "get_workflow_learning_service", lambda: FakeSvc())
+    from agent.skills_mgmt.transform.register import register_draft_job
+    rep = register_draft_job(job["job_id"], root=tmp_path)
+    assert rep["ok"] is True
+    assert captured["wf"].owner == "skill:office-transform"
+
+
 def test_主轨独有技能只改主轨不报错(tmp_path, monkeypatch):
     """没有文件轨的技能（global-core-principles / skill / brainstorming 这一类）也能启用。
 

@@ -153,6 +153,7 @@ class TestRegister:
         assert learned.status == "active"
         assert learned.workflow_type == "toolchain"
         assert [s.tool_name for s in learned.steps] == ["search_files", "write_file"]
+        assert learned.owner == "ingestion:ing_test", "构建即带 owner，不留给治理报未认领"
 
     def test_register_rejects_unknown_tool(self, tool_dir):
         names = tool_catalog.tool_names(str(tool_dir))
@@ -254,6 +255,7 @@ class TestNeedLlmSteps:
         learned = autobind.build_learned_workflow(wf, names=names)
         assert learned.workflow_type == "hybrid"
         assert all(s.need_llm for s in learned.steps)
+        assert learned.owner == "ingestion"
 
     def test_草稿里已经是_need_llm_的步骤不会被模型提议打回未绑定(self, tool_dir):
         names = tool_catalog.tool_names(str(tool_dir))

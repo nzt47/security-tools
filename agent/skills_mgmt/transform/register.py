@@ -438,6 +438,13 @@ def register_workflow_job(job_id: str, *, root: Optional[Any] = None) -> Dict[st
     payload.setdefault("task_signature", str(raw.get("name") or raw.get("id") or ""))
     payload["status"] = "draft"
     payload["enabled"] = False
+    # 同 ingestion 登记口径：来源技能可追溯时记 `skill:<id>`，否则归 `ingestion`（空 owner 会一直报未认领）
+    try:
+        _manifest = json.loads(_read_text(draft_dir / "manifest.json") or "{}")
+    except ValueError:
+        _manifest = {}
+    _skill_id = str(_manifest.get("skill_id") or "").strip()
+    payload.setdefault("owner", ("skill:" + _skill_id) if _skill_id else "ingestion")
     try:
         wf = LearnedWorkflow(**payload)
     except Exception as exc:  # noqa: BLE001 模型校验失败要如实回
