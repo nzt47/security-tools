@@ -201,3 +201,38 @@ describe('反馈类型/分类中文化（2026-12-17）', () => {
     expect(await screen.findByText('好案例')).toBeTruthy()
   })
 })
+
+describe('反馈列表分页（2026-12-27 Owner #150）', () => {
+  it('超过 50 条时可翻页查看，请求带 offset 并显示总条数与页码', async () => {
+    api.hubGet.mockImplementation((url: string) => {
+      if (url.startsWith('/api/feedback/summary')) return Promise.resolve(SUMMARY)
+      if (url.startsWith('/api/feedback/list')) {
+        const u = new URL('http://x' + url)
+        const offset = Number(u.searchParams.get('offset') || 0)
+        return Promise.resolve({
+          success: true,
+          total: 120,
+          data: [{
+            feedback_id: 'p' + offset, feedback_type: 'suggestion', category: 'other', status: 'pending',
+            comment: offset === 0 ? '第一页内容' : '第二页内容', created_at_iso: '2026-12-27T00:00:00', rating: 0,
+          }],
+        })
+      }
+      return Promise.resolve({ success: true, data: [] })
+    })
+    render(<FeedbackCenter />)
+    expect(await screen.findByText('第一页内容')).toBeTruthy()
+    expect(screen.getByText('共 120 条')).toBeTruthy()
+    expect(screen.getByText('1 / 3')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }))
+    expect(await screen.findByText('第二页内容')).toBeTruthy()
+    expect(screen.getByText('2 / 3')).toBeTruthy()
+    expect(api.hubGet.mock.calls.some(([u]) => {
+      const s = String(u)
+      return s.includes('limit=50') && s.includes('offset=50')
+    })).toBe(true)
+    // 总条数来自后端 COUNT(*)，不是本页条数
+    expect(screen.getByText('共 120 条')).toBeTruthy()
+  })
+})

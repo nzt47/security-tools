@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BookOpen, CheckCircle2, Copy, FileText, Loader2, MessageSquare, Pencil, RefreshCw, Save, Send, Star,
 } from 'lucide-react'
-import { Button, CodeBlock, ErrorBox, hubGet, hubPost, hubPut, Input, ModalBase, Notice, PageTabsHeader, Select, Tabs, Textarea } from '../components/ui'
+import { Button, CodeBlock, ErrorBox, hubGet, hubPost, hubPut, Input, ModalBase, Notice, PageTabsHeader, Pagination, Select, Tabs, Textarea } from '../components/ui'
 import { copyText } from '@/utils/clipboard'
 import {
   FEEDBACK_LIST,
@@ -107,6 +107,36 @@ export const FEEDBACK_CATEGORY_OPTIONS = Object.entries(FEEDBACK_CATEGORY_LABELS
 /** 已知枚举显示中文；后端允许自由文本的未知分类保留原值，避免把「未归类」误并进「其他」 */
 const labelOf = (labels: Record<string, string>, value?: string): string => (value ? labels[value] ?? value : '')
 
+/** 反馈列表每页条数（单页 50 保留；配合 Pagination 可翻页查看全部，Owner #150） */
+const PAGE_SIZE = 50
+
+/** 取某一页反馈（含真总数）。页码越界（如最后一页最后一条被解决后）自动回退到最后一页。 */
+async function fetchFeedbackPage(
+  targetPage: number, status: string, type: string, category: string,
+): Promise<{ rows: FeedbackRow[]; total: number; page: number }> {
+  const request = async (pageIndex: number) => {
+    const params = `?limit=${PAGE_SIZE}&offset=${pageIndex * PAGE_SIZE}`
+      + (status ? '&status=' + encodeURIComponent(status) : '')
+      + (type ? '&feedback_type=' + encodeURIComponent(type) : '')
+      + (category ? '&category=' + encodeURIComponent(category) : '')
+    const r = await hubGet<unknown>(FEEDBACK_LIST + params)
+    // 【2026-12-05】真后端把列表放在信封的 data（数组）里、total 在信封顶层；
+    // 这里先读信封 total，再兼容 {items,total} 形态。
+    const rec = r as { data?: unknown; total?: number; success?: boolean; error?: string } | null
+    if (rec && rec.success === false) throw new Error('后端返回失败：' + (rec.error || 'success=false'))
+    const envTotal = rec && typeof rec.total === 'number' ? rec.total : undefined
+    const d = (rec?.data ?? r) as { items?: FeedbackRow[]; total?: number } | FeedbackRow[] | null
+    const arr = Array.isArray(d) ? d : (d?.items ?? [])
+    const total = envTotal ?? (Array.isArray(d) ? arr.length : (d?.total ?? arr.length))
+    return { rows: arr, total, pageIndex }
+  }
+  const index = Math.max(0, Math.floor(Number(targetPage) || 1) - 1)
+  let res = await request(index)
+  const maxIndex = Math.max(0, Math.ceil(res.total / PAGE_SIZE) - 1)
+  if (index > maxIndex) res = await request(maxIndex)
+  return { rows: res.rows, total: res.total, page: res.pageIndex + 1 }
+}
+
 export default function FeedbackCenter() {
   const [tab, setTab] = useState<Tab>('list')
   const [busy, setBusy] = useState('')
@@ -116,6 +146,8 @@ export default function FeedbackCenter() {
   const [summary, setSummary] = useState<Summary | null>(null)
   const [rows, setRows] = useState<FeedbackRow[]>([])
   const [total, setTotal] = useState<number>(0)
+  //: 当前页码（从 1 开始；单页 50 条，配合底部 Pagination 翻页查看全部）
+  const [page, setPage] = useState<number>(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
   //: 分类筛选：'' = 全部；dev-note = 开发随记（与用户反馈区分的那一类）
@@ -160,24 +192,13 @@ export default function FeedbackCenter() {
     } catch (e) { fail('读取反馈汇总失败', e) } finally { setBusy('') }
   }, [])
 
-  const loadList = useCallback(async (status = statusFilter, type = typeFilter, category = categoryFilter) => {
+  const loadList = useCallback(async (targetPage = 1, status = statusFilter, type = typeFilter, category = categoryFilter) => {
     setBusy('list'); setErr('')
     try {
-      const params = '?limit=50&offset=0'
-        + (status ? '&status=' + encodeURIComponent(status) : '')
-        + (type ? '&feedback_type=' + encodeURIComponent(type) : '')
-        + (category ? '&category=' + encodeURIComponent(category) : '')
-      const r = await hubGet<unknown>(FEEDBACK_LIST + params)
-      // 【2026-12-05】真后端把列表放在信封的 data（数组）里、total 在信封顶层；
-      // 旧写法 pickData 只拿到数组 ⇒ total 恒取 arr.length（永远 ≤50），
-      // 后端算得再真也显示不出来。这里先读信封 total，再兼容 {items,total} 形态。
-      const envTotal = (r && typeof r === 'object' && typeof (r as { total?: unknown }).total === 'number')
-        ? (r as { total: number }).total
-        : undefined
-      const d = pickData<{ items?: FeedbackRow[]; total?: number } | FeedbackRow[]>(r)
-      const arr = Array.isArray(d) ? d : (d?.items ?? [])
-      setRows(arr)
-      setTotal(envTotal ?? (Array.isArray(d) ? arr.length : (d?.total ?? arr.length)))
+      const res = await fetchFeedbackPage(targetPage, status, type, category)
+      setRows(res.rows)
+      setTotal(res.total)
+      setPage(res.page)
     } catch (e) { fail('读取反馈列表失败', e) } finally { setBusy('') }
   }, [statusFilter, typeFilter, categoryFilter])
 
@@ -244,7 +265,7 @@ export default function FeedbackCenter() {
       if (r?.success === false) { setErr('保存失败：' + (r.error || 'success=false')); return }
       setMsg('已保存修改：' + editing.id)
       setEditing(null)
-      await loadList()
+      await loadList(page)
     } catch (e) { fail('保存失败', e) } finally { setBusy('') }
   }
 
@@ -254,7 +275,7 @@ export default function FeedbackCenter() {
       const r = await hubPost<{ ok?: boolean; error?: string; data?: unknown }>(feedbackResolve(id), { resolution: '已在反馈中心处理' })
       if (r?.ok === false) { setErr('标记失败：' + (r.error || 'ok=false')); return }
       setMsg('已标记为已解决：' + id)
-      await loadList()
+      await loadList(page)
     } catch (e) { fail('标记失败', e) } finally { setBusy('') }
   }
 
@@ -286,7 +307,7 @@ export default function FeedbackCenter() {
       if (r?.ok === false || r?.success === false) { setErr('记录失败：' + (r?.error || '后端拒绝')); return }
       setNoteText('')
       setMsg('已记下（反馈列表 · 开发随记）')
-      await Promise.all([loadList(), loadSummary()])
+      await Promise.all([loadList(1), loadSummary()])
     } catch (e) { fail('记录失败', e) } finally { setBusy('') }
   }
 
@@ -303,7 +324,7 @@ export default function FeedbackCenter() {
       setMsg('反馈已提交')
       setSubComment('')
       setSubmitOpen(false)
-      await Promise.all([loadSummary(), loadList()])
+      await Promise.all([loadSummary(), loadList(1)])
     } catch (e) { fail('提交失败', e) } finally { setBusy('') }
   }
 
@@ -323,7 +344,7 @@ export default function FeedbackCenter() {
             variant="default" size="xs"
             aria-label="刷新反馈"
             disabled={loading}
-            onClick={() => { void loadSummary(); void loadList(); if (tab === 'report') { void loadReport(); void loadCases() } }}
+            onClick={() => { void loadSummary(); void loadList(page); if (tab === 'report') { void loadReport(); void loadCases() } }}
           >
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
@@ -403,7 +424,6 @@ export default function FeedbackCenter() {
             <Button type="button" variant="accent" size="xs" className="shrink-0" onClick={() => void loadList()} disabled={loading} aria-label="按条件查询反馈">
               {busy === 'list' ? <Loader2 size={11} className="animate-spin" /> : null} 查询
             </Button>
-            <span className="shrink-0 text-micro text-slate-600">共 {total} 条（最多显示 50）</span>
             {/* Owner #56：云枢没启动时也能看 —— 就地告诉入口，别让人去翻文档 */}
             <span className="ml-auto shrink-0 text-micro text-slate-500">云枢没启动时：双击桌面「云枢反馈快照」看只读快照（反馈 + 本地资产）</span>
           </div>
@@ -444,6 +464,15 @@ export default function FeedbackCenter() {
             })}
             {rows.length === 0 && <div className="text-caption text-slate-500">没有符合条件的反馈。</div>}
           </div>
+          {/* 【2026-12-27 Owner #150】单页 50 保留，底部提供翻页查看全部（共用 ui/Pagination 原语） */}
+          {total > 0 && (
+            <Pagination
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              onChange={(p) => void loadList(p)}
+            />
+          )}
 
           {/* 【2026-12-01】详情改成**弹窗**：原先追加在列表下方，50 条时详情块 top≈1259（视口 908）⇒
               点「详情」看起来什么都没发生。弹窗不受列表长度与滚动位置影响。 */}
