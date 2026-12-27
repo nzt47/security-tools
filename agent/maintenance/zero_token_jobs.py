@@ -182,6 +182,17 @@ JOBS: List[Dict[str, Any]] = [
         "note": "补种首批内置工作流模板（只补缺不覆盖；全部只读、默认不启用）",
     },
     {
+        "key": "workflow_recompile_queue",
+        "name": "维护·工作流漂移/重编译队列",
+        "hour": 13,
+        "minute": 40,
+        "kind": "shell",
+        "argv": [
+            sys.executable, "scripts/audit/workflow_recompile_tick.py", "--json",
+        ],
+        "note": "只读漂移检测与重编译队列规划（每日上限 10 / SLA 24h；不调 LLM、不改模板）",
+    },
+    {
         "key": "health_snapshot",
         "name": "维护·健康快照",
         "hour": 14,
