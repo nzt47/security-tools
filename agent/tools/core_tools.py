@@ -109,7 +109,8 @@ def register_planning_tools(dl):
         dl: DigitalLife 实例（必须已初始化 _planning_tools）
     """
     if not hasattr(dl, '_planning_tools') or dl._planning_tools is None:
-        logger.warning("规划工具注册跳过: _planning_tools 未初始化")
+        # 启动顺序：内置工具注册先于规划引擎初始化，这里跳过是预期行为（随后规划引擎会再调一次）
+        logger.debug("规划工具注册跳过: _planning_tools 未初始化")
         return
 
     try:

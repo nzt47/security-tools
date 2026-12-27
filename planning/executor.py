@@ -65,8 +65,20 @@ class ToolRegistry:
 
         logger.info("[ToolRegistry] __init__ 初始化完成")
 
-    def register(self, name: str, func: Callable, schema: Dict = None):
-        """注册工具（保持原有 API）"""
+    def register(self, name: str, func: Callable = None, schema: Dict = None):
+        """注册工具（保持原有 API；兼容装饰器用法）
+
+        【2026-12-27 实伤】`agent/tools/core_tools.py::register_planning_tools` 用的是
+        `@dl._planning_tools.register("名字", "描述")`；原实现只认 (name, func)，会把描述
+        字符串当 func 注册并让装饰器拿到 None ⇒ `'NoneType' object is not callable`，
+        结果只错注册了 check_health、其余 4 个规划工具从未注册。第二参是字符串时视为描述并
+        返回装饰器；第二参可调用时行为与原实现完全一致（含 schema 透传与返回值 None）。
+        """
+        if isinstance(func, str) and schema is None:
+            def _decorator(real_func: Callable) -> Callable:
+                self.register(name, real_func)
+                return real_func
+            return _decorator
         logger.info(f"[ToolRegistry.register] 注册工具: {name}")
         
         self._tool_registry.register(name, func)
