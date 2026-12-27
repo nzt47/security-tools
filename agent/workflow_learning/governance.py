@@ -113,10 +113,11 @@ def duplicates_conflicts(workflows: Iterable[Any]) -> Dict[str, Any]:
 
 
 def report(workflows: Iterable[Any], *, now: Optional[datetime] = None,
-           idle_days: int = 60) -> Dict[str, Any]:
+           idle_days: int = 60, root: Any = None) -> Dict[str, Any]:
     ws = list(workflows)
     items = [assessment(w, now=now, idle_days=idle_days) for w in ws]
     dc = duplicates_conflicts(ws)
+    drift = detect_drift(ws, root=root)
     return {
         "total": len(items),
         "active": sum(1 for i in items if i["status"] == "active"),
@@ -125,5 +126,44 @@ def report(workflows: Iterable[Any], *, now: Optional[datetime] = None,
         "low_health": sorted(i["workflow_id"] for i in items if "low_health" in i["warnings"]),
         "duplicates": dc["duplicates"],
         "conflicts": dc["conflicts"],
+        "drift": sorted(d["workflow_id"] for d in drift),
+        "drift_details": drift,
         "items": items,
     }
+
+def detect_drift(workflows: Iterable[Any], *, known_tools: Optional[Iterable[str]] = None,
+                 root: Any = None) -> List[Dict[str, Any]]:
+    """漂移检测（只读）：工具不在当前能力清单、静态 path/root_path 文件已不存在。"""
+    from pathlib import Path
+    root_path = Path(root) if root is not None else Path(__file__).resolve().parents[2]
+    if known_tools is None:
+        try:
+            from agent.lines.models import load_tool_meta
+            known_tools = set(load_tool_meta().keys())
+        except Exception:  # noqa: BLE001
+            known_tools = None
+    known = set(known_tools) if known_tools is not None else None
+    out: List[Dict[str, Any]] = []
+    for wf in workflows:
+        if _status(wf) == "archived":
+            continue
+        reasons: List[Dict[str, Any]] = []
+        for step in (getattr(wf, "steps", None) or []):
+            sid = str(getattr(step, "step_id", "") or "")
+            tool = str(getattr(step, "tool_name", "") or "")
+            if known is not None and tool and tool not in known:
+                reasons.append({"code": "tool_missing", "step_id": sid, "value": tool})
+            pt = getattr(step, "params_template", None)
+            if isinstance(pt, dict):
+                for key in ("path", "root_path", "file_path", "directory"):
+                    val = pt.get(key)
+                    if not isinstance(val, str) or not val.strip() or "$" in val or "{{" in val:
+                        continue
+                    p = Path(val)
+                    if not p.is_absolute() and not (root_path / p).exists():
+                        reasons.append({"code": "path_missing", "step_id": sid,
+                                        "key": key, "value": val})
+        if reasons:
+            out.append({"workflow_id": str(getattr(wf, "id", "") or ""),
+                        "reasons": reasons})
+    return out

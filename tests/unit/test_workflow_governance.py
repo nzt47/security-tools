@@ -57,3 +57,19 @@ def test_duplicates_and_active_conflicts():
     assert rep["duplicates"] == [{"task_signature": "读取|文件", "workflow_ids": ["w1", "w2", "w3"]}]
     assert rep["conflicts"] == [{"task_signature": "读取|文件", "active_ids": ["w1", "w2"]}]
     assert rep["duplicates"] and rep["total"] == 3
+
+def test_drift_detection(tmp_path):
+    from agent.workflow_learning.governance import detect_drift, report
+    from agent.workflow_learning.models import WorkflowStep
+    (tmp_path / "exists.txt").write_text("x", encoding="utf-8")
+    s1 = WorkflowStep(step_id="s1", tool_name="read_file",
+                      params_template={"path": "exists.txt"})
+    s2 = WorkflowStep(step_id="s2", tool_name="nope",
+                      params_template={"path": "missing.txt"})
+    w = _wf(id="d-1", steps=[s1, s2], owner="x", status="active")
+    drift = detect_drift([w], known_tools={"read_file"}, root=tmp_path)
+    assert drift[0]["workflow_id"] == "d-1"
+    codes = {r["code"] for r in drift[0]["reasons"]}
+    assert {"tool_missing", "path_missing"} <= codes
+    rep = report([w], root=tmp_path)
+    assert "d-1" in rep["drift"]
