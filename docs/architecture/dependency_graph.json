@@ -1110,7 +1110,7 @@
       "name": "models",
       "layer": "workflow_learning",
       "file_path": "",
-      "in_degree": 6,
+      "in_degree": 7,
       "out_degree": 0
     },
     {
@@ -5335,15 +5335,31 @@
       "layer": "server_routes",
       "file_path": "agent/server_routes/routes_workflow_learning.py",
       "in_degree": 0,
-      "out_degree": 11
+      "out_degree": 16
     },
     {
       "path": "agent.workflow_learning",
       "name": "workflow_learning",
       "layer": "workflow_learning",
       "file_path": "",
-      "in_degree": 4,
+      "in_degree": 5,
       "out_degree": 0
+    },
+    {
+      "path": "agent.workflow_learning.review",
+      "name": "review",
+      "layer": "workflow_learning",
+      "file_path": "",
+      "in_degree": 2,
+      "out_degree": 0
+    },
+    {
+      "path": "agent.workflow_learning.validator",
+      "name": "validator",
+      "layer": "workflow_learning",
+      "file_path": "",
+      "in_degree": 1,
+      "out_degree": 2
     },
     {
       "path": "agent.server_routes.tracing_middleware",
@@ -6192,14 +6208,6 @@
       "file_path": "agent/workflow_learning/observability.py",
       "in_degree": 0,
       "out_degree": 1
-    },
-    {
-      "path": "agent.workflow_learning.validator",
-      "name": "validator",
-      "layer": "workflow_learning",
-      "file_path": "agent/workflow_learning/validator.py",
-      "in_degree": 0,
-      "out_degree": 2
     }
   ],
   "edges": [
@@ -30385,6 +30393,19 @@
     },
     {
       "source": "agent.server_routes.routes_workflow_learning",
+      "target": "agent.workflow_learning.models",
+      "source_layer": "server_routes",
+      "target_layer": "workflow_learning",
+      "import_type": "from_import",
+      "line": 83,
+      "source_file": "agent/server_routes/routes_workflow_learning.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_workflow_learning",
       "target": "agent.capregistry.invoke",
       "source_layer": "server_routes",
       "target_layer": "capregistry",
@@ -30402,7 +30423,7 @@
       "source_layer": "server_routes",
       "target_layer": "workflow_learning",
       "import_type": "from_import",
-      "line": 190,
+      "line": 205,
       "source_file": "agent/server_routes/routes_workflow_learning.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -30415,7 +30436,59 @@
       "source_layer": "server_routes",
       "target_layer": "workflow_learning",
       "import_type": "from_import",
-      "line": 227,
+      "line": 242,
+      "source_file": "agent/server_routes/routes_workflow_learning.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_workflow_learning",
+      "target": "agent.workflow_learning.review",
+      "source_layer": "server_routes",
+      "target_layer": "workflow_learning",
+      "import_type": "from_import",
+      "line": 263,
+      "source_file": "agent/server_routes/routes_workflow_learning.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_workflow_learning",
+      "target": "agent.workflow_learning",
+      "source_layer": "server_routes",
+      "target_layer": "workflow_learning",
+      "import_type": "from_import",
+      "line": 285,
+      "source_file": "agent/server_routes/routes_workflow_learning.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_workflow_learning",
+      "target": "agent.workflow_learning.validator",
+      "source_layer": "server_routes",
+      "target_layer": "workflow_learning",
+      "import_type": "from_import",
+      "line": 297,
+      "source_file": "agent/server_routes/routes_workflow_learning.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_workflow_learning",
+      "target": "agent.workflow_learning.review",
+      "source_layer": "server_routes",
+      "target_layer": "workflow_learning",
+      "import_type": "from_import",
+      "line": 311,
       "source_file": "agent/server_routes/routes_workflow_learning.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -30428,7 +30501,7 @@
       "source_layer": "server_routes",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 462,
+      "line": 530,
       "source_file": "agent/server_routes/routes_workflow_learning.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -30441,7 +30514,7 @@
       "source_layer": "server_routes",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 522,
+      "line": 590,
       "source_file": "agent/server_routes/routes_workflow_learning.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -41010,7 +41083,7 @@
       "source_layer": "workflow_learning",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 893,
+      "line": 897,
       "source_file": "agent/workflow_learning/service.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -41023,7 +41096,7 @@
       "source_layer": "workflow_learning",
       "target_layer": "skills_mgmt",
       "import_type": "from_import",
-      "line": 897,
+      "line": 901,
       "source_file": "agent/workflow_learning/service.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -41036,7 +41109,7 @@
       "source_layer": "workflow_learning",
       "target_layer": "skills_mgmt",
       "import_type": "from_import",
-      "line": 497,
+      "line": 501,
       "source_file": "agent/workflow_learning/service.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -41084,10 +41157,10 @@
     }
   ],
   "stats": {
-    "total_files": 905,
-    "total_nodes": 775,
-    "total_edges": 2683,
-    "cross_layer_edges": 1711,
+    "total_files": 906,
+    "total_nodes": 776,
+    "total_edges": 2688,
+    "cross_layer_edges": 1716,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
@@ -41120,7 +41193,7 @@
       "dao": 1,
       "descriptors": 4,
       "digestion": 18,
-      "workflow_learning": 11,
+      "workflow_learning": 12,
       "process_distill": 9,
       "subagent": 52,
       "self_healing": 6,

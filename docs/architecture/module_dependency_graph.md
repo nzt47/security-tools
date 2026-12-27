@@ -905,9 +905,10 @@ flowchart LR
         agent_workflow_learning_models["agent.workflow_learning.models"]:::crosslayer
         agent_workflow_learning_observability["agent.workflow_learning.observability"]
         agent_workflow_learning_repository["agent.workflow_learning.repository"]:::crosslayer
+        agent_workflow_learning_review["agent.workflow_learning.review"]:::crosslayer
         agent_workflow_learning_service["agent.workflow_learning.service"]:::crosslayer
         agent_workflow_learning_skill_converter["agent.workflow_learning.skill_converter"]:::crosslayer
-        agent_workflow_learning_validator["agent.workflow_learning.validator"]
+        agent_workflow_learning_validator["agent.workflow_learning.validator"]:::crosslayer
     end
     agent_ab_testing --> agent_logging_utils
     agent_ab_testing -.-> agent_utils_bucketing
@@ -2769,9 +2770,14 @@ flowchart LR
     agent_server_routes_routes_workflow_learning -.-> agent_state_manager
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_skill_converter
+    agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_models
     agent_server_routes_routes_workflow_learning -.-> agent_capregistry_invoke
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning
     agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning
+    agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_review
+    agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning
+    agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_validator
+    agent_server_routes_routes_workflow_learning -.-> agent_workflow_learning_review
     agent_server_routes_routes_workflow_learning -.-> agent_state_manager
     agent_server_routes_routes_workflow_learning -.-> agent_state_manager
     agent_server_routes_tracing_decorator -.-> agent_monitoring_tracing
@@ -3600,9 +3606,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 905
-- 模块节点数: 775
-- 依赖边数: 2683
-- 跨层调用数: 1711
+- 扫描文件数: 906
+- 模块节点数: 776
+- 依赖边数: 2688
+- 跨层调用数: 1716
 - 违规调用数: 0
 - 动态 import 数: 1
