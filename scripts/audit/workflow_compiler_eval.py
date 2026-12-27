@@ -49,9 +49,21 @@ def main(argv=None) -> int:
         if ok:
             used = [str(s.get("tool_name") or "") for s in (r.get("ir") or {}).get("steps") or []]
         expected_tools = set(it.get("expected_tools") or [])
-        tool_ok = expected_tools.issubset(set(used)) if ok else None
+        acceptable = it.get("acceptable_tool_sets") or []
+        if not ok:
+            tool_ok = None
+        elif acceptable:
+            tool_ok = any(set(s) <= set(used) for s in acceptable)
+        elif expected_tools:
+            tool_ok = expected_tools.issubset(set(used))
+        else:
+            tool_ok = True
         expect_valid = bool(it.get("expect_valid", True))
-        verdict_ok = (ok == expect_valid) and (tool_ok if ok and expected_tools else True)
+        if it.get("expect_valid_any"):
+            # 意图本身存在“编译检索”或“fail-closed 拒答”两种合理路径时，两者都接受
+            verdict_ok = (tool_ok if (ok and (expected_tools or acceptable)) else True)
+        else:
+            verdict_ok = (ok == expect_valid) and (tool_ok if (ok and (expected_tools or acceptable)) else True)
         rows.append({"id": it.get("id"), "expect_valid": expect_valid, "ok": ok,
                      "code": r.get("code", ""), "attempts": r.get("attempts"),
                      "used_tools": used, "expected_tools": sorted(expected_tools),

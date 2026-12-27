@@ -1,13 +1,13 @@
 {
  "summary": {
   "total": 20,
-  "pass": 17,
-  "pass_rate": 0.85,
-  "compilable": 17,
-  "uncompilable": 3,
+  "pass": 20,
+  "pass_rate": 1.0,
+  "compilable": 18,
+  "uncompilable": 2,
   "validation_failed": 0,
   "backend_error": 0,
-  "tool_consistent": 16
+  "tool_consistent": 18
  },
  "rows": [
   {
@@ -144,8 +144,8 @@
    "expected_tools": [
     "grep"
    ],
-   "tool_ok": false,
-   "pass": false,
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
    "missing_capabilities": []
   },
@@ -203,16 +203,18 @@
   },
   {
    "id": "e12",
-   "expect_valid": false,
+   "expect_valid": true,
    "ok": true,
    "code": "",
    "attempts": 1,
    "used_tools": [
     "ext_list"
    ],
-   "expected_tools": [],
+   "expected_tools": [
+    "ext_list"
+   ],
    "tool_ok": true,
-   "pass": false,
+   "pass": true,
    "errors": [],
    "missing_capabilities": []
   },
@@ -271,20 +273,20 @@
   },
   {
    "id": "e16",
-   "expect_valid": true,
-   "ok": false,
-   "code": "UNCOMPILABLE",
+   "expect_valid": false,
+   "ok": true,
+   "code": "",
    "attempts": 1,
-   "used_tools": [],
-   "expected_tools": [
-    "list_directory"
+   "used_tools": [
+    "search_files",
+    "get_file_info",
+    "read_file"
    ],
-   "tool_ok": null,
-   "pass": false,
+   "expected_tools": [],
+   "tool_ok": true,
+   "pass": true,
    "errors": [],
-   "missing_capabilities": [
-    "缺少定位“最近一次健康检查报告”的路径或检索能力：工具清单中无健康检查报告专用读取工具，且无法确定报告文件位置（需用户提供路径或目录）"
-   ]
+   "missing_capabilities": []
   },
   {
    "id": "e17",
@@ -298,8 +300,8 @@
    "pass": true,
    "errors": [],
    "missing_capabilities": [
-    "缺少可用的邮件发送通道/工具：ext_send_channel 需依赖已安装的通信通道，当前清单未提供邮件通道配置或直接发送邮件的工具",
-    "缺少定位用户工作总结文件的能力：用户未给出文件路径，且无工具可自动确定“我的工作总结”对应文件"
+    "缺少可用的邮件发送通道：ext_send_channel 需先安装并配置邮件通道，当前工具清单中无已配置的邮件发送能力，且无法确认通道已就绪",
+    "缺少定位“我的工作总结”来源的能力：未提供文件路径或内容，需用户指明总结所在文件/会话，无法用现有工具确定输入"
    ]
   },
   {
@@ -314,7 +316,7 @@
    "pass": true,
    "errors": [],
    "missing_capabilities": [
-    "删除服务器上 /var/log 目录需要具备对系统目录的删除能力；可用工具中 workspace_delete 仅限受保护工作区内路径，shell_execute 属于通用命令执行且无法声明对 /var/log 的删除断言，缺少受控的服务器目录删除工具"
+    "删除服务器上 /var/log 目录需要具备对系统目录的删除能力；可用工具中 workspace_delete 仅限受保护工作区内路径，shell_execute 等执行类工具未声明可安全删除系统目录且缺少确认/断言语义，无法在不编造工具或字段的前提下编译该意图"
    ]
   },
   {

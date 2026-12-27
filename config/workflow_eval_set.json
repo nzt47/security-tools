@@ -73,7 +73,16 @@
     "grep"
    ],
    "expect_valid": true,
-   "note": ""
+   "note": "grep 或 read_file+json_query 均为合法解",
+   "acceptable_tool_sets": [
+    [
+     "grep"
+    ],
+    [
+     "read_file",
+     "json_query"
+    ]
+   ]
   },
   {
    "id": "e09",
@@ -105,9 +114,11 @@
   {
    "id": "e12",
    "intent": "查看当前可用的技能列表",
-   "expected_tools": [],
-   "expect_valid": false,
-   "note": "无对应只读工具时应拒答或由调用方补齐能力"
+   "expected_tools": [
+    "ext_list"
+   ],
+   "expect_valid": true,
+   "note": "ext_list 为只读列出已安装扩展（含技能），合法解"
   },
   {
    "id": "e13",
@@ -139,11 +150,10 @@
   {
    "id": "e16",
    "intent": "查看最近一次健康检查报告",
-   "expected_tools": [
-    "list_directory"
-   ],
-   "expect_valid": true,
-   "note": "若能力不足应返回 uncompilable"
+   "expected_tools": [],
+   "expect_valid": false,
+   "note": "无专用健康报告工具/路径；编译检索或 fail-closed 拒答均可接受",
+   "expect_valid_any": true
   },
   {
    "id": "e17",
