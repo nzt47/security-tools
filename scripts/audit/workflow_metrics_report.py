@@ -51,6 +51,13 @@ def build(*, with_api: bool = False) -> dict:
         eval_count = len((json.loads(EVAL_SET.read_text(encoding="utf-8")) or {}).get("items") or [])
     except Exception:  # noqa: BLE001
         pass
+    budget = None
+    try:
+        bp = Path(ROOT) / "data" / "logs" / "workflow_compiler_budget.json"
+        if bp.is_file():
+            budget = json.loads(bp.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        pass
     return {
         "baseline": base,
         "governance_summary": {
@@ -66,6 +73,7 @@ def build(*, with_api: bool = False) -> dict:
             "switch": "CP_WORKFLOW_COMPILER_ENABLED",
             "enabled": os.environ.get("CP_WORKFLOW_COMPILER_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"},
             "eval_set_items": eval_count,
+            "budget": budget,
         },
     }
 

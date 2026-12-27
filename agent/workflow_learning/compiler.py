@@ -17,9 +17,11 @@ from .validator import validate_workflow_spec
 
 SWITCH_ENV = "CP_WORKFLOW_COMPILER_ENABLED"
 BUDGET_ENV = "CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT"
+TOKEN_BUDGET_ENV = "CP_WORKFLOW_COMPILER_DAILY_TOKEN_LIMIT"
 PROMPT_VERSION = "p2.0"
 SCHEMA_VERSION = "workflow-ir-v0"
 DEFAULT_DAILY_CALL_LIMIT = 100
+DEFAULT_DAILY_TOKEN_LIMIT = 200000
 #: 运行期预算计数（不提交；data/logs 为既有运行期目录，避免新增 data/ 顶层名）
 BUDGET_FILE = Path(__file__).resolve().parents[2] / "data" / "logs" / "workflow_compiler_budget.json"
 
@@ -55,18 +57,48 @@ def daily_call_limit() -> int:
         return DEFAULT_DAILY_CALL_LIMIT
 
 
+def daily_token_limit() -> int:
+    """编译器日 token 上限（0=不限制；默认 200000；非法值回落默认）。"""
+    raw = os.environ.get("CP_WORKFLOW_COMPILER_DAILY_TOKEN_LIMIT", "").strip()
+    if not raw:
+        return DEFAULT_DAILY_TOKEN_LIMIT
+    try:
+        return max(0, min(int(raw), 10000000))
+    except Exception:  # noqa: BLE001
+        return DEFAULT_DAILY_TOKEN_LIMIT
+
+
+def _write_budget(payload: Dict[str, Any]) -> None:
+    try:
+        path = Path(BUDGET_FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def budget_status() -> Dict[str, Any]:
     limit = daily_call_limit()
+    limit_tokens = daily_token_limit()
     today = _today()
     used = 0
+    prompt_tokens = completion_tokens = total_tokens = 0
     try:
         data = json.loads(Path(BUDGET_FILE).read_text(encoding="utf-8"))
         if str(data.get("date") or "") == today:
             used = int(data.get("used") or 0)
+            prompt_tokens = int(data.get("prompt_tokens") or 0)
+            completion_tokens = int(data.get("completion_tokens") or 0)
+            total_tokens = int(data.get("total_tokens") or (prompt_tokens + completion_tokens))
     except Exception:  # noqa: BLE001
         pass
     return {"date": today, "used": used, "limit": limit,
-            "remaining": max(0, limit - used)}
+            "remaining": max(0, limit - used),
+            "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens, "limit_tokens": limit_tokens,
+            "remaining_tokens": (max(0, limit_tokens - total_tokens) if limit_tokens else None)}
 
 
 def _consume_call_budget() -> tuple:
@@ -74,19 +106,63 @@ def _consume_call_budget() -> tuple:
     status = budget_status()
     if status["used"] >= status["limit"]:
         return False, status
+    if status["limit_tokens"] and status["total_tokens"] >= status["limit_tokens"]:
+        return False, status
     used = status["used"] + 1
-    try:
-        path = Path(BUDGET_FILE)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(json.dumps({"date": status["date"], "used": used}),
-                       encoding="utf-8")
-        os.replace(tmp, path)
-    except Exception:  # noqa: BLE001
-        pass
+    payload = {"date": status["date"], "used": used,
+               "prompt_tokens": status["prompt_tokens"],
+               "completion_tokens": status["completion_tokens"],
+               "total_tokens": status["total_tokens"]}
+    _write_budget(payload)
     return True, {"date": status["date"], "used": used,
-                  "limit": status["limit"],
-                  "remaining": max(0, status["limit"] - used)}
+                  "limit": status["limit"], "remaining": max(0, status["limit"] - used),
+                  "prompt_tokens": status["prompt_tokens"],
+                  "completion_tokens": status["completion_tokens"],
+                  "total_tokens": status["total_tokens"],
+                  "limit_tokens": status["limit_tokens"],
+                  "remaining_tokens": (max(0, status["limit_tokens"] - status["total_tokens"])
+                                       if status["limit_tokens"] else None)}
+
+
+def _record_usage(usage: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """把一次默认后端调用的 usage 累加进日预算文件；无 usage 时原样返回。"""
+    status = budget_status()
+    if not isinstance(usage, dict):
+        return status
+    prompt = int(usage.get("prompt_tokens") or 0)
+    completion = int(usage.get("completion_tokens") or 0)
+    total = int(usage.get("total_tokens") or (prompt + completion))
+    if prompt <= 0 and completion <= 0 and total <= 0:
+        return status
+    payload = {"date": status["date"], "used": status["used"],
+               "prompt_tokens": status["prompt_tokens"] + prompt,
+               "completion_tokens": status["completion_tokens"] + completion,
+               "total_tokens": status["total_tokens"] + total}
+    _write_budget(payload)
+    return budget_status()
+
+
+def _extract_usage(llm: Any) -> Optional[Dict[str, int]]:
+    resp = getattr(llm, "_last_chat_response", None)
+    if resp is None:
+        return None
+    try:
+        from agent.llm_monitor import LLMMonitor
+        raw = LLMMonitor.extract_usage(resp)
+    except Exception:  # noqa: BLE001
+        raw = {}
+        u = getattr(resp, "usage", None)
+        if u is not None:
+            p = int(getattr(u, "prompt_tokens", 0) or 0)
+            c = int(getattr(u, "completion_tokens", 0) or 0)
+            raw = {"available": True, "prompt_tokens": p, "completion_tokens": c,
+                   "total_tokens": p + c}
+    if not isinstance(raw, dict) or raw.get("available") is False:
+        return None
+    p = int(raw.get("prompt_tokens") or 0)
+    c = int(raw.get("completion_tokens") or 0)
+    t = int(raw.get("total_tokens") or (p + c))
+    return {"prompt_tokens": p, "completion_tokens": c, "total_tokens": t}
 
 
 def _compiler_model() -> str:
@@ -158,13 +234,16 @@ def _default_caller() -> Optional[Callable[[str, str], Any]]:
     def _call(system_prompt: str, user_prompt: str):
         rows = [{"role": "user", "content": user_prompt}]
         try:
-            return llm.chat(rows, system_prompt=system_prompt, max_tokens=4000,
-                            temperature=0.1,
-                            extra_body={"thinking": {"type": "disabled"}})
+            raw = llm.chat(rows, system_prompt=system_prompt, max_tokens=4000,
+                           temperature=0.1,
+                           extra_body={"thinking": {"type": "disabled"}})
         except TypeError:
-            return llm.chat(rows, system_prompt=system_prompt, max_tokens=4000,
-                            temperature=0.1)
+            raw = llm.chat(rows, system_prompt=system_prompt, max_tokens=4000,
+                           temperature=0.1)
+        _call.last_usage = _extract_usage(llm)
+        return raw
 
+    _call.last_usage = None
     return _call
 
 
@@ -191,6 +270,7 @@ def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any
     tools = _resolve_known(known_tools)
     attempts = 0
     errors: list = []
+    last_usage: Optional[Dict[str, int]] = None
     for attempt in range(1, max(1, int(max_attempts)) + 1):
         attempts = attempt
         user = f"【用户意图】\n{text}\n"
@@ -212,6 +292,11 @@ def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any
             return {"ok": False, "code": "COMPILER_BACKEND_ERROR",
                     "error": str(exc)[:300], "attempts": attempts,
                     "prompt_version": PROMPT_VERSION}
+        if default_backend:
+            usage = getattr(llm_caller, "last_usage", None)
+            if usage:
+                _record_usage(usage)
+                last_usage = usage
         try:
             obj = raw if isinstance(raw, dict) else json.loads(_strip_fences(str(raw)))
         except Exception as exc:  # noqa: BLE001
@@ -232,6 +317,7 @@ def compile_intent(intent: str, *, llm_caller: Optional[Callable[[str, str], Any
                     "prompt_version": PROMPT_VERSION,
                     "schema_version": SCHEMA_VERSION,
                     "compiler_model": _compiler_model(),
+                    "usage": last_usage or {},
                     **({"budget": budget_status()} if default_backend else {}),
                     "workflow_id": check.get("workflow_id", "")}
         errors = check.get("errors") or []
@@ -269,10 +355,16 @@ def compile_minimal_replan(intent: str, base_ir: Dict[str, Any], failed_step: st
         ok_budget, budget = _consume_call_budget()
         if not ok_budget:
             return {"ok": False, "code": "COMPILER_BUDGET_EXCEEDED",
-                    "error": "编译器日调用预算已用尽（CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT）",
+                    "error": "编译器日调用预算已用尽（调用次数或 token）",
                     "budget": budget, "prompt_version": PROMPT_VERSION}
+    last_usage = None
     try:
         raw = llm_caller(_COMPILER_SYSTEM, user)
+        if default_backend:
+            usage = getattr(llm_caller, "last_usage", None)
+            if usage:
+                _record_usage(usage)
+                last_usage = usage
         obj = raw if isinstance(raw, dict) else json.loads(_strip_fences(str(raw)))
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "code": "COMPILER_BACKEND_ERROR",
@@ -290,6 +382,7 @@ def compile_minimal_replan(intent: str, base_ir: Dict[str, Any], failed_step: st
                 "prompt_version": PROMPT_VERSION,
                 "schema_version": SCHEMA_VERSION,
                 "compiler_model": _compiler_model(),
+                "usage": last_usage or {},
                 **({"budget": budget_status()} if default_backend else {}),
                 "workflow_id": check.get("workflow_id", "")}
     return {"ok": False, "code": "VALIDATION_FAILED",

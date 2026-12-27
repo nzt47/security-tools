@@ -124,3 +124,53 @@ def test_injected_caller_bypasses_budget(monkeypatch, tmp_path):
                                 known_tools={"read_file"}, tool_effects={"read_file": "read"})
     assert r["ok"] is True
     assert not (tmp_path / "budget.json").exists()
+
+def test_token_budget_accumulates_and_blocks(monkeypatch, tmp_path):
+    monkeypatch.setenv(compiler.SWITCH_ENV, "1")
+    monkeypatch.setenv("CP_WORKFLOW_COMPILER_DAILY_CALL_LIMIT", "10")
+    monkeypatch.setenv("CP_WORKFLOW_COMPILER_DAILY_TOKEN_LIMIT", "20")
+    monkeypatch.setattr(compiler, "BUDGET_FILE", tmp_path / "budget.json")
+
+    def fake():
+        def _call(system_prompt, user_prompt):
+            _call.last_usage = {"prompt_tokens": 10, "completion_tokens": 5,
+                                "total_tokens": 15}
+            return json.dumps({"status": "ok", "bundle": _ir()})
+        _call.last_usage = None
+        return _call
+
+    monkeypatch.setattr(compiler, "_default_caller", fake)
+    kw = dict(known_tools={"read_file"}, tool_effects={"read_file": "read"})
+    r1 = compiler.compile_intent("读取 x", **kw)
+    assert r1["ok"] is True
+    assert r1["usage"]["total_tokens"] == 15
+    assert r1["budget"]["total_tokens"] == 15
+    assert r1["budget"]["limit_tokens"] == 20
+    r2 = compiler.compile_intent("读取 x", **kw)
+    assert r2["ok"] is True and r2["budget"]["total_tokens"] == 30
+    r3 = compiler.compile_intent("读取 x", **kw)
+    assert r3["ok"] is False and r3["code"] == "COMPILER_BUDGET_EXCEEDED"
+    assert r3["budget"]["total_tokens"] == 30
+
+
+def test_default_caller_captures_llm_usage(monkeypatch):
+    from types import SimpleNamespace
+    import agent.context.session_title as st
+
+    class _Resp:
+        usage = SimpleNamespace(prompt_tokens=12, completion_tokens=8, total_tokens=20)
+
+    class _FakeLLM:
+        def __init__(self):
+            self._last_chat_response = None
+
+        def chat(self, rows, **kw):
+            self._last_chat_response = _Resp()
+            return json.dumps({"status": "ok", "bundle": _ir()})
+
+    monkeypatch.setattr(st, "build_llm", lambda timeout=0: _FakeLLM())
+    caller = compiler._default_caller()
+    assert caller is not None
+    caller("sys", "user")
+    assert caller.last_usage == {"prompt_tokens": 12, "completion_tokens": 8,
+                                "total_tokens": 20}

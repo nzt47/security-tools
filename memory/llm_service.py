@@ -334,6 +334,7 @@ class LLMService:
         真实触发路径之一：`agent/tool_calling.py::chat_with_steps` 首轮 LLM 调用
         连续失败后降级到 `_current_llm.chat(...)`（那里同样不带 tools）。
         """
+        self._last_chat_response = None
         try:
             from agent.tools_prompt_guard import align_system_prompt_with_tools
             system_prompt, _ = align_system_prompt_with_tools(
@@ -360,6 +361,7 @@ class LLMService:
                 kwargs["reasoning_effort"] = str(reasoning_effort)
             response = client.chat.completions.create(**kwargs)
             result = (response.choices[0].message.content or "").strip()
+            self._last_chat_response = response
             logger.info("│ ✓ 对话生成成功，长度: %d 字符", len(result))
             return result
         
@@ -376,6 +378,7 @@ class LLMService:
                 **kwargs,
             )
             result = response.content[0].text.strip()
+            self._last_chat_response = response
             logger.info("│ ✓ 对话生成成功，长度: %d 字符", len(result))
             return result
     
