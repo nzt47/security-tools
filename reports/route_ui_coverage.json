@@ -1,23 +1,23 @@
 {
-  "generated_at": "2026-12-26T02:15:09",
+  "generated_at": "2026-12-27T09:52:40",
   "totals": {
-    "routes": 597,
-    "live": 597,
+    "routes": 599,
+    "live": 599,
     "dead_copy": 0,
     "dead_definitions": 0,
     "ui": 537,
-    "cli_script": 14,
+    "cli_script": 16,
     "runtime_only": 11,
     "unreferenced": 35,
     "live_by_category": {
       "ui": 537,
-      "cli_script": 14,
+      "cli_script": 16,
       "runtime_only": 11,
       "unreferenced": 35
     },
     "by_intent": {
       "should_be_in_ui": 476,
-      "should_not_be_in_ui": 81,
+      "should_not_be_in_ui": 83,
       "unclassified": 40
     },
     "by_domain": {
@@ -31,7 +31,7 @@
       "管理与后台": 19,
       "调度与任务": 28,
       "业务与评估": 18,
-      "技能与工具": 143,
+      "技能与工具": 145,
       "认知与学习": 6,
       "开发与内部": 14,
       "记忆与知识": 42
@@ -122,8 +122,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_agent_lines.py:550",
-        "agent/server_routes/routes_agent_lines.py:787"
+        "agent/server_routes/routes_agent_lines.py:551",
+        "agent/server_routes/routes_agent_lines.py:788"
       ],
       "description": "全部主线档案 + 当前激活的主线（`active: null` = 不装线，全量工具）",
       "description_source": "handler",
@@ -150,9 +150,9 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_agent_lines.py:704",
-        "agent/server_routes/routes_agent_lines.py:809",
-        "agent/server_routes/routes_agent_lines.py:843"
+        "agent/server_routes/routes_agent_lines.py:705",
+        "agent/server_routes/routes_agent_lines.py:810",
+        "agent/server_routes/routes_agent_lines.py:844"
       ],
       "description": "单条档案 + 现场装配预览（不保存、不改状态）",
       "description_source": "handler",
@@ -177,7 +177,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_agent_lines.py:866"
+        "agent/server_routes/routes_agent_lines.py:867"
       ],
       "description": "设置全局激活主线：`{\"line_id\": \"<id>\"}` 或 `{\"line_id\": null}`",
       "description_source": "handler",
@@ -203,7 +203,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_agent_lines.py:574"
+        "agent/server_routes/routes_agent_lines.py:575"
       ],
       "description": "分类法单一来源 + 全量工具目录 + 未登记（fail-closed）工具清单",
       "description_source": "handler",
@@ -231,7 +231,7 @@
         "agent/data/checkpoints/20261210T125302Z-f39ea08b/files/tests/unit/test_line_skillpack.py"
       ],
       "where": [
-        "agent/server_routes/routes_agent_lines.py:745"
+        "agent/server_routes/routes_agent_lines.py:746"
       ],
       "description": "按请求体里的档案跑一次装配（**零副作用**：不落盘、不动激活指针）",
       "description_source": "handler",
@@ -259,7 +259,7 @@
         "agent/data/checkpoints/20261210T125302Z-f39ea08b/files/tests/unit/test_line_skillpack.py"
       ],
       "where": [
-        "agent/server_routes/routes_agent_lines.py:909"
+        "agent/server_routes/routes_agent_lines.py:910"
       ],
       "description": "跑 `LineProfile.validate(known_tools, known_skills)` 并返回问题列表（**不保存**）",
       "description_source": "handler",
@@ -1573,7 +1573,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_agent_lines.py:654"
+        "agent/server_routes/routes_agent_lines.py:655"
       ],
       "description": "工具 / 技能的「可被 LLM 调用」统一清单（`data/capability_manifest.json`）",
       "description_source": "handler",
@@ -1681,7 +1681,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:4487"
+        "plugins/chat.py:4495"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -2639,7 +2639,9 @@
         "yunshu-ui/src/api/endpoints.ts",
         "yunshu-ui/src/lib/cpPanelsApi.ts"
       ],
-      "non_ui_refs": [],
+      "non_ui_refs": [
+        "scripts/audit/phase0_baseline.py"
+      ],
       "where": [
         "agent/server_routes/routes_settings.py:343"
       ],
@@ -7702,7 +7704,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:3589"
+        "plugins/chat.py:3597"
       ],
       "description": "提示词实验室「真实接口」的后端代理（2026-10-14 修 404）。",
       "description_source": "handler",
@@ -8266,6 +8268,7 @@
       "non_ui_refs": [
         "agent/alarms/collector.py",
         "agent/modules_api.py",
+        "scripts/audit/phase0_baseline.py",
         "scripts/handoff_snapshot.py",
         "scripts/yunshu_observe.py"
       ],
@@ -11755,7 +11758,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:934"
+        "agent/server_routes/routes_subagent.py:935"
       ],
       "description": "获取指定分身详情",
       "description_source": "handler",
@@ -11780,7 +11783,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:951"
+        "agent/server_routes/routes_subagent.py:952"
       ],
       "description": "导出可带走 bundle（只读；**导出前必经密钥闸**）",
       "description_source": "handler",
@@ -11805,7 +11808,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1389"
+        "agent/server_routes/routes_subagent.py:1390"
       ],
       "description": "**真委派**：把任务交给指定分身，经真实执行器跑（八要素 + 隔离 + Trace + 成本）",
       "description_source": "handler",
@@ -11830,7 +11833,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1335"
+        "agent/server_routes/routes_subagent.py:1336"
       ],
       "description": "销毁指定分身",
       "description_source": "handler",
@@ -11853,7 +11856,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1357"
+        "agent/server_routes/routes_subagent.py:1358"
       ],
       "description": "在指定分身中执行任务",
       "description_source": "handler",
@@ -11878,7 +11881,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:998"
+        "agent/server_routes/routes_subagent.py:999"
       ],
       "description": "下载**预构建**的离线包（``<name>.tar.gz``）—— 把\"可带走\"交付到产品面",
       "description_source": "handler",
@@ -11904,8 +11907,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1037",
-        "agent/server_routes/routes_subagent.py:1083"
+        "agent/server_routes/routes_subagent.py:1038",
+        "agent/server_routes/routes_subagent.py:1084"
       ],
       "description": "在服务侧**后台构建**离线包（立即返回，状态用 GET 同路径查）",
       "description_source": "handler",
@@ -11930,7 +11933,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1100"
+        "agent/server_routes/routes_subagent.py:1101"
       ],
       "description": "取消在跑的构建（按 pid 树 kill；成功记 cancelled，**不显示成 failed**）",
       "description_source": "handler",
@@ -11955,7 +11958,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1642"
+        "agent/server_routes/routes_subagent.py:1643"
       ],
       "description": "热更新分身配置",
       "description_source": "handler",
@@ -11980,7 +11983,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1821"
+        "agent/server_routes/routes_subagent.py:1822"
       ],
       "description": "看板当前态（折叠后）+ 按状态分组计数",
       "description_source": "handler",
@@ -12005,7 +12008,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1908"
+        "agent/server_routes/routes_subagent.py:1909"
       ],
       "description": "标记任务「已处理」（不改 status；用于把历史 failed 清出待介入视图）",
       "description_source": "handler",
@@ -12030,7 +12033,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1860"
+        "agent/server_routes/routes_subagent.py:1861"
       ],
       "description": "认领任务（他人持有未过期租约 ⇒ 409；force=true 可运维抢占）",
       "description_source": "handler",
@@ -12055,7 +12058,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1948"
+        "agent/server_routes/routes_subagent.py:1949"
       ],
       "description": "交接给另一个人（to 必填；非持有者交接 ⇒ 409）",
       "description_source": "handler",
@@ -12080,7 +12083,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1885"
+        "agent/server_routes/routes_subagent.py:1886"
       ],
       "description": "释放认领（owner 非空且不是持有者 ⇒ 409）",
       "description_source": "handler",
@@ -12103,7 +12106,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1192"
+        "agent/server_routes/routes_subagent.py:1193"
       ],
       "description": "接收分身/远端的委派结果回调（**只落账，不执行任何工具、不建/改容器**）",
       "description_source": "handler",
@@ -12128,7 +12131,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:768"
+        "agent/server_routes/routes_subagent.py:769"
       ],
       "description": "主权分身能力投影（六层二十面 + 三态 + 证据）—— 组装台「主权清单」的数据源",
       "description_source": "handler",
@@ -12153,7 +12156,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1250"
+        "agent/server_routes/routes_subagent.py:1251"
       ],
       "description": "创建新分身",
       "description_source": "handler",
@@ -12178,7 +12181,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1528"
+        "agent/server_routes/routes_subagent.py:1529"
       ],
       "description": "**临时分身委派**：不要求先存在分身 —— 与模型侧 ``delegate`` 工具同一条链路",
       "description_source": "handler",
@@ -12205,7 +12208,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:878"
+        "agent/server_routes/routes_subagent.py:879"
       ],
       "description": "委派记录（最近 N 条，**最新在前**）——「子代理」下拉的历史数据源",
       "description_source": "handler",
@@ -12230,7 +12233,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1124"
+        "agent/server_routes/routes_subagent.py:1125"
       ],
       "description": "从 bundle 导入一个分身（非法 bundle ⇒ 400 且**不建容器**）",
       "description_source": "handler",
@@ -12255,7 +12258,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:736"
+        "agent/server_routes/routes_subagent.py:737"
       ],
       "description": "获取所有活跃分身列表（附带委派执行通道可用性，供 UI 提前提示）。",
       "description_source": "handler",
@@ -12280,7 +12283,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1717"
+        "agent/server_routes/routes_subagent.py:1718"
       ],
       "description": "正在运行的委派（运行期登记表只读视图）",
       "description_source": "handler",
@@ -12305,7 +12308,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1759"
+        "agent/server_routes/routes_subagent.py:1760"
       ],
       "description": "协作式打断（置位；执行器在每轮之间结束，已产出保留）",
       "description_source": "handler",
@@ -12330,7 +12333,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1732"
+        "agent/server_routes/routes_subagent.py:1733"
       ],
       "description": "给运行中的子代理追加一条指令（下一轮生效；不打断当前轮）",
       "description_source": "handler",
@@ -12355,7 +12358,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1784"
+        "agent/server_routes/routes_subagent.py:1785"
       ],
       "description": "显式冷恢复一条已结束/中断的历史 run（P2-4 P1；默认关）",
       "description_source": "handler",
@@ -12381,8 +12384,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:801",
-        "agent/server_routes/routes_subagent.py:832"
+        "agent/server_routes/routes_subagent.py:802",
+        "agent/server_routes/routes_subagent.py:833"
       ],
       "description": "模板列表：内置（只读）+ 用户（可改可删），含 schema_version 供前端判兼容",
       "description_source": "handler",
@@ -12408,8 +12411,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:815",
-        "agent/server_routes/routes_subagent.py:859"
+        "agent/server_routes/routes_subagent.py:816",
+        "agent/server_routes/routes_subagent.py:860"
       ],
       "description": "单条模板（组装台\"套用\"时读详情；不存在回 404 + 固定 error_code）",
       "description_source": "handler",
@@ -14278,13 +14281,38 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:392"
+        "agent/server_routes/routes_workflow_learning.py:478"
       ],
       "description": "批量把外部 agent 的技能转换为本地技能（自动合并/加强/新建）",
       "description_source": "handler",
       "intent": "should_be_in_ui",
       "intent_area": "工作流学习",
       "intent_note": "工作流学习：工作流列表/优先级/启停/转换技能。",
+      "ui_pending": false,
+      "domain": "技能与工具"
+    },
+    {
+      "path": "/api/workflow-learning/compile",
+      "norm": "/api/workflow-learning/compile",
+      "methods": [
+        "POST"
+      ],
+      "category": "cli_script",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [
+        "scripts/workflow_compile_review.py"
+      ],
+      "where": [
+        "agent/server_routes/routes_workflow_learning.py:180"
+      ],
+      "description": "把意图编译为候选 IR（requires_human_review=True；不保存/不执行）。",
+      "description_source": "handler",
+      "intent": "should_not_be_in_ui",
+      "intent_area": "工作流学习",
+      "intent_note": "Phase 2 编译候选 API（默认关、token 保护；人审 CLI：scripts/workflow_compile_review.py；不保存/不执行）",
       "ui_pending": false,
       "domain": "技能与工具"
     },
@@ -14303,7 +14331,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:343"
+        "agent/server_routes/routes_workflow_learning.py:429"
       ],
       "description": "把外部 agent 的技能描述翻译为云枢 SKILL 并注册",
       "description_source": "handler",
@@ -14328,7 +14356,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:331"
+        "agent/server_routes/routes_workflow_learning.py:417"
       ],
       "description": "列出当前可转换为 Skill 的工作流（满足质量门控且未转换过）",
       "description_source": "handler",
@@ -14354,7 +14382,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:175"
+        "agent/server_routes/routes_workflow_learning.py:253"
       ],
       "description": "按 ID 直接执行工作流 (人工触发)",
       "description_source": "handler",
@@ -14440,6 +14468,31 @@
       "domain": "技能与工具"
     },
     {
+      "path": "/api/workflow-learning/replan",
+      "norm": "/api/workflow-learning/replan",
+      "methods": [
+        "POST"
+      ],
+      "category": "cli_script",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [
+        "scripts/workflow_compile_review.py"
+      ],
+      "where": [
+        "agent/server_routes/routes_workflow_learning.py:217"
+      ],
+      "description": "围绕失败步骤生成最小重规划候选（requires_human_review=True；不保存/不执行）。",
+      "description_source": "handler",
+      "intent": "should_not_be_in_ui",
+      "intent_area": "工作流学习",
+      "intent_note": "Phase 2 L2 最小重规划候选 API（默认关、token 保护；人审 CLI：scripts/workflow_compile_review.py；不保存/不执行）",
+      "ui_pending": false,
+      "domain": "技能与工具"
+    },
+    {
       "path": "/api/workflow-learning/try-execute",
       "norm": "/api/workflow-learning/try-execute",
       "methods": [
@@ -14480,7 +14533,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:200"
+        "agent/server_routes/routes_workflow_learning.py:280"
       ],
       "description": "列出所有工作流（**已迁移到统一信封**）。",
       "description_source": "handler",
@@ -14507,8 +14560,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:226",
-        "agent/server_routes/routes_workflow_learning.py:238"
+        "agent/server_routes/routes_workflow_learning.py:312",
+        "agent/server_routes/routes_workflow_learning.py:324"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -14533,7 +14586,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:291"
+        "agent/server_routes/routes_workflow_learning.py:377"
       ],
       "description": "把指定工作流抽象为 Skill 并注册到 skills_mgmt",
       "description_source": "handler",
@@ -14558,7 +14611,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:272"
+        "agent/server_routes/routes_workflow_learning.py:358"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -14584,7 +14637,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_workflow_learning.py:251"
+        "agent/server_routes/routes_workflow_learning.py:337"
       ],
       "description": "工作流学习系统 API 路由",
       "description_source": "module",
@@ -15311,5 +15364,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "dbfc3dbb835b64c6"
+  "content_hash": "b599cebc82ad3f8f"
 }
