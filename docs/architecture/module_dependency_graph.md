@@ -901,6 +901,7 @@ flowchart LR
         agent_workflow_learning_compiler["agent.workflow_learning.compiler"]
         agent_workflow_learning_executor["agent.workflow_learning.executor"]
         agent_workflow_learning_generator["agent.workflow_learning.generator"]:::crosslayer
+        agent_workflow_learning_governance["agent.workflow_learning.governance"]
         agent_workflow_learning_matcher["agent.workflow_learning.matcher"]:::crosslayer
         agent_workflow_learning_models["agent.workflow_learning.models"]:::crosslayer
         agent_workflow_learning_observability["agent.workflow_learning.observability"]
@@ -3593,6 +3594,7 @@ flowchart LR
     agent_workflow_learning_compiler -.-> agent_lines_models
     agent_workflow_learning_compiler -.-> agent_context_session_title
     agent_workflow_learning_executor -.-> agent_observability_tool_trace
+    agent_workflow_learning_governance -.-> agent_lines_models
     agent_workflow_learning_matcher -.-> agent_logging_utils
     agent_workflow_learning_observability -.-> agent_monitoring_business_metrics
     agent_workflow_learning_retrieval -.-> agent_knowledge_search
@@ -3611,8 +3613,8 @@ flowchart LR
 
 ## 统计信息
 - 扫描文件数: 907
-- 模块节点数: 777
-- 依赖边数: 2691
-- 跨层调用数: 1719
+- 模块节点数: 778
+- 依赖边数: 2692
+- 跨层调用数: 1720
 - 违规调用数: 0
 - 动态 import 数: 1

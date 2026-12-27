@@ -438,7 +438,7 @@
       "name": "models",
       "layer": "lines",
       "file_path": "",
-      "in_degree": 24,
+      "in_degree": 25,
       "out_degree": 2
     },
     {
@@ -6198,6 +6198,14 @@
       "name": "executor",
       "layer": "workflow_learning",
       "file_path": "agent/workflow_learning/executor.py",
+      "in_degree": 0,
+      "out_degree": 1
+    },
+    {
+      "path": "agent.workflow_learning.governance",
+      "name": "governance",
+      "layer": "workflow_learning",
+      "file_path": "agent/workflow_learning/governance.py",
       "in_degree": 0,
       "out_degree": 1
     },
@@ -41086,6 +41094,19 @@
       "is_dynamic": false
     },
     {
+      "source": "agent.workflow_learning.governance",
+      "target": "agent.lines.models",
+      "source_layer": "workflow_learning",
+      "target_layer": "lines",
+      "import_type": "from_import",
+      "line": 141,
+      "source_file": "agent/workflow_learning/governance.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
       "source": "agent.workflow_learning.matcher",
       "target": "agent.logging_utils",
       "source_layer": "workflow_learning",
@@ -41205,9 +41226,9 @@
   ],
   "stats": {
     "total_files": 907,
-    "total_nodes": 777,
-    "total_edges": 2691,
-    "cross_layer_edges": 1719,
+    "total_nodes": 778,
+    "total_edges": 2692,
+    "cross_layer_edges": 1720,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
@@ -41240,7 +41261,7 @@
       "dao": 1,
       "descriptors": 4,
       "digestion": 18,
-      "workflow_learning": 13,
+      "workflow_learning": 14,
       "process_distill": 9,
       "subagent": 52,
       "self_healing": 6,
