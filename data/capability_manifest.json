@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-26T23:59:24",
+  "generated_at": "2026-12-27T18:16:05",
   "scope": "仓库可复现口径：data/tool_definitions/*.yaml + data/skill_callability.yaml + data/skills_repo/*/skill.md + data/permission_policies.json + 注册点静态扫描（不含 .gitignore 里的运行时技能目录/台账）",
   "runtime_only_declarations": [
     "global-core-principles",
@@ -12664,7 +12664,7 @@
       "location_source": "declaration",
       "location_derived_source": "executor_boundary",
       "location_evidence": [
-        "调用链（agent.tools.plan_tools:_todo_write）在 6 跳内未命中任何跨边界原语；另有 70 个调用点静态无法解析（见 unresolved）",
+        "调用链（agent.tools.plan_tools:_todo_write）在 6 跳内未命中任何跨边界原语；另有 71 个调用点静态无法解析（见 unresolved）",
         "声明钉住 location=local，与事实判定一致"
       ],
       "location_declared": "local",
@@ -12675,6 +12675,7 @@
         "RuntimeError",
         "SsrfVerdict",
         "TraceContext.current",
+        "_SESSION_CTX.get",
         "_STATE.popitem",
         "_STATE_UPDATED.get",
         "_STATE_UPDATED.pop",
@@ -30301,7 +30302,7 @@
       "location_source": "declaration",
       "location_derived_source": "executor_boundary",
       "location_evidence": [
-        "调用链（agent.tools.plan_tools:_todo_write）在 6 跳内未命中任何跨边界原语；另有 70 个调用点静态无法解析（见 unresolved）",
+        "调用链（agent.tools.plan_tools:_todo_write）在 6 跳内未命中任何跨边界原语；另有 71 个调用点静态无法解析（见 unresolved）",
         "声明钉住 location=local，与事实判定一致"
       ],
       "location_declared": "local",
@@ -30312,6 +30313,7 @@
         "RuntimeError",
         "SsrfVerdict",
         "TraceContext.current",
+        "_SESSION_CTX.get",
         "_STATE.popitem",
         "_STATE_UPDATED.get",
         "_STATE_UPDATED.pop",
