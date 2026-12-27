@@ -220,3 +220,30 @@ class TestReloadIfChanged:
         ids = {w.id for w in svc.list_workflows()}
         assert "tpl-handoff-open" in ids
         assert svc.reload_if_changed() is False  # 未再变 → 不重复重载
+
+class TestBackoffLockDiscipline:
+    def test_retry_backoff_not_slept_and_exposed(self, tmp_path, monkeypatch):
+        import agent.workflow_learning.executor as ex_mod
+
+        def _boom(_seconds):
+            raise AssertionError("sleep called inside workflow lock")
+
+        monkeypatch.setattr(ex_mod.time, "sleep", _boom)
+        repo = _repo(tmp_path)
+        calls = {"n": 0}
+
+        def _tool(name, params):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("flaky")
+            return "ok"
+
+        wf = _wf([WorkflowStep(step_id="s1", tool_name="read_file",
+                               params_template={"path": "x"}, side_effect="read",
+                               retry={"times": 2, "backoff_ms": 200})])
+        repo.upsert(wf)
+        ex = WorkflowExecutor(repo, WorkflowMatcher(), tool_executor=_tool)
+        res = ex.execute_by_id(wf.id, "契约测试")
+        assert res.success is True and calls["n"] == 2
+        assert res.step_log[0]["attempts"] == 2
+        assert res.step_log[0]["backoff_ms"] == 200

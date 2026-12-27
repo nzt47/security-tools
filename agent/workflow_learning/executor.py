@@ -558,6 +558,8 @@ class WorkflowExecutor:
                         blackboard.set(step.step_id, out_key, output, None)
                         continue
 
+                    # 锁纪律：执行器在 _exec_locks 锁内绝不 sleep；backoff_ms 仅记录到 step_log，
+                    # 由锁外调度/调用方等待（当前等价方案=立即重试，Phase 1d 再做锁外调度）。
                     retry_times, retry_backoff_ms = retry_plan(step.retry)
                     attempts = 1 + retry_times
                     attempt = 0
@@ -622,6 +624,7 @@ class WorkflowExecutor:
                                 "status": "failed",
                                 "attempts": attempt,
                                 "duration_ms": round((time.time() - step_t0) * 1000, 2),
+                                "backoff_ms": retry_backoff_ms,
                                 "error": str(getattr(exc, "message", exc))[:300],
                             })
                             raise
@@ -644,6 +647,7 @@ class WorkflowExecutor:
                         "status": "passed",
                         "attempts": attempt,
                         "duration_ms": round(step_elapsed, 2),
+                        "backoff_ms": retry_backoff_ms,
                         "expect_ok": True if step.expect else None,
                         "output_preview": str(output)[:120],
                     })
