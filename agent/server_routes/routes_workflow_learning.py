@@ -160,7 +160,12 @@ def register_routes(app, state):
             task_text = data.get("task_text", "")
             if not task_text:
                 return jsonify({"ok": False, "error": "缺少 task_text"}), 400
-            candidates = _svc().search(task_text, top_k=int(data.get("top_k", 5)))
+            top_k = int(data.get("top_k", 5))
+            if data.get("hybrid"):
+                params = data.get("params") if isinstance(data.get("params"), dict) else None
+                candidates = _svc().search_hybrid(task_text, top_k=top_k, params=params)
+                return jsonify({"ok": True, "candidates": candidates, "hybrid": True})
+            candidates = _svc().search(task_text, top_k=top_k)
             return jsonify({"ok": True, "candidates": candidates})
         except Exception as e:  # noqa: BLE001
             return _fail(e)

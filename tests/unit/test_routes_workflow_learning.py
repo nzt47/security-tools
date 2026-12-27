@@ -368,3 +368,16 @@ class TestReviewAccept:
         r = c.post("/api/workflow-learning/review/accept",
                    json={"candidate": {"id": "bad"}, "approve": True})
         assert r.status_code == 400 and r.get_json()["code"] == "VALIDATION_FAILED"
+
+class TestMatchHybrid:
+    def test_match_hybrid_returns_candidates(self, client, monkeypatch):
+        c, svc = client
+        monkeypatch.setattr(svc, "search_hybrid",
+                            lambda task_text, **kw: [{"workflow_id": "tpl-handoff-open",
+                                                     "rrf_score": 0.03, "exact": True}])
+        r = c.post("/api/workflow-learning/match",
+                   json={"task_text": "查看交接未完成项", "hybrid": True})
+        assert r.status_code == 200
+        body = r.get_json()
+        assert body["ok"] is True and body["hybrid"] is True
+        assert body["candidates"][0]["workflow_id"] == "tpl-handoff-open"

@@ -366,6 +366,15 @@ class WorkflowLearningService:
             "description": wf.description,
         } for wf, score in candidates]
 
+    def search_hybrid(self, task_text: str, *, top_k: int = 5,
+                      params: Optional[Dict[str, Any]] = None,
+                      only_enabled: bool = True) -> List[Dict[str, Any]]:
+        """语义/混合检索（Phase 3）：精确 hash 优先 + RRF（matcher/词面/槽位/触发词）。"""
+        from .retrieval import retrieve_workflows
+        wfs = self.repo.list_all(enabled_only=only_enabled)
+        return retrieve_workflows(task_text, wfs, matcher=self.matcher,
+                                  params=params, top_k=top_k)
+
     # ─── 管理 ───
 
     def set_enabled(self, wf_id: str, enabled: bool) -> LearnedWorkflow:
