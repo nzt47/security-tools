@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-27T19:26:00+08:00",
+ "updated_at": "2026-12-27T20:27:24+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -1702,7 +1702,7 @@
    "priority": "P3",
    "title": "Phase 5 长期质量：事件溯源会话与格式迁移、工作目录/依赖工具",
    "criteria": "E5-1 会话事件溯源 + 版本化格式迁移（与 JSONL/审计并存，先只读投影）；E5-2 working_directory（会话级 cwd）与 load_workspace_dependencies（内置 Python/Node 路径）。 【2026-11-27 Phase A 已执行】scripts/session_events_project.py（只读投影、原子写、幂等）：76 个会话 / 989 行 → 989 个事件，skipped_legacy=0、quarantine=0；二次运行 written=0 且投影字节不变；messages.jsonl 未被改（只 open 读）。报告落 data/session_events/_migration_report.json（运行期，不进 git）；回滚 = 删该目录。测试 tests/unit/test_session_events_project.py 9 条（幂等/隔离/冻结池/只读/dry-run）。设计/记录：docs/plan/2026-11-27-p5-会话事件溯源迁移方案.md §9。",
-   "next": "Phase A（只读影子投影）+ **Phase B 双写（CP_SESSION_EVENTS_WRITE，默认 0）** + **Phase C-shadow（CP_SESSION_EVENTS_READ=off|shadow，默认 off）** 已交付（2026-11-27）；实现记录见 docs/plan/2026-11-27-p5-会话事件溯源迁移方案.md §10。**Phase C 第二批已交付（2026-11-28）**：CP_SESSION_EVENTS_READ 新增 events 档（只对 CP_SESSION_EVENTS_READ_SESSIONS 白名单生效，名单外回落 off 并计数；事件为空而 messages 非空时回落 messages 并计数）+ 每日零差异报告 data/session_events/_shadow_daily.json（只存会话摘要，保留 60 天）+ scripts/audit/session_events_shadow_report.py --days 30（退出码 0 = 达放行条件）；运维已在本机 .env 打开 WRITE=1 + READ=shadow 开始计时（A 级，回滚=删两行）。剩余：① READ=events 的**灰度放行**——机制已就绪，等报告满 30 天零差异后按会话写白名单逐个切（并接 §7.5 的回滚演练）；② Phase D（messages.jsonl 降级为兼容副本、一个发布周期后才删）—— 需先满足 30 天零差异；③ E5-2（会话级 working_directory / 内置 Python·Node 路径）另出方案。回滚：WRITE=0 / READ=off（默认值）即回今天行为；事件目录可删，messages.jsonl 从未被改写。 【2026-11-30 放行演练 + 每日作业】scripts/audit/session_events_rebuild_drill.py（只读、沙盒写）实现设计稿 §6.3 重建演练 + §6.4 回滚演练：68/80 个会话逐行相等，6 个会话 20 行是 order_same_ts（历史投影按 (ts,id=sha256) 排序 ⇒ 同一秒的 user/assistant 对顺序被摘要打乱；事件 append-only 不许重写，只能排除或写明可解释）；回滚检查 12 条全过，COMPAT 待 D2。每日零 token 作业「维护·P5 零差异报告」08:05 跑（日桶 UTC，北京时间 08:00 后才翻页），交接卡新增「P5 窗口」行。D1 灰度名单只能取演练的 eligible_sessions。 【2026-12-01 Owner 拍板（选项 B：写明可解释）】6 个会话 20 行 order_same_ts 已逐 timestamp 复核：同一秒组内 (role,content) 多重集 6/6 会话全等（164 行、0 组不等），差异只在同秒组的行序（事件 append-only，未改任何事件）。D1 名单改由 scripts/audit/session_events_d1_list.py（只读、无写入）生成：演练 eligible_sessions（reason=clean）+ 复核通过的 order_same_ts（reason=order_same_ts_explained），两类分标注；有未解释 / 无可比 / 名单为空 / 超 MAX_READ_WHITELIST 一律拒绝出名单（不给半份、不给空名单）。时间锁满 30 天后重跑一次（名单随会话增长变），再写 CP_SESSION_EVENTS_READ_SESSIONS 并切 READ=events（单会话灰度 → 7 天稳定 → Phase D）。取证：docs/handoff/evidence/p5_order_same_ts_20261201.md。 【2026-12-15】P5 读模式 / D1 名单 / 重建演练既有用例复跑通过（共 49 条）；窗口边界合成测试 7 条通过；当前基线 17/30 天、差异 0、连续 17 天。 【2026-12-15】每日 08:40 观察项日检已排程；P5 达 30 天零差异且 READ 非 events 时会进消息中心。 【2026-12-23 方案稿】docs/plan/2026-12-23-p5-e5-2-工作目录与依赖工具方案.md 已出（只读两工具 working_directory / load_workspace_dependencies 提案：复用 get_session_workspace_dir + session_bind.current()，不改既有 shell/文件工具默认 cwd，4 个 Owner 拍板点；未实现、未改代码）。 【2026-12-23 E5-2 已交付】working_directory / load_workspace_dependencies 只读工具（10b7102f3；修复 13d663667；部署 13d663667 后上线，当前线上 aa47053f6）；YAML enabled:false，运行期已 toggle 开；复用 get_session_workspace_dir + session_bind.current()；派生 tool_index 118→(A1后)122、manifest 163→167；E5-1 会话事件仍按 30 天零差异时间锁（现 26/30）。 【2026-12-26 会话 47 预检】shadow 29/30 天（差异 0、对拍 179811、连续 29 天）；提前演练：事件会话 139 / 可比 98 / 92 clean + 6 order_same_ts（20 行，已解释）/ 回滚检查 12 条过 / 沙盒隔离 ok；D1 生成器可出 98 条（92 clean + 6 explained，rejected 空）。12-27 UTC 日桶出现且 session_events_shadow_report.py --days 30 退出码 0 后：drill → D1 → 单会话灰度（先 CP_SESSION_EVENTS_READ_SESSIONS 写 1 个真实会话，再 CP_SESSION_EVENTS_READ=events；RUN 步骤见 prompt 48 待办 C）。 【2026-12-26 会话 48 P5 放行（Owner 指示现在执行）】Owner 18:1x 明确「P5 时间锁改为现在执行」豁免剩余时间锁（shadow 报告仍 29/30、exit 1、差异 0、对拍 179811，未伪造第 30 天）。drill 报告 data/session_events/_drills/20261226_181902/_drill_report.json（事件会话 139 / 可比 98 / 92 clean + 6 order_same_ts 20 行已解释 / 回滚检查 12 条过 / 沙盒隔离 ok；exit 1 预期）；D1 名单 data/_d1_list_20261226_181902.json（98 条、verdict.ready=true、rejected 空）。单会话灰度已开：CP_SESSION_EVENTS_READ_SESSIONS=sess_20261220_175855_8e177d57 → CP_SESSION_EVENTS_READ=events（均 ui_override、hot；audit 99020/99023）；GET /api/sessions/<sid>/messages 7 条与基线/事件投影一致，日志无回落。下一步：7 天观察（denied/fallback 不增、用户侧无「历史少了几条」报障）→ 再扩名单；Phase D 不提前；回滚=READ=shadow/off + 清空白名单。 【2026-12-27 13:2x】P5 窗口 29/30 天·差异 0·连续 29 天；单会话白名单 events 灰度保持（sess_20261220_175855_8e177d57，WRITE=True）；7 天观察未到点，未扩名单/未 Phase D。"
+   "next": "Phase A（只读影子投影）+ **Phase B 双写（CP_SESSION_EVENTS_WRITE，默认 0）** + **Phase C-shadow（CP_SESSION_EVENTS_READ=off|shadow，默认 off）** 已交付（2026-11-27）；实现记录见 docs/plan/2026-11-27-p5-会话事件溯源迁移方案.md §10。**Phase C 第二批已交付（2026-11-28）**：CP_SESSION_EVENTS_READ 新增 events 档（只对 CP_SESSION_EVENTS_READ_SESSIONS 白名单生效，名单外回落 off 并计数；事件为空而 messages 非空时回落 messages 并计数）+ 每日零差异报告 data/session_events/_shadow_daily.json（只存会话摘要，保留 60 天）+ scripts/audit/session_events_shadow_report.py --days 30（退出码 0 = 达放行条件）；运维已在本机 .env 打开 WRITE=1 + READ=shadow 开始计时（A 级，回滚=删两行）。剩余：① READ=events 的**灰度放行**——机制已就绪，等报告满 30 天零差异后按会话写白名单逐个切（并接 §7.5 的回滚演练）；② Phase D（messages.jsonl 降级为兼容副本、一个发布周期后才删）—— 需先满足 30 天零差异；③ E5-2（会话级 working_directory / 内置 Python·Node 路径）另出方案。回滚：WRITE=0 / READ=off（默认值）即回今天行为；事件目录可删，messages.jsonl 从未被改写。 【2026-11-30 放行演练 + 每日作业】scripts/audit/session_events_rebuild_drill.py（只读、沙盒写）实现设计稿 §6.3 重建演练 + §6.4 回滚演练：68/80 个会话逐行相等，6 个会话 20 行是 order_same_ts（历史投影按 (ts,id=sha256) 排序 ⇒ 同一秒的 user/assistant 对顺序被摘要打乱；事件 append-only 不许重写，只能排除或写明可解释）；回滚检查 12 条全过，COMPAT 待 D2。每日零 token 作业「维护·P5 零差异报告」08:05 跑（日桶 UTC，北京时间 08:00 后才翻页），交接卡新增「P5 窗口」行。D1 灰度名单只能取演练的 eligible_sessions。 【2026-12-01 Owner 拍板（选项 B：写明可解释）】6 个会话 20 行 order_same_ts 已逐 timestamp 复核：同一秒组内 (role,content) 多重集 6/6 会话全等（164 行、0 组不等），差异只在同秒组的行序（事件 append-only，未改任何事件）。D1 名单改由 scripts/audit/session_events_d1_list.py（只读、无写入）生成：演练 eligible_sessions（reason=clean）+ 复核通过的 order_same_ts（reason=order_same_ts_explained），两类分标注；有未解释 / 无可比 / 名单为空 / 超 MAX_READ_WHITELIST 一律拒绝出名单（不给半份、不给空名单）。时间锁满 30 天后重跑一次（名单随会话增长变），再写 CP_SESSION_EVENTS_READ_SESSIONS 并切 READ=events（单会话灰度 → 7 天稳定 → Phase D）。取证：docs/handoff/evidence/p5_order_same_ts_20261201.md。 【2026-12-15】P5 读模式 / D1 名单 / 重建演练既有用例复跑通过（共 49 条）；窗口边界合成测试 7 条通过；当前基线 17/30 天、差异 0、连续 17 天。 【2026-12-15】每日 08:40 观察项日检已排程；P5 达 30 天零差异且 READ 非 events 时会进消息中心。 【2026-12-23 方案稿】docs/plan/2026-12-23-p5-e5-2-工作目录与依赖工具方案.md 已出（只读两工具 working_directory / load_workspace_dependencies 提案：复用 get_session_workspace_dir + session_bind.current()，不改既有 shell/文件工具默认 cwd，4 个 Owner 拍板点；未实现、未改代码）。 【2026-12-23 E5-2 已交付】working_directory / load_workspace_dependencies 只读工具（10b7102f3；修复 13d663667；部署 13d663667 后上线，当前线上 aa47053f6）；YAML enabled:false，运行期已 toggle 开；复用 get_session_workspace_dir + session_bind.current()；派生 tool_index 118→(A1后)122、manifest 163→167；E5-1 会话事件仍按 30 天零差异时间锁（现 26/30）。 【2026-12-26 会话 47 预检】shadow 29/30 天（差异 0、对拍 179811、连续 29 天）；提前演练：事件会话 139 / 可比 98 / 92 clean + 6 order_same_ts（20 行，已解释）/ 回滚检查 12 条过 / 沙盒隔离 ok；D1 生成器可出 98 条（92 clean + 6 explained，rejected 空）。12-27 UTC 日桶出现且 session_events_shadow_report.py --days 30 退出码 0 后：drill → D1 → 单会话灰度（先 CP_SESSION_EVENTS_READ_SESSIONS 写 1 个真实会话，再 CP_SESSION_EVENTS_READ=events；RUN 步骤见 prompt 48 待办 C）。 【2026-12-26 会话 48 P5 放行（Owner 指示现在执行）】Owner 18:1x 明确「P5 时间锁改为现在执行」豁免剩余时间锁（shadow 报告仍 29/30、exit 1、差异 0、对拍 179811，未伪造第 30 天）。drill 报告 data/session_events/_drills/20261226_181902/_drill_report.json（事件会话 139 / 可比 98 / 92 clean + 6 order_same_ts 20 行已解释 / 回滚检查 12 条过 / 沙盒隔离 ok；exit 1 预期）；D1 名单 data/_d1_list_20261226_181902.json（98 条、verdict.ready=true、rejected 空）。单会话灰度已开：CP_SESSION_EVENTS_READ_SESSIONS=sess_20261220_175855_8e177d57 → CP_SESSION_EVENTS_READ=events（均 ui_override、hot；audit 99020/99023）；GET /api/sessions/<sid>/messages 7 条与基线/事件投影一致，日志无回落。下一步：7 天观察（denied/fallback 不增、用户侧无「历史少了几条」报障）→ 再扩名单；Phase D 不提前；回滚=READ=shadow/off + 清空白名单。 【2026-12-27 13:2x】P5 窗口 29/30 天·差异 0·连续 29 天；单会话白名单 events 灰度保持（sess_20261220_175855_8e177d57，WRITE=True）；7 天观察未到点，未扩名单/未 Phase D。 【2026-12-27 20:2x 会话 50】新增只读灰度报告 scripts/audit/session_events_gray_report.py（0d49d9299）：实测 events/ui_override、白名单 1、起点 2026-12-26T18:19:16+08:00、到期 2027-01-02T18:19:16+08:00、已过 1.09 天/还差 5.91 天、对拍 messages=7/events=7 mismatched=0；7 天窗口未满，继续不扩名单、不 Phase D。"
   },
   {
    "id": "dsh-parity-e0-1-followups",
@@ -2450,7 +2450,7 @@
    "priority": "P2",
    "title": "上下文量化目标 30 天期末复核（2027-01-18）",
    "criteria": "2026-12-19 Owner 授权代裁定的 30 天目标：X 上下文超限报错 0 次（基线 0）；Y 任务完成率代理 ≥0.68（基线 0.6235）；Y′ 重复提问率 ≤0.30（基线 0.344）；Z 单任务成本 ≤1620 token/完成会话（基线 1799.5）。护栏：saved_ratio mean ≥0.30（before≥4096 样本）、压缩失败率 ≤20%、审计 0 断点、CI 绿。",
-   "next": "2027-01-18 复核：重算 observation_report 的 completion/repeat 代理 + 用 TokenCounter 重算 1799.5 基线同口径的单任务成本；对照 2026-12-19 基线出验收结论。周复核：12-26/01-02/01-09/01-18。 【2026-12-26 第 1 周复核】X=0；Y=0.6735（66/98，未达 ≥0.68）；Y′=0.3345（193/577，未达 ≤0.30）；Z=1514.3（99,945/66，达成 ≤1620，基线 1799.5）；saved_ratio/压缩失败率无样本；窗口内 12-19 后活跃 13 会话全完成、重复 0/16（样本小）。首次未达 ⇒ 保持 on；连续两周未达才回退 shadow。下次复核 2027-01-02，期末 2027-01-18。记录 docs/context_engineering/07_2026-12-26_周复核_量化目标与灰度.md。 【2026-12-26 QuickNote #145 补记】同日已按 Owner 参考接入多信号压缩/换会话判定（轮次/工具/污染/任务边界/defer/摘要密度；46d3ec94d / 5b166bb3e / 002cd3cf0），本期窗口后半段不再只是 token 判定；01-02 复核按同一 Y/Y′/Z 口径评估。 【2026-12-27 13:2x 核对】上次周复核 12-26 保持 on（X=0、Y=0.6735<0.68、Y′=0.3345>0.30，Z=1514.3 达标）；下次 01-02，期末 01-18；本轮未改上下文开关/信号。"
+   "next": "2027-01-18 复核：重算 observation_report 的 completion/repeat 代理 + 用 TokenCounter 重算 1799.5 基线同口径的单任务成本；对照 2026-12-19 基线出验收结论。周复核：12-26/01-02/01-09/01-18。 【2026-12-26 第 1 周复核】X=0；Y=0.6735（66/98，未达 ≥0.68）；Y′=0.3345（193/577，未达 ≤0.30）；Z=1514.3（99,945/66，达成 ≤1620，基线 1799.5）；saved_ratio/压缩失败率无样本；窗口内 12-19 后活跃 13 会话全完成、重复 0/16（样本小）。首次未达 ⇒ 保持 on；连续两周未达才回退 shadow。下次复核 2027-01-02，期末 2027-01-18。记录 docs/context_engineering/07_2026-12-26_周复核_量化目标与灰度.md。 【2026-12-26 QuickNote #145 补记】同日已按 Owner 参考接入多信号压缩/换会话判定（轮次/工具/污染/任务边界/defer/摘要密度；46d3ec94d / 5b166bb3e / 002cd3cf0），本期窗口后半段不再只是 token 判定；01-02 复核按同一 Y/Y′/Z 口径评估。 【2026-12-27 13:2x 核对】上次周复核 12-26 保持 on（X=0、Y=0.6735<0.68、Y′=0.3345>0.30，Z=1514.3 达标）；下次 01-02，期末 01-18；本轮未改上下文开关/信号。 【2026-12-27 20:2x 会话 50】复核脚本固化为 scripts/audit/context_quant_review.py（73fc495d2）：复跑 X=0、Y=0.6735（66/98）、Y′=0.3345（193/577）、Z=1514.3、护栏 n/a；01-02 / 01-18 周复核直接运行该脚本（--json 可给机器读）。"
   },
   {
    "id": "ingestion-ui-refactor-1219",
@@ -2547,6 +2547,46 @@
    "title": "审批收件箱：顶栏也做一个如「报警」一样的弹出窗口",
    "criteria": "顶栏新增审批入口（与报警器同形态）：显示待审数量，弹出窗口列出待审单据并可直接批准/驳回（沿用既有审批链：会话+CSRF+单次链接+安全常量），支持查看全部跳转审批收件箱页；默认只列需人工裁决项（与收件箱一致，不含对话内弹窗）；补测试、UI 说明、CI、部署；完成后 resolve 反馈 #152。",
    "next": "来自 pending QuickNote #152（feedback_id 05b8d7f4，2026-12-27 18:55）：审批收件箱 在顶栏也做一个如 报警 一样的弹出窗口。 【2026-12-27 19:2x 已完成】54f3d013a（部署 54f3d013a）：顶栏「审批」入口（同报警器形态，位于报警旁）：待审数量徽标 + 弹出窗口（pending_review 前 5 条、60s 轮询、可勾选含对话内弹窗），单条批准/驳回沿用审批链（batchLink→batchDecide，按钮在 ApprovalZone Shadow DOM），失败不显示假数字并写明原因，「查看全部」跳 governance/approvals；ApprovalBell 7 + U2 zone 1 passed，ui:check 通过；前端 CI 52098127333 success、主 CI 52098127340 success；真机 /api/version 一致、approvals/inbox 200（pending_total 2 / inline_hidden 2）、bundle index-qK7sufUx.js 含 approval-bell；反馈 #152 (05b8d7f4) resolve 200，pending 0。"
+  },
+  {
+   "id": "workflow-owner-backfill",
+   "status": "done",
+   "priority": "P2",
+   "title": "工作流模板 Owner 缺失：登记入口补 owner + 3 个 active 模板回填（治理未认领 3→0）",
+   "criteria": "2026-12-27 观察/治理报告：3 个 active+enabled 模板 code-review-workflow / office-transform-workflow / code-mate-pi-workflow owner 为空（owner_unassigned）；创建路径 register_draft.register_workflow / autobind.build_learned_workflow / transform.register_workflow_job 未写 owner。",
+   "next": "【2026-12-27 会话 50 完成】452147b32：三处创建入口补 owner（来源技能 skill:<id>，否则 ingestion / ingestion:<draft_id>）；单测三处各补断言（53 passed）；运行期 data/learned_workflows.json 回填 3 条 owner=skill:<name>；治理报告未认领 3→0、观察报告工作流代理未认领 0（部署 d2a299213 后复核）。"
+  },
+  {
+   "id": "l2-p99-threshold-align",
+   "status": "done",
+   "priority": "P2",
+   "title": "L2 场景 C P99 CI 告警阈值对齐并发护栏（5ms→2000ms）；关闭 GitHub #1634",
+   "criteria": "近期 CI 场景 C P99 在 4.89–259.3ms 摆动（5ms 阈值贴噪声底，0.25% 采样常态超阈），与 tests/performance/test_l2_perf_regression.py 并发 P99<2s 护栏不一致。",
+   "next": "【2026-12-27 会话 50 完成】5313860a1：.github/workflows/ci.yml P99_THRESHOLD_MS 默认 5→2000（仍支持 repo vars 覆盖）；主 CI 52103677559 success（30/30）且场景 C P99=5.72ms、p99_alerts.jsonl status=OK threshold=2000.0；#1634 评论证据并 close（COMPLETED）。"
+  },
+  {
+   "id": "p5-events-gray-observation-report",
+   "status": "done",
+   "priority": "P3",
+   "title": "P5 单会话灰度 7 天观察只读报告脚本（不自动放行）",
+   "criteria": "CP_SESSION_EVENTS_READ=events 单会话灰度 2026-12-26 18:19 开启，7 天观察期到 2027-01-02；此前无只读复跑入口，靠手查。",
+   "next": "【2026-12-27 会话 50 完成】0d49d9299：scripts/audit/session_events_gray_report.py（生效设置 + 覆盖层起点时间戳 + 白名单会话 messages/events 语义对拍；只读不扩名单/不 Phase D）+ 6 单测；真机读数：events/ui_override、白名单 1、起点 2026-12-26T18:19:16+08:00、到期 2027-01-02T18:19:16+08:00、已过 1.09 天/还差 5.91 天、messages=7/events=7 mismatched=0。"
+  },
+  {
+   "id": "context-quant-review-script",
+   "status": "done",
+   "priority": "P2",
+   "title": "上下文重构量化目标周复核脚本固化（X/Y/Y′/Z + 压缩护栏，可复跑）",
+   "criteria": "12-26 首周复核用的是临时脚本（data/_tmp_ctx_review_1226.py 等未入库）；01-02/01-18 复核需要可复跑、同口径入口。",
+   "next": "【2026-12-27 会话 50 完成】73fc495d2 / 7e8e72e35：scripts/audit/context_quant_review.py + 6 单测；实测复现 12-26 读数 X=0、Y=0.6735（66/98）、Y′=0.3345（193/577）、Z=1514.3、护栏 n/a（before>=4096 样本 0 / 窗口内压缩 0）；X 扫描过滤 DEBUG/INFO 引用噪声（实测 12 条噪声归零）。"
+  },
+  {
+   "id": "planning-tool-registry-registration",
+   "status": "done",
+   "priority": "P2",
+   "title": "规划工具注册修复：ToolRegistry.register 兼容装饰器用法（5 个规划工具不再丢 4 个）",
+   "criteria": "启动日志「规划工具注册失败: NoneType object is not callable」；core_tools.register_planning_tools 以 @dl._planning_tools.register(\"名字\",\"描述\") 装饰，但 ToolRegistry.register(name, func) 把描述字符串当 func 注册并返回 None，只错注册 check_health、其余 4 个从未注册；PlanningCore 工具数仅 1。",
+   "next": "【2026-12-27 会话 50 完成】7e8e72e35：planning/executor.py ToolRegistry.register 第二参为字符串且无 schema 时返回装饰器（可调用直调路径不变）；启动跳过日志降 debug；新增 test_planning_tool_registry_decorator.py 4 passed + 规划相关 23 passed；部署 d2a299213 后启动日志规划工具 5 个全部注册、PlanningCore 工具数 5。另修本地 3 个动态工具骨架 JSON 小写 true→True（运行期文件不入库），部署后动态工具加载 6 个无失败。"
   }
  ]
 }
