@@ -66,3 +66,21 @@ def test_to_draft_workflow_forced_draft_disabled():
     assert getattr(wf.status, "value", wf.status) == "draft"
     assert wf.owner == "human-review"
     assert wf.success_count == 0 and wf.failure_count == 0
+
+def test_replan_state_ttl_reset(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta
+    import agent.workflow_learning.review as rv
+    monkeypatch.setattr(rv, "REPLAN_STATE_FILE", tmp_path / "replan.json")
+    for n in (1, 2, 3):
+        allowed, attempt = rv.begin_replan("wf-1")
+        assert allowed is True and attempt == n
+    allowed, attempt = rv.begin_replan("wf-1")
+    assert allowed is False and attempt == 3
+    rv.reset_replan("wf-1")
+    assert rv.replan_attempts("wf-1") == 0
+    rv.begin_replan("wf-2", now=datetime(2026, 12, 27, 10, 0, 0))
+    assert rv.replan_attempts("wf-2", now=datetime(2026, 12, 27, 20, 0, 0)) == 1
+    later = datetime(2026, 12, 28, 11, 0, 0)
+    assert rv.replan_attempts("wf-2", now=later) == 0
+    allowed, attempt = rv.begin_replan("wf-2", now=later)
+    assert allowed is True and attempt == 1

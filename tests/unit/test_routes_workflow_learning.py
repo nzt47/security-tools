@@ -381,3 +381,43 @@ class TestMatchHybrid:
         body = r.get_json()
         assert body["ok"] is True and body["hybrid"] is True
         assert body["candidates"][0]["workflow_id"] == "tpl-handoff-open"
+
+class TestReplanEscalation:
+    def test_replan_escalates_after_3_and_accept_resets(self, client, wf_svc, monkeypatch, tmp_path):
+        monkeypatch.setenv("CP_WORKFLOW_COMPILER_ENABLED", "1")
+        import agent.workflow_learning.compiler as compiler
+        import agent.workflow_learning.review as review
+        monkeypatch.setattr(review, "REPLAN_STATE_FILE", tmp_path / "replan_state.json")
+        wf = wf_svc[1]
+        calls = {"n": 0}
+
+        def fake_replan(intent, base_ir, failed_step, error, **kw):
+            calls["n"] += 1
+            return {"ok": True, "ir": wf.model_dump(), "requires_human_review": True}
+
+        monkeypatch.setattr(compiler, "compile_minimal_replan", fake_replan)
+        c, svc = client
+        for _ in range(3):
+            r = c.post("/api/workflow-learning/replan",
+                       json={"workflow_id": wf.id, "failed_step": "s1"})
+            assert r.status_code == 200, r.get_json()
+        r4 = c.post("/api/workflow-learning/replan",
+                    json={"workflow_id": wf.id, "failed_step": "s1"})
+        assert r4.status_code == 409
+        assert r4.get_json()["code"] == "L3_ESCALATION_REQUIRED"
+        assert calls["n"] == 3
+        candidate = {
+            "id": wf.id, "name": "L3 候选", "task_signature": "读取|README",
+            "workflow_type": "toolchain",
+            "steps": [{"step_id": "s1", "tool_name": "read_file",
+                       "params_template": {"path": "README.md"},
+                       "side_effect": "read", "expect": {"non_empty": True}}],
+        }
+        ra = c.post("/api/workflow-learning/review/accept",
+                    json={"candidate": candidate, "approve": True,
+                          "source_workflow_id": wf.id})
+        assert ra.status_code == 201, ra.get_json()
+        assert review.replan_attempts(wf.id) == 0
+        r5 = c.post("/api/workflow-learning/replan",
+                    json={"workflow_id": wf.id, "failed_step": "s1"})
+        assert r5.status_code == 200

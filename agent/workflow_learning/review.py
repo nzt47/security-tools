@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Dict, Iterable, List, Optional
+import os
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .models import LearnedWorkflow, WorkflowStatus
 
@@ -115,3 +118,68 @@ def to_draft_workflow(ir: Dict[str, Any], repo: Any, *,
         "success_count": 0,
         "failure_count": 0,
     })
+
+REPLAN_STATE_FILE = Path(__file__).resolve().parents[2] / "data" / "logs" / "workflow_replan_state.json"
+REPLAN_MAX_ATTEMPTS = 3
+REPLAN_TTL_HOURS = 24
+
+
+def _load_replan_state() -> Dict[str, Any]:
+    try:
+        data = json.loads(Path(REPLAN_STATE_FILE).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _save_replan_state(state: Dict[str, Any]) -> None:
+    try:
+        path = Path(REPLAN_STATE_FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(state, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _fresh_attempts(entry: Any, *, now: Optional[datetime] = None) -> int:
+    if not isinstance(entry, dict):
+        return 0
+    try:
+        ts = datetime.fromisoformat(str(entry.get("updated_at") or ""))
+    except Exception:  # noqa: BLE001
+        return 0
+    now = now or datetime.now()
+    if now - ts > timedelta(hours=REPLAN_TTL_HOURS):
+        return 0
+    try:
+        return max(0, int(entry.get("attempts") or 0))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def replan_attempts(workflow_id: str, *, now: Optional[datetime] = None) -> int:
+    state = _load_replan_state()
+    return _fresh_attempts(state.get(str(workflow_id)), now=now)
+
+
+def begin_replan(workflow_id: str, *, now: Optional[datetime] = None) -> Tuple[bool, int]:
+    """L2 自动重规划计数：每工作流 24h 内最多 3 次；超限返回 (False, 3) 要求 L3 仅人工。"""
+    now = now or datetime.now()
+    state = _load_replan_state()
+    key = str(workflow_id)
+    attempts = _fresh_attempts(state.get(key), now=now)
+    if attempts >= REPLAN_MAX_ATTEMPTS:
+        return False, attempts
+    attempts += 1
+    state[key] = {"attempts": attempts, "updated_at": now.isoformat(timespec="seconds")}
+    _save_replan_state(state)
+    return True, attempts
+
+
+def reset_replan(workflow_id: str) -> None:
+    state = _load_replan_state()
+    if str(workflow_id) in state:
+        state.pop(str(workflow_id), None)
+        _save_replan_state(state)

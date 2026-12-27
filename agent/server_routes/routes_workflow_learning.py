@@ -255,6 +255,12 @@ def register_routes(app, state):
                 return jsonify({"ok": False, "code": "VALIDATION_ERROR",
                                 "error": "缺少 workflow_id 或 failed_step"}), 400
             wf = _svc().get(workflow_id)
+            from agent.workflow_learning.review import begin_replan
+            allowed, attempt = begin_replan(workflow_id)
+            if not allowed:
+                return jsonify({"ok": False, "code": "L3_ESCALATION_REQUIRED",
+                                "error": "该工作流 24h 内自动重规划已达 3 次，升级 L3：仅人工修改",
+                                "attempts": attempt}), 409
             base_ir = wf.model_dump()
             intent = str(data.get("intent") or getattr(wf, "source_user_input", "")
                          or getattr(wf, "task_signature", "") or "")
@@ -317,6 +323,10 @@ def register_routes(app, state):
             svc = _svc()
             wf = to_draft_workflow(candidate, svc.repo)
             svc.repo.upsert(wf)
+            src_id = str(data.get("source_workflow_id") or "").strip()
+            if src_id:
+                from agent.workflow_learning.review import reset_replan
+                reset_replan(src_id)
             logger.info("[workflow-learning] 人审批准候选 → draft/disabled id=%s source=%s",
                         wf.id, str(data.get("source") or "review")[:32])
             return jsonify({"ok": True, "workflow": wf.model_dump(),

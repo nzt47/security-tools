@@ -76,6 +76,8 @@ def main(argv=None) -> int:
     a.add_argument("--approve", action="store_true", help="显式人审批准")
     a.add_argument("--task-text", default="")
     a.add_argument("--source", default="cli")
+    a.add_argument("--source-workflow-id", default="",
+                   help="重规划来源工作流 id；批准后重置其 L2 重规划计数")
     args = ap.parse_args(argv)
     if args.cmd == "accept":
         if not args.approve:
@@ -89,6 +91,8 @@ def main(argv=None) -> int:
         body = {"candidate": candidate, "approve": True, "source": args.source}
         if args.task_text:
             body["task_text"] = args.task_text
+        if args.source_workflow_id:
+            body["source_workflow_id"] = args.source_workflow_id
     elif args.cmd == "compile":
         body = {"intent": args.intent, "max_attempts": args.max_attempts}
         if args.params:
