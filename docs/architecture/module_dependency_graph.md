@@ -84,6 +84,7 @@ flowchart LR
         agent_context_spill["agent.context.spill"]:::crosslayer
         agent_context_tool_result_pruner["agent.context.tool_result_pruner"]:::crosslayer
         agent_context_window_policy["agent.context.window_policy"]:::crosslayer
+        agent_context_work_mode["agent.context.work_mode"]:::crosslayer
     end
     subgraph core [core]
         agent_ab_testing["agent.ab_testing"]
@@ -656,6 +657,7 @@ flowchart LR
         agent_server_routes_routes_units["agent.server_routes.routes_units"]
         agent_server_routes_routes_visual_workflows["agent.server_routes.routes_visual_workflows"]
         agent_server_routes_routes_voice["agent.server_routes.routes_voice"]
+        agent_server_routes_routes_work_mode["agent.server_routes.routes_work_mode"]
         agent_server_routes_routes_workflow_learning["agent.server_routes.routes_workflow_learning"]
         agent_server_routes_tracing_decorator["agent.server_routes.tracing_decorator"]
         agent_server_routes_tracing_middleware["agent.server_routes.tracing_middleware"]
@@ -1090,11 +1092,18 @@ flowchart LR
     agent_context_in_turn_budget --> agent_context_window_policy
     agent_context_in_turn_budget --> agent_context_window_policy
     agent_context_rollover --> agent_context
+    agent_context_rollover --> agent_context
     agent_context_rollover -.-> agent_audit_facade
+    agent_context_rollover --> agent_context
+    agent_context_rollover --> agent_context
+    agent_context_rollover -.-> agent_tools
+    agent_context_rollover -.-> agent_tools
     agent_context_session_bind -.-> agent_observability_trace_v2
     agent_context_session_insight -.-> agent_llm_monitor
     agent_context_session_title -.-> agent_env_config_manager
     agent_context_spill --> agent_context_image_offload
+    agent_context_work_mode --> agent_context
+    agent_context_work_mode -.-> agent_tools
     agent_data_observability -.-> agent_logging_utils
     agent_data_observability -.-> agent_monitoring_business_metrics
     agent_data_analytics --> agent_logging_utils
@@ -1596,6 +1605,7 @@ flowchart LR
     agent_llm_monitor -.-> agent_monitoring_prometheus
     agent_llm_monitor --> agent_logging_utils
     agent_llm_monitor -.-> agent_utils_singleton_manager
+    agent_llm_monitor --> agent
     agent_llm_monitor -.-> agent_observability_events
     agent_llm_monitor -.-> agent_context
     agent_llm_monitor -.-> agent_context
@@ -1604,6 +1614,7 @@ flowchart LR
     agent_llm_monitor -.-> agent_monitoring
     agent_llm_monitor -.-> agent_observability
     agent_llm_monitor -.-> agent_observability
+    agent_llm_monitor --> agent
     agent_llm_monitor --> agent
     agent_llm_monitor -.-> agent_utils_singleton_manager
     agent_llm_monitor -.-> agent_monitoring_observability_config
@@ -2085,6 +2096,7 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_context_assembler
     agent_orchestrator_orchestrator -.-> agent_context_plan_mode
     agent_orchestrator_orchestrator -.-> agent_context_goal
+    agent_orchestrator_orchestrator -.-> agent_context_work_mode
     agent_orchestrator_orchestrator -.-> agent_collab_context_block
     agent_orchestrator_orchestrator -.-> agent_system_prompt_manager
     agent_orchestrator_orchestrator -.-> agent_state_manager
@@ -2560,6 +2572,7 @@ flowchart LR
     agent_server_routes_routes_plan_mode --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_plan_mode --> agent_server_routes__errors
     agent_server_routes_routes_plan_mode -.-> agent_context
+    agent_server_routes_routes_plan_mode -.-> agent_context
     agent_server_routes_routes_process_distill -.-> agent_server_auth
     agent_server_routes_routes_process_distill --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_process_distill --> agent_server_routes__errors
@@ -2766,6 +2779,10 @@ flowchart LR
     agent_server_routes_routes_voice -.-> agent_server_auth
     agent_server_routes_routes_voice --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_voice -.-> agent_voice
+    agent_server_routes_routes_work_mode -.-> agent_server_auth
+    agent_server_routes_routes_work_mode --> agent_server_routes_tracing_decorator
+    agent_server_routes_routes_work_mode --> agent_server_routes__errors
+    agent_server_routes_routes_work_mode -.-> agent_context
     agent_server_routes_routes_workflow_learning -.-> agent_server_auth
     agent_server_routes_routes_workflow_learning -.-> agent_api_envelope
     agent_server_routes_routes_workflow_learning --> agent_server_routes_tracing_decorator
@@ -2790,6 +2807,7 @@ flowchart LR
     agent_session_manager -.-> agent_context_plan_mode
     agent_session_manager -.-> agent_context_ask
     agent_session_manager -.-> agent_context_goal
+    agent_session_manager -.-> agent_context_work_mode
     agent_session_manager --> agent
     agent_session_manager --> agent
     agent_session_manager -.-> agent_context
@@ -3613,9 +3631,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 907
-- 模块节点数: 778
-- 依赖边数: 2693
-- 跨层调用数: 1721
+- 扫描文件数: 909
+- 模块节点数: 780
+- 依赖边数: 2709
+- 跨层调用数: 1729
 - 违规调用数: 0
 - 动态 import 数: 1
