@@ -12,6 +12,10 @@
 | ~~002~~ ⚠ (待确认) | V2模块采用可插拔开关设计 | ✅ Accepted | 2026-05-31 |
 | [003](003-error-handling-retry.md) | 统一错误处理与自动重试机制 | ✅ Accepted | 2026-05-31 |
 | ~~004~~ ⚠ (待确认) | Prometheus监控体系 | ✅ Accepted | 2026-05-31 |
+| [004](004-public-repo-and-data-cleanup.md) | 公开仓库保留与运行期/私有数据清理 | ✅ Accepted | 2026-12-26 |
+| [005](005-permission-preset-keep-full-access.md) | 权限预设保持 full-access | ✅ Accepted | 2026-12-26 |
+| [006](006-phase0-metrics-and-single-source.md) | Phase 0 度量口径与单一事实来源 | ✅ Accepted | 2026-12-26 |
+| [007](007-runtime-defaults-split.md) | 运行时默认文件拆分：代码内置默认 + 运行时覆盖 | ✅ Accepted | 2026-12-27 |
 
 ---
 
