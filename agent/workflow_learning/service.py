@@ -325,6 +325,11 @@ class WorkflowLearningService:
         """dry-run 候选 IR（不保存、不记统计、不执行副作用步骤）。"""
         return self.executor.dry_run_candidate(workflow, task_text, params=params)
 
+    def execute_by_id_with_backoff(self, wf_id: str, task_text: str, *,
+                                   params: Optional[Dict[str, Any]] = None):
+        """锁外退避重试执行（可选；每次尝试独立持锁 + checkpoint 续跑）。"""
+        return self.executor.execute_by_id_with_backoff(wf_id, task_text, params=params)
+
     # ─── 查询 ───
 
     def list_workflows(self, *, enabled_only: bool = False) -> List[LearnedWorkflow]:

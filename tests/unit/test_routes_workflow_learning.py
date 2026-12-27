@@ -421,3 +421,23 @@ class TestReplanEscalation:
         r5 = c.post("/api/workflow-learning/replan",
                     json={"workflow_id": wf.id, "failed_step": "s1"})
         assert r5.status_code == 200
+
+class TestExternalBackoffRoute:
+    def test_execute_by_id_external_backoff_uses_wrapper(self, client, wf_svc, monkeypatch):
+        c, svc = client
+        wf = wf_svc[1]
+        called = {}
+
+        class _Res:
+            def model_dump(self):
+                return {"success": True, "external_backoff": True}
+
+        def fake(wf_id, task_text, **kw):
+            called.update(wf_id=wf_id, task_text=task_text)
+            return _Res()
+
+        monkeypatch.setattr(svc, "execute_by_id_with_backoff", fake)
+        r = c.post(f"/api/workflow-learning/execute/{wf.id}",
+                   json={"task_text": "任务", "external_backoff": True})
+        assert r.status_code == 200
+        assert called["wf_id"] == wf.id and called["task_text"] == "任务"

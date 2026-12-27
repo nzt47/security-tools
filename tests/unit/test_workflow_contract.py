@@ -259,3 +259,27 @@ def test_dry_run_candidate_does_not_record_stats(tmp_path):
     assert res.dry_run is True and res.success is True
     assert repo.get(wf.id).success_count == 0
     assert repo.get(wf.id).failure_count == 0
+
+def test_execute_by_id_with_backoff_sleeps_outside_and_resumes(tmp_path, monkeypatch):
+    import agent.workflow_learning.executor as ex_mod
+    from agent.workflow_learning.models import WorkflowStep
+    repo = _repo(tmp_path)
+    calls = {"n": 0, "sleep": []}
+
+    def _tool(name, params):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("flaky")
+        return "ok"
+
+    wf = _wf([WorkflowStep(step_id="s1", tool_name="read_file",
+                           params_template={"path": "x"}, side_effect="read",
+                           retry={"times": 2, "backoff_ms": 50})])
+    repo.upsert(wf)
+    ex = WorkflowExecutor(repo, WorkflowMatcher(), tool_executor=_tool)
+    monkeypatch.setattr(ex_mod.time, "sleep", lambda s: calls["sleep"].append(s))
+    res = ex.execute_by_id_with_backoff(wf.id, "任务", params={})
+    assert res.success is True and calls["n"] == 2
+    assert calls["sleep"] == [0.05]
+    wf2 = repo.get(wf.id)
+    assert wf2.success_count == 1 and wf2.failure_count == 0

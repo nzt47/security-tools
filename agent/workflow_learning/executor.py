@@ -388,7 +388,8 @@ class WorkflowExecutor:
     def execute_by_id(self, wf_id: str, task_text: str, *,
                       params: Optional[Dict[str, Any]] = None,
                       dry_run: bool = False,
-                      resume_run_id: Optional[str] = None) -> WorkflowExecutionResult:
+                      resume_run_id: Optional[str] = None,
+                      defer_step_retries: bool = False) -> WorkflowExecutionResult:
         """按 ID 直接执行工作流 (用于人工触发)
 
         Note: 同样走模式分类 — 4 分支工作流人工触发也应走 Agent 模式,
@@ -400,7 +401,66 @@ class WorkflowExecutor:
             raise WorkflowNotFoundError(wf_id)
         t0 = time.time()
         return self._dispatch_by_mode(wf, task_text, params or {}, 1.0, t0, dry_run=dry_run,
-                                   resume_run_id=resume_run_id)
+                                   resume_run_id=resume_run_id,
+                                   defer_step_retries=defer_step_retries)
+
+    def execute_by_id_with_backoff(self, wf_id: str, task_text: str, *,
+                                   params: Optional[Dict[str, Any]] = None
+                                   ) -> WorkflowExecutionResult:
+        """锁外退避重试（可选）：每次尝试独立持锁，sleep 在锁外，失败步骤经 checkpoint 续跑。
+
+        不改默认 execute_by_id（仍立即重试、锁内不 sleep）；本方法由调用方显式选择。
+        注意：sleep 期间其他调用可能并发进入同一工作流，写/执行类工作流请先确认幂等。
+        """
+        wf = self._repo.get(wf_id)
+        if not wf:
+            from .exceptions import WorkflowNotFoundError
+            raise WorkflowNotFoundError(wf_id)
+        init_s = int(getattr(wf, "success_count", 0) or 0)
+        init_f = int(getattr(wf, "failure_count", 0) or 0)
+        result = self.execute_by_id(wf_id, task_text, params=params,
+                                    defer_step_retries=True)
+        run_ids = [result.run_id]
+        if not result.success:
+            failed = next((x for x in reversed(result.step_log or [])
+                           if x.get("status") == "failed"), None)
+            sid = str((failed or {}).get("step_id") or "")
+            step = next((s for s in wf.steps if str(s.step_id) == sid), None)
+            if step is not None:
+                times, backoff_ms = retry_plan(getattr(step, "retry", None))
+                for _ in range(times):
+                    if backoff_ms > 0:
+                        time.sleep(backoff_ms / 1000.0)  # 锁外等待
+                    result = self.execute_by_id(
+                        wf_id, task_text, params=params,
+                        resume_run_id=result.run_id, defer_step_retries=True)
+                    run_ids.append(result.run_id)
+                    if result.success:
+                        break
+                    nxt = next((x for x in reversed(result.step_log or [])
+                                if x.get("status") == "failed"), None)
+                    if not nxt or str(nxt.get("step_id") or "") != sid:
+                        break
+        self._fix_retry_stats(wf_id, init_s, init_f, bool(result.success))
+        if result.success:
+            for rid in run_ids[:-1]:
+                try:
+                    clear_checkpoint(rid)
+                except Exception:  # noqa: BLE001
+                    pass
+        return result
+
+    def _fix_retry_stats(self, wf_id: str, init_s: int, init_f: int, success: bool) -> None:
+        wf_now = self._repo.get(wf_id)
+        if wf_now is None:
+            return
+        wf_now.success_count = init_s + (1 if success else 0)
+        wf_now.failure_count = init_f + (0 if success else 1)
+        try:
+            self._repo.upsert(wf_now)
+            self._matcher.register(wf_now)
+        except Exception:  # noqa: BLE001
+            pass
 
     def dry_run_candidate(self, wf: LearnedWorkflow, task_text: str, *,
                           params: Optional[Dict[str, Any]] = None) -> WorkflowExecutionResult:
@@ -416,7 +476,8 @@ class WorkflowExecutor:
     def _dispatch_by_mode(self, wf: LearnedWorkflow, task_text: str,
                           params: Dict[str, Any], similarity: float,
                           t0: float, dry_run: bool = False,
-                          resume_run_id: Optional[str] = None) -> WorkflowExecutionResult:
+                          resume_run_id: Optional[str] = None,
+                          defer_step_retries: bool = False) -> WorkflowExecutionResult:
         """根据模式分类分发执行
 
         - agent + 已配置 AgentExecutor → 转 AgentExecutor (不持 workflow 锁)
@@ -433,7 +494,7 @@ class WorkflowExecutor:
         # 区分 Agent vs DAG: 分支数 > 3 → Agent, 否则 DAG (含条件节点)
         logger.info("[Executor] 模式分发 wf=%s mode=%s branches=%d/%d steps=%d",
                     wf.id, mode, n_branches, AGENT_BRANCH_THRESHOLD, n_steps)
-        if mode == "agent" and not dry_run:
+        if mode == "agent" and not dry_run and not defer_step_retries:
             if self._agent_executor is not None:
                 logger.info("[Executor] %s → AgentExecutor "
                             "(分支数 %d > %d 阈值, 不持 workflow 锁, LLM 耗时长)",
@@ -451,14 +512,16 @@ class WorkflowExecutor:
                         "(mode=%s, 分支数 %d ≤ %d, 持 _exec_locks 防连点)",
                         wf.id, mode, n_branches, AGENT_BRANCH_THRESHOLD)
         return self._execute_workflow(wf, task_text, params, similarity, dry_run=dry_run,
-                                      resume_run_id=resume_run_id)
+                                      resume_run_id=resume_run_id,
+                                      defer_step_retries=defer_step_retries)
 
     # ─── 内部 ───
 
     def _execute_workflow(self, wf: LearnedWorkflow, task_text: str,
                           params: Dict[str, Any],
                           similarity: float, dry_run: bool = False,
-                          resume_run_id: Optional[str] = None) -> WorkflowExecutionResult:
+                          resume_run_id: Optional[str] = None,
+                          defer_step_retries: bool = False) -> WorkflowExecutionResult:
         t0 = time.time()
         run_id = uuid.uuid4().hex[:12]
         step_log: List[Dict[str, Any]] = []
@@ -570,7 +633,7 @@ class WorkflowExecutor:
                     # 锁纪律：执行器在 _exec_locks 锁内绝不 sleep；backoff_ms 仅记录到 step_log，
                     # 由锁外调度/调用方等待（当前等价方案=立即重试，Phase 1d 再做锁外调度）。
                     retry_times, retry_backoff_ms = retry_plan(step.retry)
-                    attempts = 1 + retry_times
+                    attempts = 1 if defer_step_retries else (1 + retry_times)
                     attempt = 0
                     for attempt in range(1, attempts + 1):
                         step_t0 = time.time()
