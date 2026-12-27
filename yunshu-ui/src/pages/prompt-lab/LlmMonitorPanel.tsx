@@ -457,7 +457,9 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
         <div className="pl-monitor-empty">
           {loading ? '加载中…' : records.length === 0
             ? (sessionFilter
-              ? `该会话（${sessionFilter}）还没有 LLM 调用记录`
+              // 【2026-12-27 Owner #151】说明保留口径：每会话最近 20 条完整内容会落盘回查，
+              // 更早的调用仅保留用量统计（上下文监视器仍能看到）
+              ? `该会话（${sessionFilter}）还没有 LLM 调用记录（每会话最近 20 条完整请求会保存，更早的调用仅保留用量统计）`
               : '暂无 LLM 通信记录（发起一次对话后出现）')
             : '没有匹配的记录'}
         </div>

@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 _ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SESSIONS_DIR = _ROOT / "data" / "sessions"
 USAGE_FILE_NAME = "llm_usage.jsonl"
+# 【2026-12-27 #151】每会话的最近完整 LLM 调用记录（「查看完整请求」的持久回查源）
+MONITOR_RECORDS_FILE_NAME = "llm_monitor.jsonl"
 EVENT_TYPE = "llm.usage"
 EVENT_VERSION = 1
 PROJECTION_VERSION = 1
@@ -40,13 +42,24 @@ _APPEND_LOCK = threading.Lock()
 _EVENT_CACHE: Dict[str, tuple] = {}
 
 
-def usage_path(session_id: str, sessions_dir: Optional[Any] = None) -> Optional[Path]:
-    """会话 usage 日志路径；sid 非法返回 None（防 path traversal）。"""
+def session_file(session_id: str, file_name: str,
+                 sessions_dir: Optional[Any] = None) -> Optional[Path]:
+    """会话目录下的文件路径；sid 非法返回 None（防 path traversal）。"""
     sid = str(session_id or "").strip()
     if not sid or not _SID_RE.match(sid):
         return None
     base = Path(sessions_dir) if sessions_dir is not None else DEFAULT_SESSIONS_DIR
-    return base / sid / USAGE_FILE_NAME
+    return base / sid / str(file_name)
+
+
+def usage_path(session_id: str, sessions_dir: Optional[Any] = None) -> Optional[Path]:
+    """会话 usage 日志路径；sid 非法返回 None（防 path traversal）。"""
+    return session_file(session_id, USAGE_FILE_NAME, sessions_dir)
+
+
+def monitor_records_path(session_id: str, sessions_dir: Optional[Any] = None) -> Optional[Path]:
+    """会话完整 LLM 调用记录（最近 N 条）路径；sid 非法返回 None。"""
+    return session_file(session_id, MONITOR_RECORDS_FILE_NAME, sessions_dir)
 
 
 def _get(obj: Any, name: str, default: Any = None) -> Any:

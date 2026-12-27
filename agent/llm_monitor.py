@@ -62,6 +62,14 @@ PERSIST_FILE = os.path.join(_PROJECT_ROOT, "data", "llm_monitor_last.json")
 # 进程退出时 atexit 必写一次，所以"最后一次"永远不会丢。
 PERSIST_MIN_INTERVAL_S = 60.0
 
+# 【2026-12-27 Owner #151】每会话完整调用记录（落盘回查）：
+# · 环形缓冲会被后续调用淘汰、重启只回填最近 N 条 ⇒ 旧会话点「查看完整请求」恒为空。
+# · 每次 record() 同时追加到 data/sessions/<sid>/llm_monitor.jsonl（会话目录存在才写），
+#   超过阈值时压缩为最近 SESSION_RECORD_KEEP 条；get_records(session_id=...) 合并该落盘记录。
+SESSION_RECORD_KEEP = 20
+SESSION_RECORD_COMPACT_BYTES = 4 * 1024 * 1024
+_SESSION_PERSIST_LOCK = threading.Lock()
+
 # 【2026-11-29】会话归属的**请求级**传递：LLMService 实例属性只能覆盖"我们拿得到实例"的路径
 #   （工作台流式），编排链路（/api/chat）的 LLM 实例是生命周期管理器按需造的，拿不到。
 #   故加一个 ContextVar：请求入口 set，记录点读它 —— 同线程/同事件循环内自动继承，
@@ -124,6 +132,86 @@ def current_question_context() -> str:
         return str(_QUESTION_CTX.get() or "")
     except Exception:  # noqa: BLE001
         return ""
+
+
+def _session_records_path(session_id: str):
+    try:
+        from agent import session_usage as _session_usage
+        return _session_usage.monitor_records_path(session_id)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _compact_session_records(path) -> None:
+    """文件超过阈值时只保留最近 SESSION_RECORD_KEEP 行（原子替换，失败静默）。"""
+    try:
+        if path.stat().st_size <= SESSION_RECORD_COMPACT_BYTES:
+            return
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            lines = [ln for ln in fh if ln.strip()]
+        if len(lines) <= SESSION_RECORD_KEEP:
+            return
+        tmp = str(path) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.writelines(lines[-SESSION_RECORD_KEEP:])
+        os.replace(tmp, path)
+    except Exception as e:  # noqa: BLE001
+        logger.debug("LLM 监控会话记录压缩失败: %s", e)
+
+
+def _persist_session_record(interaction) -> None:
+    """把一条完整调用记录追加到所属会话目录（best-effort，不阻断主链路）。"""
+    sid = str(getattr(interaction, "session_id", "") or "").strip()
+    if not sid:
+        return
+    try:
+        path = _session_records_path(sid)
+        if path is None or not path.parent.is_dir():
+            return
+        line = json.dumps(interaction.to_dict(), ensure_ascii=False, default=str)
+        with _SESSION_PERSIST_LOCK:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+            _compact_session_records(path)
+    except Exception as e:  # noqa: BLE001
+        logger.debug("LLM 监控会话记录落盘失败 sid=%s: %s", sid, e)
+
+
+def _load_session_records(session_id: str) -> list:
+    """读会话落盘的完整调用记录（旧→新顺序；坏行跳过）。"""
+    try:
+        path = _session_records_path(session_id)
+        if path is None or not path.exists():
+            return []
+        allowed = {fld.name for fld in fields(LLMInteraction)}
+        out = []
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+        for ln in lines[-SESSION_RECORD_KEEP:]:
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                raw = json.loads(ln)
+            except ValueError:
+                continue
+            if not isinstance(raw, dict):
+                continue
+            payload = {k: v for k, v in raw.items() if k in allowed}
+            payload.pop("restored", None)
+            try:
+                interaction = LLMInteraction(**payload)
+            except TypeError:
+                continue
+            if not interaction.id:
+                interaction.id = uuid.uuid4().hex[:12]
+            if not interaction.timestamp:
+                interaction.timestamp = 0.0
+            out.append(interaction)
+        return out
+    except Exception as e:  # noqa: BLE001
+        logger.debug("LLM 监控会话记录读取失败 sid=%s: %s", session_id, e)
+        return []
 
 
 @dataclass
@@ -372,6 +460,9 @@ class LLMMonitor:
         except Exception as _su_err:  # noqa: BLE001 usage 落盘失败不得阻断 LLM 主链路
             logger.debug("会话 usage 落盘失败: %s", _su_err)
 
+        # 【2026-12-27 #151】会话维度完整记录落盘（环形缓冲淘汰/重启后仍能"查看完整请求"）
+        _persist_session_record(interaction)
+
         # 会话持久化：每条通信即写盘（服务被关闭/崩溃后重开仍能回看最后一条）
         # 节流：两次写盘间隔不足 PERSIST_MIN_INTERVAL_S 时跳过（避免每次调用都
         # 序列化整个请求体拖慢 LLM 主路径）；服务关闭时由 atexit 保证最终落盘。
@@ -465,6 +556,12 @@ class LLMMonitor:
         # 过滤
         if session_id:
             filtered = [r for r in filtered if r.session_id == session_id]
+            # 【2026-12-27 #151】合并该会话落盘的最近完整记录（去重；按时间升序后统一倒序）
+            disk = _load_session_records(session_id)
+            if disk:
+                seen = {r.id for r in filtered}
+                filtered.extend(r for r in disk if r.id not in seen)
+                filtered.sort(key=lambda r: r.timestamp)
         if source:
             filtered = [r for r in filtered if r.source == source]
 
@@ -491,6 +588,19 @@ class LLMMonitor:
                 os.remove(self._persist_file)
         except Exception as e:  # noqa: BLE001 删除快照失败不影响清空内存
             logger.debug("删除 LLM 监控快照失败: %s", e)
+        # 【2026-12-27 #151】连同各会话目录的落盘完整记录一起清，避免清空后从磁盘"复活"
+        try:
+            from agent import session_usage as _session_usage
+            from pathlib import Path as _Path
+            base = _Path(_session_usage.DEFAULT_SESSIONS_DIR)
+            if base.is_dir():
+                for p in base.glob("*/" + _session_usage.MONITOR_RECORDS_FILE_NAME):
+                    try:
+                        p.unlink()
+                    except OSError:
+                        pass
+        except Exception as e:  # noqa: BLE001
+            logger.debug("清除 LLM 监控会话记录失败: %s", e)
 
     def get_stats(self, session_id: str = "", since_ts: float = 0.0) -> dict:
         """汇总统计（含 tok/s 与前缀缓存命中）；session_id 非空时**只算该会话**。
@@ -994,7 +1104,8 @@ def install_hooks():
                         # 【2026-11-29】带上会话：面板的 Token 用量/速度必须按选中会话算。
                         #   值来自 LLMService 实例上的 _active_session_id（plugins/chat.py 每轮设置）；
                         #   没有就是空串（全局），不编造。
-                        session_id=str(getattr(self, "_active_session_id", "") or ""),
+                        # 【2026-12-27 #151】实例属性为空时回退请求级 ContextVar（编排链路拿不到实例）
+                        session_id=str(getattr(self, "_active_session_id", "") or current_session_context() or ""),
                         # 提问上下文（QuickNote 126）：由请求入口 set_question_context 带入
                         question=current_question_context(),
                         duration_ms=duration,
@@ -1036,7 +1147,7 @@ def install_hooks():
                         model=getattr(self, 'model', ''),
                         provider=getattr(self, 'provider', ''),
                         source="summarize",
-                        session_id=str(getattr(self, "_active_session_id", "") or ""),
+                        session_id=str(getattr(self, "_active_session_id", "") or current_session_context() or ""),
                         duration_ms=duration,
                         error=error,
                     )
@@ -1329,7 +1440,8 @@ def _wrap_get_client_for_tool_calling(monitor):
                         "provider": provider,
                         "source": "tool_calling",
                         # 会话归属：面板按会话统计时要靠它（没设置就是空串=全局）
-                        "session_id": str(getattr(self, "_active_session_id", "") or ""),
+                        # 【2026-12-27 #151】同 _patched_do_chat：实例属性为空回退请求级 ContextVar
+                        "session_id": str(getattr(self, "_active_session_id", "") or current_session_context() or ""),
                         "question": current_question_context(),
                     }
 
