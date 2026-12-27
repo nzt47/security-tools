@@ -48,6 +48,8 @@ import { NavUrlSync } from './workbench/useNavUrlSync';
 import { useInRouterContext } from 'react-router-dom';
 import Toaster from './components/Toaster';
 import AlarmBell from './components/AlarmBell'
+// 【2026-12-27 Owner #152】审批收件箱顶栏弹出窗口（与报警器同形态）
+import ApprovalBell from './components/ApprovalBell'
 import LlmGateControl from './components/workbench/LlmGateControl';
 import GeneralSettingsDialog, { type SettingsSectionId } from './components/settings/GeneralSettingsDialog';
 import ThemeMenu from './components/workbench/ThemeMenu';
@@ -402,6 +404,7 @@ export default function WorkbenchApp() {
           {/* 报警器：系统运行期问题的汇报入口（读 /api/alarms，与消息中心同一张台账）。
               「查看全部」由这里注入导航动作 —— 组件本身不认识路由。 */}
           <AlarmBell onOpenAll={() => useWorkbenchNav.getState().setActiveKey('admin/notifications')} />
+          <ApprovalBell onOpenAll={() => useWorkbenchNav.getState().setActiveKey('governance/approvals')} />
           <Button type="button" variant="default" size="toolbar" onClick={resetLayout} hint="恢复默认布局">
             <RotateCcw size={11} />
             重置布局
