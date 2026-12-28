@@ -113,6 +113,18 @@ def test_agent_scope_reports_zero_high(scanner):
     assert len(report.medium_risk) >= 2
 
 
+def test_scripts_scope_reports_zero_high(scanner):
+    """2026-12-28：scripts/ 的 4 个受控同级加载入口登记豁免后，push 门禁应 0 HIGH。"""
+    for rel in ("scripts/audit/auth_coverage.py", "scripts/build_repo_offline_pack.py",
+                "scripts/purge_future_assessment_events.py", "scripts/yunshu_acp.py"):
+        findings = _scan(scanner, REPO_ROOT, rel)
+        assert _high(findings) == [], (
+            f"{rel} 仍有 HIGH: {[(f.line, f.function) for f in _high(findings)]}")
+        med = [f for f in findings if f.risk_level == "MEDIUM"]
+        assert len(med) == 2, f"{rel} 豁免后应保留 2 条 MEDIUM，实际 {len(med)}"
+        assert all(f.exempted_by and f.exempted_by.startswith(rel + ":") for f in med)
+
+
 def test_guard_is_sensitive_to_the_exemption(scanner, monkeypatch):
     """自证测试有效: 清空豁免表, 同样输入立刻回到 HIGH=2
 

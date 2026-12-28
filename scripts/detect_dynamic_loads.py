@@ -120,6 +120,57 @@ AUDITED_DYNAMIC_LOAD_EXEMPTIONS: Tuple[AuditedDynamicLoadExemption, ...] = (
         ),
         evidence="tests/unit/test_dynamic_loads_high_exemption.py",
     ),
+    # [2026-12-28] scripts/ 下 4 个「按固定仓库路径复用同级实现」入口（scripts 不是包，
+    # 避免污染 sys.path）。路径只由 __file__/仓库常量构造，不接受任何外部输入；
+    # 目标文件进仓可审。逐调用点登记（三元组 + max_matches=1），不是文件级豁免。
+    AuditedDynamicLoadExemption(
+        file="scripts/audit/auth_coverage.py", qualname="_load_scanner",
+        pattern="spec_from_file_location", max_matches=1,
+        reason="固定加载 tests/unit/test_auth_coverage_baseline.py 复用扫描实现；路径由 ROOT/常量拼接，无外部输入。",
+        evidence="tests/unit/test_dynamic_loads_high_exemption.py",
+    ),
+    AuditedDynamicLoadExemption(
+        file="scripts/audit/auth_coverage.py", qualname="_load_scanner",
+        pattern="module_from_spec", max_matches=1,
+        reason="同上：接收上一行 spec 对象，无独立路径实参。",
+        evidence="tests/unit/test_dynamic_loads_high_exemption.py",
+    ),
+    AuditedDynamicLoadExemption(
+        file="scripts/build_repo_offline_pack.py", qualname="_load_builder",
+        pattern="spec_from_file_location", max_matches=1,
+        reason="固定加载同级 scripts/build_offline_pack.py；路径由 REPO_ROOT/常量拼接，无外部输入。",
+        evidence="tests/unit/test_dynamic_loads_high_exemption.py",
+    ),
+    AuditedDynamicLoadExemption(
+        file="scripts/build_repo_offline_pack.py", qualname="_load_builder",
+        pattern="module_from_spec", max_matches=1,
+        reason="同上：接收上一行 spec 对象，无独立路径实参。",
+        evidence="tests/unit/test_dynamic_loads_high_exemption.py",
+    ),
+    AuditedDynamicLoadExemption(
+        file="scripts/purge_future_assessment_events.py", qualname="_generic",
+        pattern="spec_from_file_location", max_matches=1,
+        reason="固定加载同级 scripts/purge_future_rows.py；路径由 __file__/with_name 常量构造，无外部输入。",
+        evidence="tests/unit/test_dynamic_loads_high_exemption.py",
+    ),
+    AuditedDynamicLoadExemption(
+        file="scripts/purge_future_assessment_events.py", qualname="_generic",
+        pattern="module_from_spec", max_matches=1,
+        reason="同上：接收上一行 spec 对象，无独立路径实参。",
+        evidence="tests/unit/test_dynamic_loads_high_exemption.py",
+    ),
+    AuditedDynamicLoadExemption(
+        file="scripts/yunshu_acp.py", qualname="_load_cli",
+        pattern="spec_from_file_location", max_matches=1,
+        reason="固定加载同级 scripts/yunshu_cli.py；路径由 __file__/dirname 常量构造，无外部输入。",
+        evidence="tests/unit/test_dynamic_loads_high_exemption.py",
+    ),
+    AuditedDynamicLoadExemption(
+        file="scripts/yunshu_acp.py", qualname="_load_cli",
+        pattern="module_from_spec", max_matches=1,
+        reason="同上：接收上一行 spec 对象，无独立路径实参。",
+        evidence="tests/unit/test_dynamic_loads_high_exemption.py",
+    ),
 )
 
 

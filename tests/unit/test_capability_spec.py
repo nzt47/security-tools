@@ -197,7 +197,8 @@ class TestLocationCoverage:
         # 【2026-12-23】161 → 163：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】163 → 167：team_task_create/list/get/update
         # 【2026-12-23 B2/B3】schedule_* 4 工具 + 2026-12-25 P2 session_send_message
-        assert len(manifest["entries"]) == 172
+        # 【2026-12-28 提示词精简】172 → 174：新增 status-audit / solution-eval 两个按需 Skill
+        assert len(manifest["entries"]) == 174
         for e in manifest["entries"]:
             assert e.get("location") in ("local", "remote"), \
                 f"{e['tool_name']}: location 缺失或非法"
