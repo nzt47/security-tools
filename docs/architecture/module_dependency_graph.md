@@ -143,9 +143,12 @@ flowchart LR
         agent_permission_system["agent.permission_system"]:::crosslayer
         agent_proc_tree["agent.proc_tree"]:::crosslayer
         agent_prometheus_exporter["agent.prometheus_exporter"]:::crosslayer
+        agent_prompt_conflict["agent.prompt_conflict"]
+        agent_prompt_tiers["agent.prompt_tiers"]:::crosslayer
         agent_pty_session["agent.pty_session"]
         agent_rate_limiter["agent.rate_limiter"]:::crosslayer
         agent_response_workflows["agent.response_workflows"]:::crosslayer
+        agent_runtime_capability["agent.runtime_capability"]
         agent_safe_paths["agent.safe_paths"]:::crosslayer
         agent_safety_guard["agent.safety_guard"]
         agent_schedule_rrule["agent.schedule_rrule"]
@@ -218,6 +221,7 @@ flowchart LR
         agent_eval_cases["agent.eval.cases"]
         agent_eval_checkers["agent.eval.checkers"]
         agent_eval_metrics["agent.eval.metrics"]:::crosslayer
+        agent_eval_prompt_ablation["agent.eval.prompt_ablation"]
         agent_eval_runner["agent.eval.runner"]
         agent_eval_solvers["agent.eval.solvers"]
     end
@@ -1252,6 +1256,12 @@ flowchart LR
     agent_eval_metrics -.-> agent_subagent_mechanical
     agent_eval_metrics -.-> agent_descriptors_registry
     agent_eval_metrics -.-> agent_digestion_shadow
+    agent_eval_prompt_ablation -.-> agent_system_prompt_config
+    agent_eval_prompt_ablation -.-> agent_system_prompt_config
+    agent_eval_prompt_ablation -.-> agent_system_prompt_config
+    agent_eval_prompt_ablation -.-> agent_system_prompt_config
+    agent_eval_prompt_ablation -.-> agent_system_prompt_manager
+    agent_eval_prompt_ablation -.-> agent_prompt_tiers
     agent_eval_runner --> agent_eval_anchor
     agent_eval_runner --> agent_eval_cases
     agent_eval_runner --> agent_eval_checkers
@@ -2088,12 +2098,14 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_state_manager
     agent_orchestrator_orchestrator -.-> agent_workflow_learning_models
     agent_orchestrator_orchestrator -.-> agent_state_manager
+    agent_orchestrator_orchestrator -.-> agent_prompt_tiers
     agent_orchestrator_orchestrator -.-> agent_collab_context_block
     agent_orchestrator_orchestrator -.-> agent_guardrails_injection_defense
     agent_orchestrator_orchestrator -.-> agent_skills_mgmt_experience_index
     agent_orchestrator_orchestrator -.-> agent_memory_topic_policy
     agent_orchestrator_orchestrator -.-> agent_monitoring_prometheus
     agent_orchestrator_orchestrator -.-> agent_context_assembler
+    agent_orchestrator_orchestrator -.-> agent_prompt_tiers
     agent_orchestrator_orchestrator -.-> agent_context_plan_mode
     agent_orchestrator_orchestrator -.-> agent_context_goal
     agent_orchestrator_orchestrator -.-> agent_context_work_mode
@@ -2111,9 +2123,11 @@ flowchart LR
     agent_orchestrator_orchestrator -.-> agent_memory_topic_policy
     agent_orchestrator_orchestrator -.-> agent_monitoring_prometheus
     agent_orchestrator_orchestrator --> agent
+    agent_orchestrator_orchestrator -.-> agent_prompt_tiers
     agent_orchestrator_orchestrator -.-> agent_skills_mgmt_loader
     agent_orchestrator_orchestrator -.-> agent_lines
     agent_orchestrator_orchestrator --> agent
+    agent_orchestrator_orchestrator -.-> agent_prompt_tiers
     agent_orchestrator_orchestrator -.-> agent_capregistry_invoke
     agent_orchestrator_orchestrator -.-> agent_inbound_readonly
     agent_orchestrator_orchestrator -.-> agent_lines
@@ -2236,6 +2250,8 @@ flowchart LR
     agent_process_distill_tools --> agent
     agent_process_distill_tools -.-> agent_async_executor
     agent_prometheus_exporter -.-> agent_monitoring_prometheus
+    agent_prompt_conflict --> agent_system_prompt_config
+    agent_prompt_conflict --> agent_system_prompt_config
     agent_prompt_manager_deployment -.-> agent_logging_utils
     agent_prompt_manager_deployment -.-> agent_utils_singleton_manager
     agent_prompt_manager_deployment --> agent_prompt_manager_version_control
@@ -2248,6 +2264,7 @@ flowchart LR
     agent_prompt_manager_storage -.-> agent_utils_singleton_manager
     agent_prompt_manager_version_control -.-> agent_logging_utils
     agent_prompt_manager_version_control -.-> agent_utils_singleton_manager
+    agent_prompt_tiers --> agent_system_prompt_manager
     agent_pty_session -.-> agent_utils
     agent_pty_session -.-> agent_audit_facade
     agent_pty_session -.-> agent_sandbox
@@ -2353,6 +2370,8 @@ flowchart LR
     agent_retention_scheduler --> agent_retention_archiver
     agent_retention_scheduler --> agent_retention_policy
     agent_retention_scheduler -.-> agent_task_scheduler
+    agent_runtime_capability -.-> agent_subagent
+    agent_runtime_capability -.-> agent_subagent
     agent_safety_guard -.-> agent_utils_singleton_manager
     agent_sandbox --> agent_sandbox_fs_fence
     agent_sandbox --> agent_sandbox_preset
@@ -3631,9 +3650,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 909
-- 模块节点数: 780
-- 依赖边数: 2709
-- 跨层调用数: 1729
+- 扫描文件数: 914
+- 模块节点数: 784
+- 依赖边数: 2724
+- 跨层调用数: 1741
 - 违规调用数: 0
 - 动态 import 数: 1
