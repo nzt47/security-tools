@@ -1,8 +1,8 @@
 ---
 id: status-audit
-name: 现状审计
+name: 现状核查
 description: "Use when the user asks for an evidence-backed status audit of a repository, module, prompt, configuration switch, or system behavior. Collect real files, configs, tests, and runtime readings, then report facts, gaps, risks, and next steps. Not for implementing changes or quick factual lookup."
-description_zh: 现状审计：先读现场证据，输出事实、缺口、风险与建议；只读，不直接改代码。
+description_zh: 现状核查：先读现场证据，输出事实、缺口、风险与建议；只读，不直接修改文件。
 category: custom
 tags:
 - audit
@@ -18,7 +18,7 @@ when_not_to_use: 用户要直接改代码、实施改造或只需一句事实回
 side_effects: 只读审计；默认不写文件、不执行副作用命令；仅在用户明确要求时才生成报告文件。
 ---
 
-# 现状审计
+# 现状核查
 
 ## 何时使用
 

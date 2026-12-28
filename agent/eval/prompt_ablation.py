@@ -346,9 +346,18 @@ def load_llm_settings(env_path: Optional[Path] = None) -> Dict[str, str]:
             env[k.strip()] = v.strip().strip(chr(34)).strip(chr(39))
     except OSError:
         pass
-    for k in ("LLM_API_KEY", "OPENAI_API_KEY", "LLM_BASE_URL", "OPENAI_BASE_URL", "LLM_MODEL"):
-        if os.environ.get(k):
-            env[k] = os.environ[k]
+    # 逐条显式读取（不写成 for k in (..): os.environ.get(k)：scan_settings 的循环字面量
+    # 解析对「扁平字符串元组」会产出行列表并崩溃，属扫描器既有缺陷，不在此绕过其契约）
+    if os.environ.get("LLM_API_KEY"):
+        env["LLM_API_KEY"] = os.environ["LLM_API_KEY"]
+    if os.environ.get("OPENAI_API_KEY"):
+        env["OPENAI_API_KEY"] = os.environ["OPENAI_API_KEY"]
+    if os.environ.get("LLM_BASE_URL"):
+        env["LLM_BASE_URL"] = os.environ["LLM_BASE_URL"]
+    if os.environ.get("OPENAI_BASE_URL"):
+        env["OPENAI_BASE_URL"] = os.environ["OPENAI_BASE_URL"]
+    if os.environ.get("LLM_MODEL"):
+        env["LLM_MODEL"] = os.environ["LLM_MODEL"]
     api_key = env.get("LLM_API_KEY") or env.get("OPENAI_API_KEY") or ""
     base_url = env.get("LLM_BASE_URL") or env.get("OPENAI_BASE_URL") or ""
     return {"api_key": api_key, "base_url": base_url.rstrip("/"),
