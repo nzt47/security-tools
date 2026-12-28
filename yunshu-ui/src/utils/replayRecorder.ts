@@ -25,7 +25,8 @@
 
 import { record } from 'rrweb';
 import { authHeader } from '../lib/apiToken';
-import type { eventWithTime } from 'rrweb/typings/types';
+// rrweb 2.x 通过根入口导出类型（旧 1.x 子路径 rrweb/typings/types 已移除）
+import type { eventWithTime } from 'rrweb';
 
 import {
   REPLAY_UPLOAD,
