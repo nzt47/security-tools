@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -67,9 +68,24 @@ def extract_trigger(body: str) -> str:
     return text[:300]
 
 
-def collect_metadata(skills_dir: Path = SKILLS_DIR) -> Dict[str, Any]:
+def _tracked_skill_ids(root: Path) -> set:
+    """git 跟踪的 skill.md 所属目录名集合（干净口径）。"""
+    try:
+        out = subprocess.check_output(
+            ["git", "ls-files", "data/skills_repo/*/skill.md", "data/skills_repo/*/SKILL.md"],
+            cwd=str(root), text=True, encoding="utf-8",
+        )
+        return {Path(line.strip()).parent.name for line in out.splitlines() if line.strip()}
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def collect_metadata(skills_dir: Path = SKILLS_DIR, tracked_only: bool = False) -> Dict[str, Any]:
     from agent.skills_mgmt.file_store import SkillFileStore
     index = SkillFileStore(repo_path=str(skills_dir)).load_metadata_index(refresh=True) or {}
+    if tracked_only:
+        tracked = _tracked_skill_ids(ROOT)
+        index = {k: v for k, v in index.items() if k in tracked}
     rows: List[Dict[str, Any]] = []
     for sid in sorted(index):
         meta = index.get(sid) or {}
@@ -149,10 +165,12 @@ def main(argv=None) -> int:
     parser.add_argument("--markdown-out", default="")
     parser.add_argument("--json-out", default="")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--tracked-only", action="store_true",
+                        help="只统计 git 跟踪的 skill.md（干净口径，避免本机运行时技能）")
     parser.add_argument("--require-complete", default="",
                         help="逗号分隔的 skill id：必须声明 when_not_to_use 与 side_effects")
     args = parser.parse_args(argv)
-    report = collect_metadata()
+    report = collect_metadata(tracked_only=args.tracked_only)
     if args.json_out:
         p = Path(args.json_out)
         p.parent.mkdir(parents=True, exist_ok=True)

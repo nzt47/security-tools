@@ -14,6 +14,8 @@ author: unknown
 source: external_agent
 content_type: markdown
 description_zh: 用于按不易、变易、简易三义评估编程方案：识别不可变约束与安全边界，评估适配性及过度/不足设计风险，生成推荐模式与增量步骤；在代码变更、架构设计或重构决策时触发。
+when_not_to_use: 与「易经三义编程技能工具集」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 san_yi_skills.py - 易经三义编程技能工具集

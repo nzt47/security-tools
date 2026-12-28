@@ -18,6 +18,8 @@ status: approved
 enabled: true
 description_zh: 适用于同时处理两个或更多独立任务的场景，这些任务无需共享状态，也没有先后顺序的依赖。由 1 份素材蒸馏生成
 version: 0.1.0
+when_not_to_use: 与「dispatching-parallel-agents」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # dispatching-parallel-agents

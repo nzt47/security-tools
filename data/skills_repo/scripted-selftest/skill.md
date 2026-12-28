@@ -14,6 +14,8 @@ default_params:
   greeting: hello
   count: 3
 description_zh: 三层架构示例技能，演示 skill.md 元数据 + scripts/main.py 执行脚本 + default_params 参数注入的完整契约，作为新增带脚本技能的参考模板
+when_not_to_use: 与「带脚本技能示例」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 可能运行本地脚本并读写文件；执行前确认路径、权限与影响范围。
 ---
 
 # 带脚本技能示例

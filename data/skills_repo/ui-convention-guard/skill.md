@@ -15,6 +15,8 @@ author: yunshu
 source: local
 content_type: markdown
 description_zh: 用于在修改云枢前端（yunshu-ui）前自检 UI 封装规范：原生按钮/输入/下拉、任意值字号、Button 满宽对齐、标题字号 token、标题是否在 Tab 上面。把违规变成 file:line 与修复建议，并按"先根因后表象"的顺序修，禁止用 --deselect 或改基线绕过。
+when_not_to_use: 与「UI 规范守卫」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # UI 规范守卫（ui-convention-guard）

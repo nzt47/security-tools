@@ -20,6 +20,8 @@ enabled: true
 description_zh: 当代码实现完毕、所有测试都通过，且你需要决定如何集成这些工作时，就可以使用它。它会为你提供合并（merge）、提交拉取请求（PR）或清理代码等结构化的选项，帮你顺利完成开发收尾。由
   1 份素材蒸馏生成
 version: 0.1.0
+when_not_to_use: 与「finishing-a-development-branch」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # finishing-a-development-branch

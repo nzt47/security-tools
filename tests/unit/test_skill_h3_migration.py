@@ -92,7 +92,13 @@ SHAPE_KEYS = {
 #: 【2026-10-31 元数据补齐】把 `version` 纳入形状基线：它是 schema 的 RECOMMENDED_KEYS，
 #: 且**本轮补齐后 44 份文件轨全部都有**（此前 40/44）。这不是放宽断言 —— 仍然是
 #: 「键集合与既有语料一致」，只是语料本身现在统一带 version（本轮给这 5 条补上了主轨同值）。
-SHAPE_KEYS_WITH_ZH = SHAPE_KEYS | {"description_zh", "version"}
+#: 【2026-12-28 路由元数据补齐】`when_not_to_use` / `side_effects` 纳入形状基线：
+#: prompt 精简/脚本化后全仓 52 份跟踪 skill.md 都由确定性回填补齐这两个键
+#: （`agent/skills_mgmt/routing_metadata.py`）。与 2026-10-31 纳入 version 同理：
+#: 不是放宽断言，而是语料本身统一带上了新的建议键；缺任一键仍会红。
+SHAPE_KEYS_WITH_ZH = SHAPE_KEYS | {
+    "description_zh", "version", "when_not_to_use", "side_effects",
+}
 
 
 # ────────────────────────────────────────────────────────────

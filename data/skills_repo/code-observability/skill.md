@@ -17,6 +17,8 @@ status: published
 enabled: true
 description_zh: 生成功能模块代码或后端 API 时使用。遵循"存在即可见"原则，强制输出结构化日志、显性错误边界、埋点预留与健康检查接口，且不引入昂贵的第三方付费依赖。
 version: 0.1.0
+when_not_to_use: 与「code-observability」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # 可观测性强制约束

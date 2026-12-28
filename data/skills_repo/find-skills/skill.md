@@ -15,6 +15,8 @@ content_type: markdown
 enabled: true
 description_zh: 帮助用户在询问诸如“如何做X”、“查找X的技能”、“有没有能做X的技能”或者表达扩展功能兴趣时发现并安装代理技能。当用户寻找可能作为可安装技能存在的功能时，应使用此技能。
 status: approved
+when_not_to_use: 与「find-skills」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # Find Skills

@@ -14,6 +14,8 @@ author: unknown
 source: external_agent
 content_type: markdown
 description_zh: 用于整理并利用用户隐式反馈，优化智能体的偏好学习与适应能力。当需要从对话中的忽略、打断、语气变化和重述等信号推断用户偏好，避免过度矫正，并建立概率化用户模型时触发。
+when_not_to_use: 与「智能体学习与适应」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # Agent Learning & Adaptation

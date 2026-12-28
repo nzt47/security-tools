@@ -19,6 +19,8 @@ enabled: true
 description_zh: AI代理的自主实验循环。当用户希望运行系统性实验时使用，例如优化超参数、搜索更好的配置、进行消融研究，或任何需要代理反复尝试更改、测量结果并根据指标保留或丢弃的任
   务。当出现“运行实验”、“优化”、“自研”、“消融”、“超参数搜索”、“寻找最佳配置”等短语时触发。
 status: approved
+when_not_to_use: 与「autoresearch」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # Autoresearch: Autonomous Experiment Protocol for AI Agents

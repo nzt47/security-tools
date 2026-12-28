@@ -16,6 +16,8 @@ description_zh: GitHub CLI (gh) 仓库、问题、拉取请求、Actions、项�
   操作的完整参考手册。
 status: draft
 enabled: true
+when_not_to_use: 与「gh-cli」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 只读参考资料，不写入也不执行操作。
 ---
 
 # GitHub CLI (gh)

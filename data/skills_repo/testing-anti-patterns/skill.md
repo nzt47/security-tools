@@ -20,6 +20,8 @@ enabled: true
 description_zh: 在以下情况请查阅这份参考指南：编写或修改测试、添加 Mock（测试替身），或者忍不住想往生产代码里加‘仅供测试使用’的方法时。由 1
   份素材蒸馏生成
 version: 0.1.0
+when_not_to_use: 与「testing-anti-patterns」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # Testing Anti-Patterns

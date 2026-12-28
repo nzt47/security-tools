@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-28T18:28:10+08:00",
-  "root": "C:\\Users\\Administrator\\agent\\data\\_wt_meta\\data\\skills_repo",
+  "generated_at": "2026-12-28T18:46:31+08:00",
+  "root": "C:\\Users\\Administrator\\agent\\data\\skills_repo",
   "total": 52,
   "enabled": 49,
-  "with_when_not_to_use": 2,
-  "with_side_effects": 2,
+  "with_when_not_to_use": 52,
+  "with_side_effects": 52,
   "with_trigger": 51,
   "skills": [
     {
@@ -15,12 +15,12 @@
       "description_tokens": 63,
       "description_chars": 52,
       "trigger": "智能体学习与适应：从隐式信号（用户忽略的部分、追问、纠正）里读偏好并据此调整行为，而不是只照显式指令改；Implicit signals matter more than explicit ones.**；Rich preference data comes from:；What gets ignored** — Send detailed breakdown, user responds to one part；What gets cut off** — \"Yeah but what about X\" = missed the point；Energy shifts** — Short re",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「智能体学习与适应」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "agent",
@@ -30,12 +30,12 @@
       "description_tokens": 20,
       "description_chars": 119,
       "trigger": "Use when defining WHO an agent is — personality, voice, boundaries, adaptation style. Not for technical setup (see `setup`) or building agent systems (see `agents`).",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「智能体身份塑造」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "api-docs-generator",
@@ -45,12 +45,12 @@
       "description_tokens": 50,
       "description_chars": 247,
       "trigger": "Asked to \"document this API\", \"generate API docs\", \"create API documentation\", \"make docs for my endpoints\", or \"document my routes\"",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「api-docs-generator」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "api-multi-search-engine",
@@ -60,12 +60,12 @@
       "description_tokens": 42,
       "description_chars": 204,
       "trigger": "需要在不配置任何 API Key 的前提下，按关键词抓取公开检索结果时使用：跨引擎找同一主题、；站内检索（`site:`）、按文件类型/时间窗过滤、隐私引擎检索、以及 WolframAlpha 的换算与知识查询。；执行方式是把下面的检索 URL 交给抓取工具（正文里的 `web_fetch` 示例）。",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「multi-search-engine」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": false,
       "status": "draft",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "autoresearch",
@@ -75,12 +75,12 @@
       "description_tokens": 87,
       "description_chars": 428,
       "trigger": "The user wants to run systematic experiments — optimizing hyperparameters, searching for better configurations, ablation studies, or any task where an agent should iteratively try changes, measure results, and keep or d…；Triggers on phrases like \"run experiments\", \"optimize\", \"autoresearch\", \"ablati",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「autoresearch」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "boundaries",
@@ -90,12 +90,12 @@
       "description_tokens": 51,
       "description_chars": 47,
       "trigger": "智能体角色边界：把主动性分级（可直接做 / 先问再做 / 不能做）、授权范围与停手条件写清楚",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「智能体角色边界」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "browser-qa-playbook",
@@ -105,12 +105,12 @@
       "description_tokens": 83,
       "description_chars": 85,
       "trigger": "部署或改版后对 `<BASE_URL><ROUTE>` 做冒烟与回归，确认区块、文案、按钮状态。；登录、注册、表单提交、删除确认等流程的端到端验收，含校验报错与成功提示。；缺陷复现留证：整页/元素截图、控制台报错、失败请求清单。；手机/平板/桌面三档视口巡检，以及上线前的 JS 异常与 4xx/5xx 检查。；不覆盖：接口或数据库校验、性能压测、像素级视觉基线 diff、Firefox/Safari 矩阵。；用户提出\"验收/回归/复现这个页面\"\"看看前端有没有报错\"\"截图给我看效果\"\"上线后确认一下\"，或本次改动涉及路由、表单、弹窗、上传、响应式布局，即启用。；前置条件（缺一项先补齐）：；站点",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「浏览器 QA 手册」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "published",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "chart-visualization",
@@ -120,12 +120,12 @@
       "description_tokens": 35,
       "description_chars": 199,
       "trigger": "用户给出一组数据，要求「画个图 / 出个图表 / 可视化一下」；；需要按数据特征挑一种图表类型（时间序列、对比、占比、关系与流向、地图、层级、统计分布、流程）；；手上已有某张图的 `args` 规格，只想重新生成 / 复现这张图。",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「chart-visualization」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "code-observability",
@@ -135,12 +135,12 @@
       "description_tokens": 61,
       "description_chars": 343,
       "trigger": "生成核心业务逻辑模块代码时。；生成后端 API 接口时。；涉及网络请求、数据校验等可能失败分支的代码时。；涉及关键用户交互点（提交、筛选、支付等）的代码时。",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「code-observability」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "published",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "code-refactor",
@@ -150,12 +150,12 @@
       "description_tokens": 45,
       "description_chars": 292,
       "trigger": "\"rename [identifier] to [new_name]\"；\"replace all [pattern] with [replacement]\"；\"refactor to use [new_pattern]\"；\"update all calls to [function/API]\"；\"convert [old_pattern] to [new_pattern]\"",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「code-refactor」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "context_aware",
@@ -165,12 +165,12 @@
       "description_tokens": 57,
       "description_chars": 48,
       "trigger": "用户跨主题切换时（如从\"技术问题\"转到\"生活安排\"），重置检索范围避免无关记忆干扰；长对话中检测到话题漂移（主题词频率下降）时，主动确认是否切换；用户引用上文实体（\"那个 / 之前提到的\"）时，解析指代对象；每轮对话自动运行，无显式触发；当主题词分布与前 N 轮的相似度低于阈值（默认 0.4）时判定为切换；用户使用指代词或省略主语时启用指代解析",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「上下文感知」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "document-skill",
@@ -180,12 +180,12 @@
       "description_tokens": 199,
       "description_chars": 214,
       "trigger": "用户需要解析文档、提取 PPT/PDF 内容、处理 WPS 文档时触发。",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「document-skill」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": false,
       "status": "draft",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "emotion_expression",
@@ -195,12 +195,12 @@
       "description_tokens": 19,
       "description_chars": 17,
       "trigger": "在对话中表达情感色彩，让回应更生动",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「情感表达」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "engineering-test-delivery",
@@ -210,12 +210,12 @@
       "description_tokens": 71,
       "description_chars": 419,
       "trigger": "代码编写完成后的自测与质量验证阶段。；需要生成自动化测试代码的交付场景。；需要输出过程日志与审计报告的工程化交付场景。",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「engineering-test-delivery」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "published",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "find-skills",
@@ -225,12 +225,12 @@
       "description_tokens": 63,
       "description_chars": 303,
       "trigger": "Use this skill when the user:；Asks \"how do I do X\" where X might be a common task with an existing skill；Says \"find a skill for X\" or \"is there a skill for X\"；Asks \"can you do X\" where X is a specialized capability；Expresses interest in extending agent capabilities；Wants to search for tools, templat",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「find-skills」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "frontend-state-sync",
@@ -240,12 +240,12 @@
       "description_tokens": 70,
       "description_chars": 385,
       "trigger": "生成列表加载、搜索联想、多 Tab 切换、表单提交等涉及异步请求的前端代码。；采用乐观更新（Optimistic UI）的交互场景。；输入框触发搜索/过滤的高频交互场景。；生成 WebSocket 实时通信相关代码。；React/Vue 框架下的状态管理与副作用处理。",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「frontend-state-sync」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "gh-cli",
@@ -255,12 +255,12 @@
       "description_tokens": 40,
       "description_chars": 204,
       "trigger": "",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「gh-cli」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "只读参考资料，不写入也不执行操作。",
       "enabled": true,
       "status": "draft",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "gstack",
@@ -270,12 +270,12 @@
       "description_tokens": 81,
       "description_chars": 356,
       "trigger": "Asked to open or test a site, verify a deployment, dogfood a user flow, or file a bug with screenshots",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「gstack」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": false,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "handoff",
@@ -285,12 +285,12 @@
       "description_tokens": 16,
       "description_chars": 86,
       "trigger": "Compact the current conversation into a handoff document for another agent to pick up；Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save to the temporary directory of the user's OS - not the current workspace.；Include a \"suggested skills\" secti",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「会话交接文档生成器」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "humanizer-zh",
@@ -300,12 +300,12 @@
       "description_tokens": 158,
       "description_chars": 146,
       "trigger": "编辑或审阅文本，使其听起来更自然、更像人类书写；基于维基百科的\"AI 写作特征\"综合指南；检测并修复以下模式：夸大的象征意义、 宣传性语言、以 -ing 结尾的肤浅分析、模糊的归因、破折号过度使用、三段式法则、 AI 词汇、否定式排比、过多的连接性短语",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「humanizer-zh」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "memory_summary",
@@ -315,12 +315,12 @@
       "description_tokens": 82,
       "description_chars": 65,
       "trigger": "单轮对话超过上下文窗口阈值时，触发前文压缩；跨会话恢复时，加载历史摘要替代全量历史；长期记忆检索前，按主题归并相似条目；上下文 token 用量超过阈值（默认 80%）；用户主动请求\"总结之前的内容 / 梳理历史\"；跨会话恢复且历史超过 N 轮（默认 20）",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「memory_summary」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-brainstorming-697b717a-skill",
@@ -330,12 +330,12 @@
       "description_tokens": 49,
       "description_chars": 210,
       "trigger": "该用**（满足任一条就该走本流程）：；要**新建**功能 / 组件 / 模块，或**改变已有行为**（含\"小改动\"——本流程对简单项目同样适用，只是设计可以只有几句话）；；需求只有一句话、验收标准不清，需要**一次一个问题**把意图问出来；；存在**多种合理方案**（自研 / 复用现成能力 / 换形态），需要摆出 2-3 个取舍再定；；涉及**多个相互独立的子系统**（如\"做个带聊天、文件、计费、报表的平台\"）—— 先拆子项目，再对**第一个**子项目走完整设计流；；在**既有代码库**里改动，且改动会碰到边界不清 / 文件过大的地方（设计里要带上针对性的小改进）。；不必单独走**（但仍受下面",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「brainstorming」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-dispatching-parallel-agents-b8065ccd-skill",
@@ -345,12 +345,12 @@
       "description_tokens": 34,
       "description_chars": 118,
       "trigger": "`dispatching`；`parallel`；`agents`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「dispatching-parallel-agents」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-executing-plans-95cbf64a-skill",
@@ -360,12 +360,12 @@
       "description_tokens": 32,
       "description_chars": 116,
       "trigger": "`executing`；`plans`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「executing-plans」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-finishing-a-development-branch-e085de5a-skill",
@@ -375,12 +375,12 @@
       "description_tokens": 52,
       "description_chars": 212,
       "trigger": "`finishing`；`development`；`branch`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「finishing-a-development-branch」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-frontend-design-77ea5c4e-skill",
@@ -390,12 +390,12 @@
       "description_tokens": 55,
       "description_chars": 246,
       "trigger": "`frontend`；`design`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「frontend-design」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-receiving-code-review-8934157e-skill",
@@ -405,12 +405,12 @@
       "description_tokens": 48,
       "description_chars": 246,
       "trigger": "`receiving`；`code`；`review`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「receiving-code-review」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-requesting-code-review-ca5ae995-skill",
@@ -420,12 +420,12 @@
       "description_tokens": 32,
       "description_chars": 119,
       "trigger": "`requesting`；`code`；`review`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「requesting-code-review」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-subagent-driven-development-8c375695-skill",
@@ -435,12 +435,12 @@
       "description_tokens": 27,
       "description_chars": 97,
       "trigger": "`subagent`；`driven`；`development`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「subagent-driven-development」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-systematic-debugging-556faa20-skill",
@@ -450,12 +450,12 @@
       "description_tokens": 31,
       "description_chars": 103,
       "trigger": "`systematic`；`debugging`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「systematic-debugging」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-test-driven-development-8562c8ad-skill",
@@ -465,12 +465,12 @@
       "description_tokens": 28,
       "description_chars": 91,
       "trigger": "`test`；`driven`；`development`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「test-driven-development」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-using-git-worktrees-d516703a-skill",
@@ -480,12 +480,12 @@
       "description_tokens": 45,
       "description_chars": 208,
       "trigger": "`using`；`git`；`worktrees`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「using-git-worktrees」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-using-superpowers-3aea3fc9-skill",
@@ -495,12 +495,12 @@
       "description_tokens": 40,
       "description_chars": 171,
       "trigger": "`using`；`superpowers`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「using-superpowers」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-verification-before-completion-af010352-skill",
@@ -510,12 +510,12 @@
       "description_tokens": 53,
       "description_chars": 237,
       "trigger": "`verification`；`before`；`completion`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「verification-before-completion」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-writing-plans-f846e3a2-skill",
@@ -525,12 +525,12 @@
       "description_tokens": 32,
       "description_chars": 96,
       "trigger": "`writing`；`plans`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「writing-plans」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pd-writing-skills-5da20e67-skill",
@@ -540,12 +540,12 @@
       "description_tokens": 108,
       "description_chars": 139,
       "trigger": "`创建技能`；`编辑技能`；`验证技能`；`SKILL.md`",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「writing-skills」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "pdf",
@@ -555,12 +555,12 @@
       "description_tokens": 49,
       "description_chars": 252,
       "trigger": "Comprehensive PDF manipulation toolkit for extracting text and tables, creating new PDFs, merging/splitting documents, and handling forms；When Claude needs to fill in a PDF form or programmatically process, generate, or analyze PDF documents at scale；This guide covers essential PDF processing operat",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「pdf」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "planning-with-files",
@@ -570,12 +570,12 @@
       "description_tokens": 66,
       "description_chars": 319,
       "trigger": "Use for:**；Multi-step tasks (3+ steps)；Research tasks；Building/creating projects；Tasks spanning many tool calls；Anything requiring organization；Skip for:**；Simple questions；Single-file edits；Quick lookups",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「planning-with-files」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "proactive_suggestion",
@@ -585,12 +585,12 @@
       "description_tokens": 44,
       "description_chars": 39,
       "trigger": "用户描述任务但未询问实现方式时，提示可选路径；多轮对话中识别到潜在风险或优化点时主动提示；任务完成后，建议下一步相关操作（如测试、归档、复盘）；当前轮次未包含显式问句（如 \"怎么办 / 如何 / 为什么\"）；上下文中存在可识别的隐含需求信号（关键词、未解决问题、低置信度判断）；建议项有明确依据，不得凭空推断",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「主动建议」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "prompt-optimizer",
@@ -600,12 +600,12 @@
       "description_tokens": 69,
       "description_chars": 332,
       "trigger": "Asked to improve a prompt, optimize a system prompt, rewrite an agent prompt, tune prompt wording, make a prompt more reliable, port prompts between OpenAI, Claude, or Gemini, or build prompt evals",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「prompt-optimizer」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "safety_guard",
@@ -615,12 +615,12 @@
       "description_tokens": 54,
       "description_chars": 51,
       "trigger": "工具调用前校验参数路径（防目录穿越、防系统文件写入）；回应中检测隐私信息泄露（手机号、身份证、密钥、token）；用户请求涉及危险操作（删除、格式化、批量修改）时强制二次确认；每次工具调用前自动运行（前置门控）；回应生成后、输出前自动运行（后置审查）；命中风险关键词或正则模式时触发拦截",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「安全守护」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "san_yi_skills-py",
@@ -630,12 +630,12 @@
       "description_tokens": 53,
       "description_chars": 79,
       "trigger": "易经三义编程工具集：用「不易 / 变易 / 简易」三义做结构化输出（BuYiResult / BianYiResult / JianYiResult）与校验；class BianYiResult(BaseModel)；adaptability_score int = Field(ge=1, le=10)；over_design_risks list[str]；under_design_risks list[str]；recommended_pattern str；incremental_steps list[str]；class JianYiResult(BaseModel)；complexi",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「易经三义编程技能工具集」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "scripted-selftest",
@@ -645,12 +645,12 @@
       "description_tokens": 58,
       "description_chars": 89,
       "trigger": "参考模板**：作为新增带脚本技能的起点，复制本目录后修改；契约验证**：验证 SkillExecutor 的脚本执行路径、参数注入、结果解析；回归测试**：verify_migrated_skills.py 默认模式会执行本技能，确认 L3 有脚本分支工作正常；满足以下任一条件时由 SkillLoader 匹配后交由 SkillExecutor 执行：；用户意图命中 `带脚本技能示例` 或 `scripted-selftest` 名称；显式调用 `SkillManager.execute(\"scripted-selftest\", params=...)`；验证脚本 `verify_migrat",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「带脚本技能示例」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "可能运行本地脚本并读写文件；执行前确认路径、权限与影响范围。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "self-explanatory-ui",
@@ -660,12 +660,12 @@
       "description_tokens": 51,
       "description_chars": 310,
       "trigger": "进行前端 UI 组件或页面设计时。；生成涉及用户交互的界面代码时。；需要为新用户提供直观操作引导时。",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「self-explanatory-ui」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "self_reflection",
@@ -675,12 +675,12 @@
       "description_tokens": 70,
       "description_chars": 61,
       "trigger": "多步推理完成后，回放关键步骤查找逻辑漏洞；长回答输出前，自检事实准确性、逻辑一致性与完整性；用户质疑回答时，复盘上一轮回答定位偏差来源；任务包含\"复查 / 核对 / 自检 / 反思\"等语义；输出超过 3 段或涉及多个事实断言时默认启用",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「self_reflection」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "skill-card",
@@ -690,12 +690,12 @@
       "description_tokens": 20,
       "description_chars": 119,
       "trigger": "Define agent identity, personality, voice, and boundaries to create assistants that feel authentic rather than generic",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「智能体身份与人格设定」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "published",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "solution-eval",
@@ -735,12 +735,12 @@
       "description_tokens": 61,
       "description_chars": 61,
       "trigger": "智能体身份与人格模板库：提供 SOUL.md 式身份底稿（核心身份、性格、语气、角色边界与示例），用来给分身写「它是谁」；```markdown",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「智能体身份模板库」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "published",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "testing-anti-patterns",
@@ -750,12 +750,12 @@
       "description_tokens": 80,
       "description_chars": 375,
       "trigger": "Writing or changing tests, adding mocks (test doubles), or tempted to add test-only methods to production code；Reference guide to the anti-patterns that make tests pass while proving nothing — asserting on mock behavior, test-only production APIs, mocking without understanding dependencies, incomple",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「testing-anti-patterns」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "ui-convention-guard",
@@ -765,12 +765,12 @@
       "description_tokens": 71,
       "description_chars": 89,
       "trigger": "要改 `yunshu-ui/src` 下任何页面/组件（尤其是新增页面、页头、Tab、按钮、标题）；；评审一段 UI diff，想知道它有没有破坏封装规范；；规范守卫报红（基线升高 / 出现 error）时，按它给的 file:line 修；；想在对话里回答\"现在前端规范有几条红\"。",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「UI 规范守卫」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     },
     {
       "id": "voice_interaction",
@@ -780,12 +780,12 @@
       "description_tokens": 54,
       "description_chars": 55,
       "trigger": "用户不便打字时，通过语音输入指令与对话内容；视觉障碍用户通过语音播报获取回应；长文本回应场景下，自动转语音播放减轻阅读负担；用户显式启用语音模式（\"开启语音 / 切换语音输入\"）；检测到音频输入设备连接且用户开始说话；回应超过一定长度（默认 200 字）且启用自动播报时",
-      "when_not_to_use": "",
-      "side_effects": "",
+      "when_not_to_use": "与「语音交互」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。",
+      "side_effects": "仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。",
       "enabled": true,
       "status": "approved",
-      "has_when_not_to_use": false,
-      "has_side_effects": false
+      "has_when_not_to_use": true,
+      "has_side_effects": true
     }
   ]
 }

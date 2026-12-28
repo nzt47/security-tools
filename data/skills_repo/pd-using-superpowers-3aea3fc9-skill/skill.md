@@ -19,6 +19,8 @@ enabled: true
 description_zh: 在每次开启对话时使用——用于确立查找和使用技能的方式，要求在做出任何回应（包括澄清性问题）之前，都必须先调用技能工具（Skill tool）。由
   1 份素材蒸馏生成
 version: 0.1.0
+when_not_to_use: 与「using-superpowers」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # using-superpowers

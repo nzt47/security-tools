@@ -15,6 +15,8 @@ content_type: markdown
 enabled: true
 description_zh: 执行批量代码重构操作，例如跨文件重命名变量/函数、替换代码模式以及更新API调用。当用户请求重命名标识符、替换过时的代码模式、更新方法调用或在多个位置进行一致更改时使用。
 status: approved
+when_not_to_use: 与「code-refactor」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # Code Refactor

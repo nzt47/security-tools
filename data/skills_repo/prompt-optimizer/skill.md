@@ -16,6 +16,8 @@ enabled: true
 description_zh: 创建、优化并迭代完善代理提示、系统提示、开发者提示以及可重用的提示模板。在被要求改进提示、优化系统提示、重写代理提示、调整提示措辞、提高提示的可靠性或在
   OpenAI、Claude 或 Gemini 之间移植提示时使用。
 status: approved
+when_not_to_use: 与「prompt-optimizer」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # Prompt Optimizer

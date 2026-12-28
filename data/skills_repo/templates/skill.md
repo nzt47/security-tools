@@ -14,6 +14,8 @@ author: unknown
 source: external_agent
 content_type: markdown
 description_zh: 用于生成和整理智能体身份模板，涵盖核心身份、职责范围、边界、语气风格及特定情境处理方式，帮助快速建立清晰的SOUL.md角色设定。当需要创建、优化或统一智能体身份与角色说明时触发。
+when_not_to_use: 与「智能体身份模板库」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # Agent Identity Templates

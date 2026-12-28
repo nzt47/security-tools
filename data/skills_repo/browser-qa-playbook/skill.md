@@ -11,6 +11,8 @@ content_type: markdown
 status: published
 enabled: true
 description_zh: 用 Selenium 4 在真实浏览器里做前端页面 QA 与回归：按元素清单定位、显式等待、断言、整页截图、采集控制台报错与失败请求，覆盖上线冒烟、改版验证与多视口布局。
+when_not_to_use: 与「浏览器 QA 手册」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # 浏览器 QA 手册

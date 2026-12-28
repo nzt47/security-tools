@@ -15,6 +15,8 @@ author: unknown
 source: external_agent
 content_type: markdown
 description_zh: 用于定义智能体的身份、人格、语气、角色边界、适应行为及可复用身份模板，让助手更具真实感而非泛化；当需要创建、配置或优化助手人格与身份设定时使用。
+when_not_to_use: 与「智能体身份与人格设定」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 ## When to Use

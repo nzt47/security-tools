@@ -16,6 +16,8 @@ enabled: true
 description_zh: 扫描代码端点并生成 OpenAPI、Markdown 或自定义格式的全面 API 文档。当被要求“文档化这个 API”、“生成 API
   文档”、“创建 API 文档”、“为我的端点制作文档”或“为我的路由制作文档”时使用。
 status: approved
+when_not_to_use: 与「api-docs-generator」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # API Docs Generator

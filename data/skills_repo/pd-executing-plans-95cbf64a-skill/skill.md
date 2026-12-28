@@ -17,6 +17,8 @@ status: approved
 enabled: true
 description_zh: 当你有一份书面实施计划，准备在单独的会话中执行，并且需要设置审查节点时，就可以使用它。由 1 份素材蒸馏生成
 version: 0.1.0
+when_not_to_use: 与「executing-plans」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # executing-plans

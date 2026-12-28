@@ -19,6 +19,8 @@ enabled: true
 description_zh: '适用于创建、编辑或验证 agent 技能（SKILL.md）之前或过程中，核心是将 TDD 应用于流程文档编写。预期产出: 一份经
   RED-GREEN-REFACTOR 验证、无已知漏洞且可被其他 agent 正确触发和使用的 SKILL.md 文档。由 1 份素材蒸馏生成'
 version: 0.1.0
+when_not_to_use: 与「writing-skills」的适用场景不匹配、缺少必要输入/权限，或用户要求直接执行高风险操作时不要用本技能。
+side_effects: 仅提供提示词指引，不直接写入或调用外部服务；实际工具调用仍受审批与权限闸门约束。
 ---
 
 # writing-skills
