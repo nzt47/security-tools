@@ -31,8 +31,11 @@ REQUIRED_KEYS = (
     "source", "tags", "content_type", "enabled",
 )
 
-#: 建议键：缺了不影响索引，但会影响列表展示/版本核对。
-RECOMMENDED_KEYS = ("status", "description_zh", "version")
+#: 建议键：缺了不影响索引，但会影响列表展示/版本核对/路由元数据。
+#: 2026-12-28 起加入 when_not_to_use / side_effects（提示词精简：技能名片
+#: 要告诉模型「何时不该用」与「有没有副作用」，否则路由会误触发）。
+RECOMMENDED_KEYS = ("status", "description_zh", "version",
+                    "when_not_to_use", "side_effects")
 
 #: 结构小节同义词（只匹配标题行；大小写不敏感）。
 #: 「适用场景 / 适用条件 / 触发条件」也算 —— pd-* 技能用这几个标题写触发面，

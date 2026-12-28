@@ -54,7 +54,7 @@ class TestEmitOrder:
         info = spc.compute_emit_info(sections, template)
         expected = ("identity", "principles", "communication", "execution",
                     "tool_policy", "safety", "memory_usage", "skill_instructions",
-                    "current_status", "memory_context")
+                    "output_contract", "current_status", "memory_context")
         emitted = {k: v for k, v in info.items()
                    if v["emitted"] and v["emit_stage"] == "system_prompt"}
         assert set(emitted) == set(expected)
@@ -162,7 +162,7 @@ class TestConfigWithStats:
         emitted = [k for k, v in rows if v["emitted"] and v["emit_stage"] == "system_prompt"]
         assert emitted == ["identity", "principles", "communication", "execution",
                            "tool_policy", "safety", "memory_usage", "skill_instructions",
-                           "current_status", "memory_context"]
+                           "output_contract", "current_status", "memory_context"]
 
 
 class TestRefactorDefaults:

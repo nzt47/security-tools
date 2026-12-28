@@ -533,7 +533,7 @@ class TestSystemPromptTemplateStableOrder:
         stable = [
             "你是「云枢」", "## 核心原则", "## 沟通风格", "## 执行与验收",
             "## 工具使用", "## 安全与边界", "## 记忆与上下文",
-            "{skill_instructions}", "## 当前工具与技能状态",
+            "{skill_instructions}", "## 当前工具与技能状态", "## 输出契约",
         ]
         positions = [idx(marker) for marker in stable]
         assert positions == sorted(positions), f"{label}: 稳定节顺序应为 {' < '.join(stable)}"

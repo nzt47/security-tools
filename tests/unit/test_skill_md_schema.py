@@ -21,6 +21,8 @@ id: demo-skill
 name: demo-skill
 description: demo
 description_zh: 演示
+when_not_to_use: 不需要演示时
+side_effects: 无
 author: someone
 category: custom
 source: test

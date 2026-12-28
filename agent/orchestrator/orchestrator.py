@@ -3615,6 +3615,14 @@ class Orchestrator:
                 expose_tools=allow_tools, tool_defs=_tool_defs)
         skill_instructions = self._build_skill_instructions()
 
+        # 分档提示词（2026-12-28；默认关闭，CP_PROMPT_TIER_ROUTING=on 才启用）
+        _tier_selection = None
+        try:
+            from agent.prompt_tiers import routing_enabled as _tier_routing_enabled
+            if _tier_routing_enabled():
+                _tier_selection = self._select_model_for_request(user_input)
+        except Exception:  # noqa: BLE001
+            _tier_selection = None
         _sp_template = _get_template()
         system_prompt = _sp_template.format(
             current_date=f"{datetime.now().year}年{datetime.now().month}月{datetime.now().day}日",
@@ -3698,6 +3706,14 @@ class Orchestrator:
         except Exception:
             pass
 
+        # ── 分档提示词脚手架（2026-12-28；开关关闭时 _tier_selection=None 零改动）──
+        if _tier_selection is not None:
+            try:
+                from agent.prompt_tiers import apply_tier_for_model as _apply_tier
+                system_prompt = _apply_tier(system_prompt, _tier_selection[1])
+            except Exception as _tier_exc:  # noqa: BLE001
+                logger.debug("[orchestrator] 分档脚手架应用失败（跳过）: %s", _tier_exc)
+
         # ── 2. 组装上下文消息 ──
         messages = []
         # 固定 system 消息前置（提升 LLM 前缀缓存命中率）
@@ -3763,7 +3779,7 @@ class Orchestrator:
                 _client = self._llm._get_client()
 
                 # 智能调度：选择最合适的模型
-                _selected_llm, _selected_model = self._select_model_for_request(user_input)
+                _selected_llm, _selected_model = _tier_selection or self._select_model_for_request(user_input)
                 _use_pro = _selected_model != self._llm.model
                 if _use_pro and self._llm_pro:
                     logger.info(log_dict({'module_name': 'orchestrator', 'action': 'orchestrator._call_llm._call_llm', 'message': '[_call_llm] 调度到深度模型: %s (主模型: %s)' % (_selected_model, self._llm.model)}))
@@ -4522,6 +4538,15 @@ class Orchestrator:
                 _v2_dispatch_defs = None
                 logger.warning(log_dict({'module_name': 'orchestrator', 'action': 'orchestrator._call_llm_v2.dispatch_defs_failed', 'message': '[工具下发集V2] 定稿失败，提示词回退默认解析口径: %s' % (_defs_e,)}))
 
+        # 分档提示词（2026-12-28；默认关闭，CP_PROMPT_TIER_ROUTING=on 才启用）
+        _tier_selection_v2 = None
+        try:
+            from agent.prompt_tiers import routing_enabled as _tier_routing_enabled_v2
+            if _tier_routing_enabled_v2():
+                _tier_selection_v2 = self._select_model_for_request(user_input)
+        except Exception:  # noqa: BLE001
+            _tier_selection_v2 = None
+
         if self._v2_persona and self._persona_injector:
             memory_context = self._get_lifetrace_context(user_input)
             # 【B1-T2】`tool_defs=` ⇒ 渲染的就是上面定稿的当轮下发集（同源）
@@ -4620,6 +4645,14 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 协作块失败不影响编排主链路
             pass
 
+        # ── 分档提示词脚手架（2026-12-28；开关关闭时 _tier_selection_v2=None 零改动）──
+        if _tier_selection_v2 is not None:
+            try:
+                from agent.prompt_tiers import apply_tier_for_model as _apply_tier_v2
+                system_prompt = _apply_tier_v2(system_prompt, _tier_selection_v2[1])
+            except Exception as _tier_exc2:  # noqa: BLE001
+                logger.debug("[orchestrator] 分档脚手架应用失败（跳过）: %s", _tier_exc2)
+
         messages = []
         try:
             context = self._memory.get_context(token_limit=self._memory_token_limit)
@@ -4670,7 +4703,7 @@ class Orchestrator:
                     # 「提示词宣告数 == 出网 tools 数」由那一份保证（B1-T2）；
                     # 此处不再重算，否则又会把口径覆盖回**收窄前**的白名单。
 
-                    _selected_llm, _selected_model = self._select_model_for_request(user_input)
+                    _selected_llm, _selected_model = _tier_selection_v2 or self._select_model_for_request(user_input)
                     _use_pro = _selected_model != self._llm.model
 
                     if _use_pro and self._llm_pro:

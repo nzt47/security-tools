@@ -245,6 +245,9 @@ class Skill(BaseModel):
                     description="技能唯一ID (kebab-case)")
     name: str = Field(..., min_length=1, max_length=200)
     description: str = Field("", max_length=2000)
+    # 路由元数据（2026-12-28）：何时不该用 + 副作用说明；缺省空串兼容存量。
+    when_not_to_use: str = Field("", description="何时不该使用本技能（路由负向元数据）")
+    side_effects: str = Field("", description="本技能的副作用说明（只读/写文件/外部调用等）")
 
     # 分类
     category: SkillCategory = SkillCategory.CUSTOM
