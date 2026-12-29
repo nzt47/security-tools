@@ -699,7 +699,7 @@ _REGISTRY_ROWS: List[SettingSpec] = [
     #   CP_SESSION_IMPORT_WRITE_ENABLED。回滚 = 关开关（已导入的会话可单独删除）。
     _mk("CP_SESSION_IMPORT_ENABLED", CAT_ORCHESTRATION, False,
         "会话导入（POST /api/sessions/import）：解析外部导出（白名单格式 "
-        "yunshu.session.v1 / deepseek.export.v1）并只读预览；默认关",
+        "yunshu.session.v1 / deepseek.export.v1 / dsh.session.v1 / claude.session.v1）并只读预览；默认关",
         owner="agent/server_routes/routes_session_import.py"),
     _mk("CP_SESSION_IMPORT_WRITE_ENABLED", CAT_ORCHESTRATION, False,
         "会话导入的写路径：仅当此开关打开且请求带 confirm=1 时才建会话 + 写消息；默认关",

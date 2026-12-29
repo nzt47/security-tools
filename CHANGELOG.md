@@ -4,6 +4,13 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-12-29: 会话导入支持 DSH / Claude Code 日志（`dsh.session.v1` / `claude.session.v1`）✅
+
+**影响模块**: `agent/session_import.py`、`tests/unit/test_session_import.py`、`yunshu-ui/src/components/workbench/sessions/SessionImportDialog.tsx`、`agent/settings/registry.py`
+
+- **需求**：把 DSH（`session.v4.jsonl.zstd`）与 Claude Code（`~/.claude/projects/**.jsonl`）的历史会话导入云枢。
+- **修法**：白名单从两种扩到四种；`.jsonl` / `.jsonl.zstd` 直传，ZIP 内也支持 `.jsonl`；DSH 按 v4 事件取 `source.kind=user` 的 user/message 与 assistant/message 的 text 块，标题取最新 `session/title`、时间取事件 time；Claude 取 user/assistant 的 text 块，跳过 tool_result/thinking/tool_use/sidechain 并剥离 `<ide_opened_file>` / `<system-reminder>`，标题优先 custom-title → ai-title → summary。丢弃 system/developer/tool 与注入上下文（与 DSH 自带 Markdown 导出口径一致）。
+- **验证**：`tests/unit/test_session_import.py` 42 passed（新增 DSH/Claude/zstd/ZIP 用例）；真实 DSH、Claude 文件解析通过。
 ## [CHG] - 2026-12-01: 「向量记忆」合并成一个视图（手动录入 + 自动沉淀）✅
 
 **影响模块**: `yunshu-ui/src/pages/hub/memory/{hub,index,structure}.tsx`

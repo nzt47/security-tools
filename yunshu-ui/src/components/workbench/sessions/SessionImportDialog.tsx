@@ -167,15 +167,15 @@ export function SessionImportDialog({
     >
       <div className="flex flex-col gap-3">
         <p className="text-caption text-muted-foreground">
-          支持云枢会话导出（yunshu.session.v1）与 DeepSeek 会话导出（deepseek.export.v1），
-          文件为 .json 或 .zip。默认只预览，不会写任何会话。
+          支持云枢会话导出（yunshu.session.v1）、DeepSeek 会话导出（deepseek.export.v1）、DSH 会话日志（dsh.session.v1）与 Claude Code 会话日志（claude.session.v1），
+          文件为 .json / .zip / .jsonl / .jsonl.zstd。默认只预览，不会写任何会话。
         </p>
         <div className="flex items-center gap-2">
           <Input
             ref={inputRef}
             variant="bare"
             type="file"
-            accept=".json,.zip"
+            accept=".json,.zip,.jsonl,.jsonl.zstd,.jsonl.zst"
             aria-label="选择会话导出文件"
             data-testid="session-import-file"
             inputClassName="text-caption"

@@ -16,12 +16,14 @@
 |---|---|---|
 | `yunshu.session.v1` | `{format, session:{title,created_at}, messages:[{role,content,timestamp}]}` | 云枢自己的会话导出形状，用于往返 |
 | `deepseek.export.v1` | `[{id,title,messages:[...]}]`，也接受 `{conversations\|chats\|data\|items:[...]}`，或"单会话"（顶层带 `messages`） | DeepSeek 会话导出 |
+| `dsh.session.v1` | `session.v4.jsonl(.zstd)`（首行 `{"type":"session",...}`） | DeepSeek Harness 会话日志；只取 `source.kind=user` 的 user/message 与 assistant/message 的 text 块 |
+| `claude.session.v1` | `~/.claude/projects/**.jsonl`（Claude Code 会话日志） | 只取 user/assistant 的 text 块；跳过 tool/thinking/sidechain，并剥离 `<ide_opened_file>` / `<system-reminder>` |
 
 - 字段别名：`title\|name\|chat_name`、`role\|message_role`（`ai`→assistant / `human`→user）、
   `content\|text`、`timestamp\|created_at\|inserted_at\|create_time`。
 - 其余形状一律 `unsupported_format`（**不猜、不"尽力解析"**）：静默把别家的字段错读成空会话
   比直接拒收更坏。要加格式 = 同批加解析分支 + 夹具 + 本文表格 + CHANGELOG。
-- 只接受 `.json` / `.zip`（ZIP 里只读 `.json`，最多 20 个）；**上传文件不落盘**，内存解析。
+- 只接受 `.json` / `.zip` / `.jsonl` / `.jsonl.zstd`（ZIP 里只读 `.json` 与 `.jsonl`，最多 20 个）；**上传文件不落盘**，内存解析。
 
 ## 3. 开关与回滚
 

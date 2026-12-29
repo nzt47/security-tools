@@ -4,6 +4,10 @@
   · `yunshu.session.v1` —— 云枢自己的会话导出形状（`{format, session, messages}`），用于往返；
   · `deepseek.export.v1` —— DeepSeek 会话导出（`[{id,title,messages:[{role,content}]}]`，
     也接受 `{conversations|chats|data|items: [...]}` 与"单会话"即顶层带 `messages`）。
+  · `dsh.session.v1` —— DeepSeek Harness 会话日志（`session.v4.jsonl` / `session.v4.jsonl.zstd`，
+    JSONL 首行是 `{"type":"session",...}`）：取 source.kind=user 的 user/message 与 assistant/message 的 text 块。
+  · `claude.session.v1` —— Claude Code 会话日志（`~/.claude/projects/**.jsonl`）：取 user/assistant 的 text 块，
+    跳过 tool_result / thinking / tool_use / sidechain 行，并剥离 IDE 注入的 `<ide_opened_file>` / `<system-reminder>`。
     字段别名：title|name|chat_name、role|message_role（ai→assistant / human→user）、
     content|text、timestamp|created_at|inserted_at|create_time。
   其它形状一律 `ImportFormatError("unsupported_format")` —— **不猜**、不"尽力解析"：
@@ -28,10 +32,10 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Sequence, Set, Tuple
 
 #: 白名单格式（顺序即展示顺序；新增格式必须同批加解析 + 夹具 + 文档）
-FORMATS: Tuple[str, ...] = ("yunshu.session.v1", "deepseek.export.v1")
+FORMATS: Tuple[str, ...] = ("yunshu.session.v1", "deepseek.export.v1", "dsh.session.v1", "claude.session.v1")
 
 #: 允许的上传后缀（只解析，不落盘）
-ALLOWED_EXTS: Tuple[str, ...] = (".json", ".zip")
+ALLOWED_EXTS: Tuple[str, ...] = (".json", ".zip", ".jsonl", ".jsonl.zstd", ".jsonl.zst")
 
 #: 单次上传字节上限（与附件上传同一量级，导入是低频操作）
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -200,6 +204,126 @@ def _yunshu_conversation(obj: Dict[str, Any]) -> Dict[str, Any]:
     return merged
 
 
+def _jsonl_objects(text: str) -> List[Any]:
+    """按 JSONL 的 LF 分行解析（不用 str.splitlines：U+2028 会在 JSON 字符串内误拆）；坏行跳过。"""
+    out: List[Any] = []
+    for line in text.split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def _message_text(content: Any) -> str:
+    """提取消息正文中的 text 块（DSH/Claude 的 content 形状通用）。"""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: List[str] = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+                parts.append(block["text"])
+        return "\n".join(parts)
+    if isinstance(content, dict) and isinstance(content.get("text"), str):
+        return content["text"]
+    return ""
+
+
+def _strip_claude_context(text: str) -> str:
+    """剥离 Claude Code 注入的用户角色上下文（IDE 打开文件、system-reminder）。"""
+    text = re.sub(r"<ide_opened_file>.*?</ide_opened_file>\s*", "", text, flags=re.S)
+    text = re.sub(r"<system-reminder>.*?</system-reminder>\s*", "", text, flags=re.S)
+    return text.strip()
+
+
+def _dsh_conversations(records: List[Any], stats: Dict[str, int]) -> List[Dict[str, Any]]:
+    header = records[0] if records and isinstance(records[0], dict) else {}
+    title = ""
+    messages: List[Dict[str, Any]] = []
+    for event in records[1:]:
+        if not isinstance(event, dict):
+            continue
+        etype = event.get("type")
+        data = event.get("data") if isinstance(event.get("data"), dict) else {}
+        stamp = _iso(event.get("time"))
+        if etype == "session/title" and isinstance(data.get("title"), str):
+            title = data["title"]
+        elif etype == "user/message":
+            if (data.get("source") or {}).get("kind") != "user":
+                continue
+            body = _message_text(data.get("content")).strip()
+            if body:
+                messages.append({"role": "user", "content": body, "timestamp": stamp})
+        elif etype == "assistant/message":
+            message = data.get("message") if isinstance(data.get("message"), dict) else {}
+            body = _message_text(message.get("content")).strip()
+            if body:
+                messages.append({"role": "assistant", "content": body, "timestamp": stamp})
+    conv = _conversation({
+        "title": title or ("DSH 会话 " + str(header.get("id") or "")[-8:]),
+        "created_at": _iso(header.get("createdAt")),
+        "messages": messages,
+    }, stats)
+    return [conv] if conv else []
+
+
+def _claude_conversations(records: List[Any], stats: Dict[str, int], filename: str = "") -> List[Dict[str, Any]]:
+    custom = ai = summary = session_id = ""
+    created = ""
+    messages: List[Dict[str, Any]] = []
+    for event in records:
+        if not isinstance(event, dict):
+            continue
+        etype = event.get("type")
+        sid = event.get("sessionId")
+        if isinstance(sid, str) and sid:
+            session_id = session_id or sid
+        stamp = _iso(event.get("timestamp")) if "timestamp" in event else ""
+        if stamp and not created:
+            created = stamp
+        if event.get("isSidechain") is True:
+            continue
+        if etype == "custom-title" and isinstance(event.get("customTitle"), str):
+            custom = event["customTitle"]
+        elif etype == "ai-title" and isinstance(event.get("aiTitle"), str):
+            ai = event["aiTitle"]
+        elif etype == "summary" and isinstance(event.get("summary"), str):
+            summary = event["summary"]
+        elif etype == "user":
+            message = event.get("message") if isinstance(event.get("message"), dict) else {}
+            body = _strip_claude_context(_message_text(message.get("content")))
+            if body:
+                messages.append({"role": "user", "content": body, "timestamp": stamp})
+        elif etype == "assistant":
+            message = event.get("message") if isinstance(event.get("message"), dict) else {}
+            body = _message_text(message.get("content")).strip()
+            if body:
+                messages.append({"role": "assistant", "content": body, "timestamp": stamp})
+    title = (custom or ai or summary or "").strip()[:MAX_TITLE_CHARS]
+    if not title:
+        title = "Claude 会话 " + (session_id or os.path.splitext(os.path.basename(filename))[0] or "unknown")[:8]
+    conv = _conversation({"title": title, "created_at": created, "messages": messages}, stats)
+    return [conv] if conv else []
+
+
+def _parse_jsonl_text(text: str, stats: Dict[str, int], filename: str = "") -> Tuple[str, List[Dict[str, Any]]]:
+    """识别 DSH / Claude 的 JSONL 会话日志。"""
+    records = _jsonl_objects(text)
+    if not records:
+        raise ImportFormatError("bad_json", "JSONL 会话为空或无法解析")
+    first = records[0]
+    if isinstance(first, dict) and first.get("type") == "session" and "version" in first:
+        return "dsh.session.v1", _dsh_conversations(records, stats)
+    claude_types = {"user", "assistant", "summary", "ai-title", "custom-title", "system"}
+    if any(isinstance(r, dict) and r.get("type") in claude_types for r in records[:200]):
+        return "claude.session.v1", _claude_conversations(records, stats, filename)
+    raise ImportFormatError("unsupported_format", "无法识别 JSONL 会话格式（支持 dsh.session.v1 / claude.session.v1）")
+
+
 def _parse_json_obj(obj: Any, stats: Dict[str, int]) -> Tuple[str, List[Dict[str, Any]]]:
     """识别一份 JSON 属于哪种白名单格式，并抽出会话列表。"""
     if isinstance(obj, list):
@@ -232,7 +356,7 @@ def _read_zip(data: bytes, stats: Dict[str, int]) -> List[Tuple[str, List[Dict[s
         raise ImportFormatError("bad_zip", "ZIP 无法解析") from None
     with archive:
         infos = [i for i in archive.infolist()
-                 if not i.is_dir() and i.filename.lower().endswith(".json")]
+                 if not i.is_dir() and i.filename.lower().endswith((".json", ".jsonl"))]
         if not infos:
             raise ImportFormatError("no_sessions", "ZIP 里没有 .json 会话文件")
         if len(infos) > MAX_ZIP_ENTRIES:
@@ -250,6 +374,13 @@ def _read_zip(data: bytes, stats: Dict[str, int]) -> List[Tuple[str, List[Dict[s
             raw = archive.read(info)[:MAX_UPLOAD_BYTES]
             stats["files"] += 1
             name = os.path.basename(info.filename)
+            if name.lower().endswith(".jsonl"):
+                try:
+                    text = raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    raise ImportFormatError("bad_json", "ZIP 内的 %s 不是 UTF-8 文本" % name) from None
+                out.append(_parse_jsonl_text(text, stats, name))
+                continue
             try:
                 obj = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, ValueError):
@@ -263,13 +394,14 @@ def _check_upload(data: bytes, filename: str) -> str:
         raise ImportFormatError("empty_file", "文件为空")
     if len(data) > MAX_UPLOAD_BYTES:
         raise ImportFormatError("too_large", "文件超过 %d MB 上限" % (MAX_UPLOAD_BYTES // (1024 * 1024)))
-    ext = os.path.splitext(str(filename or ""))[1].lower()
-    if ext not in ALLOWED_EXTS:
-        raise ImportFormatError(
-            "unsupported_format",
-            "只接受 %s 文件" % " / ".join(ALLOWED_EXTS),
-        )
-    return ext
+    name = str(filename or "").strip().lower()
+    for ext in sorted(ALLOWED_EXTS, key=len, reverse=True):
+        if name.endswith(ext):
+            return ext
+    raise ImportFormatError(
+        "unsupported_format",
+        "只接受 %s 文件" % " / ".join(ALLOWED_EXTS),
+    )
 
 
 def fingerprint(conversation: Dict[str, Any]) -> str:
@@ -299,6 +431,23 @@ def parse_upload(data: bytes, filename: str) -> Dict[str, Any]:
     parsed: List[Tuple[str, List[Dict[str, Any]]]] = []
     if ext == ".zip":
         parsed = _read_zip(data, stats)
+    elif ext in (".jsonl", ".jsonl.zstd", ".jsonl.zst"):
+        stats["files"] += 1
+        raw = data
+        if ext != ".jsonl":
+            try:
+                import zstandard
+            except Exception:  # noqa: BLE001
+                raise ImportFormatError("missing_dependency", "导入 .jsonl.zstd 需要安装 zstandard") from None
+            try:
+                raw = zstandard.ZstdDecompressor().stream_reader(io.BytesIO(data)).read()
+            except Exception:  # noqa: BLE001
+                raise ImportFormatError("bad_json", "Zstandard 会话日志无法解压") from None
+        try:
+            jsonl_text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ImportFormatError("bad_json", "文件不是 UTF-8 文本") from None
+        parsed.append(_parse_jsonl_text(jsonl_text, stats, filename))
     else:
         stats["files"] += 1
         try:

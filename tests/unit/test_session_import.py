@@ -247,3 +247,110 @@ class TestErrors:
         with pytest.raises(si.ImportFormatError) as exc:
             si.parse_upload(_zip({"a.json": "{"}), "a.zip")
         assert exc.value.code == "bad_json"
+
+
+def _jsonl(*records) -> bytes:
+    return ("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n").encode("utf-8")
+
+
+class TestDshJsonl:
+    def test_dsh_v4_jsonl_只取人类与assistant正文(self):
+        payload = _jsonl(
+            {"type": "session", "version": 4, "id": "session-12345678", "createdAt": 1798370776999,
+             "cwd": "C:\\work", "isSeeded": False, "delegationDepth": 0},
+            {"type": "user/message", "seq": 0, "time": 1798370777030,
+             "data": {"id": "u1", "role": "user", "content": [{"type": "text", "text": "人类提问"}],
+                      "source": {"kind": "user"}}, "surfaceOp": "append"},
+            {"type": "user/message", "seq": 1, "time": 1798370777031,
+             "data": {"role": "user", "content": [{"type": "text", "text": "<system-reminder>上下文</system-reminder>"}],
+                      "source": {"kind": "runtime-context"}}, "surfaceOp": "append"},
+            {"type": "assistant/message", "seq": 2, "time": 1798370777032,
+             "data": {"message": {"role": "assistant", "content": [
+                 {"type": "text", "text": "回答正文"},
+                 {"type": "tool-call", "id": "t1", "name": "run_code", "arguments": "{}"}]}}},
+            {"type": "assistant/message", "seq": 3, "time": 1798370777033,
+             "data": {"message": {"role": "assistant", "content": [
+                 {"type": "tool-call", "id": "t2", "name": "run_code", "arguments": "{}"}]}}},
+            {"type": "session/title", "seq": 4, "time": 1798370777034,
+             "data": {"title": "DSH 标题", "messageSeqs": [], "source": {"kind": "user"}}},
+        )
+        doc = si.parse_upload(payload, "session.v4.jsonl")
+        assert doc["format"] == "dsh.session.v1"
+        conv = doc["sessions"][0]
+        assert conv["title"] == "DSH 标题"
+        assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]
+        assert conv["messages"][0]["content"] == "人类提问"
+        assert conv["messages"][1]["content"] == "回答正文"
+        assert conv["messages"][0]["timestamp"].startswith("2026-12-27")
+        assert doc["stats"]["files"] == 1 and doc["stats"]["messages"] == 2
+
+    def test_dsh_zstd_解压(self):
+        zstandard = pytest.importorskip("zstandard")
+        payload = _jsonl(
+            {"type": "session", "version": 4, "id": "session-abcdef01", "createdAt": 1798370776999},
+            {"type": "user/message", "seq": 0, "time": 1798370777030,
+             "data": {"role": "user", "content": [{"type": "text", "text": "压缩日志"}],
+                      "source": {"kind": "user"}}, "surfaceOp": "append"},
+        )
+        compressed = zstandard.ZstdCompressor().compress(payload)
+        doc = si.parse_upload(compressed, "session.v4.jsonl.zstd")
+        assert doc["format"] == "dsh.session.v1"
+        assert doc["sessions"][0]["messages"][0]["content"] == "压缩日志"
+
+    def test_dsh_无人类消息返回_no_sessions(self):
+        payload = _jsonl(
+            {"type": "session", "version": 4, "id": "session-abcdef01", "createdAt": 1798370776999},
+            {"type": "user/message", "seq": 0, "time": 1798370777030,
+             "data": {"role": "user", "content": [{"type": "text", "text": "注入"}],
+                      "source": {"kind": "auto-work-mode"}}, "surfaceOp": "append"},
+        )
+        with pytest.raises(si.ImportFormatError) as exc:
+            si.parse_upload(payload, "session.v4.jsonl")
+        assert exc.value.code == "no_sessions"
+
+
+class TestClaudeJsonl:
+    def test_claude_jsonl文本与标题剥离上下文(self):
+        payload = _jsonl(
+            {"type": "ai-title", "sessionId": "s1", "aiTitle": "AI 标题"},
+            {"type": "custom-title", "sessionId": "s1", "customTitle": "人工标题"},
+            {"type": "user", "sessionId": "s1", "timestamp": "2026-06-23T08:56:38.502Z",
+             "message": {"role": "user", "content": [
+                 {"type": "text", "text": "<ide_opened_file>IDE 提示</ide_opened_file>\n真实提问"},
+                 {"type": "text", "text": "<system-reminder>系统提示</system-reminder>"}]}},
+            {"type": "user", "sessionId": "s1", "timestamp": "2026-06-23T08:56:39.000Z",
+             "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "结果"}]}},
+            {"type": "assistant", "sessionId": "s1", "timestamp": "2026-06-23T08:56:40.000Z",
+             "message": {"role": "assistant", "content": [
+                 {"type": "thinking", "thinking": "思考"},
+                 {"type": "text", "text": "回答"},
+                 {"type": "tool_use", "id": "t1", "name": "Read", "input": {}}]}},
+            {"type": "assistant", "sessionId": "s1", "isSidechain": True, "timestamp": "2026-06-23T08:56:41.000Z",
+             "message": {"role": "assistant", "content": [{"type": "text", "text": "子代理发言"}]}},
+        )
+        doc = si.parse_upload(payload, "session-s1.jsonl")
+        assert doc["format"] == "claude.session.v1"
+        conv = doc["sessions"][0]
+        assert conv["title"] == "人工标题"
+        assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]
+        assert conv["messages"][0]["content"] == "真实提问"
+        assert conv["messages"][1]["content"] == "回答"
+        assert conv["messages"][0]["timestamp"] == "2026-06-23T08:56:38.502Z"
+        assert all("子代理" not in m["content"] for m in conv["messages"])
+
+    def test_zip_内_jsonl也支持(self):
+        payload = _zip({"session.v4.jsonl": _jsonl(
+            {"type": "session", "version": 4, "id": "session-12345678", "createdAt": 1798370776999},
+            {"type": "user/message", "seq": 0, "time": 1798370777030,
+             "data": {"role": "user", "content": [{"type": "text", "text": "zip 内会话"}],
+                      "source": {"kind": "user"}}, "surfaceOp": "append"},
+        )})
+        doc = si.parse_upload(payload, "dsh-session.zip")
+        assert doc["format"] == "dsh.session.v1"
+        assert doc["sessions"][0]["messages"][0]["content"] == "zip 内会话"
+
+    def test_无法识别的jsonl被拒收(self):
+        payload = _jsonl({"hello": "world"})
+        with pytest.raises(si.ImportFormatError) as exc:
+            si.parse_upload(payload, "x.jsonl")
+        assert exc.value.code == "unsupported_format"
