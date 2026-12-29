@@ -92,4 +92,4 @@
 - 记忆运维页：移除「全话导入」卡片，改为一行提示（已并入会话导入）；旧 `/api/memory/import/sessions*` 路由保留一个版本，响应带 `deprecated=true` + 迁移说明，旧台账/报告/`data/messages.jsonl` 行只读不动。
 - 迁移：2026-12-29 的 312 条 Trae 提问行（41 个 `trae-prompts-*` 会话）已通过本机来源导入物化为 41 个云枢会话（`trae.session.v1`）；旧消息流文件不删。
 
-**验证**：`test_session_import.py` + `test_session_import_route.py`（含本机来源/缓存/limit/去重用例）通过；`test_memory_sessions_import.py` 19 passed；`npm run ui:check` 与相关 vitest 通过；重启云枢后真机预览 DSH/Claude 全部为重复、Trae 41 个会话/312 条导入成功。
+**验证**：`test_session_import.py` + `test_session_import_route.py`（含本机来源/缓存/limit/去重用例）通过；`test_memory_sessions_import.py` 19 passed；`npm run ui:check` 与相关 vitest 通过；重启云枢后真机：Claude 52 个全部重复；Trae 41 个会话/312 条提问导入成功；DSH 本机扫描发现旧命名 `session.jsonl.zstd` 历史会话 64 个并补导入（7 批、每批≤10）；云枢索引 417→481（DSH 290 / Claude 52 / Trae 41 导入 + 原有 98）。
