@@ -2132,15 +2132,52 @@ def _full_pipeline_events(question: str, session_id: str):
     yield _sse_event({"type": "done"})
 
 
+#: 工作台流式对话「自动转向量」开关（2026-12-29）。
+#: 值：逗号分隔的 plain / retrieval / full_stream（写 full/auto 另行兼容但无额外效果）；
+#: 未设置或空 → 默认只开 retrieval,full_stream；0/off/false/none/disabled → 全关；
+#: 1/true/on/yes/all → 对全部流式模式开。full 模式由编排器写（write_memory=False），
+#: 这里永远不写，避免同一轮写两遍。
+_CHAT_VECTOR_AUTO_ENV = "CP_CHAT_VECTOR_AUTO"
+_CHAT_VECTOR_AUTO_DEFAULT_MODES = ("retrieval", "full_stream")
+_CHAT_VECTOR_AUTO_STREAM_MODES = ("plain", "retrieval", "full_stream")
+_CHAT_VECTOR_AUTO_ALL_TOKENS = _CHAT_VECTOR_AUTO_STREAM_MODES + ("full", "auto")
+_CHAT_VECTOR_AUTO_OFF = ("0", "false", "off", "no", "none", "disabled")
+_CHAT_VECTOR_AUTO_ON = ("1", "true", "on", "yes", "all")
+
+
+def _chat_vector_auto_modes() -> set:
+    """当前允许自动写向量记忆的流式模式集合（每次读 env，运行期可改）。"""
+    raw = str(os.environ.get(_CHAT_VECTOR_AUTO_ENV, "") or "").strip().lower()
+    if not raw:
+        return set(_CHAT_VECTOR_AUTO_DEFAULT_MODES)
+    if raw in _CHAT_VECTOR_AUTO_OFF:
+        return set()
+    if raw in _CHAT_VECTOR_AUTO_ON:
+        return set(_CHAT_VECTOR_AUTO_STREAM_MODES)
+    selected = {m.strip() for m in raw.split(",") if m.strip() in _CHAT_VECTOR_AUTO_ALL_TOKENS}
+    return selected or set(_CHAT_VECTOR_AUTO_DEFAULT_MODES)
+
+
+def _chat_vector_auto_enabled(mode: str) -> bool:
+    """本轮（流式模式）是否允许把「用户+云枢」自动写进向量记忆。"""
+    current = str(mode or "").strip().lower()
+    if current not in _CHAT_VECTOR_AUTO_STREAM_MODES:
+        return False
+    return current in _chat_vector_auto_modes()
+
 def _persist_turn_side_effects(session_id: str, question: str, answer: str,
                                  steps: list, *, write_memory: bool = True,
                                  memory_answer: Optional[str] = None,
+                                 mode: str = "",
                                  write_turn_state: bool = True) -> None:
     """把工作台这一轮写进**全局记忆**与**本轮状态**（与编排器路径同口径；fail-soft）
 
     【为什么独立成函数】它不该影响对话本身：任何一步失败都只记日志。
       · 记忆写入 = 与 /api/chat 对齐（编排器在 orchestrator.py:1661-1662 写 user/assistant）；
       · turn_state 写入 = 与 /api/chat 的 _set_turn_state 对齐（tool_steps / reasoning）。
+      · 向量记忆写入（2026-12-29）= 仅在 write_memory 且 mode 命中 CP_CHAT_VECTOR_AUTO
+        （默认 retrieval/full_stream）时，把本轮「用户+云枢」写成 type=conversation；
+        full 模式由编排器写、这里不会重复；模型兜底文案（memory_answer 空）不写。
     """
     try:
         log = logging.getLogger("plugins.chat.stream")
@@ -2176,6 +2213,29 @@ def _persist_turn_side_effects(session_id: str, question: str, answer: str,
         elif write_memory and not _mem_text.strip():
             log.warning("[workbench][SSE] 本轮无模型真实产出（兜底文案），**不写长期记忆**"
                         "（避免污染压缩与召回）：会话 %s", session_id)
+        # ── 2026-12-29：流式路径按 CP_CHAT_VECTOR_AUTO 自动向量化（默认 retrieval / full_stream）──
+        # full 模式在编排器 process() 末尾已写（调用方传 write_memory=False），这里不会重复；
+        # 只写模型真实产出（_mem_text 非空），兜底文案不写；失败只记日志、不影响回复。
+        if write_memory and _mem_text.strip() and _chat_vector_auto_enabled(mode):
+            vector_memory = getattr(yunshu, "_vector_memory", None)
+            if vector_memory is not None:
+                try:
+                    from agent.memory.topic_policy import write_topic
+                    item_id = vector_memory.add(
+                        content=f"用户: {question}\n云枢: {_mem_text}",
+                        metadata={
+                            "type": "conversation",
+                            "session_id": session_id,
+                            "mode": str(mode or "").strip().lower(),
+                            "origin": "workbench_stream",
+                            "topic": write_topic(),
+                        },
+                    )
+                    log.info("[workbench][SSE] 已写入向量记忆（mode=%s，会话 %s）: %s",
+                             mode, session_id, item_id)
+                except Exception as _vec_err:  # noqa: BLE001 向量写入失败不得影响回复
+                    log.warning("[workbench][SSE] 写入向量记忆失败（不影响回复，mode=%s，会话 %s）: %s",
+                                mode, session_id, _vec_err)
         setter = getattr(yunshu, "_set_turn_state", None)
         # 【审计 P1-3】完整模式下本轮状态的**权威写入方是编排器**（它已写入真实
         #   tool_steps/reasoning）。工作台再用空值调一次 _set_turn_state 会**覆盖**它 ——
@@ -4075,6 +4135,7 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
             if _was_completed and "".join(acc_parts):
                 _persist_turn_side_effects(
                     session_id, question, "".join(acc_parts), acc_steps,
+                    mode=mode,
                     write_memory=(mode != "full"),
                     memory_answer="".join(acc_real_parts),
                     write_turn_state=(mode != "full"))

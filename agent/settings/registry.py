@@ -755,6 +755,15 @@ _REGISTRY_ROWS: List[SettingSpec] = [
         "压缩触发同时参考实测装配量（系统提示+工具 schema+历史，tiktoken 实量）："
         "实测占用过阈值且比上次压缩水位长够 growth 倍才压；关闭即只按记忆窗口口径",
         owner="memory/token_meter.py"),
+    # ── 2026-12-29 工作台流式对话自动转向量 ──────────────────────────────
+    # 【为什么是 A 级】只对检索/完整·流式档的成功且真实模型产出追加一条 type=conversation
+    #   向量；关掉（0/off）即回到 2026-12-29 之前（流式只写对话缓冲、不写向量）。
+    #   full 档由编排器写、本开关不影响也不重复；plain 默认不写（避免把短闲聊全套嵌进库）。
+    _mk("CP_CHAT_VECTOR_AUTO", CAT_ORCHESTRATION, "retrieval,full_stream",
+        "工作台流式对话自动写向量记忆的模式白名单：逗号分隔 plain/retrieval/full_stream；"
+        "未设置或空 = 默认 retrieval,full_stream；0/off/false/none/disabled = 全关；"
+        "1/true/on/yes/all = 全部流式模式；full 由编排器写、不受影响。",
+        owner="plugins/chat.py", validator=Validator("str")),
     # ── E0-4 工具治理小件（2026-11-24）────────────────────────────────────
     # 【为什么是 A 级】只影响模型看到的提示与元数据，不改变工具可执行性与权限；
     # 关掉即回到逐字旧行为。通用工具超时另有机制（agent/timeout_budget.py），不在此重复登记。

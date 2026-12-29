@@ -4,6 +4,13 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-12-29: 工作台流式对话自动写向量记忆（CP_CHAT_VECTOR_AUTO，默认 retrieval/full_stream）✅
+
+**影响模块**: `plugins/chat.py`、`agent/settings/registry.py`、`tests/unit/test_chat_vector_auto.py`（新）、`docs/ui/页面说明/hub-memory.md`
+
+- **问题**：旧实现只有「完整」档（`mode=full`，或非流式 `/api/chat`）在编排器 `process()` 末尾把「用户+云枢」写成 `type=conversation` 向量；工作台默认走 `/api/chat/stream`，`plain / retrieval / full_stream / auto` 档只在结束时写对话缓冲，不写向量 —— 大部分云枢对话其实搜不到（线上 988 条向量里 conversation 只有 206 条、最新停在 2026-12-13）。
+- **修法**：`plugins/chat.py` 新增 `CP_CHAT_VECTOR_AUTO` 开关（已在 settings registry 登记）：未设置/空 = 默认只开 `retrieval,full_stream`；`0/off/false/none/disabled` = 全关；`1/true/on/yes/all` = 全部流式模式；也可逗号列 `plain/retrieval/full_stream`。`_persist_turn_side_effects` 增加 `mode` 参数：仅 `write_memory`、模式命中、`memory_answer` 非空（模型真实产出，非兜底文案）时，向 `_vector_memory` 写 `content=f"用户: {question}\n云枢: {_mem_text}"`，`metadata={type:'conversation', session_id, mode, origin:'workbench_stream', topic}`；`full` 档由编排器写（调用方 `write_memory=False`，开关永不包含 full）不重复；写入失败只记日志，不影响回复。`auto` 按解析后的实际档位判定（升到 full_stream 才写，落 plain 不写）。
+- **验证**：新增 `tests/unit/test_chat_vector_auto.py` 10 passed（默认开关/关闭/全开/逗号列表/空值回落、retrieval 写向量、plain 不写、full 不重复、兜底空串不写、向量失败不影响、全开时 plain 也写）；chat 相关 4 个测试文件共 53 passed。`scripts/scan_settings.py --check` 不再报本开关（仍有 2 条既有动态家族缺口来自本机未跟踪的自定义工具文件，与本次无关）。
 ## [CHG] - 2026-12-29: 「向量记忆」Tab 重构（真源统计 / 语义检索 / 最近写入 / 单条删除 / 折叠导入）✅
 
 **影响模块**: `yunshu-ui/src/pages/hub/memory/index.tsx`、`yunshu-ui/src/lib/vectorMemoryApi.ts`（新）、`yunshu-ui/src/components/memory/MemoryMessageDeleteCard.tsx`（新，从本页移到记忆运维）、`yunshu-ui/src/pages/hub/memory/memory-maintenance.tsx`、`docs/ui/页面说明/hub-memory.md`
