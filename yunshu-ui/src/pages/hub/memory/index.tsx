@@ -327,7 +327,7 @@ export default function MemoryPage() {
 
             <Card title="导入外部记忆">
               <p className="text-caption leading-5 text-slate-500">
-                从 Claude Code / Trae 的本地记录提炼记忆（先预览、勾选后再写入知识卡片或向量记忆）。
+                从 Claude Code / Trae / DeepSeek Harness 的本地记录提炼记忆（DSH 只取真人提问；先预览、勾选后再写入知识卡片或向量记忆）。
                 原始会话（DSH / Claude / Trae）请走会话栏「导入会话」。
               </p>
               <Button variant="default" size="sm" className="mt-2" onClick={() => setShowImport((v) => !v)} aria-expanded={showImport} data-testid="memory-import-toggle">

@@ -130,7 +130,7 @@ def register_routes(app, state) -> None:
             "label": _SOURCE_LABELS["dsh"],
             "available": dsh_base.is_dir(),
             "detail": str(dsh_base),
-            # ① 只取真人提问；整段原文由 ② 全话导入负责
+            # ① 只取真人提问；整段原文由会话栏「导入会话」负责
             "has_transcripts": False,
         })
 
@@ -139,7 +139,7 @@ def register_routes(app, state) -> None:
         available, reason = llm_summary.llm_available()
         return ok({"sources": items,
                    "digest_llm": {"available": bool(available), "reason": reason},
-                   "note": "DSH 只取真人提问轨迹（全文用 ② 全话导入）；"
+                   "note": "DSH 只取真人提问轨迹（全文用会话栏「导入会话」）；"
                            "Trae 的会话正文在云端，本地可解析的是提问轨迹"})
 
     @app.route("/api/memory-import/preview", methods=["POST"])

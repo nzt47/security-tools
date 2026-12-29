@@ -1,6 +1,6 @@
 """DeepSeek Harness 提问轨迹读取器（「① 提炼导入」用；只读）。
 
-与 readers/dsh.py（② 全话导入）共用同一批会话文件，但**口径不同**：
+与 readers/dsh.py（原 ② 全话导入，已并入会话栏「导入会话」）共用同一批会话文件，但**口径不同**：
 
 - 本模块只取**真人** user/message（data.source.kind == "user"），不取 assistant、
   不取系统注入（system prompt 快照 / 技能目录 / 后台通知 / 协调器转发）；
