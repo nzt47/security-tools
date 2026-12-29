@@ -433,6 +433,9 @@ def test_调度开启后按配置注册(tmp_path):
 
 
 # ── 每月恢复演练（2026-12-07）─────────────────────────────
+_FIXED_DRILL_DAY = 15  # 固定“今天”为月中：合法范围 1..28，不能拿真实 29–31 日当演练日
+
+
 def _drill_env(tmp_path: Path, **kw) -> dict:
     env = _env(tmp_path)
     env.update({"CP_TAKEAWAY_BACKUP_ENABLED": "true"})
@@ -440,9 +443,11 @@ def _drill_env(tmp_path: Path, **kw) -> dict:
     return env
 
 
-def _today_day(env: dict) -> dict:
-    """把演练日设成"今天"（用例不依赖跑测试的日期）"""
-    env["CP_TAKEAWAY_BACKUP_DRILL_DAY"] = str(datetime.now().day)
+def _today_day(env: dict, monkeypatch, day: int = _FIXED_DRILL_DAY) -> dict:
+    """把演练日与“今天”固定为同一天（1..28 内，用例不依赖跑测试的真实日期）"""
+    env["CP_TAKEAWAY_BACKUP_DRILL_DAY"] = str(day)
+    fixed = datetime.now().astimezone().replace(day=day, hour=4, minute=30, second=0, microsecond=0)
+    monkeypatch.setattr(B, "_now", lambda: fixed)
     return env
 
 
@@ -480,7 +485,7 @@ def test_演练关闭时不注册(tmp_path):
 
 
 def test_演练只在配置日真跑(tmp_path, monkeypatch):
-    env = _today_day(_drill_env(tmp_path))
+    env = _today_day(_drill_env(tmp_path), monkeypatch)
     dest = B.profile_dir(env)
     dest.mkdir(parents=True)
     _make_pack(dest, "full-20261206-010203",
@@ -498,13 +503,13 @@ def test_演练只在配置日真跑(tmp_path, monkeypatch):
     out = tick()
     assert out["status"] == "success" and calls, "配置日必须真的演练（对最近一次产物）"
 
-    env["CP_TAKEAWAY_BACKUP_DRILL_DAY"] = str(datetime.now().day % 28 + 1)
+    env["CP_TAKEAWAY_BACKUP_DRILL_DAY"] = str(_FIXED_DRILL_DAY % 28 + 1)
     out2 = tick()
     assert out2["status"] == "skipped" and len(calls) == 1, "非配置日不许再演练"
 
 
 def test_演练没有产物就跳过(tmp_path, monkeypatch):
-    env = _today_day(_drill_env(tmp_path))
+    env = _today_day(_drill_env(tmp_path), monkeypatch)
     monkeypatch.setattr(B, "drill", lambda *a, **k: pytest.fail("没有产物不该演练"))
     sch = _Scheduler()
     B.register_drill_scheduler(sch, environ=env)
@@ -513,7 +518,7 @@ def test_演练没有产物就跳过(tmp_path, monkeypatch):
 
 
 def test_演练_备份在跑时让路(tmp_path, monkeypatch):
-    env = _today_day(_drill_env(tmp_path))
+    env = _today_day(_drill_env(tmp_path), monkeypatch)
     dest = B.profile_dir(env)
     dest.mkdir(parents=True)
     _make_pack(dest, "full-20261206-010203", {"app_server.py": b"", "start.ps1": b""})
@@ -526,7 +531,7 @@ def test_演练_备份在跑时让路(tmp_path, monkeypatch):
 
 
 def test_演练失败抛_BackupError(tmp_path, monkeypatch):
-    env = _today_day(_drill_env(tmp_path))
+    env = _today_day(_drill_env(tmp_path), monkeypatch)
     dest = B.profile_dir(env)
     dest.mkdir(parents=True)
     _make_pack(dest, "full-20261206-010203", {"app_server.py": b"", "start.ps1": b""})

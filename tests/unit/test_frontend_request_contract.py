@@ -40,7 +40,7 @@ _CASES = [
      "plugins/memory.py", "api_vector_search"),
     ("yunshu-ui/src/pages/hub/memory/search.tsx", "KNOWLEDGE_QUERY",
      "agent/server_routes/routes_knowledge.py", "api_knowledge_query"),
-    ("yunshu-ui/src/pages/hub/memory/index.tsx", "VECTOR_SEARCH",
+    ("yunshu-ui/src/lib/vectorMemoryApi.ts", "VECTOR_SEARCH",
      "plugins/memory.py", "api_vector_search"),
 ]
 
@@ -55,7 +55,15 @@ def _frontend_keys(src: str, const_name: str) -> set:
         "在源码里找不到 " + const_name + " 的**字面量** body —— 该调用点被改写成了变量？"
         "请同步更新 tests/unit/test_frontend_request_contract.py 的 _CASES（不要让它静默放过）。"
     )
-    return {k for k in re.findall(r"(\w+)\s*:", match.group(1))}
+    keys: set = set()
+    for token in match.group(1).split(","):
+        part = token.strip()
+        if not part or part.startswith("..."):
+            continue
+        key = part.split(":", 1)[0].strip()
+        if re.fullmatch(r"[A-Za-z_$][\w$]*", key):
+            keys.add(key)  # 显式 key: value 与 ES6 简写 { query } 都算发送了该键
+    return keys
 
 
 def _backend_reads(path: Path, func_name: str) -> set:
