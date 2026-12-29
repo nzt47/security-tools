@@ -87,7 +87,7 @@
 
 **改动**：
 - 后端 `agent/session_import.py`：新增本机来源扫描（`LOCAL_SOURCES = ("dsh","claude","trae")`、`local_source_availability()`、`parse_local()`）。DSH 读 `~/.dsh/sessions` 顶层（`session.v4.jsonl(.zstd)`，跳过 .tmp 工作区与子代理）；Claude 读 `~/.claude/projects/*/*.jsonl` 顶层（不含 subagents）；Trae 复用 `agent.memory_import.readers.trae`（本地只有用户提问轨迹，session_id 为 `trae-prompts-YYYY-MM-DD`）。发布为内部格式 `trae.session.v1`；输出形状与上传解析一致。
-- 后端 `agent/server_routes/routes_session_import.py`：新增 `GET /api/sessions/import/sources`（只数文件）与 `POST /api/sessions/import/local`（JSON：`source/mode/confirm/limit`；preview 只回计数；apply 与上传共用 `_apply`，同一套两道开关/confirm/锁/指纹去重/台账）。每次 apply 最多 50 个待导入会话（与上传上限一致），剩余可再次扫描导入；本机扫描结果在进程内缓存 5 分钟（DSH 全量约 80s，避免预览→确认重复扫描；只影响速度，不影响判据）。
+- 后端 `agent/server_routes/routes_session_import.py`：新增 `GET /api/sessions/import/sources`（只数文件）与 `POST /api/sessions/import/local`（JSON：`source/mode/confirm/limit`；preview 只回计数；apply 与上传共用 `_apply`，同一套两道开关/confirm/锁/指纹去重/台账）。每次 apply 默认 20、最多 50 个待导入会话（可反复执行；UI 可调 1–50），剩余可再次扫描导入；本机扫描结果在进程内缓存 5 分钟且命中滑动续期（DSH 全量约 80s，避免预览/分批→确认重复扫描；只影响速度，不影响判据）。
 - 前端 `SessionImportDialog`：新增「上传文件 / 扫描本机来源」页签；本机页签先探测来源（DSH/Claude/Trae + 文件数/说明），再「扫描并预览」→ 勾选确认 → 导入；结果提示剩余待导入数。
 - 记忆运维页：移除「全话导入」卡片，改为一行提示（已并入会话导入）；旧 `/api/memory/import/sessions*` 路由保留一个版本，响应带 `deprecated=true` + 迁移说明，旧台账/报告/`data/messages.jsonl` 行只读不动。
 - 迁移：2026-12-29 的 312 条 Trae 提问行（41 个 `trae-prompts-*` 会话）已通过本机来源导入物化为 41 个云枢会话（`trae.session.v1`）；旧消息流文件不删。

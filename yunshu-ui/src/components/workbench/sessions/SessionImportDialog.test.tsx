@@ -184,7 +184,7 @@ describe('SessionImportDialog 本机来源', () => {
     await waitFor(() => expect(apply.disabled).toBe(false));
     fireEvent.click(apply);
     await waitFor(() => expect(screen.getByTestId('session-import-result')).toBeTruthy());
-    expect(localBodies[localBodies.length - 1]).toEqual({ source: 'dsh', mode: 'apply', confirm: true });
+    expect(localBodies[localBodies.length - 1]).toEqual({ source: 'dsh', mode: 'apply', confirm: true, limit: 20 });
     expect(onImported).toHaveBeenCalledWith(['sess_local1']);
   });
 

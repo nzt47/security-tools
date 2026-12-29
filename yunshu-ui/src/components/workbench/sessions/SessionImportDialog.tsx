@@ -112,9 +112,11 @@ export async function postLocalSessionImport(
   source: string,
   mode: 'preview' | 'apply',
   confirm = false,
+  limit?: number,
 ): Promise<ImportPreview | ImportResult> {
   const payload: Record<string, unknown> = { source, mode };
   if (confirm) payload.confirm = true;
+  if (limit && limit > 0) payload.limit = limit;
   const res = await fetch(SESSIONS_IMPORT_LOCAL, {
     method: 'POST',
     headers: { ...authHeader(), 'Content-Type': 'application/json' },
@@ -143,6 +145,7 @@ export function SessionImportDialog({
   const [sourcesLoaded, setSourcesLoaded] = useState(false);
   const [sourcesBusy, setSourcesBusy] = useState(false);
   const [source, setSource] = useState('');
+  const [limit, setLimit] = useState(20);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -157,6 +160,7 @@ export function SessionImportDialog({
     setSourcesLoaded(false);
     setSourcesBusy(false);
     setSource('');
+    setLimit(20);
     setPreview(null);
     setResult(null);
     setBusy(false);
@@ -254,7 +258,7 @@ export function SessionImportDialog({
     try {
       const body = tab === 'upload'
         ? await postSessionImport(file as File, 'apply', true)
-        : await postLocalSessionImport(source, 'apply', true);
+        : await postLocalSessionImport(source, 'apply', true, limit);
       if (body.ok === false) {
         setError(body.error || '导入失败');
         return;
@@ -375,6 +379,26 @@ export function SessionImportDialog({
               <span className="text-micro text-muted-foreground">{currentSource.note}</span>
             ) : null}
             <div className="flex items-center gap-2">
+              <label className="inline-flex items-center gap-1 text-caption text-muted-foreground"
+                title="每次最多导入几个待导入会话（默认 20、最多 50）；导入后剩余可再次「扫描并预览」继续">
+                每次最多导入
+                <Input
+                  variant="bare"
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={limit}
+                  disabled={busy || !!result}
+                  aria-label="每次最多导入会话数"
+                  data-testid="session-import-limit"
+                  inputClassName="w-16 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-caption"
+                  onChange={(e) => {
+                    const n = Number(e.target.value) || 1;
+                    setLimit(Math.max(1, Math.min(50, n)));
+                  }}
+                />
+                个
+              </label>
               <Button
                 variant="default"
                 size="sm"

@@ -220,6 +220,7 @@ def _local_doc(source: str) -> Dict[str, Any]:
     with _LOCAL_CACHE_LOCK:
         hit = _LOCAL_CACHE.get(source)
         if hit and now - float(hit.get("at") or 0) < _LOCAL_CACHE_TTL_SEC:
+            hit["at"] = now  # 滑动 TTL：连续分批导入时不必重扫
             return hit["doc"]
     doc = _import.parse_local(source)
     with _LOCAL_CACHE_LOCK:
@@ -234,13 +235,17 @@ def _confirm_truthy(value: Any) -> bool:
 
 
 def _local_limit(value: Any) -> int:
-    """每次本机导入最多处理多少个待导入会话（与上传导入同一上限 50）。"""
+    """每次本机导入最多处理多少个待导入会话（默认 20、最多 50，可反复执行）。
+
+    【为什么默认 20 而不是 50】本机 DSH 老会话体量大：建会话 + 逐条 add_message
+    是同步写，50 个可能超过 waitress 默认 channel_timeout(120s)；20 个一批更稳。
+    """
     try:
         number = int(value)
     except (TypeError, ValueError):
-        return _import.MAX_SESSIONS_PER_IMPORT
+        return 20
     if number <= 0:
-        return _import.MAX_SESSIONS_PER_IMPORT
+        return 20
     return max(1, min(number, _import.MAX_SESSIONS_PER_IMPORT))
 
 
