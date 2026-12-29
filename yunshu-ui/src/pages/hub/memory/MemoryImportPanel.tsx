@@ -212,12 +212,12 @@ export default function MemoryImportPanel() {
 
   return (
     <>
-    <Card title="① 提炼导入：知识卡片 / 向量记忆">
+    <Card title="提炼导入：知识卡片 / 向量记忆">
       <p className="mb-3 text-xs leading-6 text-slate-500">
-        从 Claude / Trae / DeepSeek Harness 的规则、偏好与提问轨迹里<span className="text-slate-300">提炼</span>要点：规则进知识卡片，会话/提问进
-        <span className="text-slate-300">向量记忆</span>（可语义检索、可按批回滚）。DSH 只取<span className="text-slate-300">真人提问</span>（不含助手回复/系统注入）。
-        这里存的是摘要后的片段，<b className="text-slate-300">不是完整对话</b> —— 要原文全文请用下面的「② 全话导入」。
-        <span className="text-slate-400">预览是只读的</span>，勾选批次并确认后才会写入；每次写入都会写审计，可按批次回滚。
+        从 <span className="text-slate-300">Claude Code / Trae</span> 的本地记录（规则、偏好、提问轨迹）里<span className="text-slate-300">提炼</span>要点：规则进知识卡片，会话/提问进
+<span className="text-slate-300">向量记忆</span>（可语义检索、可按批次回滚）。这里存的是<span className="text-slate-300">摘要后的片段</span>，不是完整对话；
+完整会话请用会话栏头部的「<span className="text-slate-300">导入会话</span>」（DSH / Claude / Trae 原文）。
+<span className="text-slate-400">预览只读</span>；勾选批次并确认后才写入，写入有审计，可回滚。
       </p>
 
       <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-300">

@@ -36,6 +36,7 @@ import {
   VECTOR_RECENT,
   vectorItem,
 } from '@/api/endpoints'
+import MemoryMessageDeleteCard from '@/components/memory/MemoryMessageDeleteCard'
 
 const INPUT = 'rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 outline-hidden focus:border-cyan-600'
 
@@ -601,6 +602,7 @@ export default function MemoryMaintenance() {
           </Button>
         </div>
       </div>
+      <MemoryMessageDeleteCard />
     </div>
   )
 }

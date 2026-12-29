@@ -1,237 +1,337 @@
 /**
- * 向量记忆 —— 手动录入 + 自动沉淀（两路来源，一个视图）+ 向量检索
- * 数据源：/api/memory/overview、/api/memory/manual、/api/vector/search
- *
- * 【2026-12-01 合并】原来的「手动录入 / 自动沉淀」两个视图**只差一张卡**：
- *   自动那一侧唯一的内容是一段说明 + 一句"请切到手动录入"，而统计卡/检索/删除/导入
- *   两边完全相同（数字还重复了一遍）。合并后：一个视图，自动沉淀只用一行文字交代
- *   来源与数量；写入入口始终可见（本页唯一的写操作）。
+ * 向量记忆 —— 浏览、检索、手动写入与单条删除向量文档（2026-12-29 重构）
+ * ---------------------------------------------------------------------
+ * 口径（改版前是错的，这里钉住）：
+ *  · 统计必须来自各自真源：向量文档 = GET /api/vector/stats（overview 根本没有 vector_docs）；
+ *    对话缓冲消息 = GET /api/memory/overview.message_count；两者不同源、数字不必相等。
+ *  · 本页「手动添加」直接 POST /api/vector/add 写向量库（旧实现写 /api/memory/manual 的对话
+ *    缓冲，保存后既不在检索也不在向量列表里，口径错位）；保存即可被语义检索。
+ *  · 删除只删向量文档（DELETE /api/vector/item/<id>），两步确认；对话缓冲消息按 msg_id
+ *    删除已移到「记忆运维」的 MemoryMessageDeleteCard。
+ *  · 外部记忆导入面板很长，默认折叠（展开才渲染）；原始会话导入走会话栏「导入会话」。
  */
 import { useEffect, useState } from 'react'
-import { Brain, Search, Plus } from 'lucide-react'
-import { Button, Card, ErrorBox, Input, Loading, SectionTitle, StatCard, Textarea } from '../components/ui'
-// 【P1-front 第六批】三个端点都已带 X-Envelope: v2（overview 是 GET，另两个是 POST），
-// 改用显式信封解析：GET 走 getEnvelope、POST 走 postEnvelope（后者的请求头语义与 hubPost 逐条对齐）。
-import { getEnvelope, postEnvelope } from '@/api/envelope'
+import {
+  Brain, ChevronDown, ChevronUp, MessageSquare, Plus, RefreshCw, Search, Trash2,
+} from 'lucide-react'
+import {
+  Badge, Button, Card, ErrorBox, Input, Loading, Notice, SectionTitle, StatCard, Textarea,
+} from '../components/ui'
+import { getEnvelope } from '@/api/envelope'
+import { MEMORY_OVERVIEW } from '@/api/endpoints'
 import MemoryImportPanel from './MemoryImportPanel'
 import {
-  MemoryDeleteError, checkMemoryDelete, confirmMemoryDelete,
-  type MemoryDeleteCheck,
-} from '@/lib/memoryDeleteApi'
-
-import {
-  MEMORY_MANUAL,
-  MEMORY_OVERVIEW,
-  VECTOR_SEARCH,
-} from '@/api/endpoints';
+  addVectorMemory, deleteVectorMemory, fetchRecentVectors, fetchVectorStats,
+  searchVectorMemory, type VectorItem, type VectorStats,
+} from '@/lib/vectorMemoryApi'
 
 interface MemoryOverview {
   message_count?: number
-  summary?: string
-  window_events?: number
-  vector_docs?: number
   [k: string]: unknown
 }
 
-interface SearchResult {
-  content?: string
-  text?: string
-  score?: number
-  [k: string]: unknown
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+function sourceLabel(item: VectorItem): string {
+  const meta = item.metadata || {}
+  const source = String(meta.source || '')
+  if (source === 'memory_import') return '外部导入'
+  if (source === 'manual') return '手动添加'
+  if (source) return source
+  if (String(meta.type || '') === 'conversation') return '对话沉淀'
+  return '向量记忆'
+}
+
+function scoreOf(item: VectorItem): number | null {
+  const raw = item.metadata?._score
+  const n = typeof raw === 'number' ? raw : (typeof item.score === 'number' ? item.score : null)
+  return n !== null && Number.isFinite(n) ? n : null
+}
+
+function timeText(item: VectorItem): string {
+  const raw = String(item.timestamp || item.metadata?.created_at || '')
+  return raw ? raw.slice(0, 19).replace('T', ' ') : ''
+}
+
+interface VectorRecordProps {
+  item: VectorItem
+  expanded: boolean
+  onToggle: () => void
+  pendingDelete: boolean
+  deleting: boolean
+  onAskDelete: () => void
+  onCancelDelete: () => void
+  onConfirmDelete: () => void
+  testId: string
+}
+
+function VectorRecord({
+  item, expanded, onToggle, pendingDelete, deleting, onAskDelete, onCancelDelete, onConfirmDelete, testId,
+}: VectorRecordProps) {
+  const score = scoreOf(item)
+  const time = timeText(item)
+  const long = item.content.length > 180
+  return (
+    <div data-testid={testId} className="rounded-md border border-slate-800 bg-slate-950/50 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="neutral" size="sm">{sourceLabel(item)}</Badge>
+        {score !== null ? <Badge tone="neutral" size="sm" className="font-mono">相似度 {score.toFixed(3)}</Badge> : null}
+        {time ? <span className="font-mono text-micro text-slate-500">{time}</span> : null}
+        <span className="text-micro text-slate-500">{item.content.length} 字</span>
+        <div className="ml-auto flex items-center gap-1">
+          {long ? (
+            <Button variant="ghost" size="xs" onClick={onToggle} aria-label={expanded ? '收起全文' : '展开全文'}>
+              {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              {expanded ? '收起' : '展开'}
+            </Button>
+          ) : null}
+          {pendingDelete ? (
+            <>
+              <Button variant="danger" size="xs" onClick={onConfirmDelete} disabled={deleting} data-testid="vector-delete-confirm">
+                {deleting ? '删除中…' : '确认删除'}
+              </Button>
+              <Button variant="ghost" size="xs" onClick={onCancelDelete} disabled={deleting} data-testid="vector-delete-cancel">
+                取消
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" size="xs" onClick={onAskDelete} aria-label={'删除向量记忆 ' + item.id}>
+              <Trash2 size={12} />
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className={'mt-1 whitespace-pre-wrap text-ui leading-6 text-slate-300' + (long && !expanded ? ' line-clamp-3' : '')}>
+        {item.content}
+      </div>
+    </div>
+  )
 }
 
 export default function MemoryPage() {
   const [overview, setOverview] = useState<MemoryOverview | null>(null)
+  const [vectorStats, setVectorStats] = useState<VectorStats | null>(null)
+  const [recent, setRecent] = useState<VectorItem[]>([])
   const [manualText, setManualText] = useState('')
   const [saving, setSaving] = useState(false)
   const [searchQ, setSearchQ] = useState('')
-  const [results, setResults] = useState<SearchResult[]>([])
+  const [searchedQ, setSearchedQ] = useState('')
+  const [results, setResults] = useState<VectorItem[]>([])
+  const [searching, setSearching] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [msg, setMsg] = useState('')
-  // 「按 id 删除长期记忆」：两段式（先 dry-run 看 preview，再 confirm 真删）
-  const [delId, setDelId] = useState('')
-  const [delCheck, setDelCheck] = useState<MemoryDeleteCheck | null>(null)
-  const [delBusy, setDelBusy] = useState<'' | 'check' | 'delete'>('')
-  const [delMsg, setDelMsg] = useState('')
-  const [delErr, setDelErr] = useState('')
+  const [notice, setNotice] = useState('')
+  const [pendingDelete, setPendingDelete] = useState('')
+  const [deleting, setDeleting] = useState('')
+  const [expandedId, setExpandedId] = useState('')
+  const [showImport, setShowImport] = useState(false)
 
   useEffect(() => {
-    // 显式信封解析：data 就是概览对象本身
-    getEnvelope<MemoryOverview | null>(MEMORY_OVERVIEW).then((d) => {
-      setOverview(d ?? {})
-      setLoading(false)
-    }).catch((e) => { setError(String(e)); setLoading(false) })
+    let alive = true
+    ;(async () => {
+      setLoading(true)
+      setError('')
+      try {
+        const [ov, st, items] = await Promise.all([
+          getEnvelope<MemoryOverview | null>(MEMORY_OVERVIEW),
+          fetchVectorStats(),
+          fetchRecentVectors(20),
+        ])
+        if (!alive) return
+        setOverview(ov ?? {})
+        setVectorStats(st)
+        setRecent(items)
+      } catch (e) {
+        if (alive) setError('加载失败：' + errText(e))
+      } finally {
+        if (alive) setLoading(false)
+      }
+    })()
+    return () => { alive = false }
   }, [])
 
-  const saveManual = async () => {
-    if (!manualText.trim() || saving) return
-    setSaving(true)
-    setMsg('')
+  async function refreshVectors() {
     try {
-      // 迁移前这里直接把**整个响应体**塞进提示文案；现在响应体是信封，
-      // 故取 data（业务体）再序列化 —— 提示里不再出现 code/message 这些传输层字段。
-      const d = await postEnvelope<{ ok?: boolean; msg_id?: string }>(MEMORY_MANUAL, { content: manualText.trim() })
-      // 把 msg_id 直接展示出来：它是"事后能删掉这一条"的唯一凭据
-      setMsg(d?.msg_id
-        ? `已保存手动记忆 · msg_id ${d.msg_id}`
-        : `已保存手动记忆：${JSON.stringify(d).slice(0, 80)}`)
-      setManualText('')
+      const [st, items] = await Promise.all([fetchVectorStats(), fetchRecentVectors(20)])
+      setVectorStats(st)
+      setRecent(items)
     } catch (e) {
-      setMsg(`保存失败：${e instanceof Error ? e.message : e}`)
+      setError('刷新向量记忆失败：' + errText(e))
+    }
+  }
+
+  async function saveManual() {
+    const content = manualText.trim()
+    if (!content || saving) return
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await addVectorMemory(content, { source: 'manual', origin: 'memory_page' })
+      setNotice(res.item_id ? `已写入向量库 · id ${res.item_id}` : '已写入向量库')
+      setManualText('')
+      await refreshVectors()
+    } catch (e) {
+      setError('写入失败：' + errText(e))
     } finally {
       setSaving(false)
     }
   }
 
-  const errText = (e: unknown) => (e instanceof MemoryDeleteError || e instanceof Error
-    ? e.message
-    : String(e))
-
-  const checkDel = async () => {
-    if (!delId.trim()) { setDelErr('先填 msg_id'); return }
-    setDelBusy('check'); setDelErr(''); setDelMsg(''); setDelCheck(null)
+  async function doSearch() {
+    const q = searchQ.trim()
+    if (!q || searching) return
+    setSearching(true)
+    setError('')
+    setNotice('')
     try {
-      const d = await checkMemoryDelete(delId.trim())
-      setDelCheck(d)
-      setDelMsg('查到了这一条（仅预览，未删除）：' + d.chars + ' 字符')
+      const items = await searchVectorMemory(q, 10)
+      setResults(items)
+      setSearchedQ(q)
     } catch (e) {
-      setDelErr('查询失败：' + errText(e))
+      setError('检索失败：' + errText(e))
     } finally {
-      setDelBusy('')
+      setSearching(false)
     }
   }
 
-  const doDelete = async () => {
-    if (!delCheck) { setDelErr('先点「查一下」确认是不是这一条'); return }
-    setDelBusy('delete'); setDelErr(''); setDelMsg('')
+  async function confirmDelete(id: string) {
+    if (deleting) return
+    setDeleting(id)
+    setError('')
+    setNotice('')
     try {
-      const r = await confirmMemoryDelete(delCheck.msg_id)
-      setDelMsg('已删除 ' + r.msg_id
-        + (typeof r.audit?.seq === 'number' ? ' · 审计 seq ' + r.audit.seq : ''))
-      setDelCheck(null)
-      setDelId('')
-      // 删除后刷新概览（消息数应当减少）
-      getEnvelope<MemoryOverview | null>(MEMORY_OVERVIEW).then((d) => setOverview(d ?? {})).catch(() => {})
+      await deleteVectorMemory(id)
+      setRecent((prev) => prev.filter((it) => it.id !== id))
+      setResults((prev) => prev.filter((it) => it.id !== id))
+      setPendingDelete('')
+      setNotice('已删除这条向量记忆（不可恢复）')
+      void refreshVectors()
     } catch (e) {
-      setDelErr('删除失败：' + errText(e))
+      setError('删除失败：' + errText(e))
     } finally {
-      setDelBusy('')
+      setDeleting('')
     }
   }
 
-  const doSearch = async () => {
-    if (!searchQ.trim()) return
-    setLoading(true)
-    try {
-      // 【对齐后端契约】api_vector_search 读的是 `top_k`（默认 5，上限 50），这里原先传 `limit`
-      // ⇒ 10 这个值**从未生效**（对活体服务实测：返回 count=5）。本批把这个请求键改正；
-      // 同一处不匹配也在 pages/hub/memory/search.tsx 里，一并改。
-      const d = await postEnvelope<{ results?: SearchResult[] }>(VECTOR_SEARCH, { query: searchQ.trim(), top_k: 10 })
-      setResults(d?.results ?? [])
-      setLoading(false)
-    } catch (e) {
-      setError(String(e))
-      setLoading(false)
-    }
-  }
+  const docCount = vectorStats?.count ?? vectorStats?.total_memories ?? null
+  const renderRecord = (item: VectorItem, testId: string) => (
+    <VectorRecord
+      key={item.id}
+      item={item}
+      testId={testId}
+      expanded={expandedId === item.id}
+      onToggle={() => setExpandedId((prev) => (prev === item.id ? '' : item.id))}
+      pendingDelete={pendingDelete === item.id}
+      deleting={deleting === item.id}
+      onAskDelete={() => setPendingDelete(item.id)}
+      onCancelDelete={() => setPendingDelete('')}
+      onConfirmDelete={() => void confirmDelete(item.id)}
+    />
+  )
 
   return (
     <div className="p-6">
-      <SectionTitle
-        title="向量记忆"
-        description="手动录入的关键信息与对话中自动沉淀的记忆，统一走向量检索"
-      />
-      {error && <div className="mb-4"><ErrorBox message={error} /></div>}
-      {msg && <div className="mb-4 rounded-lg border border-slate-800 bg-slate-900 px-4 py-2 text-sm text-cyan-400">{msg}</div>}
+      <div className="flex flex-col gap-4">
+        <SectionTitle
+          title="向量记忆"
+          description="搜索、浏览和管理长期记忆；本页的检索、添加与删除只作用于向量库。"
+        />
+        {error ? <ErrorBox message={error} /> : null}
+        {notice ? <Notice tone="success" size="sm" data-testid="memory-page-notice">{notice}</Notice> : null}
 
-      {loading && !overview ? <Loading /> : (
-        <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-4">
-          <StatCard label="消息数" value={overview?.message_count ?? '-'} icon={<Brain size={16} />} />
-          <StatCard label="向量文档" value={overview?.vector_docs ?? '-'} icon={<Brain size={16} />} color="text-emerald-400" />
-          <StatCard label="窗口事件" value={overview?.window_events ?? '-'} icon={<Brain size={16} />} color="text-amber-400" />
-        </div>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="手动录入">
-          <Textarea
-            value={manualText}
-            onChange={(e) => setManualText(e.target.value)}
-            rows={5}
-            placeholder="输入要记住的内容…"
-            className="text-ui"
-          />
-          <Button
-            variant="primary"
-            size="md"
-            className="mt-3"
-            onClick={saveManual}
-            disabled={saving || !manualText.trim()}
-          >
-            <Plus size={14} /> {saving ? '保存中…' : '保存记忆'}
-          </Button>
-          {/* 【2026-12-01】原「自动沉淀」视图唯一的内容就是这段说明；合并后只留一行，
-              数字与上方统计卡同源（/api/memory/overview），不再重复开一张卡。 */}
-          <p className="mt-3 text-caption leading-5 text-slate-500">
-            对话中自动沉淀：窗口事件{' '}
-            <span className="font-mono text-cyan-300">{overview?.window_events ?? '-'}</span>{' '}
-            条 → 向量文档{' '}
-            <span className="font-mono text-cyan-300">{overview?.vector_docs ?? '-'}</span>{' '}
-            条；两路来源都走向量检索，无需切换视图。
-          </p>
-        </Card>
-
-        <Card title="知识检索">
-          <div className="flex gap-2">
-            <Input value={searchQ} onChange={(e) => setSearchQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doSearch()} placeholder="搜索记忆 / 知识…" size="md" className="flex-1" />
-            <Button onClick={doSearch} variant="default" size="sm">
-              <Search size={14} /> 搜索
-            </Button>
-          </div>
-          <div className="mt-3 space-y-2">
-            {results.length === 0 && <div className="py-6 text-center text-sm text-slate-600">输入关键词搜索记忆</div>}
-            {results.map((r, i) => (
-              <div key={i} className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-sm">
-                <div className="text-slate-300">{String(r.content ?? r.text ?? JSON.stringify(r))}</div>
-                {r.score != null && <div className="mt-1 font-mono text-xs text-cyan-500">score: {Number(r.score).toFixed(3)}</div>}
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card title="按 id 删除长期记忆">
-          <p className="mb-3 text-xs leading-6 text-slate-500">
-            只删除 <span className="font-mono">messages.jsonl</span> 里的一条原始消息（
-            <span className="text-amber-400">物理删除、不可恢复</span>）。
-            msg_id 在「保存记忆」的提示里给出，也可从外部记忆导入的批次清单里取。
-            先「查一下」看清内容，再「确认删除」。
-          </p>
-          <div className="flex gap-2">
-            <Input value={delId} onChange={(e) => { setDelId(e.target.value); setDelCheck(null); setDelMsg('') }} onKeyDown={(e) => e.key === 'Enter' && void checkDel()} placeholder="msg_id，例如 2026-10-25T00:12:33.123456+00:00" aria-label="msg_id" size="xs" className="flex-1" inputClassName="font-mono" />
-            <Button onClick={() => void checkDel()} disabled={delBusy !== '' || !delId.trim()} variant="default" size="sm">
-              查一下
-            </Button>
-          </div>
-
-          {delCheck && (
-            <div className="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs text-amber-200/90">
-              <div className="font-mono text-caption text-amber-300">{delCheck.msg_id}</div>
-              <div className="mt-1 text-slate-300">{delCheck.preview}</div>
-              <div className="mt-1 text-caption leading-5 text-slate-500">{delCheck.note}</div>
-              <Button onClick={() => void doDelete()} disabled={delBusy !== ''} variant="danger" size="xs">
-                {delBusy === 'delete' ? '删除中…' : '确认删除（不可恢复）'}
-              </Button>
+        {loading && !vectorStats ? <Loading /> : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <StatCard label="向量文档" value={docCount ?? '-'} icon={<Brain size={16} />} color="text-emerald-400" />
+              <StatCard label="对话缓冲消息" value={overview?.message_count ?? '-'} icon={<MessageSquare size={16} />} color="text-amber-400" />
             </div>
-          )}
-          {delErr && <div className="mt-2 text-caption text-red-300">{delErr}</div>}
-          {delMsg && <div className="mt-2 text-caption text-emerald-300">{delMsg}</div>}
-        </Card>
-      </div>
+            <p className="text-caption leading-5 text-slate-500">
+              两份存储：向量文档用于本页的语义检索与增删；对话缓冲是会话消息（在「记忆运维」压缩、清空或按 msg_id 删除）。数字来源不同，不必相等。
+            </p>
 
-      {/* 外部记忆导入：与「手动/自动记忆」并列的第三个入口（形态不同，故不塞进吞噬） */}
-      <div className="mt-4">
-        <MemoryImportPanel />
+            <Card title="语义检索">
+              <p className="text-caption leading-5 text-slate-500">
+                用一句话描述想找的内容（不是关键词精确匹配）。按语义相似度返回记忆，可展开全文或删除单条。
+              </p>
+              <div className="mt-2 flex gap-2">
+                <Input
+                  value={searchQ}
+                  onChange={(e) => setSearchQ(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && void doSearch()}
+                  placeholder="例如：我之前约定的发布流程是什么？"
+                  aria-label="语义检索输入"
+                  size="md"
+                  className="flex-1"
+                />
+                <Button onClick={() => void doSearch()} variant="default" size="sm" disabled={searching || !searchQ.trim()} data-testid="vector-search-submit">
+                  <Search size={14} /> {searching ? '检索中…' : '检索'}
+                </Button>
+              </div>
+              {searching ? (
+                <p className="mt-3 text-caption text-slate-500">检索中…</p>
+              ) : searchedQ ? (
+                results.length > 0 ? (
+                  <div className="mt-3 flex flex-col gap-2" data-testid="vector-search-results">
+                    {results.map((item) => renderRecord(item, 'vector-search-row'))}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-caption text-slate-500">没有检索到相关记忆。换个说法，或先在右侧添加 / 导入一条。</p>
+                )
+              ) : (
+                <p className="mt-3 text-caption text-slate-500">输入一句话后按「检索」，这里会显示最相关的记忆。</p>
+              )}
+            </Card>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card title="最近写入">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-caption leading-5 text-slate-500">
+                    最近 20 条向量文档（按写入时间倒序）；可展开看全文或删除单条。
+                  </p>
+                  <Button variant="ghost" size="xs" onClick={() => void refreshVectors()} disabled={loading} aria-label="刷新最近写入">
+                    <RefreshCw size={12} /> 刷新
+                  </Button>
+                </div>
+                <div className="mt-3 flex max-h-96 flex-col gap-2 overflow-auto pr-1" data-testid="vector-recent-list">
+                  {recent.length === 0 ? (
+                    <p className="text-caption text-slate-500">还没有向量记忆。可以在右侧手动添加，或导入外部记忆。</p>
+                  ) : recent.map((item) => renderRecord(item, 'vector-recent-row'))}
+                </div>
+              </Card>
+
+              <Card title="手动添加">
+                <p className="text-caption leading-5 text-slate-500">
+                  直接写入向量库，保存后即可被语义检索；不会出现在会话消息里。适合记事实、偏好、约定或经验。
+                </p>
+                <Textarea
+                  value={manualText}
+                  onChange={(e) => setManualText(e.target.value)}
+                  rows={5}
+                  placeholder="要长期记住什么？例如：回答先给结论，再给依据……"
+                  aria-label="要写入向量库的内容"
+                  className="mt-2 text-ui"
+                />
+                <Button variant="primary" size="md" className="mt-3" onClick={() => void saveManual()} disabled={saving || !manualText.trim()}>
+                  <Plus size={14} /> {saving ? '写入中…' : '写入向量库'}
+                </Button>
+              </Card>
+            </div>
+
+            <Card title="导入外部记忆">
+              <p className="text-caption leading-5 text-slate-500">
+                从 Claude Code / Trae 的本地记录提炼记忆（先预览、勾选后再写入知识卡片或向量记忆）。
+                原始会话（DSH / Claude / Trae）请走会话栏「导入会话」。
+              </p>
+              <Button variant="default" size="sm" className="mt-2" onClick={() => setShowImport((v) => !v)} aria-expanded={showImport} data-testid="memory-import-toggle">
+                {showImport ? '收起导入面板' : '展开导入面板'}
+              </Button>
+            </Card>
+            {showImport ? <MemoryImportPanel /> : null}
+          </>
+        )}
       </div>
     </div>
   )
