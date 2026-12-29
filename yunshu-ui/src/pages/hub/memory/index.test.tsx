@@ -28,7 +28,7 @@ const RECENT = [
   { id: 'mem_2', content: '外部导入的记忆内容', metadata: { source: 'memory_import' }, timestamp: '2026-12-28T09:00:00' },
 ]
 const HITS = [
-  { id: 'mem_3', content: '检索命中的记忆内容', metadata: { type: 'conversation', _score: 0.823 }, timestamp: '2026-12-27T08:00:00' },
+  { id: 'mem_3', content: '检索命中的记忆内容', metadata: { type: 'conversation', _distance: 0.412 }, timestamp: '2026-12-27T08:00:00' },
 ]
 
 beforeEach(() => {
@@ -57,14 +57,14 @@ describe('MemoryPage（向量记忆）', () => {
     expect(api.fetchVectorStats).toHaveBeenCalledTimes(1)
   })
 
-  it('语义检索：结果显示相似度（metadata._score）且可删除单条', async () => {
+  it('语义检索：结果显示距离/相关度（metadata._distance）且可删除单条', async () => {
     render(<MemoryPage />)
     await screen.findByText('988')
     fireEvent.change(screen.getByLabelText('语义检索输入'), { target: { value: '发布流程' } })
     fireEvent.click(screen.getByTestId('vector-search-submit'))
     await waitFor(() => expect(api.searchVectorMemory).toHaveBeenCalledWith('发布流程', 10))
     expect(await screen.findByText('检索命中的记忆内容')).toBeTruthy()
-    expect(screen.getByText(/相似度 0\.823/)).toBeTruthy()
+    expect(screen.getByText(/距离 0\.412/)).toBeTruthy()
     expect(screen.getAllByTestId('vector-search-row')).toHaveLength(1)
   })
 

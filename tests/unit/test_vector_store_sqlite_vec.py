@@ -471,6 +471,8 @@ class TestVectorStoreSqliteVecIntegration:
         assert len(results) == 1
         assert isinstance(results[0], MemoryItem)
         assert results[0].content == "hello world"
+        # 2026-12-29：SQLite KNN 距离随搜索结果带回（供记忆页显示「距离」）
+        assert isinstance(results[0].metadata.get("_distance"), float)
 
     @pytest.mark.skipif(not _HAS_SQLITE_VEC or not _HAS_ST,
                         reason="sqlite-vec or sentence_transformers not available")

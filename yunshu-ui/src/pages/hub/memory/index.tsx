@@ -44,10 +44,15 @@ function sourceLabel(item: VectorItem): string {
   return '向量记忆'
 }
 
-function scoreOf(item: VectorItem): number | null {
-  const raw = item.metadata?._score
-  const n = typeof raw === 'number' ? raw : (typeof item.score === 'number' ? item.score : null)
-  return n !== null && Number.isFinite(n) ? n : null
+function metricOf(item: VectorItem): { label: string; value: number } | null {
+  const meta = item.metadata || {}
+  const score = typeof meta._score === 'number'
+    ? meta._score
+    : (typeof item.score === 'number' ? item.score : null)
+  if (score !== null && Number.isFinite(score)) return { label: '相关度', value: score }
+  const distance = typeof meta._distance === 'number' ? meta._distance : null
+  if (distance !== null && Number.isFinite(distance)) return { label: '距离', value: distance }
+  return null
 }
 
 function timeText(item: VectorItem): string {
@@ -70,14 +75,14 @@ interface VectorRecordProps {
 function VectorRecord({
   item, expanded, onToggle, pendingDelete, deleting, onAskDelete, onCancelDelete, onConfirmDelete, testId,
 }: VectorRecordProps) {
-  const score = scoreOf(item)
+  const metric = metricOf(item)
   const time = timeText(item)
   const long = item.content.length > 180
   return (
     <div data-testid={testId} className="rounded-md border border-slate-800 bg-slate-950/50 px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="neutral" size="sm">{sourceLabel(item)}</Badge>
-        {score !== null ? <Badge tone="neutral" size="sm" className="font-mono">相似度 {score.toFixed(3)}</Badge> : null}
+        {metric !== null ? <Badge tone="neutral" size="sm" className="font-mono">{metric.label} {metric.value.toFixed(3)}</Badge> : null}
         {time ? <span className="font-mono text-micro text-slate-500">{time}</span> : null}
         <span className="text-micro text-slate-500">{item.content.length} 字</span>
         <div className="ml-auto flex items-center gap-1">
@@ -254,7 +259,7 @@ export default function MemoryPage() {
 
             <Card title="语义检索">
               <p className="text-caption leading-5 text-slate-500">
-                用一句话描述想找的内容（不是关键词精确匹配）。按语义相似度返回记忆，可展开全文或删除单条。
+                用一句话描述想找的内容（不是关键词精确匹配）。按语义相关性返回记忆；结果会标出后端给出的「距离」（越小越相关）或「相关度」。
               </p>
               <div className="mt-2 flex gap-2">
                 <Input

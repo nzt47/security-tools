@@ -910,12 +910,19 @@ class VectorStore:
             try:
                 query_vec = self._encoder.encode([query]).tolist()[0]
                 raw_results = self._sqlite_vec_backend.search(query_vec, top_k=top_k)
-                items = [
-                    MemoryItem(
+                items = []
+                for r in raw_results:
+                    # 【2026-12-29】把 KNN 距离随结果带回（metadata._distance，仅本次结果，不写回库）：
+                    # 记忆页要显示「距离/相关度」，此前底层有 distance 但映射 MemoryItem 时被丢掉，
+                    # API 只能返回 content/id/metadata/timestamp —— 前端无处可展示。
+                    meta = dict(r.get("metadata") or {})
+                    distance = r.get("distance")
+                    if isinstance(distance, (int, float)):
+                        meta["_distance"] = round(float(distance), 4)
+                    items.append(MemoryItem(
                         id=r["id"], content=r["content"],
-                        metadata=r["metadata"], timestamp=r["timestamp"],
-                    ) for r in raw_results
-                ]
+                        metadata=meta, timestamp=r["timestamp"],
+                    ))
                 logger.info(f"   ├─ sqlite-vec 匹配结果数: {len(items)}")
                 return items
             except Exception as e:

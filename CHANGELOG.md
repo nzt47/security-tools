@@ -8,8 +8,8 @@
 
 **影响模块**: `yunshu-ui/src/pages/hub/memory/index.tsx`、`yunshu-ui/src/lib/vectorMemoryApi.ts`（新）、`yunshu-ui/src/components/memory/MemoryMessageDeleteCard.tsx`（新，从本页移到记忆运维）、`yunshu-ui/src/pages/hub/memory/memory-maintenance.tsx`、`docs/ui/页面说明/hub-memory.md`
 
-- **问题**：向量记忆页的「向量文档/窗口事件」读 `/api/memory/overview` 不存在的字段 → 长期显示 `-`（真实向量数 988 在 `/api/vector/stats`）；「手动录入」实际写对话缓冲（`/api/memory/manual`）而不是向量库；「按 id 删除长期记忆」也是删缓冲消息且要手输 msg_id；检索分数取 `r.score` 而真实分数在 `metadata._score` → 不显示；底部挂 30KB 外部导入面板，主操作被淹没。
-- **修法**：统计改用真源（`/api/vector/stats` + `/api/memory/overview.message_count`）；「手动添加」改走 `/api/vector/add`（metadata.source=manual）；检索显示 `metadata._score` 相似度；新增「最近写入」20 条列表与两步确认单条删除（`DELETE /api/vector/item/<id>`）；对话缓冲按 msg_id 删除移到记忆运维（新组件 `MemoryMessageDeleteCard`）；外部记忆导入默认折叠、展开才渲染；文案全面重写并明确两份存储口径。
+- **问题**：向量记忆页的「向量文档/窗口事件」读 `/api/memory/overview` 不存在的字段 → 长期显示 `-`（真实向量数 988 在 `/api/vector/stats`）；「手动录入」实际写对话缓冲（`/api/memory/manual`）而不是向量库；「按 id 删除长期记忆」也是删缓冲消息且要手输 msg_id；检索分数取顶层 `r.score`，但底层 sqlite-vec 的 `distance` 在映射 MemoryItem 时被丢掉、BM25 的 `_score` 只在 metadata 里 → 页面一直不显示；底部挂 30KB 外部导入面板，主操作被淹没。
+- **修法**：统计改用真源（`/api/vector/stats` + `/api/memory/overview.message_count`）；「手动添加」改走 `/api/vector/add`（metadata.source=manual）；向量搜索把 `_distance` 带进结果并在页面显示「距离」（BM25 分数显示「相关度」）；新增「最近写入」20 条列表与两步确认单条删除（`DELETE /api/vector/item/<id>`）；对话缓冲按 msg_id 删除移到记忆运维（新组件 `MemoryMessageDeleteCard`）；外部记忆导入默认折叠、展开才渲染；文案全面重写并明确两份存储口径。
 - **验证**：新增 `src/pages/hub/memory/index.test.tsx` 5 条（真源统计/检索分数/手动写向量/两步删除/折叠导入）通过；`memory-maintenance.test.tsx` 10 条通过（含挂载新组件）；`npm run ui:check` 与 `npm run build:flask` 通过。
 ## [CHG] - 2026-12-29: 会话导入合并「全话导入」：本机来源扫描（DSH / Claude / Trae）✅
 
