@@ -152,6 +152,8 @@ def test_任务完成边界触发换会话(tmp_path, monkeypatch):
         goal_mod.create(sid, '测试目标')
         assert mgr._update_task_boundary(sid) is False
         goal_mod.complete(sid, '已完成', 'summary')
+        # 2026-12-30：任务边界需达到最低上下文比例才换会话（30% × 65536 ≈ 19661）
+        token_meter.record(sid, prompt_tokens=20000, window_tokens=65536, source='probe')
         assert mgr._should_compress_now([{'role': 'user', 'content': 'x'}], sid) is False
         d = mgr.last_compression_trigger()
         assert d.get('action') == 'l3_rollover'
@@ -162,6 +164,47 @@ def test_任务完成边界触发换会话(tmp_path, monkeypatch):
         assert mgr._turn_signals.get(sid, {}).get('task_boundary') is False
     finally:
         goal_mod.set_root(old_root)
+        token_meter.reset(sid)
+
+
+def test_小上下文任务边界不换会话(tmp_path, monkeypatch):
+    from agent.context import goal as goal_mod
+    mgr = _mgr(tmp_path)
+    monkeypatch.setattr(mgr, '_token_limit', 65536)
+    monkeypatch.setenv('CP_CONTEXT_POLICY', 'on')
+    monkeypatch.setenv('CP_CONTEXT_ROLLOVER', 'on')
+    sid = 'sess-small-boundary-145'
+    token_meter.reset(sid)
+    old_root = goal_mod.get_root()
+    goal_mod.set_root(str(tmp_path / 'goals'))
+    try:
+        goal_mod.create(sid, '小任务')
+        assert mgr._update_task_boundary(sid) is False
+        goal_mod.complete(sid, '已完成', 'summary')
+        assert mgr._should_compress_now([{'role': 'user', 'content': 'x'}], sid) is False
+        d = mgr.last_compression_trigger()
+        assert d.get('action') != 'l3_rollover'
+        assert 'task_boundary' not in (d.get('reasons') or [])
+        assert mgr._turn_signals.get(sid, {}).get('task_boundary') is True
+        mgr.note_turn_signals(sid, steps=[])
+        assert mgr._turn_signals.get(sid, {}).get('task_boundary') is False
+    finally:
+        goal_mod.set_root(old_root)
+        token_meter.reset(sid)
+
+
+def test_新用户轮次清除任务边界(tmp_path, monkeypatch):
+    mgr = _mgr(tmp_path)
+    monkeypatch.setattr(mgr, '_token_limit', 65536)
+    monkeypatch.setenv('CP_CONTEXT_POLICY', 'off')
+    sid = 'sess-boundary-clear-145'
+    token_meter.reset(sid)
+    try:
+        mgr.note_turn_signals(sid, steps=[])
+        mgr._turn_signals[sid]['task_boundary'] = True
+        mgr.add_message('user', 'next task', session_id=sid)
+        assert mgr._turn_signals[sid]['task_boundary'] is False
+    finally:
         token_meter.reset(sid)
 
 

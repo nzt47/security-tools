@@ -3586,10 +3586,17 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "会话上下文策略的工具调用信号阈值：自上次处置 ≥M 次 ⇒ 至少 L1（默认 60）"
        " [2026-12-14；agent/context/window_policy.py]",
        owner="agent/context/window_policy.py"),
+    _a("CP_CONTEXT_TASK_BOUNDARY_MIN_RATIO", CAT_ORCHESTRATION, 0.3,
+       "会话上下文策略的任务边界换会话最低窗口占用比例：默认 0.30。小于该比例时"
+       "task_boundary 不单独触发 L3（让位给 L1/L2/轮次信号；任务边界在下一轮被清掉），"
+       "达到后才按 L3 换会话；0 = 恢复旧的「任务边界即换会话」行为。"
+       " [2026-12-30；agent/context/window_policy.py::task_boundary_min_ratio]",
+       owner="agent/context/window_policy.py"),
     _a("CP_CONTEXT_ROLLOVER", CAT_ORCHESTRATION, "off",
        "L3 换会话自动执行：off(默认，只判定不建会话) / on(策略 on 判 l3_rollover 时"
        "自动：session_handoff 结构化交接 → 建新会话 → 注入首条消息 → 旧会话标记 rollover_to)。"
-       "仅 CP_CONTEXT_POLICY=on 且 usage≥l3(或污染/任务边界) 命中；失败不影响本轮回复"
+       "仅 CP_CONTEXT_POLICY=on 且 usage≥l3(或污染/达到最低上下文比例的任务边界) 命中；"
+       "失败不影响本轮回复"
        " [2026-12-19；agent/context/rollover.py]",
        owner="agent/context/rollover.py"),
     _a("CP_SUMMARY_SPEC", CAT_ORCHESTRATION, True,

@@ -84,6 +84,8 @@ export interface ContextStatus {
     hard?: number;
     turn_trigger?: number;
     toolcall_trigger?: number;
+    task_boundary_min_ratio?: number;
+    task_boundary_min_tokens?: number;
   } | null;
   /** 【2026-12-22】L3 自动换会话开关（CP_CONTEXT_ROLLOVER，on/off）：与手动「交接文档」（LLM 摘要）区分 */
   rollover_mode?: string;

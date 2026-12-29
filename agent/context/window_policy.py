@@ -17,9 +17,11 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 POLICY_ENV = "CP_CONTEXT_POLICY"
 TURN_TRIGGER_ENV = "CP_CONTEXT_TURN_TRIGGER"
 TOOLCALL_TRIGGER_ENV = "CP_CONTEXT_TOOLCALL_TRIGGER"
+TASK_BOUNDARY_MIN_RATIO_ENV = "CP_CONTEXT_TASK_BOUNDARY_MIN_RATIO"
 
 DEFAULT_TURN_TRIGGER = 30
 DEFAULT_TOOLCALL_TRIGGER = 60
+DEFAULT_TASK_BOUNDARY_MIN_RATIO = 0.30
 HARD_RESERVE_TOKENS = 1024
 
 _TRUE = ("1", "true", "yes", "on", "enable", "enabled")
@@ -49,6 +51,22 @@ def turn_trigger() -> int:
 
 def toolcall_trigger() -> int:
     return max(1, _env_int(TOOLCALL_TRIGGER_ENV, DEFAULT_TOOLCALL_TRIGGER))
+
+
+def task_boundary_min_ratio() -> float:
+    """任务边界单独换会话所需的最低窗口占用比例（默认 0.30；0 = 恢复旧行为）。
+
+    小上下文里的任务边界换会话收益很低：要付一次交接和会话切换，却几乎不获得
+    新窗口空间。低于该比例时任务边界信号不触发换会话，而是让位给压缩/轮次
+    信号后在这一轮结束、下一轮被清掉（与任务边界的一次性语义一致）。
+    其他换会话原因（usage>=l3 / pollution / 摘要密度）不受此门槛限制。
+    """
+    raw = str(os.environ.get(TASK_BOUNDARY_MIN_RATIO_ENV, "") or "").strip()
+    try:
+        value = float(raw) if raw else DEFAULT_TASK_BOUNDARY_MIN_RATIO
+    except (TypeError, ValueError):
+        value = DEFAULT_TASK_BOUNDARY_MIN_RATIO
+    return min(1.0, max(0.0, value))
 
 
 def effective_output_reserve(window_tokens: Any, configured_max_output: Any = 0) -> int:
@@ -128,11 +146,12 @@ def decide(
     defer_reasons: Optional[Iterable[str]] = None,
     turn_line: Optional[int] = None,
     toolcall_line: Optional[int] = None,
+    task_boundary_ratio: Optional[float] = None,
 ) -> Dict[str, Any]:
     """多信号决策：返回 {action, reasons}。
 
     action ∈ none | l1_light | l2_heavy | l3_rollover | hard_backstop | defer。
-    - hard / 污染 / 任务边界 ⇒ 不可推迟；
+    - hard / 污染 / 达到最低上下文比例的任务边界 ⇒ 不可推迟；
     - l1/l2 遇 defer_reasons（连续调试同一报错/刚拿到检索/缓存刚命中）⇒ defer（本轮到点不处置，下一轮再看）；
     - 轮次/工具调用信号只把动作抬到 l1_light（不直接 l2/l3）。
     """
@@ -146,17 +165,29 @@ def decide(
     l1, l2, l3, hard = (int(policy.get(k) or 0) for k in ("l1", "l2", "l3", "hard"))
     tl = int(turn_line if turn_line is not None else turn_trigger())
     cl = int(toolcall_line if toolcall_line is not None else toolcall_trigger())
+    try:
+        window = int(policy.get("window") or 0)
+    except (TypeError, ValueError):
+        window = 0
+    usage_ratio = (float(usage) / window) if window > 0 else 0.0
+    try:
+        boundary_ratio = (task_boundary_min_ratio() if task_boundary_ratio is None
+                          else float(task_boundary_ratio))
+    except (TypeError, ValueError):
+        boundary_ratio = DEFAULT_TASK_BOUNDARY_MIN_RATIO
+    boundary_ratio = min(1.0, max(0.0, boundary_ratio))
+    boundary_rollover = bool(task_boundary) and window > 0 and usage_ratio >= boundary_ratio
     action = "none"
     if usage >= hard:
         action = "hard_backstop"
         reasons.append("usage>=hard")
-    elif usage >= l3 or pollution or task_boundary:
+    elif usage >= l3 or pollution or boundary_rollover:
         action = "l3_rollover"
         if usage >= l3:
             reasons.append("usage>=l3")
         if pollution:
             reasons.append("pollution")
-        if task_boundary:
+        if boundary_rollover:
             reasons.append("task_boundary")
     elif usage >= l2:
         action = "l2_heavy"
@@ -212,14 +243,20 @@ def validate_tool_pairs(messages: Sequence[Mapping[str, Any]]) -> List[str]:
 def describe(window_tokens: Any, max_output_tokens: Any = 0) -> Dict[str, Any]:
     """给 /api/context/status 的只读说明（含模式与是否按策略生效）。"""
     pol = derive_policy(window_tokens, max_output_tokens)
+    boundary_ratio = task_boundary_min_ratio()
     pol.update({"mode": policy_mode(), "turn_trigger": turn_trigger(),
-                "toolcall_trigger": toolcall_trigger()})
+                "toolcall_trigger": toolcall_trigger(),
+                "task_boundary_min_ratio": boundary_ratio,
+                "task_boundary_min_tokens": int(int(pol.get("window") or 0) * boundary_ratio)})
     return pol
 
 
 __all__ = [
     "POLICY_ENV", "TURN_TRIGGER_ENV", "TOOLCALL_TRIGGER_ENV",
-    "DEFAULT_TURN_TRIGGER", "DEFAULT_TOOLCALL_TRIGGER", "HARD_RESERVE_TOKENS",
-    "policy_mode", "turn_trigger", "toolcall_trigger", "effective_output_reserve",
+    "TASK_BOUNDARY_MIN_RATIO_ENV",
+    "DEFAULT_TURN_TRIGGER", "DEFAULT_TOOLCALL_TRIGGER",
+    "DEFAULT_TASK_BOUNDARY_MIN_RATIO", "HARD_RESERVE_TOKENS",
+    "policy_mode", "turn_trigger", "toolcall_trigger", "task_boundary_min_ratio",
+    "effective_output_reserve",
     "derive_policy", "decide", "validate_tool_pairs", "describe",
 ]

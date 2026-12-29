@@ -160,6 +160,8 @@ interface CtxStatus {
     hard?: number
     turn_trigger?: number
     toolcall_trigger?: number
+    task_boundary_min_ratio?: number
+    task_boundary_min_tokens?: number
   } | null
   /** 【2026-12-22】L3 自动换会话开关（CP_CONTEXT_ROLLOVER，on/off）；缺省为 undefined（如实显示 —） */
   rollover_mode?: string
@@ -1382,7 +1384,7 @@ export function ContextManagerBar() {
                     而是「下一个决策还需要多少当前上下文、且是否仍然可信」。现在的判定输入（同一决策树，or 关系）：
                     <b className="text-slate-100"> token</b>（当前 L1 <b>{fmtK(policy?.l1)}</b> / L2 <b>{fmtK(policy?.l2)}</b> / L3 <b>{fmtK(policy?.l3)}</b> / hard <b>{fmtK(policy?.hard)}</b>，减法阈值见「窗口策略」卡；L3 先于水位 1.10× 早退与旧 0.8× 阈值判定）、
                     <b className="text-slate-100">轮次</b> ≥ <b>{policy?.turn_trigger ?? '—'}</b> 或 <b className="text-slate-100">工具调用</b> ≥ <b>{policy?.toolcall_trigger ?? '—'}</b>（自上次压缩/处置）⇒ 至少 L1 压缩；
-                    <b className="text-slate-100">污染度</b>（连续工具失败≥3 或同一工具失败≥3）、<b className="text-slate-100">任务边界</b>（goal 完成/切换、plan 批准）⇒ L3 换会话；
+                    <b className="text-slate-100">污染度</b>（连续工具失败≥3 或同一工具失败≥3）⇒ L3 换会话；<b className="text-slate-100">任务边界</b>（goal 完成/切换、plan 批准）需窗口占用 ≥ <b>{Math.round((policy?.task_boundary_min_ratio ?? 0.3) * 100)}%</b>（默认，CP_CONTEXT_TASK_BOUNDARY_MIN_RATIO）才单独 ⇒ L3，低于门槛则让位给压缩；
                     <b className="text-slate-100">defer（推迟压缩）</b>：刚检索命中后 2 轮、同一错误≥3 的调试 2 轮，遇 L1/L2 先不压（不豁免 L3/hard）；
                     <b className="text-slate-100">摘要密度</b>：摘要超过原文比例上限（<code>CP_SUMMARY_MAX_RATIO</code>）⇒ 压缩收益为负，下轮直接换会话（summary_density），不再反复重试压缩。
                     命中 L1/L2 才进后台压缩（失败至少等一个间隔、连续 3 次失败熔断 pending；memory_summary 停用时清 pending）；

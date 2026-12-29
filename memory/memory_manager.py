@@ -1041,6 +1041,7 @@ class MemoryManager:
                     pollution=_sig_snap["pollution"],
                     defer_reasons=_defer,
                 )
+                _task_boundary_ratio = _wp.task_boundary_min_ratio()
                 # 摘要长度不划算（超长被拒/低密度）⇒ 按 Owner 参考直接换会话。
                 if _rollover_due:
                     _reasons = list(_decision.get("reasons") or [])
@@ -1063,6 +1064,8 @@ class MemoryManager:
                     "l2": _policy.get("l2"),
                     "l3": _policy.get("l3"),
                     "hard": _policy.get("hard"),
+                    "task_boundary_min_ratio": _task_boundary_ratio,
+                    "task_boundary_min_tokens": int(int(_policy.get("window") or 0) * _task_boundary_ratio),
                     "signals": _sig_snap,
                     "defer_reasons": _defer,
                 }
@@ -1237,6 +1240,10 @@ class MemoryManager:
                     cur = self._blank_signal_state()
                     self._turn_signals[sid] = cur
                 cur["turns"] = int(cur.get("turns") or 0) + 1
+                # 任务边界是一次性信号：新一轮 user 消息开始即清掉上一轮留下的标记。
+                # 与 note_turn_signals 的清理一致；也保证非工作台 /api/chat 路径不会把
+                # 旧边界留到后续轮次，等窗口变大后才误触发换会话。
+                cur["task_boundary"] = False
         except Exception:  # noqa: BLE001 信号失败不影响主链路
             pass
 

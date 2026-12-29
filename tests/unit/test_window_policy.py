@@ -52,8 +52,29 @@ def test_污染与任务边界直接换会话():
     p = WP.derive_policy(65536, 16384)
     d = WP.decide(1000, p, pollution=True)
     assert d['action'] == 'l3_rollover' and 'pollution' in d['reasons']
-    d2 = WP.decide(1000, p, task_boundary=True)
+    # 2026-12-30：任务边界默认还要求窗口占用达到 task_boundary_min_ratio（0.30）
+    d_low = WP.decide(19660, p, task_boundary=True)
+    assert d_low['action'] != 'l3_rollover'
+    assert 'task_boundary' not in d_low['reasons']
+    d2 = WP.decide(19661, p, task_boundary=True)
     assert d2['action'] == 'l3_rollover' and 'task_boundary' in d2['reasons']
+    # 小上下文任务边界不换会话，但仍让位于其它压缩信号
+    d_mid = WP.decide(p['l1'], p, task_boundary=True, task_boundary_ratio=0.9)
+    assert d_mid['action'] == 'l1_light' and 'task_boundary' not in d_mid['reasons']
+
+
+def test_任务边界最低上下文比例可配(monkeypatch):
+    p = WP.derive_policy(65536, 16384)
+    monkeypatch.delenv(WP.TASK_BOUNDARY_MIN_RATIO_ENV, raising=False)
+    assert WP.task_boundary_min_ratio() == 0.30
+    monkeypatch.setenv(WP.TASK_BOUNDARY_MIN_RATIO_ENV, '0')
+    assert WP.decide(1000, p, task_boundary=True)['action'] == 'l3_rollover'
+    monkeypatch.setenv(WP.TASK_BOUNDARY_MIN_RATIO_ENV, 'oops')
+    assert WP.task_boundary_min_ratio() == 0.30
+    monkeypatch.setenv(WP.TASK_BOUNDARY_MIN_RATIO_ENV, '2.5')
+    assert WP.task_boundary_min_ratio() == 1.0
+    assert WP.decide(65535, p, task_boundary=True)['action'] != 'l3_rollover'
+    assert WP.describe(65536, 16384)['task_boundary_min_ratio'] == 1.0
 
 
 def test_轮次与工具调用信号只抬到_l1():
