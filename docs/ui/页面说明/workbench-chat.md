@@ -73,6 +73,28 @@
 - 跨会话隔离：todo 清单按 session_id 绑定（工作台回合显式绑定请求级会话键）；旧版本落在 `default` 共享槽位的历史清单不会自动迁移。
 - 运行期状态文件 `data/logs/work_mode/*.json` 不提交 Git；删除会话时一并清理。
 
+## 旧会话重换会话与输入锁（2026-12-29）
+
+### 一句话
+
+自动/手动换会话后的旧会话在续接会话还只有交接种子时允许再次换会话；续接会话一旦已有种子之外的内容，旧会话就锁定输入并给出提示。
+
+### 行为
+
+- 旧会话 meta 有 `rollover_to` 时：续接会话只有交接种子（`user` 角色的 `_SEED_PREFIX` 首消息） ⇒ 允许再次 `rollover_session`（自动 L3 或 `POST /api/context/rollover`），生成新的交接与新续接会话，旧会话 `rollover_to` 指向新目标；上一个未使用的续接会话保留。
+- 续接会话已出现种子之外的**任何消息**（云枢消息没有 source 字段，含真人消息与自动续跑提示） ⇒ 旧会话锁定：
+  - `GET /api/sessions` 的该行带 `rollover_to / rollover_target_title / rollover_blocked / rollover_block_message`；
+  - 工作台输入框禁用、发送/附件/语音禁用，上方显示锁定提示；`useLayoutStore.rolloverBlock` 非空时 `sendMessage` 直接返回；窗口回到前台时刷新会话列表以同步别的窗口造成的锁定；
+  - `POST /api/chat` 拒绝（409 `session_rollover_blocked`）；`/api/chat/stream`、`workbench_turn_stream`（计划任务/收件箱共用）回 SSE `error` + `done`，不进入 LLM、不落消息；手动 `POST /api/context/rollover` 返回 400 说明；
+  - 规则同样适用于自动换会话（`CP_CONTEXT_ROLLOVER=on` 或自动工作模式判 L3）：不会给已锁定的旧会话再建新交接。
+
+### 边界与注意
+
+- 判定“已有内容”= 续接会话消息里除交接种子外的任意消息；无 source 字段可用，无法只算真人输入。
+- 前端锁定来自会话列表；别的窗口刚在续接会话发消息时，旧窗口最迟在 focus 刷新/发送被后端拒绝时感知（后端始终是硬闸门）。
+- 续接会话不存在 / 被删除 ⇒ 不锁定旧会话，允许再次换会话。
+- 上一个未使用的续接会话不会被删除，也不会被标记；旧会话再次换出后它成为无人指向的会话。
+
 ## 相关
 
 - 工作模式后端：`agent/context/work_mode.py`、`agent/server_routes/routes_work_mode.py`、`plugins/chat.py`（SSE 驱动与指令注入）、`agent/context/rollover.py`（换会话继承）

@@ -53,17 +53,50 @@ def test_换会话_建新会话注入交接并标记旧会话(tmp_path):
     assert r["seeded_chars"] > 0
 
 
-def test_重复调用幂等_force_才重开(tmp_path):
+def test_已换出旧会话_续接仅有种子时允许再次换会话(tmp_path):
+    """2026-12-29：旧会话可以再次生成新交接（原续接会话仍只有交接种子 ⇒ 允许）。"""
     mgr, sid = _seed(tmp_path)
     root = tmp_path / "handoffs"
     r1 = R.rollover_session(sid, session_mgr=mgr, root=root)
     n_before = len(mgr.list_sessions(limit=999))
+    assert R.continuation_has_input(r1["to_session_id"]) is False
+    info = R.rollover_info(sid, session_mgr=mgr)
+    assert info["rollover_to"] == r1["to_session_id"] and info["rollover_blocked"] is False
     r2 = R.rollover_session(sid, session_mgr=mgr, root=root)
-    assert r2["deduped"] is True and r2["to_session_id"] == r1["to_session_id"]
-    assert len(mgr.list_sessions(limit=999)) == n_before
-    r3 = R.rollover_session(sid, session_mgr=mgr, root=root, force=True)
-    assert r3["deduped"] is False and r3["to_session_id"] != r1["to_session_id"]
+    assert r2["deduped"] is False and r2["to_session_id"] != r1["to_session_id"]
     assert len(mgr.list_sessions(limit=999)) == n_before + 1
+    assert (mgr.get_session_metadata(sid) or {}).get("rollover_to") == r2["to_session_id"]
+    # 旧目标仍在（未删除）；旧会话历史不删
+    assert mgr.get_session(r1["to_session_id"]) is not None
+    assert len(mgr.get_messages(sid, limit=0)) == 3
+
+
+def test_续接会话已有内容_旧会话锁定且拒绝再换(tmp_path):
+    mgr, sid = _seed(tmp_path)
+    root = tmp_path / "handoffs"
+    r1 = R.rollover_session(sid, session_mgr=mgr, root=root)
+    to = r1["to_session_id"]
+    n_before = len(mgr.list_sessions(limit=999))
+    # 续接会话里出现交接种子之外的内容（任何消息；云枢没有 source 字段）
+    mgr.add_message(to, "user", "我在新会话里继续：先补测试")
+    assert R.continuation_has_input(to, session_mgr=mgr) is True
+    info = R.rollover_info(sid, session_mgr=mgr)
+    assert info["rollover_blocked"] is True
+    assert info["rollover_to"] == to and info["rollover_target_title"]
+    assert "续会话" in info["rollover_block_message"] and info["rollover_target_title"] in info["rollover_block_message"]
+    assert R.input_block_message(sid, session_mgr=mgr) == info["rollover_block_message"]
+    with pytest.raises(R.RolloverError) as ei:
+        R.rollover_session(sid, session_mgr=mgr, root=root)
+    assert "续接会话已有内容" in str(ei.value)
+    # force 也不能绕过锁定（规则是硬闸门）
+    with pytest.raises(R.RolloverError):
+        R.rollover_session(sid, session_mgr=mgr, root=root, force=True)
+    assert len(mgr.list_sessions(limit=999)) == n_before
+    # 无换会话标记的会话：不锁
+    other = mgr.create_session(title="普通会话")
+    mgr.add_message(other["id"], "user", "你好")
+    assert R.rollover_info(other["id"], session_mgr=mgr)["rollover_blocked"] is False
+    assert R.input_block_message(other["id"], session_mgr=mgr) == ""
 
 
 def test_不存在或空会话拒绝(tmp_path):
@@ -247,3 +280,27 @@ def test_自动工作模式换会话继承模式与待办(tmp_path, monkeypatch)
         PT._reset_state()
         PT._TODOS_PATH_OVERRIDE = old_ov
         WM.set_root(None)
+
+
+def test_workbench_turn_stream_旧会话锁定_只回error和done(monkeypatch):
+    """2026-12-29：旧会话锁定后（续接会话已有内容），生成器入口直接拒绝，不进入 LLM/落盘。"""
+    import json as _json
+    import types
+    import plugins.chat as chat_module
+    from agent.context import rollover as R
+
+    fake = types.ModuleType("app_server")
+    fake.logger = types.SimpleNamespace(
+        info=lambda *a, **k: None, warning=lambda *a, **k: None,
+        error=lambda *a, **k: None, debug=lambda *a, **k: None)
+    monkeypatch.setitem(sys.modules, "app_server", fake)
+    monkeypatch.setattr(R, "input_block_message",
+                        lambda sid, **kw: "本会话已换到续会话「续 X」，且续会话已有新内容；当前会话已锁定，请到续会话继续。")
+    chunks = list(chat_module.workbench_turn_stream("继续做", session_id="s-old"))
+    events = []
+    for chunk in chunks:
+        for line in chunk.splitlines():
+            if line.startswith("data:"):
+                events.append(_json.loads(line[5:].strip()))
+    assert [e.get("type") for e in events] == ["error", "done"]
+    assert "续会话" in events[0]["message"]

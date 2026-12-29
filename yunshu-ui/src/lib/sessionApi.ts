@@ -59,6 +59,11 @@ export interface SessionMeta {
   title_source?: 'manual' | 'auto' | 'fallback' | 'placeholder' | null;
   /** 标题最近一次写入时间（ISO） */
   title_at?: string | null;
+  /** 【2026-12-29】换会话：旧会话 → 续接目标 id / 目标标题 / 目标是否已有内容而锁定旧会话 */
+  rollover_to?: string;
+  rollover_target_title?: string;
+  rollover_blocked?: boolean;
+  rollover_block_message?: string;
 }
 
 /** 项目：会话/分组的工作空间归属容器 */

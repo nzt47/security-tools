@@ -28,6 +28,8 @@ interface Props {
   /** 智能体正在跑：输入框仍可用，Enter = 排队、⌘/Ctrl+Enter = 插话 */
   busy?: boolean;
   disabled?: boolean;
+  /** 【2026-12-29】锁定时的提示文案（旧会话已换到已有内容的续会话时显示在输入框占位处） */
+  placeholder?: string;
   /** 待引用的消息原文（空 = 无引用） */
   quoted?: string;
   onClearQuote?: () => void;
@@ -37,7 +39,7 @@ interface Props {
 }
 
 export function MessageInput({
-  value, onChange, onSend, busy, disabled, quoted, onClearQuote, toolbar,
+  value, onChange, onSend, busy, disabled, placeholder, quoted, onClearQuote, toolbar,
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // 【E3-3】@ 文件引用：只认「末尾正在输入的 @片段」；关掉后同一片段不再弹（改字再弹）
@@ -136,9 +138,11 @@ export function MessageInput({
           disabled={disabled}
           rows={1}
           placeholder={
-            busy
-              ? `输入消息：Enter ${current.label}，⌘/Ctrl+Enter ${alternate.label}…`
-              : '输入消息，Enter 发送，Shift+Enter 换行…'
+            placeholder ?? (
+              busy
+                ? `输入消息：Enter ${current.label}，⌘/Ctrl+Enter ${alternate.label}…`
+                : '输入消息，Enter 发送，Shift+Enter 换行…'
+            )
           }
         />
         <div className="wb-composer-bar">

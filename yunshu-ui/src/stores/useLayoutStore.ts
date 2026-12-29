@@ -149,6 +149,9 @@ interface LayoutStore {
   /** L3 换会话事件（2026-12-19）：后端已建续接会话并注入交接文档；WorkbenchChatPage 消费后切过去。 */
   rolloverNotice: RolloverNotice | null;
   setRolloverNotice: (v: RolloverNotice | null) => void;
+  /** 【2026-12-29】旧会话锁定原因（续接会话已有内容）：非空时禁止再输入；由会话列表的 rollover_* 字段驱动 */
+  rolloverBlock: string | null;
+  setRolloverBlock: (v: string | null) => void;
   /** 当前待人工审批（SSE approval 事件驱动；弹窗消费，点头即批并自动续跑） */
   pendingApproval: PendingApproval | null;
   setPendingApproval: (v: PendingApproval | null) => void;
@@ -285,6 +288,7 @@ export const useLayoutStore = create<LayoutStore>()(
   turnHistoryOpen: false,
       activeSessionId: null,
       rolloverNotice: null,
+      rolloverBlock: null,
       pendingApproval: null,
       plan: null,
       goal: null,
@@ -331,6 +335,8 @@ export const useLayoutStore = create<LayoutStore>()(
       sendMessage: async (text) => {
         const { streaming } = get();
         if (!text.trim()) return;
+        // 【2026-12-29】旧会话已锁定（续接会话已有内容）：不发送、不排队；输入区会显示锁定提示。
+        if (get().rolloverBlock) return;
         if (streaming) {
           // 【E1-3a 修补 → 2026-12-13 扩成"默认排队"】
           // 繁忙时不能静默丢弃：结构化提问的答案就是一条"普通用户消息"，而卡片出现的那一刻
@@ -740,6 +746,7 @@ export const useLayoutStore = create<LayoutStore>()(
       setChangeScope: (v) => set({ changeScope: v }),
 
       setRolloverNotice: (v) => set({ rolloverNotice: v }),
+      setRolloverBlock: (v) => set({ rolloverBlock: v }),
 
       setActiveSession: (id) => {
         // 会话切换/新建/删除后由页面调用；只更新归属标记，不清空消息流

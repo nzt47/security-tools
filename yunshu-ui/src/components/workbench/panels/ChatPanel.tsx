@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ListTree, Sparkles, Square } from 'lucide-react';
-import { Badge, Button } from '@/components/ui';
+import { Badge, Button, Notice } from '@/components/ui';
 import { isHistoryMessageId, subscribeStreamLog, useLayoutStore } from '../../../stores/useLayoutStore';
 import { chatStyleVars, resolveBusyAction, useChatPrefsStore } from '../../../stores/useChatPrefsStore';
 import { useResolvedTheme } from '../../../lib/theme';
@@ -64,6 +64,7 @@ export function ChatPanel() {
   const queueMessage = useLayoutStore((s) => s.queueMessage);
   const steerMessage = useLayoutStore((s) => s.steerMessage);
   const stopStreaming = useLayoutStore((s) => s.stopStreaming);
+  const rolloverBlock = useLayoutStore((s) => s.rolloverBlock);
   // ── E1-1 计划模式 ───────────────────────────────────────────────
   const activeSessionId = useLayoutStore((s) => s.activeSessionId);
   const plan = useLayoutStore((s) => s.plan);
@@ -360,6 +361,7 @@ export function ChatPanel() {
    * kind='alternate' 表示 ⌘/Ctrl+Enter：用它**相反**的模式（默认模式下就是插话）。
    */
   const handleSend = (kind: 'primary' | 'alternate' = 'primary') => {
+    if (rolloverBlock) return;
     if (!input.trim()) return;
     // 【E3-3 · 2026-11-27】引用：把被引消息原文拼成 Markdown 引用块放在最前面。
     // 只在用户真的点了「引用」时加，且发完即清（否则下一句会莫名带着上一句的引用）。
@@ -592,11 +594,18 @@ export function ChatPanel() {
         )}
         {/* 【2026-12-22 Owner】DSH 同款：输入区工具条（附件/语音/计划/模型/推理等级）收进输入框**框内底行**，
             由 MessageInput 的 toolbar 槽渲染；不再单独占输入框上面一行。 */}
+        {rolloverBlock ? (
+          <Notice tone="warning" size="sm" className="mb-2" data-testid="rollover-block-hint">
+            {rolloverBlock}
+          </Notice>
+        ) : null}
         <MessageInput
           value={input}
           onChange={setInput}
           onSend={handleSend}
           busy={streaming}
+          disabled={streaming || !!rolloverBlock}
+          placeholder={rolloverBlock ?? undefined}
           quoted={quoted}
           onClearQuote={() => setQuoted('')}
           toolbar={(
@@ -605,11 +614,11 @@ export function ChatPanel() {
                 sessionId={activeSessionId ?? undefined}
                 value={attachments}
                 onChange={setAttachments}
-                disabled={streaming}
+                disabled={streaming || !!rolloverBlock}
               />
               {/* E3-4：语音输入（录音 → 转写 → 回填输入框；未启用时只给提示） */}
               <VoiceInputButton
-                disabled={streaming}
+                disabled={streaming || !!rolloverBlock}
                 onText={(text) => setInput((prev) => (prev ? prev + ' ' + text : text))}
               />
               {/* 计划模式（E1-1）：管"先规划还是直接做"；与权限档位正交，不改变审批边界 */}

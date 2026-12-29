@@ -12,7 +12,7 @@
 【边界】
   · 不调 LLM：只做确定性提取，提取不到的字段照旧写进 unknowns，绝不编造；
   · 失败抛 RolloverError；调用方捕获后绝不让主对话链路断掉；
-  · 幂等：旧会话已有 rollover_to 且目标仍存活 ⇒ 默认返回既有目标（不重复建会话）；
+  · 重换会话（2026-12-29）：旧续接会话只有交接种子时允许再次生成新交接；\n    原续接会话已有内容 ⇒ 抛 RolloverError（旧会话锁定，应由输入口提示去续会话）；
   · 审计 action=context.rollover，只写结构化字段（无消息正文）。
 """
 from __future__ import annotations
@@ -79,6 +79,72 @@ def _default_goal_state(session_id: str):
         return None
 
 
+def continuation_has_input(session_id: str, *, session_mgr=None) -> bool:
+    """续接会话是否已产生“种子交接”之外的内容（2026-12-29）。
+
+    云枢消息没有 source 字段（与 DSH 的 source.kind 不同），无法区分真人/自动提示；
+    这里把**除交接种子外的任何消息**都视为“新会话已有输入内容”。
+    读取失败按“没有内容”处理（不因读盘异常误锁旧会话）。
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return False
+    try:
+        mgr = _get_mgr(session_mgr)
+        msgs = mgr.get_messages(sid, limit=0) or []
+    except Exception:  # noqa: BLE001 读不到按无内容
+        return False
+    for m in msgs:
+        if not isinstance(m, dict):
+            return True
+        role = str(m.get("role") or "")
+        content = str(m.get("content") or "")
+        if role == "user" and content.startswith(_SEED_PREFIX):
+            continue
+        return True
+    return False
+
+
+def rollover_info(session_id: str, *, session_mgr=None) -> Dict[str, Any]:
+    """旧会话的 rollover 状态（给会话列表 / 输入锁用；只读、fail-soft）。
+
+    返回 rollover_to / rollover_target_title / rollover_blocked / rollover_block_message。
+    rollover_blocked=True ⇒ 续接会话已有内容，旧会话不允许再输入新内容。
+    """
+    empty = {"rollover_to": "", "rollover_target_title": "",
+             "rollover_blocked": False, "rollover_block_message": ""}
+    sid = str(session_id or "").strip()
+    if not sid:
+        return empty
+    try:
+        mgr = _get_mgr(session_mgr)
+        meta = mgr.get_session_metadata(sid) or {}
+        to = str(meta.get("rollover_to") or "").strip()
+        if not to:
+            return empty
+        target = mgr.get_session(to)
+        if not target:
+            return {**empty, "rollover_to": to}
+        title = str(target.get("title") or to)
+        blocked = continuation_has_input(to, session_mgr=mgr)
+        msg = ""
+        if blocked:
+            msg = ("本会话已换到续会话「%s」，且续会话已有新内容；"
+                   "当前会话已锁定，请到续会话继续。" % title)
+        return {"rollover_to": to, "rollover_target_title": title,
+                "rollover_blocked": blocked, "rollover_block_message": msg}
+    except Exception:  # noqa: BLE001 状态读不到不锁会话
+        return empty
+
+
+def input_block_message(session_id: str, *, session_mgr=None) -> str:
+    """旧会话已锁定时的中文提示；空串 = 可以接收新输入。"""
+    try:
+        return str(rollover_info(session_id, session_mgr=session_mgr).get("rollover_block_message") or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def rollover_session(
     session_id: str,
     *,
@@ -107,17 +173,14 @@ def rollover_session(
 
     meta = mgr.get_session_metadata(sid) or {}
     prev_to = str(meta.get("rollover_to") or "").strip()
-    if prev_to and not force:
+    if prev_to:
         prev_sess = mgr.get_session(prev_to)
-        if prev_sess:
-            return {
-                "ok": True, "deduped": True,
-                "from_session_id": sid, "to_session_id": prev_to,
-                "session": prev_sess,
-                "handoff_version": meta.get("rollover_handoff_version"),
-                "handoff_path": meta.get("rollover_handoff_path") or "",
-                "seeded_chars": int(meta.get("rollover_seeded_chars") or 0),
-            }
+        if prev_sess and continuation_has_input(prev_to, session_mgr=mgr):
+            # 【2026-12-29】续接会话已有内容 ⇒ 旧会话锁定，不生成新交接（调用方/输入口同时拦截）
+            raise RolloverError(
+                "续接会话已有内容，请在续会话继续：%s"
+                % (prev_sess.get("title") or prev_to))
+        # 原续接会话不存在 / 仍只有交接种子 ⇒ 允许再次生成新交接（2026-12-29）
 
     messages = mgr.get_messages(sid, limit=0) or []
     if not messages:
@@ -251,4 +314,5 @@ def maybe_auto_rollover(session_id: str, trigger_detail: Any, *, session_mgr=Non
 
 
 __all__ = ["ROLLOVER_ENV", "RolloverError", "rollover_mode", "rollover_session",
-           "maybe_auto_rollover"]
+           "maybe_auto_rollover", "continuation_has_input", "rollover_info",
+           "input_block_message"]

@@ -183,6 +183,15 @@ def api_chat():
             logger.warning("会话 ID 创建失败（OSError），回退默认会话: %s", _e)
             session_id = _get_current_session_id()
     logs.append(f"[SESSION] 会话 ID: {session_id}")
+    # 【2026-12-29】续接会话已有内容 ⇒ 旧会话不允许再输入新内容（提示去续会话）
+    try:
+        from agent.context import rollover as _rollover_input
+        _block_msg = _rollover_input.input_block_message(session_id)
+    except Exception:  # noqa: BLE001
+        _block_msg = ""
+    if _block_msg:
+        return jsonify({"error": _block_msg, "code": "session_rollover_blocked",
+                        "blocked": True, "session_id": session_id}), 409
     # 【2026-11-09】摘要按会话分家后，读侧取「当前会话」（agent/current_session）；
     # 真正在聊的会话必须就是当前会话，否则上下文会读到别的会话的摘要。
     # 指针更新失败不影响对话（fail-soft，最坏退化成"读上一次的当前会话"）。
@@ -741,6 +750,16 @@ def api_sessions_list():
     # 共享依赖：函数内延迟 import（避免循环导入，见 PLAN-1 §4）
     from app_server import _session_mgr
     sessions = _session_mgr.list_sessions()
+    # 【2026-12-29】给会话列表补 rollover 状态（旧会话→续接目标、目标是否已有内容 ⇒ 是否锁定）
+    try:
+        from agent.context import rollover as _rollover_meta
+        for _s in sessions:
+            if isinstance(_s, dict):
+                _info = _rollover_meta.rollover_info(_s.get("id"), session_mgr=_session_mgr)
+                if _info.get("rollover_to"):
+                    _s.update(_info)
+    except Exception:  # noqa: BLE001 读不到不影响会话列表
+        pass
     current_id = _session_mgr.get_current_id()
     return jsonify({
         "sessions": sessions,
@@ -4059,6 +4078,17 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
     except Exception:  # noqa: BLE001 标记失败只影响监控展示，不影响对话
         pass
 
+    # 【2026-12-29】旧会话锁定兜底（HTTP 路由 / 计划任务 / 收件箱共用）：续接会话已有内容 ⇒ 拒绝输入
+    try:
+        from agent.context import rollover as _rollover_input
+        _block_msg = _rollover_input.input_block_message(session_id)
+    except Exception:  # noqa: BLE001
+        _block_msg = ""
+    if _block_msg:
+        yield _sse_event({"type": "error", "message": _block_msg})
+        yield _sse_event({"type": "done"})
+        return
+
     # 【2026-11-20】LLM 禁用时段：在开流前直接回一条 error + done，
     # 避免把整个对话链路（含 LLM 调用）跑起来后才在 SDK 层抛错。
     try:
@@ -4643,6 +4673,18 @@ def api_chat_stream():
     if not session_id:
         from app_server import _get_current_session_id as _gcid
         session_id = _gcid()
+    # 【2026-12-29】续接会话已有内容 ⇒ 旧会话不允许再输入（以 SSE error 提示；正常 UI 会先禁用输入）
+    try:
+        from agent.context import rollover as _rollover_input
+        _block_msg = _rollover_input.input_block_message(session_id)
+    except Exception:  # noqa: BLE001
+        _block_msg = ""
+    if _block_msg:
+        def _blocked_stream():
+            yield "data: " + json.dumps({"type": "error", "message": _block_msg}, ensure_ascii=False) + "\n\n"
+            yield "data: " + json.dumps({"type": "done"}, ensure_ascii=False) + "\n\n"
+        logger.info("[workbench][SSE] 旧会话已锁定，拒绝输入（会话 %s）", session_id)
+        return Response(stream_with_context(_blocked_stream()), mimetype="text/event-stream")
     logger.info("[workbench][SSE] 开始流式响应（会话 %s）: %s", session_id, question[:60])
     # 【2026-11-09】同上：让「当前会话」跟着真正在聊的会话走（摘要分家的读侧依赖它）。
     try:

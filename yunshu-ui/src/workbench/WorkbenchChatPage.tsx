@@ -87,6 +87,7 @@ export default function WorkbenchChatPage() {
   const streaming = useLayoutStore((s) => s.streaming)
   const rolloverNotice = useLayoutStore((s) => s.rolloverNotice)
   const setRolloverNotice = useLayoutStore((s) => s.setRolloverNotice)
+  const setRolloverBlock = useLayoutStore((s) => s.setRolloverBlock)
 
   const [sessions, setSessions] = useState<SessionMeta[]>([])
   const [sessionId, setSessionId] = useState('')
@@ -267,6 +268,26 @@ export default function WorkbenchChatPage() {
     }
   }, [streaming])
 
+  // 【2026-12-29】旧会话锁定：当前会话的续接会话已有内容时，store 记录原因 ⇒ ChatPanel 禁用输入并提示。
+  useEffect(() => {
+    const active = sessions.find((s) => s.id === sessionId)
+    const msg = active?.rollover_blocked
+      ? (active.rollover_block_message
+        || `本会话已换到续会话${active.rollover_target_title ? `「${active.rollover_target_title}」` : ''}，且续会话已有新内容；当前会话已锁定，请到续会话继续。`)
+      : null
+    setRolloverBlock(msg)
+  }, [sessions, sessionId, setRolloverBlock])
+
+  // 【2026-12-29】窗口回到前台时刷新会话列表：别的窗口在续接会话里发过消息后，旧会话能及时看到锁定状态。
+  useEffect(() => {
+    const sync = () => {
+      sessionApi.list().then((resp) => {
+        setSessions(Array.isArray(resp.sessions) ? resp.sessions : [])
+      }).catch(() => { /* 静默：下次操作/轮询再刷新 */ })
+    }
+    window.addEventListener('focus', sync)
+    return () => window.removeEventListener('focus', sync)
+  }, [])
   // L3 换会话（2026-12-19）：SSE rollover → 流结束后自动切到续接会话（后端已建会话 + 注入交接）。
   // 必须等 streaming=false 再切：提前 clearConversation 会把正在收尾的流打断。
   useEffect(() => {

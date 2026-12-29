@@ -4,6 +4,16 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-12-29: 自动换会话可重换 + 续接会话已有内容时锁定旧会话（云枢 + DSH 插件）✅
+
+**影响模块**: `agent/context/rollover.py`、`plugins/chat.py`、`yunshu-ui`（会话列表/输入框/状态）、`C:\Users\Administrator\deepseek-H\dsh-context-rollover`（本地 DSH 插件）
+
+- **规则**：旧会话已换出后，如果原续接会话仍只有交接种子、没有任何新内容，允许再次生成新交接/重新 rollover（新交接包含旧会话当前全部历史；原未使用的续接会话保留）；一旦续接会话已有内容，旧会话锁定——不允许再输入新内容并给出提示，必须去续接会话继续。
+- **云枢**：`rollover_session` 不再对已有 `rollover_to` 直接 dedupe（改为检查续接会话消息：除交接种子外任意消息即视为已有内容；续接会话缺失/仅种子则再次换会话；续接会话已有内容则抛 `RolloverError`）；新增 `continuation_has_input` / `rollover_info` / `input_block_message`；`/api/sessions` 补 `rollover_to / rollover_target_title / rollover_blocked / rollover_block_message`；`/api/chat` 409；`/api/chat/stream` 与 `workbench_turn_stream`（计划任务/收件箱共用）回 SSE error；前端 `useLayoutStore.rolloverBlock` 驱动输入框/附件/语音禁用与提示横幅、会话列表 focus 刷新、`sendMessage` 早退。
+- **DSH 插件**（`dsh-context-rollover`，需重启 DSH 生效）：policy 不再因 `state.rollover !== null` 禁止 rollover；换会话通知清掉已消耗的 taskBoundary；`performRollover` 仅在续接目标已有提示词型消息时拒绝、否则允许再次生成新交接；`agent/pre-step`/`agent/turn-stopping` 检查目标（live 用新投影 `contextRolloverPrompted`，冷会话用 `sessionQuery.readSession`），已有内容则 reject/不再换会话；新投影摘要供 Client `useSessions` 读取；Client 通过 `ctx.conversation.blocks` 禁用旧会话输入框并显示本地化原因。
+- **判定口径差异**：DSH 用 `isPromptMessage`（真人/自动 goal/定时/中继提示算，交接/自动模式/上下文注入不算）；云枢消息无 source，除交接种子外任何消息都算已有内容。
+- **验证**：`tests/unit/test_context_rollover.py` **9 passed**（含 2 条新规则 + `workbench_turn_stream` 锁定用例）；前端新测试 2 passed；DSH 插件 `node --test test/policy.test.mjs` **24 passed**；`npm run ui:check` 与 `npm run build:flask` 通过。真机（临时会话）：rollover→T1；T1 仅有种子时再次 rollover→新目标 T2；T2 写入用户消息后会话列表旧行 `rollover_blocked=True`；第三次 rollover 400、`/api/chat` 409 `session_rollover_blocked`、`/api/chat/stream` 回 SSE error+done；临时会话与 handoff 文件已清理。
+- **已知边界**：DSH 插件改动需重启 DSH 后生效（当前会话进程不会热载入）；云枢旧会话锁定由后端硬校验，前端可能在别的窗口刚发消息后短暂滞后（focus 刷新）。
 ## [CHG] - 2026-12-29: 工作台流式对话自动写向量记忆（CP_CHAT_VECTOR_AUTO，默认 retrieval/full_stream）✅
 
 **影响模块**: `plugins/chat.py`、`agent/settings/registry.py`、`tests/unit/test_chat_vector_auto.py`（新）、`docs/ui/页面说明/hub-memory.md`
