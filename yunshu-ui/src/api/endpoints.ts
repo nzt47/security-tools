@@ -233,6 +233,8 @@ export const sessionShares = (id: string) => `/api/sessions/${encodeURIComponent
 export const LIVESHARE_MESSAGES = '/api/liveshare/messages';
 /** 导入外部会话导出（E4-5 第四批，multipart：file + mode=preview|apply + confirm；默认关） */
 export const SESSIONS_IMPORT = '/api/sessions/import';
+export const SESSIONS_IMPORT_SOURCES = '/api/sessions/import/sources';
+export const SESSIONS_IMPORT_LOCAL = '/api/sessions/import/local';
 /** 导出（E1-4c；?format=md|zip，文件名由服务端按 sha256 派生） */
 export const sessionExport = (id: string, format: 'md' | 'zip' = 'md') =>
   `/api/sessions/${encodeURIComponent(id)}/export?format=${format}`;

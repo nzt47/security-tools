@@ -1,6 +1,6 @@
-"""E4-5 第四批：会话导入的**纯解析层**（外部导出 → 统一形状；不碰 Flask、零写入）
+"""E4-5 第四批：会话导入的**纯解析层**（外部导出 / 本机来源 → 统一形状；不碰 Flask、零写入）
 
-【不易·只认白名单格式】本模块只解析两种格式（FORMATS）：
+【不易·只认白名单格式】本模块解析白名单格式（FORMATS）与本机来源（LOCAL_SOURCES）：
   · `yunshu.session.v1` —— 云枢自己的会话导出形状（`{format, session, messages}`），用于往返；
   · `deepseek.export.v1` —— DeepSeek 会话导出（`[{id,title,messages:[{role,content}]}]`，
     也接受 `{conversations|chats|data|items: [...]}` 与"单会话"即顶层带 `messages`）。
@@ -8,6 +8,8 @@
     JSONL 首行是 `{"type":"session",...}`）：取 source.kind=user 的 user/message 与 assistant/message 的 text 块。
   · `claude.session.v1` —— Claude Code 会话日志（`~/.claude/projects/**.jsonl`）：取 user/assistant 的 text 块，
     跳过 tool_result / thinking / tool_use / sidechain 行，并剥离 IDE 注入的 `<ide_opened_file>` / `<system-reminder>`。
+  本机来源（扫描本机而非上传）：见 LOCAL_SOURCES；DSH 读 `~/.dsh/sessions` 顶层，Claude 读 `~/.claude/projects` 顶层，
+  Trae 复用 `agent.memory_import.readers.trae`（本地只有用户提问轨迹）；扫描结果与上传格式共用同一套去重/上限/写入路径。
     字段别名：title|name|chat_name、role|message_role（ai→assistant / human→user）、
     content|text、timestamp|created_at|inserted_at|create_time。
   其它形状一律 `ImportFormatError("unsupported_format")` —— **不猜**、不"尽力解析"：
@@ -29,13 +31,24 @@ import os
 import re
 import zipfile
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Sequence, Set, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 #: 白名单格式（顺序即展示顺序；新增格式必须同批加解析 + 夹具 + 文档）
 FORMATS: Tuple[str, ...] = ("yunshu.session.v1", "deepseek.export.v1", "dsh.session.v1", "claude.session.v1")
 
 #: 允许的上传后缀（只解析，不落盘）
 ALLOWED_EXTS: Tuple[str, ...] = (".json", ".zip", ".jsonl", ".jsonl.zstd", ".jsonl.zst")
+
+#: 本机来源（自动扫描本机数据；顺序即展示顺序）
+LOCAL_SOURCES: Tuple[str, ...] = ("dsh", "claude", "trae")
+_LOCAL_LABELS: Dict[str, str] = {"dsh": "DeepSeek Harness", "claude": "Claude Code", "trae": "Trae（仅用户提问轨迹）"}
+_LOCAL_NOTES: Dict[str, str] = {
+    "dsh": "读取 ~/.dsh/sessions 下的顶层会话（不含子代理）",
+    "claude": "读取 ~/.claude/projects 下的顶层会话（不含子代理）",
+    "trae": "Trae 本地只能读到用户提问轨迹（无助手回复）",
+}
+_LOCAL_FORMATS: Dict[str, str] = {"dsh": "dsh.session.v1", "claude": "claude.session.v1", "trae": "trae.session.v1"}
 
 #: 单次上传字节上限（与附件上传同一量级，导入是低频操作）
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -476,6 +489,201 @@ def parse_upload(data: bytes, filename: str) -> Dict[str, Any]:
     return {"format": fmt_out, "sessions": sessions, "stats": stats}
 
 
+def local_source_label(source: str) -> str:
+    return _LOCAL_LABELS.get(str(source or "").strip().lower(), "")
+
+
+def local_source_note(source: str) -> str:
+    return _LOCAL_NOTES.get(str(source or "").strip().lower(), "")
+
+
+def _dsh_local_files(root: Path) -> List[Path]:
+    """本机 DSH 顶层会话文件（跳过 .tmp 工作区与子代理目录）。"""
+    files: List[Path] = []
+    if not root.is_dir():
+        return files
+    try:
+        workspaces = list(root.iterdir())
+    except OSError:
+        return files
+    for ws in workspaces:
+        if not ws.is_dir() or ".tmp" in ws.name:
+            continue
+        try:
+            sessions = list(ws.iterdir())
+        except OSError:
+            continue
+        for sess in sessions:
+            if not sess.is_dir() or not sess.name.startswith("session-"):
+                continue
+            chosen: Optional[Path] = None
+            for name in ("session.v4.jsonl.zstd", "session.v4.jsonl",
+                         "session.jsonl.zstd", "session.jsonl"):
+                candidate = sess / name
+                if candidate.is_file():
+                    chosen = candidate
+                    break
+            if chosen is None:
+                try:
+                    candidates = sorted(sess.glob("session*.jsonl*"))
+                except OSError:
+                    candidates = []
+                chosen = candidates[0] if candidates else None
+            if chosen is not None:
+                files.append(chosen)
+    files.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0.0, reverse=True)
+    return files
+
+
+def _claude_local_files(root: Path) -> List[Path]:
+    """本机 Claude Code 顶层会话（projects/<project>/<session>.jsonl；不含 subagents）。"""
+    if not root.is_dir():
+        return []
+    try:
+        files = [p for p in root.glob("*/*.jsonl") if p.is_file()]
+    except OSError:
+        return []
+    files.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0.0, reverse=True)
+    return files
+
+
+def _read_local_text(path: Path) -> str:
+    raw = path.read_bytes()
+    if path.name.lower().endswith((".zst", ".zstd")) or raw[:4] == b"\x28\xb5\x2f\xfd":
+        try:
+            import zstandard
+        except Exception:  # noqa: BLE001
+            raise ImportFormatError("missing_dependency", "导入 .jsonl.zstd 需要安装 zstandard") from None
+        try:
+            raw = zstandard.ZstdDecompressor().stream_reader(io.BytesIO(raw)).read()
+        except Exception:  # noqa: BLE001
+            raise ImportFormatError("bad_json", "Zstandard 会话日志无法解压") from None
+    return raw.decode("utf-8", errors="replace")
+
+
+def _dsh_is_top_level(header: Any) -> bool:
+    if not isinstance(header, dict) or header.get("type") != "session":
+        return False
+    if header.get("parentSession") or header.get("origin") not in (None, "", "top"):
+        return False
+    try:
+        return int(header.get("delegationDepth") or 0) <= 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _dsh_local_conversations(root: Path, stats: Dict[str, int]) -> List[Dict[str, Any]]:
+    convs: List[Dict[str, Any]] = []
+    for path in _dsh_local_files(root):
+        try:
+            records = _jsonl_objects(_read_local_text(path))
+        except Exception:  # noqa: BLE001 单文件读不了就跳过（不拖垮整次扫描）
+            continue
+        if not records or not _dsh_is_top_level(records[0]):
+            continue
+        stats["files"] += 1
+        convs.extend(_dsh_conversations(records, stats))
+    return convs
+
+
+def _claude_local_conversations(root: Path, stats: Dict[str, int]) -> List[Dict[str, Any]]:
+    convs: List[Dict[str, Any]] = []
+    for path in _claude_local_files(root):
+        try:
+            records = _jsonl_objects(_read_local_text(path))
+        except Exception:  # noqa: BLE001
+            continue
+        stats["files"] += 1
+        convs.extend(_claude_conversations(records, stats, path.name))
+    return convs
+
+
+def _trae_local_conversations(stats: Dict[str, int], *, appdata: Optional[Path] = None) -> List[Dict[str, Any]]:
+    try:
+        from agent.memory_import.readers import trae as trae_reader
+    except Exception:  # noqa: BLE001
+        return []
+    try:
+        result = trae_reader.read_trae(appdata=appdata)
+    except Exception:  # noqa: BLE001
+        return []
+    grouped: Dict[str, List[Any]] = {}
+    for record in getattr(result, "records", []) or []:
+        session_id = str(getattr(record, "session_id", "") or "").strip()
+        if not session_id:
+            continue
+        grouped.setdefault(session_id, []).append(record)
+    convs: List[Dict[str, Any]] = []
+    for session_id in sorted(grouped):
+        entries = sorted(grouped[session_id], key=lambda r: str(getattr(r, "ts", "") or ""))
+        raw_messages: List[Dict[str, Any]] = []
+        for record in entries:
+            content = str(getattr(record, "text", "") or "").strip()
+            if not content:
+                continue
+            role = str(getattr(record, "role", "") or "user").strip().lower()
+            if role not in ROLE_WHITELIST:
+                role = "user"
+            raw_messages.append({
+                "role": role, "content": content,
+                "timestamp": str(getattr(record, "ts", "") or ""),
+            })
+        if not raw_messages:
+            continue
+        first_text = " ".join(str(raw_messages[0]["content"]).split())
+        conv = _conversation({
+            "title": ("Trae · " + first_text[:58]) if first_text else ("Trae 会话 " + session_id),
+            "created_at": raw_messages[0].get("timestamp") or "",
+            "messages": raw_messages,
+        }, stats)
+        if conv:
+            convs.append(conv)
+    return convs
+
+
+def local_source_availability(*, dsh_root: Optional[Path] = None,
+                              claude_root: Optional[Path] = None,
+                              appdata: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """本机来源探测（只读；只数文件，不解析正文）。"""
+    dsh = Path(dsh_root) if dsh_root is not None else Path.home() / ".dsh" / "sessions"
+    claude = Path(claude_root) if claude_root is not None else Path.home() / ".claude" / "projects"
+    trae_roots: List[str] = []
+    try:
+        from agent.memory_import.readers import trae as trae_reader
+        trae_roots = [str(p) for p in trae_reader.find_trae_roots(appdata)]
+    except Exception:  # noqa: BLE001
+        trae_roots = []
+    return [
+        {"id": "dsh", "label": _LOCAL_LABELS["dsh"], "available": dsh.is_dir(),
+         "sessions": len(_dsh_local_files(dsh)), "detail": str(dsh),
+         "note": _LOCAL_NOTES["dsh"]},
+        {"id": "claude", "label": _LOCAL_LABELS["claude"], "available": claude.is_dir(),
+         "sessions": len(_claude_local_files(claude)), "detail": str(claude),
+         "note": _LOCAL_NOTES["claude"]},
+        {"id": "trae", "label": _LOCAL_LABELS["trae"], "available": bool(trae_roots),
+         "sessions": 0, "detail": ", ".join(trae_roots), "note": _LOCAL_NOTES["trae"]},
+    ]
+
+
+def parse_local(source: str, *, dsh_root: Optional[Path] = None,
+                claude_root: Optional[Path] = None,
+                appdata: Optional[Path] = None) -> Dict[str, Any]:
+    """扫描本机来源 → 统一形状（纯函数、零写入；不抛出单文件解析错误）。"""
+    key = str(source or "").strip().lower()
+    if key not in LOCAL_SOURCES:
+        raise ImportFormatError("bad_source", "本机来源只支持 dsh / claude / trae")
+    stats = _new_stats()
+    if key == "dsh":
+        root = Path(dsh_root) if dsh_root is not None else Path.home() / ".dsh" / "sessions"
+        convs = _dsh_local_conversations(root, stats)
+    elif key == "claude":
+        root = Path(claude_root) if claude_root is not None else Path.home() / ".claude" / "projects"
+        convs = _claude_local_conversations(root, stats)
+    else:
+        convs = _trae_local_conversations(stats, appdata=appdata)
+    return {"format": _LOCAL_FORMATS[key], "sessions": convs, "stats": stats, "source": key}
+
+
 def preview(doc: Dict[str, Any], known: Sequence[str] | Set[str] = ()) -> Dict[str, Any]:
     """只读预览：每个会话只回标题/条数/字符数/时间范围/指纹与是否重复，**不回正文**。"""
     known_set = set(known or ())
@@ -516,8 +724,9 @@ def preview(doc: Dict[str, Any], known: Sequence[str] | Set[str] = ()) -> Dict[s
 
 
 __all__ = [
-    "ALLOWED_EXTS", "FORMATS", "ImportFormatError", "MAX_CONTENT_CHARS",
-    "MAX_MESSAGES_PER_SESSION", "MAX_SESSIONS_PER_IMPORT", "MAX_TITLE_CHARS",
-    "MAX_UPLOAD_BYTES", "MAX_ZIP_ENTRIES", "ROLE_WHITELIST", "fingerprint",
-    "parse_upload", "preview",
+    "ALLOWED_EXTS", "FORMATS", "ImportFormatError", "LOCAL_SOURCES",
+    "MAX_CONTENT_CHARS", "MAX_MESSAGES_PER_SESSION", "MAX_SESSIONS_PER_IMPORT",
+    "MAX_TITLE_CHARS", "MAX_UPLOAD_BYTES", "MAX_ZIP_ENTRIES", "ROLE_WHITELIST",
+    "fingerprint", "local_source_availability", "local_source_label",
+    "local_source_note", "parse_local", "parse_upload", "preview",
 ]

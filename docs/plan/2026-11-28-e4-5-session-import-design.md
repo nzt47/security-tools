@@ -23,6 +23,7 @@
   `content\|text`、`timestamp\|created_at\|inserted_at\|create_time`。
 - 其余形状一律 `unsupported_format`（**不猜、不"尽力解析"**）：静默把别家的字段错读成空会话
   比直接拒收更坏。要加格式 = 同批加解析分支 + 夹具 + 本文表格 + CHANGELOG。
+- 2026-12-29 起新增**本机来源扫描**（`dsh` / `claude` / `trae`，不走上传）：与上表共用解析/去重/写入路径，详见 §8。
 - 只接受 `.json` / `.zip` / `.jsonl` / `.jsonl.zstd`（ZIP 里只读 `.json` 与 `.jsonl`，最多 20 个）；**上传文件不落盘**，内存解析。
 
 ## 3. 开关与回滚
@@ -78,3 +79,17 @@
 6. 前端：预览渲染 / 开关关提示 / 勾选后才可导入 / 成功回调；`npm run ui:check` 绿；
 7. 派生：`route_ui_coverage` 重派生（+1 路由且 ui_pending=false，pending 仍 0）；
    工具 / 清单 / S0 / τ 不变（159 / 109 / 5.9497 / 0.0295）。
+
+
+## 8. 2026-12-29 合并：本机来源扫描 + 「全话导入」收敛
+
+**背景**：记忆运维页的「② 全话导入：原始会话 → 消息流」原本把 DSH / Claude / Trae 的整段会话追加到 `data/messages.jsonl`（消息流文件，不是向量记忆、也不是 `data/sessions` 会话库）；与 2026-12-29 新增的会话导入（上传文件 → 会话库）在来源与解析上重叠，但落点不同，导致"导入了却看不到"。
+
+**改动**：
+- 后端 `agent/session_import.py`：新增本机来源扫描（`LOCAL_SOURCES = ("dsh","claude","trae")`、`local_source_availability()`、`parse_local()`）。DSH 读 `~/.dsh/sessions` 顶层（`session.v4.jsonl(.zstd)`，跳过 .tmp 工作区与子代理）；Claude 读 `~/.claude/projects/*/*.jsonl` 顶层（不含 subagents）；Trae 复用 `agent.memory_import.readers.trae`（本地只有用户提问轨迹，session_id 为 `trae-prompts-YYYY-MM-DD`）。发布为内部格式 `trae.session.v1`；输出形状与上传解析一致。
+- 后端 `agent/server_routes/routes_session_import.py`：新增 `GET /api/sessions/import/sources`（只数文件）与 `POST /api/sessions/import/local`（JSON：`source/mode/confirm/limit`；preview 只回计数；apply 与上传共用 `_apply`，同一套两道开关/confirm/锁/指纹去重/台账）。每次 apply 最多 50 个待导入会话（与上传上限一致），剩余可再次扫描导入；本机扫描结果在进程内缓存 5 分钟（DSH 全量约 80s，避免预览→确认重复扫描；只影响速度，不影响判据）。
+- 前端 `SessionImportDialog`：新增「上传文件 / 扫描本机来源」页签；本机页签先探测来源（DSH/Claude/Trae + 文件数/说明），再「扫描并预览」→ 勾选确认 → 导入；结果提示剩余待导入数。
+- 记忆运维页：移除「全话导入」卡片，改为一行提示（已并入会话导入）；旧 `/api/memory/import/sessions*` 路由保留一个版本，响应带 `deprecated=true` + 迁移说明，旧台账/报告/`data/messages.jsonl` 行只读不动。
+- 迁移：2026-12-29 的 312 条 Trae 提问行（41 个 `trae-prompts-*` 会话）已通过本机来源导入物化为 41 个云枢会话（`trae.session.v1`）；旧消息流文件不删。
+
+**验证**：`test_session_import.py` + `test_session_import_route.py`（含本机来源/缓存/limit/去重用例）通过；`test_memory_sessions_import.py` 19 passed；`npm run ui:check` 与相关 vitest 通过；重启云枢后真机预览 DSH/Claude 全部为重复、Trae 41 个会话/312 条导入成功。

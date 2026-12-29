@@ -4,6 +4,13 @@
 **分支**: master
 **涵盖范围**: 5 个核心 commit（4608614c → 9977c949）
 
+## [CHG] - 2026-12-29: 会话导入合并「全话导入」：本机来源扫描（DSH / Claude / Trae）✅
+
+**影响模块**: `agent/session_import.py`、`agent/server_routes/routes_session_import.py`、`agent/server_routes/routes_memory_sessions.py`、`agent/settings/registry.py`、`yunshu-ui/src/components/workbench/sessions/SessionImportDialog.tsx`、`yunshu-ui/src/pages/hub/memory/MemoryImportPanel.tsx`、`yunshu-ui/src/api/endpoints.ts`、测试与文档
+
+- **问题**：「全话导入」（记忆运维页）与「导入会话」（会话栏头部）都在导 DSH / Claude（另有 Trae），但前者写 `data/messages.jsonl` 消息流文件（不是向量、不出现在会话列表），后者写 `data/sessions` 真会话；两条解析器重复，用户导入后在会话里看不到。
+- **修法**：给「导入会话」加「扫描本机来源」页签（DSH/Claude/Trae，共用同一套解析/指纹去重/写入路径）；后端新增 `GET /api/sessions/import/sources`、`POST /api/sessions/import/local`（preview/apply、两道开关、confirm、锁、每次最多 50 个待导入会话；进程内缓存 5 分钟）；Trae 复用 `agent.memory_import.readers.trae`（仅用户提问轨迹，格式 `trae.session.v1`）；记忆运维页移除「全话导入」卡片并提示已并入；旧 `/api/memory/import/sessions*` 保留一版本并带 `deprecated=true`；旧消息流文件与台账只读不动。
+- **验证**：`test_session_import.py` + `test_session_import_route.py`（含本机来源/缓存/limit 用例）、`test_memory_sessions_import.py` 通过；`npm run ui:check` 通过；本机导入 312 条 Trae 提问（41 个会话）成功物化为云枢会话。
 ## [CHG] - 2026-12-29: 会话导入支持 DSH / Claude Code 日志（`dsh.session.v1` / `claude.session.v1`）✅
 
 **影响模块**: `agent/session_import.py`、`tests/unit/test_session_import.py`、`yunshu-ui/src/components/workbench/sessions/SessionImportDialog.tsx`、`agent/settings/registry.py`

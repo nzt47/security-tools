@@ -354,3 +354,112 @@ class TestClaudeJsonl:
         with pytest.raises(si.ImportFormatError) as exc:
             si.parse_upload(payload, "x.jsonl")
         assert exc.value.code == "unsupported_format"
+
+
+def _write_dsh_file(path, records) -> None:
+    import zstandard
+    payload = ("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n").encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(zstandard.ZstdCompressor().compress(payload))
+
+
+class TestLocalSources:
+    def test_dsh_本机扫描只取顶层且过滤注入(self, tmp_path):
+        root = tmp_path / "dsh"
+        ws = root / "ws"
+        header = {"type": "session", "version": 4, "id": "session-abc", "createdAt": 1798370776999,
+                  "delegationDepth": 0}
+        _write_dsh_file(ws / "session-abc" / "session.v4.jsonl.zstd", [
+            header,
+            {"type": "user/message", "seq": 0, "time": 1798370777030,
+             "data": {"role": "user", "content": [{"type": "text", "text": "本机提问"}],
+                      "source": {"kind": "user"}}, "surfaceOp": "append"},
+            {"type": "user/message", "seq": 1, "time": 1798370777031,
+             "data": {"role": "user", "content": [{"type": "text", "text": "<system-reminder>注入</system-reminder>"}],
+                      "source": {"kind": "runtime-context"}}, "surfaceOp": "append"},
+            {"type": "assistant/message", "seq": 2, "time": 1798370777032,
+             "data": {"message": {"role": "assistant", "content": [
+                 {"type": "text", "text": "本机回答"},
+                 {"type": "tool-call", "id": "t1", "name": "run_code", "arguments": "{}"}]}}},
+            {"type": "session/title", "seq": 3, "time": 1798370777033,
+             "data": {"title": "本地标题", "messageSeqs": [], "source": {"kind": "user"}}},
+        ])
+        sub_header = {"type": "session", "version": 4, "id": "session-sub",
+                      "createdAt": 1798370776999, "delegationDepth": 1, "origin": "subagent"}
+        _write_dsh_file(ws / "session-sub" / "session.v4.jsonl.zstd", [
+            sub_header,
+            {"type": "user/message", "seq": 0, "time": 1798370777030,
+             "data": {"role": "user", "content": [{"type": "text", "text": "子代理提问"}],
+                      "source": {"kind": "user"}}, "surfaceOp": "append"},
+        ])
+        doc = si.parse_local("dsh", dsh_root=root)
+        assert doc["format"] == "dsh.session.v1"
+        assert len(doc["sessions"]) == 1
+        conv = doc["sessions"][0]
+        assert conv["title"] == "本地标题"
+        assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]
+        assert conv["messages"][0]["content"] == "本机提问"
+        assert conv["messages"][1]["content"] == "本机回答"
+        assert doc["stats"]["files"] == 1
+
+    def test_claude_本机扫描只取顶层(self, tmp_path):
+        root = tmp_path / "claude"
+        project = root / "proj"
+        project.mkdir(parents=True)
+        lines = [
+            {"type": "custom-title", "sessionId": "s1", "customTitle": "本地 Claude"},
+            {"type": "user", "sessionId": "s1", "timestamp": "2026-06-23T08:56:38.502Z",
+             "message": {"role": "user", "content": [
+                 {"type": "text", "text": "<ide_opened_file>IDE</ide_opened_file>\n本机问题"}]}},
+            {"type": "assistant", "sessionId": "s1", "timestamp": "2026-06-23T08:56:40.000Z",
+             "message": {"role": "assistant", "content": [{"type": "text", "text": "本机答案"}]}},
+        ]
+        (project / "s1.jsonl").write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines), encoding="utf-8")
+        sub = project / "s1" / "subagents"
+        sub.mkdir(parents=True)
+        (sub / "a.jsonl").write_text(json.dumps(lines[-1], ensure_ascii=False), encoding="utf-8")
+        doc = si.parse_local("claude", claude_root=root)
+        assert doc["format"] == "claude.session.v1"
+        assert len(doc["sessions"]) == 1
+        assert doc["sessions"][0]["title"] == "本地 Claude"
+        assert [m["content"] for m in doc["sessions"][0]["messages"]] == ["本机问题", "本机答案"]
+
+    def test_trae_复用读取器并按会话聚合(self, monkeypatch):
+        from types import SimpleNamespace
+        import agent.memory_import.readers.trae as trae_reader
+        records = [
+            SimpleNamespace(session_id="trae-prompts-2026-01-01", ts="2026-01-01T10:00:00", role="user", text="Trae 问题一"),
+            SimpleNamespace(session_id="trae-prompts-2026-01-01", ts="2026-01-01T10:01:00", role="assistant", text="Trae 回答"),
+            SimpleNamespace(session_id="trae-prompts-2026-01-02", ts="2026-01-02T10:00:00", role="user", text="Trae 问题二"),
+        ]
+        monkeypatch.setattr(trae_reader, "read_trae", lambda **kwargs: SimpleNamespace(records=records))
+        doc = si.parse_local("trae")
+        assert doc["format"] == "trae.session.v1"
+        assert len(doc["sessions"]) == 2
+        assert [m["role"] for m in doc["sessions"][0]["messages"]] == ["user", "assistant"]
+        assert doc["sessions"][0]["title"].startswith("Trae · ")
+        assert doc["sessions"][0]["messages"][0]["content"] == "Trae 问题一"
+
+    def test_本机来源探测(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+        import agent.memory_import.readers.trae as trae_reader
+        dsh_root = tmp_path / "dsh"
+        (dsh_root / "ws" / "session-a").mkdir(parents=True)
+        (dsh_root / "ws" / "session-a" / "session.v4.jsonl.zstd").write_bytes(b"x")
+        claude_root = tmp_path / "claude"
+        (claude_root / "p1").mkdir(parents=True)
+        (claude_root / "p1" / "s1.jsonl").write_text("{}", encoding="utf-8")
+        monkeypatch.setattr(trae_reader, "find_trae_roots", lambda appdata=None: [tmp_path / "Trae CN"])
+        avail = si.local_source_availability(dsh_root=dsh_root, claude_root=claude_root)
+        by_id = {row["id"]: row for row in avail}
+        assert [row["id"] for row in avail] == ["dsh", "claude", "trae"]
+        assert by_id["dsh"]["sessions"] == 1 and by_id["dsh"]["available"] is True
+        assert by_id["claude"]["sessions"] == 1 and by_id["claude"]["available"] is True
+        assert by_id["trae"]["available"] is True and "仅" in by_id["trae"]["label"]
+        # dummy result var to keep linter quiet
+        assert isinstance(SimpleNamespace(), object)
+
+    def test_未知来源拒收(self):
+        with pytest.raises(si.ImportFormatError) as exc:
+            si.parse_local("unknown")
+        assert exc.value.code == "bad_source"

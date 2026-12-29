@@ -1,22 +1,22 @@
 {
-  "generated_at": "2026-12-27T18:06:21",
+  "generated_at": "2026-12-29T18:21:35",
   "totals": {
-    "routes": 602,
-    "live": 602,
+    "routes": 604,
+    "live": 604,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 539,
+    "ui": 541,
     "cli_script": 17,
     "runtime_only": 11,
     "unreferenced": 35,
     "live_by_category": {
-      "ui": 539,
+      "ui": 541,
       "cli_script": 17,
       "runtime_only": 11,
       "unreferenced": 35
     },
     "by_intent": {
-      "should_be_in_ui": 478,
+      "should_be_in_ui": 480,
       "should_not_be_in_ui": 84,
       "unclassified": 40
     },
@@ -26,7 +26,7 @@
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 52,
-      "对话与会话": 68,
+      "对话与会话": 70,
       "资产与文件": 21,
       "管理与后台": 19,
       "调度与任务": 28,
@@ -37,7 +37,7 @@
       "记忆与知识": 42
     }
   },
-  "frontend_endpoints": 543,
+  "frontend_endpoints": 545,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -5871,7 +5871,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_memory_sessions.py:99"
+        "agent/server_routes/routes_memory_sessions.py:109"
       ],
       "description": "按来源迁移会话：默认 dry-run；真写必须 confirm=true 且 dry_run=false。",
       "description_source": "handler",
@@ -5896,7 +5896,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_memory_sessions.py:79"
+        "agent/server_routes/routes_memory_sessions.py:88"
       ],
       "description": "最近一份报告（只读；没有就回 report=null，不伪造）。",
       "description_source": "handler",
@@ -5921,7 +5921,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_memory_sessions.py:63"
+        "agent/server_routes/routes_memory_sessions.py:71"
       ],
       "description": "探测本机来源（只读；只数文件，不解析内容）。",
       "description_source": "handler",
@@ -9413,9 +9413,59 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_session_import.py:205"
+        "agent/server_routes/routes_session_import.py:344"
       ],
       "description": "导入外部会话导出：默认只预览；真写要 confirm=1 且写开关打开",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话管理",
+      "intent_note": "会话管理：重命名/分组/项目归属/工作空间/智能体绑定。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/sessions/import/local",
+      "norm": "/api/sessions/import/local",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_session_import.py:275"
+      ],
+      "description": "扫描本机来源预览 / 导入到会话库（与上传导入同一条写入路径）。",
+      "description_source": "handler",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话管理",
+      "intent_note": "会话管理：重命名/分组/项目归属/工作空间/智能体绑定。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/sessions/import/sources",
+      "norm": "/api/sessions/import/sources",
+      "methods": [
+        "GET"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_session_import.py:257"
+      ],
+      "description": "本机来源探测（DSH / Claude / Trae；只读，只数文件不解析正文）。",
       "description_source": "handler",
       "intent": "should_be_in_ui",
       "intent_area": "会话管理",
@@ -15440,5 +15490,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "cbc6398377e9d0a5"
+  "content_hash": "12de1e114a8533ee"
 }

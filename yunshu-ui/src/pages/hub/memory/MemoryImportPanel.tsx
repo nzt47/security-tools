@@ -12,7 +12,6 @@
 import { useEffect, useState } from 'react'
 import { DownloadCloud, Loader2, RefreshCw, ShieldCheck, Undo2 } from 'lucide-react'
 import { Button, Card, Checkbox, Notice } from '../components/ui'
-import MemorySessionsImportCard from '@/components/memory/MemorySessionsImportCard'
 import {
   MemoryImportApiError, commitMemoryImport, fetchImportedVectorDocs,
   fetchMemoryImportBatches, fetchMemoryImportSources, previewMemoryImport,
@@ -531,7 +530,9 @@ export default function MemoryImportPanel() {
 
     </Card>
     <div className="mt-4">
-      <MemorySessionsImportCard />
+      <Notice tone="info" size="sm" data-testid="memory-full-import-moved">
+        原「全话导入（原始会话 → 消息流）」已并入会话栏头部的「导入会话」：在「扫描本机来源」里可直接导入 DSH / Claude Code / Trae（Trae 仅用户提问轨迹）。本页「导入外部记忆」只负责把提炼后的记忆写入知识卡片 / 向量记忆。
+      </Notice>
     </div>
     </>
   )

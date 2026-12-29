@@ -1,8 +1,14 @@
 """E4-5 第四批：会话导入（`POST /api/sessions/import`；默认关 + 写路径二次闸）
 
+| 路由 | 语义 | 写不写 |
+|---|---|---|
+| `POST /api/sessions/import` | 上传 .json/.zip/.jsonl/.jsonl.zstd | 视 mode |
+| `GET /api/sessions/import/sources` | 本机来源探测（DSH / Claude / Trae；只数文件不解析） | 不写 |
+| `POST /api/sessions/import/local` | 扫描本机来源 → 预览 / 导入到**会话库**（与上传同一条 `_apply` 路径） | 视 mode |
+
 | 模式 | 语义 | 写不写 |
 |---|---|---|
-| `mode=preview`（默认） | 解析上传的 .json/.zip，回会话清单/计数/重复数（**不回正文**） | 不写 |
+| `mode=preview`（默认） | 解析上传的 .json/.zip/.jsonl，回会话清单/计数/重复数（**不回正文**） | 不写 |
 | `mode=apply` | 必须 `confirm=1` **且**写开关打开，才建会话 + 写消息 | 写 |
 
 两个开关都是 A 级、默认关（登记在 `agent/settings/registry.py`）：
@@ -25,6 +31,7 @@ import logging
 import os
 import re
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
@@ -52,6 +59,12 @@ _LEDGER_ITEM_KEYS = ("at", "session_id", "title", "file")
 
 #: 同一时刻只允许一次真导入（建会话 + 写消息是低频重操作）
 _RUN_LOCK = threading.Lock()
+
+#: 本机扫描结果的内存缓存：DSH 全量约 80s，预览→确认导入之间复用同一份结果
+#: （键 = source；命中前提是同一个进程且未超过 TTL；TTL 后重扫）
+_LOCAL_CACHE: Dict[str, Any] = {}
+_LOCAL_CACHE_LOCK = threading.Lock()
+_LOCAL_CACHE_TTL_SEC = 300.0
 
 
 def _flag(env_name: str) -> bool:
@@ -201,7 +214,133 @@ def _apply(doc: Dict[str, Any], safe_name: str, mgr) -> Dict[str, Any]:
             "format": doc.get("format") or ""}
 
 
+def _local_doc(source: str) -> Dict[str, Any]:
+    """扫描本机来源（带进程内缓存；缓存只影响速度，不影响去重/写入判据）。"""
+    now = time.time()
+    with _LOCAL_CACHE_LOCK:
+        hit = _LOCAL_CACHE.get(source)
+        if hit and now - float(hit.get("at") or 0) < _LOCAL_CACHE_TTL_SEC:
+            return hit["doc"]
+    doc = _import.parse_local(source)
+    with _LOCAL_CACHE_LOCK:
+        _LOCAL_CACHE[source] = {"at": now, "doc": doc}
+    return doc
+
+
+def _confirm_truthy(value: Any) -> bool:
+    if value is True:
+        return True
+    return str(value if value is not None else "").strip().lower() in _TRUE_WORDS
+
+
+def _local_limit(value: Any) -> int:
+    """每次本机导入最多处理多少个待导入会话（与上传导入同一上限 50）。"""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return _import.MAX_SESSIONS_PER_IMPORT
+    if number <= 0:
+        return _import.MAX_SESSIONS_PER_IMPORT
+    return max(1, min(number, _import.MAX_SESSIONS_PER_IMPORT))
+
+
+def _pending_convs(doc: Dict[str, Any], mgr) -> List[Dict[str, Any]]:
+    """按内容指纹过滤掉已导入（且会话仍存在）的会话。"""
+    ledger = _read_ledger()
+    convs = list(doc.get("sessions") or ())
+    fingerprints = [_import.fingerprint(conv) for conv in convs]
+    known = _live_fingerprints(fingerprints, ledger["items"], mgr)
+    return [conv for conv, fp in zip(convs, fingerprints) if fp not in known]
+
+
 def register_routes(app, state=None):
+    @app.route("/api/sessions/import/sources", methods=["GET"])
+    @trace_route("SessionImportSources")
+    @require_token
+    def api_session_import_sources():
+        """本机来源探测（DSH / Claude / Trae；只读，只数文件不解析正文）。"""
+        if not _flag(ENABLED_ENV):
+            return jsonify({"ok": False, "code": "disabled",
+                            "error": "会话导入未启用（CP_SESSION_IMPORT_ENABLED=0）",
+                            "write_enabled": False})
+        try:
+            sources = _import.local_source_availability()
+        except Exception:  # noqa: BLE001
+            logger.exception("[session-import] 本机来源探测失败")
+            return _error("sources_failed", "本机来源探测失败，详见服务日志", 500)
+        return jsonify({"ok": True, "write_enabled": _flag(WRITE_ENV),
+                        "sources": sources,
+                        "batch_limit": _import.MAX_SESSIONS_PER_IMPORT})
+
+    @app.route("/api/sessions/import/local", methods=["POST"])
+    @trace_route("SessionImportLocal")
+    @require_token
+    def api_session_import_local():
+        """扫描本机来源预览 / 导入到会话库（与上传导入同一条写入路径）。"""
+        if not _flag(ENABLED_ENV):
+            return jsonify({"ok": False, "code": "disabled",
+                            "error": "会话导入未启用（CP_SESSION_IMPORT_ENABLED=0）",
+                            "write_enabled": False})
+        body = request.get_json(silent=True) or {}
+        if not isinstance(body, dict):
+            return _error("bad_body", "请求体必须是 JSON 对象")
+        source = str(body.get("source") or "").strip().lower()
+        if source not in _import.LOCAL_SOURCES:
+            return _error("bad_source", "source 只支持 dsh / claude / trae")
+        mode = str(body.get("mode") or "preview").strip().lower()
+        if mode not in ("preview", "apply"):
+            return _error("bad_mode", "mode 只支持 preview / apply")
+        try:
+            doc = _local_doc(source)
+        except _import.ImportFormatError as exc:
+            return _error(exc.code, exc.detail, 400)
+        except Exception:  # noqa: BLE001 兜底不把异常原文回给客户端
+            logger.exception("[session-import] 本机扫描失败")
+            return _error("parse_failed", "扫描本机来源时出错，详见服务日志", 500)
+        write_enabled = _flag(WRITE_ENV)
+        if mode == "preview":
+            ledger_items = _read_ledger()["items"]
+            fingerprints = [_import.fingerprint(conv) for conv in (doc.get("sessions") or ())]
+            known = _live_fingerprints(fingerprints, ledger_items, _mgr())
+            body_out = _import.preview(doc, known=known)
+            pending = sum(1 for row in body_out["sessions"] if not row["duplicate"])
+            return jsonify({
+                "ok": True, "write_enabled": write_enabled, "local": True,
+                "source": source, "label": _import.local_source_label(source),
+                "note": _import.local_source_note(source),
+                "pending_count": pending,
+                "batch_limit": _import.MAX_SESSIONS_PER_IMPORT,
+                **body_out,
+            })
+        if not write_enabled:
+            return _error("write_disabled",
+                          "写路径未开启（CP_SESSION_IMPORT_WRITE_ENABLED=0），当前只能预览", 403)
+        if not _confirm_truthy(body.get("confirm")):
+            return _error("confirmation_required", "真导入必须传 confirm=true（建议先预览）")
+        limit = _local_limit(body.get("limit"))
+        if not _RUN_LOCK.acquire(blocking=False):
+            return _error("busy", "已有导入任务在执行，请稍后重试", 409)
+        try:
+            pending = _pending_convs(doc, _mgr())
+            selected = pending[:limit]
+            sub_doc = {"format": doc.get("format") or "", "sessions": selected,
+                       "stats": dict(doc.get("stats") or {})}
+            result = _apply(sub_doc, "local_" + source, _mgr())
+            created_count = int(result.get("created_count") or 0)
+            result.update({
+                "local": True, "source": source,
+                "label": _import.local_source_label(source),
+                "pending_count": len(pending),
+                "remaining_count": max(0, len(pending) - created_count),
+                "batch_limit": _import.MAX_SESSIONS_PER_IMPORT,
+            })
+        except Exception:  # noqa: BLE001 写失败如实报，但不回异常原文；已写入的不回滚
+            logger.exception("[session-import] 本机导入失败")
+            return _error("import_failed", "导入时出错，详见服务日志；已写入的会话不会回滚", 500)
+        finally:
+            _RUN_LOCK.release()
+        return jsonify({"ok": True, "write_enabled": True, **result})
+
     @app.route("/api/sessions/import", methods=["POST"])
     @trace_route("SessionImport")
     @require_token

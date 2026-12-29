@@ -1,5 +1,9 @@
 """外部会话「全话」迁移 API（记忆运维页「外部会话导入」卡片的后端入口）。
 
+【已废弃 / 2026-12-29】本路由已并入会话导入（会话栏「导入会话」→「扫描本机来源」，
+新端点 `/api/sessions/import/local`）：保留这些端点一个版本做兼容，响应带
+`deprecated=true` 与迁移说明；旧调用方应改走会话导入。
+
 与 /api/memory-import/*（卡片/向量导入）**分开**：载体不同（会话 vs 提炼记忆），
 判据也不同（那边按批次确认；这边按来源整段幂等追加）。
 
@@ -31,6 +35,10 @@ logger = logging.getLogger(__name__)
 
 #: 同一时刻只允许一次会话迁移（会扫 GB 级源；并发只会互相拖慢并抢写同一文件）
 _RUN_LOCK = threading.Lock()
+
+#: 本路由已并入会话导入：保留兼容但不再新增功能（响应带 deprecated 说明）
+DEPRECATED = True
+DEPRECATED_NOTE = "已并入会话导入：会话栏头部「导入会话」→「扫描本机来源」（Trae 仅用户提问轨迹）"
 
 _TRUE_WORDS = ("1", "true", "yes", "on")
 
@@ -74,7 +82,8 @@ def register_routes(app, state) -> None:
                            detail="探测本机会话目录时出错，详见服务日志",
                            type_slug="sessions-sources-failed")
         return ok({"sources": items,
-                   "note": "只读源文件；Trae 本地只有用户提问轨迹（无助手回复）"})
+                   "note": "只读源文件；Trae 本地只有用户提问轨迹（无助手回复）",
+                   "deprecated": DEPRECATED, "deprecated_note": DEPRECATED_NOTE})
 
     @app.route("/api/memory/import/sessions/latest", methods=["GET"])
     @trace_route("MemorySessionsImport")
@@ -94,7 +103,8 @@ def register_routes(app, state) -> None:
             return problem(500, title="报告读取失败",
                            detail="读取最近一次报告时出错，详见服务日志",
                            type_slug="sessions-report-failed")
-        return ok({"source": source, "report": report})
+        return ok({"source": source, "report": report,
+                   "deprecated": DEPRECATED, "deprecated_note": DEPRECATED_NOTE})
 
     @app.route("/api/memory/import/sessions", methods=["POST"])
     @trace_route("MemorySessionsImport")
@@ -136,7 +146,9 @@ def register_routes(app, state) -> None:
                            type_slug="sessions-import-failed")
         finally:
             _RUN_LOCK.release()
-        return ok(result)
+        payload = dict(result) if isinstance(result, dict) else {"result": result}
+        payload.update({"deprecated": DEPRECATED, "deprecated_note": DEPRECATED_NOTE})
+        return ok(payload)
 
 
 __all__ = ["register_routes"]

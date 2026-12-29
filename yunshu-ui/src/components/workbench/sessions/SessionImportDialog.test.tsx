@@ -32,9 +32,25 @@ const PREVIEW = {
 let previewPayload: Record<string, unknown>;
 let applyPayload: Record<string, unknown>;
 let applyBody: FormData | null;
+let localPreviewPayload: Record<string, unknown>;
+let localApplyPayload: Record<string, unknown>;
+let localBodies: Record<string, unknown>[];
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
+  if (url === '/api/sessions/import/sources') {
+    return jsonResponse({ ok: true, write_enabled: true, batch_limit: 50, sources: [
+      { id: 'dsh', label: 'DeepSeek Harness', available: true, sessions: 3 },
+      { id: 'claude', label: 'Claude Code', available: true, sessions: 2 },
+      { id: 'trae', label: 'Trae（仅用户提问轨迹）', available: true, sessions: 0 },
+    ] });
+  }
+  if (url === '/api/sessions/import/local' && init?.method === 'POST') {
+    const payload = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+    localBodies.push(payload);
+    if (String(payload.mode) === 'apply') return jsonResponse(localApplyPayload);
+    return jsonResponse(localPreviewPayload);
+  }
   if (url === '/api/sessions/import' && init?.method === 'POST') {
     const form = init.body as FormData;
     const mode = String(form.get('mode') || '');
@@ -53,6 +69,17 @@ beforeEach(() => {
   previewPayload = { ...PREVIEW };
   applyPayload = { ok: true, created: [{ id: 'sess_new1', title: '编排讨论', messages: 4 }], created_count: 1, skipped_duplicates: 1 };
   applyBody = null;
+  localBodies = [];
+  localPreviewPayload = {
+    ok: true, local: true, source: 'dsh', label: 'DeepSeek Harness', note: '读取 ~/.dsh/sessions 下的顶层会话',
+    write_enabled: true, format: 'dsh.session.v1', session_count: 3, duplicates: 1, pending_count: 2, batch_limit: 50,
+    sessions: [
+      { title: '本机会话一', messages: 4, chars: 90, first_ts: '', last_ts: '', fingerprint: 'l1', duplicate: false },
+      { title: '本机会话二', messages: 2, chars: 40, first_ts: '', last_ts: '', fingerprint: 'l2', duplicate: false },
+      { title: '已导入过', messages: 3, chars: 50, first_ts: '', last_ts: '', fingerprint: 'l3', duplicate: true },
+    ],
+  };
+  localApplyPayload = { ok: true, local: true, source: 'dsh', created: [{ id: 'sess_local1', title: '本机会话一', messages: 4 }], created_count: 1, skipped_duplicates: 0, pending_count: 2, remaining_count: 1, batch_limit: 50 };
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockClear();
 });
@@ -125,5 +152,49 @@ describe('SessionImportDialog', () => {
     await waitFor(() => expect(screen.getByTestId('session-import-error')).toBeTruthy());
     expect(screen.getByTestId('session-import-error').textContent).toContain('写路径未开启');
     expect(onImported).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('SessionImportDialog 本机来源', () => {
+  it('切到扫描本机来源：探测来源 → 扫描预览 → 仅展示计数', async () => {
+    render(<SessionImportDialog open onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('session-import-tab-local'));
+    await waitFor(() => expect(screen.getByTestId('session-import-source-dsh')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('session-import-local-preview'));
+    await waitFor(() => expect(screen.getByTestId('session-import-preview')).toBeTruthy());
+    expect(screen.getByTestId('session-import-counts').textContent).toContain('3 个会话');
+    expect(screen.getByTestId('session-import-counts').textContent).toContain('1 个已导入');
+    expect(screen.getByTestId('session-import-counts').textContent).toContain('2 个待导入');
+    expect(screen.getAllByTestId('session-import-row')).toHaveLength(3);
+    const apply = screen.getByTestId('session-import-apply') as HTMLButtonElement;
+    expect(apply.disabled).toBe(true);
+    expect(localBodies).toEqual([{ source: 'dsh', mode: 'preview' }]);
+  });
+
+  it('勾选确认后才导入：请求体带 source/mode/confirm，成功后回调', async () => {
+    const onImported = vi.fn();
+    render(<SessionImportDialog open onClose={() => {}} onImported={onImported} />);
+    fireEvent.click(screen.getByTestId('session-import-tab-local'));
+    await waitFor(() => expect(screen.getByTestId('session-import-source-dsh')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('session-import-local-preview'));
+    await waitFor(() => expect(screen.getByTestId('session-import-confirm')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('session-import-confirm'));
+    const apply = screen.getByTestId('session-import-apply') as HTMLButtonElement;
+    await waitFor(() => expect(apply.disabled).toBe(false));
+    fireEvent.click(apply);
+    await waitFor(() => expect(screen.getByTestId('session-import-result')).toBeTruthy());
+    expect(localBodies[localBodies.length - 1]).toEqual({ source: 'dsh', mode: 'apply', confirm: true });
+    expect(onImported).toHaveBeenCalledWith(['sess_local1']);
+  });
+
+  it('可以切换本机来源，预览随来源重置', async () => {
+    render(<SessionImportDialog open onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId('session-import-tab-local'));
+    await waitFor(() => expect(screen.getByTestId('session-import-source-claude')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('session-import-local-preview'));
+    await waitFor(() => expect(screen.getByTestId('session-import-preview')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('session-import-source-claude'));
+    await waitFor(() => expect(screen.queryByTestId('session-import-preview')).toBeNull());
   });
 });
