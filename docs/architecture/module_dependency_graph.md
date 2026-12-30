@@ -1993,7 +1993,12 @@ flowchart LR
     agent_orchestration_state -.-> agent_sandbox
     agent_orchestration_whitelist -.-> agent_lines
     agent_orchestration_whitelist -.-> agent_subagent_assembly
+    agent_orchestration_whitelist -.-> agent_lines
+    agent_orchestration_whitelist -.-> agent_lines
     agent_orchestration_whitelist --> agent
+    agent_orchestration_whitelist --> agent
+    agent_orchestration_whitelist -.-> agent_lines
+    agent_orchestration_whitelist -.-> agent_subagent_assembly
     agent_orchestrator_lifecycle_manager -.-> agent_logging_utils
     agent_orchestrator_lifecycle_manager --> agent_orchestrator_turn_state
     agent_orchestrator_lifecycle_manager -.-> agent_monitoring_tracing
@@ -3658,7 +3663,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 918
 - 模块节点数: 786
-- 依赖边数: 2728
-- 跨层调用数: 1743
+- 依赖边数: 2733
+- 跨层调用数: 1747
 - 违规调用数: 0
 - 动态 import 数: 1
