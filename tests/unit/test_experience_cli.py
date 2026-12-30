@@ -245,3 +245,78 @@ def test_extract_created_at_is_session_time_not_extraction_time(fake_lib, tmp_pa
     assert s["extracted_at"] and not s["extracted_at"].startswith("2026-09-20T")
 
 
+# ── Claude Code 转录（2026-12-30）─────────────────────────────
+
+@pytest.fixture()
+def fake_claude(tmp_path):
+    """真实形态：用户提问多为 content:[{type:text}]，tool_result 也在 user 消息里。"""
+    root = tmp_path / "claude" / "projects" / "p1"
+    root.mkdir(parents=True)
+    cwd = str(tmp_path / "proj")
+    p = root / "sess-claude-1.jsonl"
+
+    def _u(ts, content, **kw):
+        o = {"type": "user", "timestamp": ts, "sessionId": "sess-claude-1", "cwd": cwd,
+             "message": {"role": "user", "content": content}}
+        o.update(kw)
+        return o
+
+    def _a(ts, blocks):
+        return {"type": "assistant", "timestamp": ts, "sessionId": "sess-claude-1", "cwd": cwd,
+                "message": {"role": "assistant", "content": blocks}}
+
+    def _tu(tid, name, inp):
+        return {"type": "tool_use", "id": tid, "name": name, "input": inp}
+
+    def _tr(tid, err, text="ok"):
+        return {"type": "tool_result", "tool_use_id": tid, "is_error": err, "content": text}
+
+    side_assistant = _a("2026-12-01T09:59:01Z", [
+        _tu("sc1", "Edit", {"file_path": cwd + "\\x.py", "old_string": "a", "new_string": "b"})])
+    side_assistant["isSidechain"] = True
+    lines = [
+        # 子代理（sidechain）的提示与改文件必须整段忽略
+        _u("2026-12-01T09:59:00Z", "subagent task 不应出现", isSidechain=True),
+        side_assistant,
+        # turn 1：string 用户提问 + Edit + 成功测试
+        _u("2026-12-01T10:00:00Z", "修复 pytest 断言失败并补充回归测试"),
+        _a("2026-12-01T10:00:01Z", [_tu("c1", "Edit", {"file_path": cwd + "\\a.py", "old_string": "x = 1", "new_string": "x = 2"})]),
+        _u("2026-12-01T10:00:02Z", [_tr("c1", False, "ok")]),
+        _a("2026-12-01T10:00:03Z", [_tu("c2", "Bash", {"command": "pytest -q"})]),
+        _u("2026-12-01T10:00:04Z", [_tr("c2", False, "2 passed")]),
+        # turn 2：list-text 提问，带 <ide_opened_file> 噪声；Write 后失败测试
+        _u("2026-12-01T10:01:00Z", [{"type": "text", "text": "<ide_opened_file>opened something</ide_opened_file>\n新增写入功能并补充 b.py 的入口实现"}]),
+        _a("2026-12-01T10:01:01Z", [_tu("c3", "Write", {"file_path": cwd + "\\b.py", "content": "print(1)\n"})]),
+        _u("2026-12-01T10:01:02Z", [_tr("c3", False, "File created")]),
+        _a("2026-12-01T10:01:03Z", [_tu("c4", "Bash", {"command": "pytest -q"})]),
+        _u("2026-12-01T10:01:04Z", [_tr("c4", True, "1 failed")]),
+        # 只有系统样板的 user 消息不能成为任务
+        _u("2026-12-01T10:02:00Z", [{"type": "text", "text": "<system-reminder>internal</system-reminder>"}]),
+    ]
+    p.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines) + "\n", encoding="utf-8")
+    return str(tmp_path / "claude" / "projects")
+
+
+def test_iter_transcripts_finds_claude_jsonl(fake_claude):
+    from agent.experience_cli.claude import iter_transcripts
+    found = iter_transcripts(fake_claude)
+    assert len(found) == 1 and found[0].endswith("sess-claude-1.jsonl")
+
+
+def test_extract_claude_transcript(fake_claude, tmp_path):
+    out = tmp_path / "claude.ndjson"
+    rc = main(["extract", fake_claude, "--out", str(out), "--rejected", str(tmp_path / "rej.ndjson")])
+    assert rc == 0
+    rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines() if x.strip()]
+    assert len(rows) == 2, [r["task"] for r in rows]
+    s1, s2 = rows
+    assert s1["source"]["type"] == "claude" and s1["source"]["session"] == "sess-claude-1"
+    assert "pytest" in s1["task"] and "subagent" not in s1["task"]
+    assert s1["diffs"][0]["path"] == "a.py"
+    assert s1["verified"] == "pass" and s1["signal"]["test_cmds"] == 1
+    assert s1["created_at"].startswith("2026-12-01T")
+    assert s2["source"]["type"] == "claude"
+    assert "新增写入功能" in s2["task"] and "ide_opened_file" not in s2["task"]
+    assert s2["diffs"][0]["path"] == "b.py"
+    assert s2["verified"] == "fail" and s2["signal"]["isError"] == 1, s2["signal"]
+    assert all(r["source"]["type"] == "claude" for r in rows)

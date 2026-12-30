@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ._common import (content_text, decompress_lines, desensitize, iter_sessions,
                       ms_to_iso, result_text, ts_le)
+from . import claude as claude_src
 
 FILE_WRITE_TOOLS = {"write", "write_file"}
 FILE_EDIT_TOOLS = {"edit", "multiedit", "str_replace_editor"}
@@ -176,20 +177,29 @@ def _first_ts(recs: List[Dict[str, Any]]) -> Optional[str]:
 
 
 def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
-    files = iter_sessions(root) if os.path.isdir(root) else [root]
+    if os.path.isdir(root):
+        sources = [(p, "dsh") for p in iter_sessions(root)]
+        sources += [(p, "claude") for p in claude_src.iter_transcripts(root)]
+    else:
+        sources = [(root, "claude" if root.lower().endswith(".jsonl") else "dsh")]
     samples: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
     diff_registry: Dict[str, Dict[str, Any]] = {}
     stat: collections.Counter = collections.Counter()
 
-    for fi, path in enumerate(files, 1):
+    for fi, (path, src_kind) in enumerate(sources, 1):
+        stat["files_" + src_kind] += 1
         records: List[Dict[str, Any]] = []
-        for ln in decompress_lines(path):
-            try:
-                o = json.loads(ln)
-            except Exception:
-                stat["parse_fail"] += 1
-                continue
+        if src_kind == "claude":
+            raw_records = claude_src.claude_records(path)
+        else:
+            raw_records = []
+            for ln in decompress_lines(path):
+                try:
+                    raw_records.append(json.loads(ln))
+                except Exception:
+                    stat["parse_fail"] += 1
+        for o in raw_records:
             if ts_le(o.get("time"), snapshot):
                 records.append(o)
         if not records:
@@ -365,11 +375,15 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                 verified = ("unverified" if last_cid not in res_err
                             else ("fail" if res_err[last_cid] else "pass"))
 
-            sid = hashlib.sha256(("%s|%d|%d" % (os.path.basename(os.path.dirname(path)),
-                                                seq_from, seq_to)).encode()).hexdigest()[:32]
+            session_id = (os.path.splitext(os.path.basename(path))[0] if src_kind == "claude"
+                          else os.path.basename(os.path.dirname(path)))
+            if src_kind == "claude":
+                sid = hashlib.sha256(("claude|%s|%d|%d" % (session_id, seq_from, seq_to)).encode()).hexdigest()[:32]
+            else:
+                sid = hashlib.sha256(("%s|%d|%d" % (session_id, seq_from, seq_to)).encode()).hexdigest()[:32]
             samples.append({
                 "id": sid,
-                "source": {"type": "dsh", "session": os.path.basename(os.path.dirname(path)),
+                "source": {"type": src_kind, "session": session_id,
                            "turn": tn, "seq_from": seq_from, "seq_to": seq_to},
                 "task": task_final,
                 "task_truncated": len(task_ds) > TASK_TEXT_LIMIT,
@@ -396,7 +410,7 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
             })
             stat["samples"] += 1
         if verbose and fi % 100 == 0:
-            print("  ...%d/%d sessions, %d samples" % (fi, len(files), stat["samples"]), file=sys.stderr)
+            print("  ...%d/%d sessions, %d samples" % (fi, len(sources), stat["samples"]), file=sys.stderr)
 
     # 同（任务指纹 + 改动文件集）去重 —— 实测 505 条中 21 条为真重复
     before = len(samples)

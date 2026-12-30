@@ -52,8 +52,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_probe)
 
     # extract
-    sp = sub.add_parser("extract", help="提炼经验样本（P1）")
-    sp.add_argument("sessions", help="会话根目录或单个 session.jsonl.zstd")
+    sp = sub.add_parser("extract", help="提炼经验样本（P1；DSH session.jsonl.zstd / Claude Code *.jsonl）")
+    sp.add_argument("sessions", help="会话根目录或单个会话文件（DSH .zstd；Claude Code .jsonl）")
     sp.add_argument("--out", required=True, help="samples.ndjson 输出路径")
     sp.add_argument("--rejected", help="rejected.ndjson 输出路径（拒收原因，不含内容）")
     sp.add_argument("--snapshot-until", dest="snapshot_until", help="冻结到该 ISO 时间")
