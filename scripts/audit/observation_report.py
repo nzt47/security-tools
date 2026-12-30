@@ -43,15 +43,32 @@ def _safe(fn, label: str = '') -> Dict[str, Any]:
         return {'error': '%s: %s' % (type(exc).__name__, exc), 'section': label}
 
 
+def _is_imported_session(session_dir: Path) -> bool:
+    """导入的历史会话（meta.json 带 imported）—— 不混进完成/重复代理（与量化复核同口径）。"""
+    try:
+        meta = json.loads((session_dir / 'meta.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    return bool(meta.get('imported')) if isinstance(meta, dict) else False
+
+
 def _sessions_proxy(sessions_dir=None) -> Dict[str, Any]:
-    """逐会话读 messages.jsonl → 重复提问率（用户消息完全重复）+ 任务完成代理。"""
+    """逐会话读 messages.jsonl → 重复提问率（用户消息完全重复）+ 任务完成代理。
+
+    【口径】只统计原生会话；导入会话（Trae/DSH/Claude 等历史导出，meta.json 带
+    `imported`）不计入分母，单独回报 `imported_sessions_excluded`。
+    """
     from agent.context import compaction_metrics as CM
     root = Path(sessions_dir) if sessions_dir else SESSIONS_DIR
     with_msgs = turns = dups = done = 0
+    imported_excluded = 0
     if root.is_dir():
         for d in sorted(p for p in root.iterdir() if p.is_dir()):
             p = d / 'messages.jsonl'
             if not p.is_file():
+                continue
+            if _is_imported_session(d):
+                imported_excluded += 1
                 continue
             rows: List[Dict[str, Any]] = []
             try:
@@ -83,6 +100,7 @@ def _sessions_proxy(sessions_dir=None) -> Dict[str, Any]:
         'user_turns': turns,
         'repeated_user_messages': dups,
         'repeat_question_rate': round(dups / turns, 4) if turns else None,
+        'imported_sessions_excluded': imported_excluded,
     }
 
 
@@ -226,10 +244,11 @@ def _print_human(rep: Dict[str, Any]) -> None:
     if 'error' in pr:
         print('完成/重复代理: 读取失败 %s' % pr['error'])
     else:
-        print('完成/重复代理: 完成率 %s（%s/%s 会话）· 重复提问率 %s（%s/%s 条用户消息）' % (
+        print('完成/重复代理: 完成率 %s（%s/%s 原生会话）· 重复提问率 %s（%s/%s 条用户消息）· 已排除导入会话 %s 个' % (
             pr.get('completion_proxy_rate'), pr.get('completion_proxy_completed'),
             pr.get('sessions_with_messages'), pr.get('repeat_question_rate'),
-            pr.get('repeated_user_messages'), pr.get('user_turns')))
+            pr.get('repeated_user_messages'), pr.get('user_turns'),
+            pr.get('imported_sessions_excluded') or 0))
     fo = rep.get('fanout_withheld') or {}
     if 'error' in fo:
         print('fan_out 扣留 : 读取失败 %s' % fo['error'])

@@ -48,6 +48,22 @@ def test_汇总包含全部观察项(monkeypatch, tmp_path):
     assert rep['handoff_queue']['open_ids'] == ['a', 'c']
 
 
+def test_完成重复代理排除导入会话(tmp_path):
+    root = tmp_path / 'sessions'
+    for sid, meta in (('native', None), ('imp', {'imported': {'format': 'trae.session.v1'}})):
+        d = root / sid
+        d.mkdir(parents=True)
+        (d / 'messages.jsonl').write_text(
+            json.dumps({'role': 'user', 'content': 'hello', 'timestamp': '2026-12-20T10:00:00+08:00'}) + '\n'
+            + json.dumps({'role': 'assistant', 'content': 'world', 'timestamp': '2026-12-20T10:00:01+08:00'}) + '\n',
+            encoding='utf-8')
+        if meta is not None:
+            (d / 'meta.json').write_text(json.dumps({'id': sid, **meta}), encoding='utf-8')
+    out = OR._sessions_proxy(root)
+    assert out['sessions_with_messages'] == 1
+    assert out['imported_sessions_excluded'] == 1
+
+
 def test_交接备份能指出被旧包覆盖丢掉的open项(monkeypatch, tmp_path):
     monkeypatch.setattr(OR, 'ROOT', str(tmp_path))
     monkeypatch.setattr(OR, 'HANDOFF_NEXT', tmp_path / 'data' / 'handoff_next.json')

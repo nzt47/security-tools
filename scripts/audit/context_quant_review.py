@@ -10,6 +10,12 @@
   护栏 1：before_tokens >= 4096 的压缩样本平均 saved_ratio >= 0.30（无样本则 n/a）
   护栏 2：压缩失败率 <= 20%（无样本则 n/a）
 
+【统计口径（2026-12-31 修）】只统计**原生会话**：data/sessions/*/meta.json 带 `imported`
+  的导入会话（Trae/DSH/Claude 等历史导出，共 1181 个）不进 Y/Y′/Z 分母 —— 它们不属于
+  本轮上下文重构的目标窗口，混入会让 01-02/01-18 复核读数与 2026-12-19 基线不可比
+  （实测混入后 Y 0.6804→0.6721、Y′ 0.3351→0.0834 假 PASS、Z 1514.3→5095.9 假 FAIL）。
+  排除数量照实回报在 `proxies.imported_sessions_excluded`。
+
 把 2026-12-26 首周复核时的临时脚本固化为可复跑入口，避免 01-02 / 01-18 复核时口径漂移。
 只读：不改任何文件、不发 HTTP 请求、不调模型。退出码 0（报告本身不判回退）。
 
@@ -88,6 +94,15 @@ def _read_messages(path: Path) -> List[Dict[str, Any]]:
     return out
 
 
+def _is_imported_session(session_dir: Path) -> bool:
+    """该会话是否是导入的历史会话（meta.json 的 imported 非空）"""
+    try:
+        meta = json.loads((session_dir / 'meta.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    return bool(meta.get('imported')) if isinstance(meta, dict) else False
+
+
 def _session_stats(rows: List[Dict[str, Any]], counter: Any) -> Dict[str, Any]:
     from agent.context import compaction_metrics as CM
     completed = bool(CM.task_completion_proxy(rows).get('completed'))
@@ -129,9 +144,13 @@ def compute_proxies(sessions_dir: Optional[Path] = None, *,
     win_items: List[Dict[str, Any]] = []
     win_rows_items: List[Dict[str, Any]] = []
     paths = sorted(base.glob('*/messages.jsonl')) if base.is_dir() else []
+    imported_excluded = 0
     for p in paths:
         rows = _read_messages(p)
         if not rows:
+            continue
+        if _is_imported_session(p.parent):
+            imported_excluded += 1
             continue
         all_items.append(_session_stats(rows, counter))
         if since_ts is None:
@@ -150,6 +169,7 @@ def compute_proxies(sessions_dir: Optional[Path] = None, *,
     else:
         out['window'] = None
         out['window_rows'] = None
+    out['imported_sessions_excluded'] = imported_excluded
     return out
 
 
@@ -304,6 +324,8 @@ def _print_human(report: Dict[str, Any]) -> None:
         p_all.get('sessions'), p_all.get('completed'), p_all.get('completion_rate'),
         p_all.get('duplicates'), p_all.get('user_turns'), p_all.get('repeat_rate'),
         p_all.get('tokens_per_completed')))
+    print('口径      : 仅统计原生会话；已排除导入会话 %s 个（与 2026-12-19 基线 / 12-26 首周同口径）' % (
+        (report.get('proxies') or {}).get('imported_sessions_excluded') or 0))
     p_win = (report.get('proxies') or {}).get('window') or {}
     if p_win:
         print('窗口会话  : 会话 %s · 完成 %s（%s）· 重复 %s/%s（%s）· Z=%s' % (

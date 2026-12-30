@@ -58,6 +58,26 @@ def test_compute_proxies_全量与窗口口径(tmp_path):
     assert wr['sessions'] == 2 and wr['user_turns'] == 3
 
 
+def test_compute_proxies_排除导入会话(tmp_path):
+    """导入的历史会话不进 Y/Y′/Z 分母（与 2026-12-19 基线同口径），只回报排除数。"""
+    sessions = tmp_path / 'sessions'
+    _write_session(sessions, 'native', [
+        {'role': 'user', 'content': 'hello', 'timestamp': '2026-12-20T10:00:00+08:00'},
+        {'role': 'assistant', 'content': 'world', 'timestamp': '2026-12-20T10:00:01+08:00'},
+    ])
+    _write_session(sessions, 'imported1', [
+        {'role': 'user', 'content': 'old question', 'timestamp': '2025-08-01T10:00:00+08:00'},
+        {'role': 'assistant', 'content': 'old answer', 'timestamp': '2025-08-01T10:00:01+08:00'},
+    ])
+    (sessions / 'imported1' / 'meta.json').write_text(
+        json.dumps({'id': 'imported1', 'imported': {'format': 'trae.session.v1', 'fingerprint': 'x'}}),
+        encoding='utf-8')
+    out = C.compute_proxies(sessions, since_iso='2026-12-19T00:00:00+08:00')
+    assert out['imported_sessions_excluded'] == 1
+    assert out['all']['sessions'] == 1 and out['all']['completed'] == 1
+    assert out['window']['sessions'] == 1
+
+
 def test_scan_context_limit_errors_忽略调试引用行(tmp_path):
     logs = tmp_path / 'logs'
     logs.mkdir()
