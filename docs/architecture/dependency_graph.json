@@ -526,7 +526,7 @@
       "name": "agent",
       "layer": "unknown",
       "file_path": "",
-      "in_degree": 102,
+      "in_degree": 104,
       "out_degree": 0
     },
     {
@@ -1570,6 +1570,14 @@
       "out_degree": 1
     },
     {
+      "path": "agent.experience_cli.extract",
+      "name": "extract",
+      "layer": "experience_cli",
+      "file_path": "agent/experience_cli/extract.py",
+      "in_degree": 1,
+      "out_degree": 1
+    },
+    {
       "path": "agent.experience_cli.ingest",
       "name": "ingest",
       "layer": "experience_cli",
@@ -1582,6 +1590,14 @@
       "name": "inspect",
       "layer": "experience_cli",
       "file_path": "agent/experience_cli/inspect.py",
+      "in_degree": 0,
+      "out_degree": 1
+    },
+    {
+      "path": "agent.experience_cli.trae_md",
+      "name": "trae_md",
+      "layer": "experience_cli",
+      "file_path": "agent/experience_cli/trae_md.py",
       "in_degree": 0,
       "out_degree": 1
     },
@@ -2312,14 +2328,6 @@
       "file_path": "agent/knowledge/convert.py",
       "in_degree": 0,
       "out_degree": 4
-    },
-    {
-      "path": "agent.experience_cli.extract",
-      "name": "extract",
-      "layer": "experience_cli",
-      "file_path": "",
-      "in_degree": 1,
-      "out_degree": 0
     },
     {
       "path": "agent.experience_cli._common",
@@ -10873,6 +10881,19 @@
       "is_dynamic": false
     },
     {
+      "source": "agent.experience_cli.extract",
+      "target": "agent",
+      "source_layer": "experience_cli",
+      "target_layer": "unknown",
+      "import_type": "from_import",
+      "line": 29,
+      "source_file": "agent/experience_cli/extract.py",
+      "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
       "source": "agent.experience_cli.ingest",
       "target": "agent.skills_mgmt.experience_index",
       "source_layer": "experience_cli",
@@ -10907,6 +10928,19 @@
       "line": 47,
       "source_file": "agent/experience_cli/inspect.py",
       "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.experience_cli.trae_md",
+      "target": "agent",
+      "source_layer": "experience_cli",
+      "target_layer": "unknown",
+      "import_type": "from_import",
+      "line": 20,
+      "source_file": "agent/experience_cli/trae_md.py",
+      "is_cross_layer": false,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
@@ -31054,7 +31088,7 @@
       "source_layer": "core",
       "target_layer": "memory_import",
       "import_type": "from_import",
-      "line": 603,
+      "line": 621,
       "source_file": "agent/session_import.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -31067,7 +31101,7 @@
       "source_layer": "core",
       "target_layer": "memory_import",
       "import_type": "from_import",
-      "line": 652,
+      "line": 670,
       "source_file": "agent/session_import.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -41723,9 +41757,9 @@
     }
   ],
   "stats": {
-    "total_files": 916,
-    "total_nodes": 785,
-    "total_edges": 2726,
+    "total_files": 918,
+    "total_nodes": 786,
+    "total_edges": 2728,
     "cross_layer_edges": 1743,
     "violation_edges": 0,
     "dynamic_edges": 1,
@@ -41766,7 +41800,7 @@
       "model_router": 4,
       "memory": 26,
       "eval": 10,
-      "experience_cli": 6,
+      "experience_cli": 7,
       "policy": 11,
       "handoff": 1,
       "human_in_the_loop": 5,

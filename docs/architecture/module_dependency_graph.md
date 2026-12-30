@@ -236,6 +236,7 @@ flowchart LR
         agent_experience_cli_extract["agent.experience_cli.extract"]:::crosslayer
         agent_experience_cli_ingest["agent.experience_cli.ingest"]
         agent_experience_cli_inspect["agent.experience_cli.inspect"]
+        agent_experience_cli_trae_md["agent.experience_cli.trae_md"]
     end
     subgraph extensions [extensions]
         agent_extensions["agent.extensions"]
@@ -1272,9 +1273,11 @@ flowchart LR
     agent_evolution_injector -.-> agent_utils_singleton_manager
     agent_experience_cli -.-> agent_skills_mgmt_experience_index
     agent_experience_cli_evaluate -.-> agent_skills_mgmt_experience_index
+    agent_experience_cli_extract --> agent
     agent_experience_cli_ingest -.-> agent_skills_mgmt_experience_index
     agent_experience_cli_ingest -.-> agent_audit_facade
     agent_experience_cli_inspect -.-> agent_skills_mgmt_experience_index
+    agent_experience_cli_trae_md --> agent
     agent_extensions --> agent_extensions_base
     agent_extensions --> agent_extensions_manager
     agent_extensions --> agent_extensions_store
@@ -3653,9 +3656,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 916
-- 模块节点数: 785
-- 依赖边数: 2726
+- 扫描文件数: 918
+- 模块节点数: 786
+- 依赖边数: 2728
 - 跨层调用数: 1743
 - 违规调用数: 0
 - 动态 import 数: 1
