@@ -150,7 +150,9 @@ _COSINE_CUTOFF = 0.2      # Embedding 余弦剪枝阈值(低于此值不进入�
 #                 （n=11 / p10=3.1229 / p90=12.0585 / max=12.2876；产物 eval/routing_baseline/bm25_raw_top1.json）
 # 【2026-12-25 十九度重标定】delegate 增 provider/reasoning_effort 参数 + subagent_control 增 models 动作（描述保持原长避免检索翻转） ⇒ 中位数 6.2173 → 6.2113
 #                 （n=11 / p10=3.1185 / p90=12.0494 / max=12.2794；产物 eval/routing_baseline/bm25_raw_top1.json）
-_BM25_HALF_SATURATION = 6.2113
+# 【2026-12-31 二十度重标定】run_orchestration_script 描述精简（§207 放宽后 711→464 字，避免检索翻转） ⇒ 中位数 6.2113 → 6.2164
+#                 （n=11 / p10=3.1222 / p90=12.0571 / max=12.2863；产物 eval/routing_baseline/bm25_raw_top1.json）
+_BM25_HALF_SATURATION = 6.2164
 
 # ── 【W5/L28-A8】候选的"idf 证据下限"（查询相对，不是绝对分阈值）──
 # Why（对数 idf 的必要补充）: 取对数后，稀有词的权重优势被压缩（df=1 的 59.67 → 4.09），

@@ -564,7 +564,9 @@ class TestCasesVersionSelection:
         # 【2026-12-25 P2-5】delegate 增 provider/reasoning_effort 参数 + subagent_control 增 models 动作
         #   ⇒ S0 6.2173→6.2113，τ 0.0270→0.0426；决策层仍 28/50、下发层仍 40/50。
         #   工具 description 保持原长（新增说明只进参数描述/枚举），否则 rc-006 会被 split_pdf 反超（实伤）。
-        assert "τ 建议   : 0.0426" in out
+        # 【2026-12-31】run_orchestration_script 描述精简 + S0 二十度重标定 6.2113→6.2164 ⇒ τ 0.0426→0.0425；
+        #   决策层仍 28/50、下发层仍 40/50（判据不变，τ 是派生值）
+        assert "τ 建议   : 0.0425" in out
         # 【2026-11-26】0.0563 → 0.0297：新增 subagent_control 后索引 101→102 篇（E2-1）；
         #   决策层 27→28/50（同一处检索排序变化带来的**提升**），τ 随索引重标定，判据不变
 
