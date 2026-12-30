@@ -637,6 +637,11 @@ _REGISTRY_ROWS: List[SettingSpec] = [
         "单次脚本编排的工具调用次数上限（1–200）；越界回 cap_calls",
         owner="agent/orchestration/runtime.py",
         validator=_range_validator(1, 200, kind="int")),
+    _mk("CP_ORCH_MAX_PARALLEL", CAT_ORCHESTRATION, 4,
+        "单次脚本编排内可同时在飞的工具子调用条数（1–10）；对标 DSH run_code 的 "
+        "maxParallelSubCalls，只有脚本里用 Promise.all 才会并行",
+        owner="agent/orchestration/runtime.py",
+        validator=_range_validator(1, 10, kind="int")),
     _mk("CP_ORCH_MAX_OUTPUT", CAT_ORCHESTRATION, 1048576,
         "单次脚本编排的 stdout+stderr 字节上限（4KB–8MB）；越界回 cap_output",
         owner="agent/orchestration/runtime.py",

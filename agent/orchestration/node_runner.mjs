@@ -15,6 +15,11 @@ import vm from 'node:vm';
 const scriptPath = process.argv[2];
 const maxOutput = Number(process.env.ORCH_MAX_OUTPUT || '1048576');
 const maxResultChars = Number(process.env.ORCH_RESULT_CHARS || '8000');
+// DSH run_code 对标：宿主把本次白名单工具名经 ORCH_TOOLS 传进来（逗号分隔）；
+// runner 据此生成冻结的 tools.<工具名>(args) 绑定，等价于 DSH 的 generated SDK。
+const toolNames = String(process.env.ORCH_TOOLS || '').split(',')
+  .map(function (s) { return s.trim(); })
+  .filter(function (s) { return s.length > 0; });
 
 let outBytes = 0;
 let nextId = 1;
@@ -120,7 +125,17 @@ const state = Object.freeze({
   clear: function () { return rpc({ t: 'state', op: 'clear' }).then(toEnvelope); },
 });
 
-const tools = Object.freeze({ call: call });
+// tools.call(name, args) 保底（任意名字都发 RPC，由宿主白名单裁决）；
+// tools.<name>(args) 只绑定本次白名单里的工具，不存在的工具是 undefined，
+// 写错名字会抛 TypeError —— 想探测可用名先 await tools.list()。
+const bindings = { call: call };
+bindings.list = function () { return Promise.resolve(toolNames.slice()); };
+for (const name of toolNames) {
+  if (name === 'call' || name === 'list') continue;
+  if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) continue;
+  bindings[name] = function (args) { return call(name, args); };
+}
+const tools = Object.freeze(bindings);
 const sandbox = {
   tools: tools,
   spawn: spawn,

@@ -54,6 +54,8 @@ MAX_CALLS_ENV = "CP_ORCH_MAX_CALLS"
 MAX_OUTPUT_ENV = "CP_ORCH_MAX_OUTPUT"
 MAX_MEMORY_ENV = "CP_ORCH_MAX_MEMORY_MB"
 RESULT_CHARS_ENV = "CP_ORCH_RESULT_CHARS"
+#: DSH run_code 对标：一次 run 内允许同时在飞的 `tools.call` 条数（默认 4，上限 10）
+MAX_PARALLEL_ENV = "CP_ORCH_MAX_PARALLEL"
 
 # ── 默认值 / 上限（设计稿 §4：默认值即上限，越界杀树）──────────────────
 DEFAULT_TIMEOUT_SEC = 120
@@ -66,6 +68,9 @@ DEFAULT_MAX_MEMORY_MB = 512
 MAX_MAX_MEMORY_MB = 2048
 DEFAULT_RESULT_CHARS = 8000
 MAX_RESULT_CHARS = 64000
+#: 并行子调用上限（对应 DSH run_code 的 maxParallelSubCalls；只读白名单工具全部并行安全）
+DEFAULT_MAX_PARALLEL = 4
+MAX_MAX_PARALLEL = 10
 
 #: 模型给的脚本源码上限（字符）。超过直接拒，不进 run_dir。
 MAX_SCRIPT_CHARS = 200000
@@ -154,6 +159,8 @@ def limits() -> Dict[str, int]:
                                     64, MAX_MAX_MEMORY_MB),
         "result_chars": _clamp_int(_env_str(RESULT_CHARS_ENV), DEFAULT_RESULT_CHARS,
                                    512, MAX_RESULT_CHARS),
+        "max_parallel": _clamp_int(_env_str(MAX_PARALLEL_ENV), DEFAULT_MAX_PARALLEL,
+                                   1, MAX_MAX_PARALLEL),
     }
 
 
@@ -221,11 +228,14 @@ def reset_probe_cache() -> None:
         _PROBE_CACHE.clear()
 
 
-def _child_env(run_dir: Path, caps: Mapping[str, int]) -> Dict[str, str]:
+def _child_env(run_dir: Path, caps: Mapping[str, int],
+               tools: Sequence[str] = ()) -> Dict[str, str]:
     """子进程环境：只给最小集 + run_dir 下的临时目录（不放任何密钥）
 
     caps 只透传 runner **自己也要数一遍**的两个数（ORCH_MAX_OUTPUT /
     ORCH_RESULT_CHARS）：宿主侧仍独立计数，runner 侧是防绕过的那一份。
+    tools 只传**本次白名单工具名**（ORCH_TOOLS）：runner 据此生成 tools.<名>(args)
+    绑定（对标 DSH run_code 的 generated SDK）。名字不是授权凭据 —— 宿主仍逐次核白名单。
     """
     env: Dict[str, str] = {}
     for key in _ENV_ALLOWLIST:
@@ -239,6 +249,7 @@ def _child_env(run_dir: Path, caps: Mapping[str, int]) -> Dict[str, str]:
     env["USERPROFILE"] = str(run_dir)
     env["ORCH_MAX_OUTPUT"] = str(int(caps.get("max_output_bytes") or DEFAULT_MAX_OUTPUT_BYTES))
     env["ORCH_RESULT_CHARS"] = str(int(caps.get("result_chars") or DEFAULT_RESULT_CHARS))
+    env["ORCH_TOOLS"] = ",".join(str(t) for t in (tools or ()))
     return env
 
 
@@ -502,7 +513,7 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
     try:
         proc = subprocess.Popen(
             argv, **_proc.hidden_kwargs(),
-            cwd=str(run_dir), env=_child_env(run_dir, caps),
+            cwd=str(run_dir), env=_child_env(run_dir, caps, tools_allowed),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
     except (OSError, ValueError) as exc:
@@ -556,6 +567,59 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
         payload.update(dict(envelope))
         protocol.send(payload)
 
+    # ── DSH run_code 对标：并行子调用（Promise.all）──────────────────────────
+    # 【为什么】runner 侧 tools.call 返回的是 Promise（pending Map 按 id 回填），
+    #   脚本 `await Promise.all([...])` 天然支持并发；但此前宿主主循环**逐条阻塞**
+    #   处理 call，Promise.all 实际退化成串行。现在把 call 交给工作线程，并在飞条数
+    #   受 CP_ORCH_MAX_PARALLEL（默认 4，夹 1..10）约束。
+    # 【边界】只读白名单工具（effect=read）全是并行安全的 ⇒ call 可并发；spawn /
+    #   state / done / error 是屏障或顺次处理：done 先等在飞 call 结算，spawn 先等在飞
+    #   的 call 全部完成再执行，期间不读下一条消息（等价于 DSH 的 exclusive barrier）。
+    # 【记账】calls 仍在**收消息时**逐条计数（被拒/失败也计数）；审计仍在真实执行点。
+    max_parallel = max(1, int(caps.get("max_parallel") or 1))
+    inflight_lock = threading.Lock()
+    inflight_cv = threading.Condition(inflight_lock)
+    inflight: Dict[Any, None] = {}
+    pending_calls: List[Tuple[Any, str, Dict[str, Any]]] = []
+
+    def _pump_calls() -> None:
+        """按并发上限把排队的 call 交给工作线程（不阻塞主循环）"""
+        started: List[Tuple[Any, str, Dict[str, Any]]] = []
+        with inflight_lock:
+            while pending_calls and len(inflight) < max_parallel:
+                msg_id, name, call_args = pending_calls.pop(0)
+                inflight[msg_id] = None
+                started.append((msg_id, name, call_args))
+        for msg_id, name, call_args in started:
+            threading.Thread(target=_work_call, args=(msg_id, name, call_args),
+                             name="orch-call", daemon=True).start()
+
+    def _work_call(msg_id: Any, name: str, call_args: Dict[str, Any]) -> None:
+        """工作线程：执行一次宿主工具调用并回写；异常也必须有回包（防脚本悬等）"""
+        try:
+            ok, envelope = _call_tool(name, call_args, run_id=run_id,
+                                      result_chars=caps["result_chars"],
+                                      scope_tools=scope_tools)
+            _reply(msg_id, envelope)
+        except Exception:  # noqa: BLE001 已知领域失败只回稳定 code
+            _reply(msg_id, {"ok": False, "code": "tool_error",
+                            "error": CODE_MESSAGES["tool_error"]})
+        finally:
+            with inflight_lock:
+                inflight.pop(msg_id, None)
+                inflight_cv.notify_all()
+            _pump_calls()
+
+    def _drain_calls() -> bool:
+        """等在飞/排队的 call 全部结算（屏障）；到墙钟上限返回 False"""
+        with inflight_cv:
+            while pending_calls or inflight:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                inflight_cv.wait(timeout=min(0.1, remaining))
+        return True
+
     try:
         while True:
             remaining = deadline - time.monotonic()
@@ -588,6 +652,10 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
                 continue
             kind = str(msg.get("t") or "")
             if kind == "done":
+                # 屏障：脚本已 resolve，但未 await 的 call 可能仍在飞 ⇒ 等结算再收尾
+                if not _drain_calls():
+                    code = "timeout"
+                    break
                 result_value, _n = _shape(msg.get("result"), caps["result_chars"])
                 code = ""
                 break
@@ -631,6 +699,10 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
                     break
                 msg_id = msg.get("id")
                 if kind == "spawn":
+                    # 排他屏障：spawn 执行期间不许有新 call 在飞（与 DSH exclusive 同口径）
+                    if not _drain_calls():
+                        code = "timeout"
+                        break
                     if not allow_spawn:
                         with state_lock:
                             state["denied"] += 1
@@ -639,36 +711,36 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
                         continue
                     tasks = msg.get("tasks")
                     call_args: Dict[str, Any] = {"tasks": tasks if isinstance(tasks, list) else []}
-                    fn = lambda: _call_tool("fan_out", call_args, run_id=run_id,
-                                            result_chars=caps["result_chars"],
-                                            scope_tools=scope_tools)
-                else:
-                    name = str(msg.get("name") or "")
-                    args = msg.get("args")
-                    if name not in tools_allowed:
+                    def fn() -> Tuple[bool, Dict[str, Any]]:
+                        return _call_tool("fan_out", call_args, run_id=run_id,
+                                          result_chars=caps["result_chars"],
+                                          scope_tools=scope_tools)
+                    wait_s = max(0.1, min(float(CALL_WAIT_SEC), deadline - time.monotonic()))
+                    finished, value = _run_in_thread(fn, wait_s)
+                    if not finished:
+                        code = "timeout"
+                        break
+                    ok, envelope = value
+                    if ok:
                         with state_lock:
-                            state["denied"] += 1
-                        _audit("orchestration_tool_call", {
-                            "run_id": run_id, "tool": name, "ok": False,
-                            "code": "denied_tool",
-                        }, subject=run_id)
-                        _reply(msg_id, {"ok": False, "code": "denied_tool",
-                                        "error": CODE_MESSAGES["denied_tool"] + "（" + name + "）"})
-                        continue
-                    call_args = dict(args) if isinstance(args, Mapping) else {}
-                    fn = lambda: _call_tool(name, call_args, run_id=run_id,
-                                            result_chars=caps["result_chars"],
-                                            scope_tools=scope_tools)
-                wait_s = max(0.1, min(float(CALL_WAIT_SEC), deadline - time.monotonic()))
-                finished, value = _run_in_thread(fn, wait_s)
-                if not finished:
-                    code = "timeout"
-                    break
-                ok, envelope = value
-                if ok and kind == "spawn":
+                            state["spawned"] += 1
+                    _reply(msg_id, envelope)
+                    continue
+                name = str(msg.get("name") or "")
+                args = msg.get("args")
+                if name not in tools_allowed:
                     with state_lock:
-                        state["spawned"] += 1
-                _reply(msg_id, envelope)
+                        state["denied"] += 1
+                    _audit("orchestration_tool_call", {
+                        "run_id": run_id, "tool": name, "ok": False,
+                        "code": "denied_tool",
+                    }, subject=run_id)
+                    _reply(msg_id, {"ok": False, "code": "denied_tool",
+                                    "error": CODE_MESSAGES["denied_tool"] + "（" + name + "）"})
+                    continue
+                call_args = dict(args) if isinstance(args, Mapping) else {}
+                pending_calls.append((msg_id, name, call_args))
+                _pump_calls()
                 continue
             # 未知消息类型：忽略（runner 只发上述几种）
     finally:

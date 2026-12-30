@@ -23,8 +23,7 @@ SCHEMA: Dict[str, Any] = {
     "properties": {
         "script": {
             "type": "string",
-            "description": "脚本本体（JavaScript；可用 await tools.call(名, 参数) / "
-                           "await spawn(tasks) / console.log / sleep(ms)）",
+            "description": "脚本本体（JavaScript；可用 await tools.<工具名>(参数) 或 await tools.call(名, 参数) / await Promise.all([...]) 并行 / await spawn(tasks) / console.log / sleep(ms)）",
         },
         "line": {
             "type": "string",
@@ -80,13 +79,7 @@ def register_all(*_args, **_kwargs) -> int:
 
     @_tools.register(
         "run_orchestration_script",
-        "脚本编排（E4-1）：把一段 JavaScript 当程序跑，用 tools.call(名, 参数) 调工具、"
-        "spawn(tasks) 派子代理，一次 run 内变量保留。脚本跑在独立 node 子进程的 vm 沙箱里"
-        "（无 require/process、无网络），工具由宿主执行并过全部闸门；"
-        "白名单 = 主线装配集 ∩ 只读静态清单 ∩ allow_tools。"
-        "需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。"
-        "run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。"
-        "Run a JavaScript orchestration script in an isolated node subprocess",
+        "脚本编排（E4-1）：把一段 JavaScript 当程序跑，一次 run 内批量调用白名单只读工具、派子代理，变量保留。调工具用 await tools.<工具名>(参数)（本次可用名先 await tools.list()）或 await tools.call(名, 参数)；await Promise.all([...]) 可并行（在飞上限 CP_ORCH_MAX_PARALLEL，默认 4）；spawn(tasks) 派子代理；还有 console.log/sleep/state.get/set/clear。脚本跑在独立 node 子进程的 vm 沙箱里（无 require/process、无网络），工具由宿主执行并过全部闸门；白名单 = 主线装配集 ∩ 只读静态清单 ∩ allow_tools。需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。Run a JavaScript orchestration script in an isolated node subprocess",
         schema=SCHEMA,
     )
     def _run_orchestration_script(**kwargs) -> Dict[str, Any]:
