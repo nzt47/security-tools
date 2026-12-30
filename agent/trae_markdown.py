@@ -31,29 +31,37 @@ _RESULT_MARKER = "<summary>📎 工具返回结果</summary>"
 
 
 def _find_tilde_json(text: str):
-    """等价于原 `_TILDE_JSON_RE.search`（~~~ {json} ~~~ 取 group(1)），线性扫描无回溯。"""
+    """等价于原 `_TILDE_JSON_RE.search`（~~~ {json} ~~~ 取 group(1)），线性扫描无回溯。
+
+    两遍线性扫描：① 先收集所有「`}` + 可选空白 + `~~~`」的候选闭标记；② 再按出现顺序找
+    「`~~~` + 可选空白 + `{`」的开标记，取其后第一个候选闭标记。避免对每个开标记重扫
+    全文（对抗输入如 `~~~{` 重复 N 次时为 O(n²)）。
+    """
     n = len(text)
-    i = 0
-    while True:
-        s = text.find("~~~", i)
-        if s < 0:
-            return None
+    closers = []
+    e = text.find("~~~")
+    while e >= 0:
+        k = e - 1
+        while k >= 0 and text[k].isspace():
+            k -= 1
+        if k >= 0 and text[k] == "}":
+            closers.append((e, k))
+        e = text.find("~~~", e + 1)
+    if not closers:
+        return None
+    ci = 0
+    s = text.find("~~~")
+    while s >= 0:
         p = s + 3
         while p < n and text[p].isspace():
             p += 1
         if p < n and text[p] == "{":
-            t = p + 1
-            while True:
-                e = text.find("~~~", t)
-                if e < 0:
-                    break
-                k = e - 1
-                while k > p and text[k].isspace():
-                    k -= 1
-                if k > p and text[k] == "}":
-                    return text[p:k + 1]
-                t = e + 1
-        i = s + 1
+            while ci < len(closers) and (closers[ci][0] <= p or closers[ci][1] <= p):
+                ci += 1
+            if ci < len(closers):
+                return text[p:closers[ci][1] + 1]
+        s = text.find("~~~", s + 1)
+    return None
 
 # 【2026-12-31 CodeQL py/polynomial-redos】分块剥离/查找原来是
 #   `<details>.*?</details>` / `<details>\s*<summary>…</summary>(.*?)</details>` /
