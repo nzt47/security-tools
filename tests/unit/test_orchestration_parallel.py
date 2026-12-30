@@ -187,7 +187,7 @@ class TestToolSurfaceParity:
         desc = _tools._registry["run_orchestration_script"]["description"]
         assert "Promise.all" in desc
         assert "tools.list()" in desc
-        assert "CP_ORCH_MAX_PARALLEL" in desc
+        assert "allow_tools" in desc
 
 
 class TestWidenedToolsInScript:

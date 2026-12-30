@@ -1,8 +1,8 @@
 name: run_orchestration_script
 category: async
-description: "脚本编排（E4-1）：把一段 JavaScript 当程序跑，一次 run 内批量调用主线工具（含写/网络，L0–L2）、派子代理，变量保留。调工具用 await tools.<工具名>(参数)（本次可用名先 await tools.list()）或 await tools.call(名, 参数)；写/网络等不在主线里的工具用 allow_tools 显式列出；await Promise.all([...]) 可并行（在飞上限 CP_ORCH_MAX_PARALLEL，默认 4）；spawn(tasks) 派子代理；还有 console.log/sleep/state.get/set/clear。脚本跑在独立 node 子进程的 vm 沙箱里（无 require/process、无网络），工具由宿主执行并过全部闸门；白名单 = （主线装配集 ∪ allow_tools）∩ 模型可见工具，仅 effect∈{read,write,execute}、确认级 L0–L2、非治理平面；shell/沙箱/terminal/编排自身/子代理派生/程序执行面/schedule_*/ext_* 永不放行；L1/L2 由本次 run 的审批整 run 一次性授权。需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。Run a JavaScript orchestration script in an isolated node subprocess"
+description: "脚本编排（E4-1）：用 JavaScript 一次 run 内批量调主线工具（含写/网络，L0–L2）、派子代理。await tools.<名>(参数) 或 tools.call(名,参数)；tools.list() 查可用名；主线外工具用 allow_tools；Promise.all 可并行；spawn(tasks)；console.log/sleep/state。独立 node 沙箱无 require/process/网络，工具由宿主执行并过闸门；白名单 = 主线∪allow_tools ∩ 模型可见 ∩ L0–L2 非治理（shell/terminal/执行面/schedule_*/ext_* 永不放行）；L1/L2 由 run 审批授权。需 CP_ORCH_SCRIPT_ENABLED=1 + full-access。run_in_background=true 异步。Run a JavaScript orchestration script in an isolated node subprocess"
 deprecated: false
-version: 1.2.0
+version: 1.3.0
 location: remote
 location_reason: "调用链经 agent.orchestration.runtime 起独立 node 子进程（subprocess.Popen）"
 plane: act
