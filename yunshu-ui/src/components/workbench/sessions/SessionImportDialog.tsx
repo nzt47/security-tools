@@ -321,7 +321,7 @@ export function SessionImportDialog({
         />
         <p className="text-caption text-muted-foreground">
           {tab === 'upload'
-            ? '支持云枢会话导出（yunshu.session.v1）、DeepSeek 会话导出（deepseek.export.v1）、DSH 会话日志（dsh.session.v1）与 Claude Code 会话日志（claude.session.v1），文件为 .json / .zip / .jsonl / .jsonl.zstd。'
+        ? '支持云枢会话导出（yunshu.session.v1）、DeepSeek 会话导出（deepseek.export.v1）、DSH 会话日志（dsh.session.v1）、Claude Code 会话日志（claude.session.v1）与 Trae 会话导出（trae.export.v1，.md），文件为 .json / .zip / .jsonl / .jsonl.zstd / .md。'
             : '直接扫描本机 DSH / Claude Code / Trae 来源并写入会话库（与上传导入同一条路径）；Trae 本地只能读到用户提问轨迹。DSH 首次全量扫描可能较慢（约 1–2 分钟）。'}
           默认只预览，不会写任何会话。
         </p>
@@ -331,7 +331,7 @@ export function SessionImportDialog({
               ref={inputRef}
               variant="bare"
               type="file"
-              accept=".json,.zip,.jsonl,.jsonl.zstd,.jsonl.zst"
+        accept=".json,.zip,.jsonl,.jsonl.zstd,.jsonl.zst,.md"
               aria-label="选择会话导出文件"
               data-testid="session-import-file"
               inputClassName="text-caption"

@@ -463,3 +463,32 @@ class TestLocalSources:
         with pytest.raises(si.ImportFormatError) as exc:
             si.parse_local("unknown")
         assert exc.value.code == "bad_source"
+
+def _trae_md() -> bytes:
+    return (
+        "# 修复示例\n\n- **来源程序**: TRAE SOLO CN\n- **创建时间**: 2026-12-30 10:00:00\n"
+        "- **更新时间**: 2026-12-30 10:01:00\n- **消息数量**: 2\n- **对话轮次**: 1 问 / 1 答\n\n---\n\n"
+        "## 👤 用户 · 2026-12-30 10:00:00\n\n修复 pytest 断言失败\n\n---\n\n"
+        "## 🤖 AI助手 · 2026-12-30 10:00:01\n\n正在分析问题……\n\n"
+        "> 🔧 **调用工具**: `Edit`\n>\n> ```json\n> {\"file_path\": \"C:\\\\proj\\\\a.py\", \"old_string\": \"x = 1\", \"new_string\": \"x = 2\"}\n> ```\n\n"
+        "<details>\n<summary>📎 工具返回结果</summary>\n\n~~~\n{\"status\": \"success\", \"data\": {\"exit_code\": 0}}\n~~~\n\n</details>\n\n"
+        "> 🔧 **调用工具**: `finish`\n>\n> ```json\n> {\"summary\": \"已修复并验证通过。\"}\n> ```\n\n"
+        "---\n\n*导出时间: 2026-12-30 10:02:00 · 多程序对话导出工具*\n---\n"
+    ).encode("utf-8")
+
+
+class TestTraeMarkdown:
+    def test_parse_trae_md_only_visible(self):
+        doc = si.parse_upload(_trae_md(), "trae.md")
+        assert doc["format"] == "trae.export.v1"
+        conv = doc["sessions"][0]
+        assert conv["title"] == "修复示例"
+        assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]
+        assert conv["messages"][0]["content"] == "修复 pytest 断言失败"
+        assert conv["messages"][1]["content"] == "已修复并验证通过。"
+        assert "调用工具" not in conv["messages"][1]["content"]
+
+    def test_non_trae_md_rejected(self):
+        with pytest.raises(si.ImportFormatError) as exc:
+            si.parse_upload(b"# hello\n\nplain markdown", "x.md")
+        assert exc.value.code == "unsupported_format"

@@ -25,9 +25,12 @@ from ._common import (content_text, decompress_lines, desensitize, iter_sessions
                       ms_to_iso, result_text, ts_le)
 from . import claude as claude_src
 from . import dsh_v4
+from . import trae_md
+from agent import trae_markdown as trae_docs
 
 FILE_WRITE_TOOLS = {"write", "write_file"}
 FILE_EDIT_TOOLS = {"edit", "multiedit", "str_replace_editor"}
+FILE_DELETE_TOOLS = {"delete"}
 TEST_CMD_RE = re.compile(r"(?i)\b(pytest|vitest|jest|npm\s+test|pnpm\s+test|yarn\s+test|tsc\b|go\s+test|cargo\s+test|ruff|mypy|eslint)\b")
 REVERT_RE = re.compile(r"(?i)\b(revert|rollback|撤销|回滚|undo)\b")
 TEST_PATH_RE = re.compile(r"(?i)(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|\.(test|spec)\.[jt]sx?$")
@@ -181,8 +184,16 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
     if os.path.isdir(root):
         sources = [(p, "dsh") for p in iter_sessions(root)]
         sources += [(p, "claude") for p in claude_src.iter_transcripts(root)]
+        sources += [(p, "trae") for p in trae_docs.iter_exports(root)]
     else:
-        sources = [(root, "claude" if root.lower().endswith(".jsonl") else "dsh")]
+        low = root.lower()
+        if low.endswith(".jsonl"):
+            kind = "claude"
+        elif low.endswith(".md"):
+            kind = "trae"
+        else:
+            kind = "dsh"
+        sources = [(root, kind)]
     samples: List[Dict[str, Any]] = []
     rejected: List[Dict[str, Any]] = []
     diff_registry: Dict[str, Dict[str, Any]] = {}
@@ -193,6 +204,8 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
         records: List[Dict[str, Any]] = []
         if src_kind == "claude":
             raw_records = claude_src.claude_records(path)
+        elif src_kind == "trae":
+            raw_records = trae_md.trae_records(path)
         else:
             raw_records = []
             for ln in decompress_lines(path):
@@ -267,7 +280,7 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                     continue
                 if t in ("tool/call", "tool/code-dispatch"):
                     nm = str(d.get("name") or "").lower()
-                    if nm in FILE_WRITE_TOOLS or nm in FILE_EDIT_TOOLS:
+                    if nm in FILE_WRITE_TOOLS or nm in FILE_EDIT_TOOLS or nm in FILE_DELETE_TOOLS:
                         try:
                             changes.append({"tool": nm, "seq": o.get("seq"),
                                             "args": json.loads(d.get("arguments") or "{}")})
@@ -336,6 +349,8 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                         sp, sp, "\n-".join((old or "").split("\n")), "\n+".join((new or "").split("\n")))
                 elif c["tool"] == "apply_patch":
                     body = a.get("diff", "") or ""
+                elif c["tool"] in FILE_DELETE_TOOLS:
+                    body = "*** Delete File: %s" % sp
                 else:
                     body = a.get("content", "") or ""
                 body, blk, nr = desensitize(body)
@@ -391,10 +406,12 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                 verified = ("unverified" if last_cid not in res_err
                             else ("fail" if res_err[last_cid] else "pass"))
 
-            session_id = (os.path.splitext(os.path.basename(path))[0] if src_kind == "claude"
+            session_id = (os.path.splitext(os.path.basename(path))[0] if src_kind in ("claude", "trae")
                           else os.path.basename(os.path.dirname(path)))
             if src_kind == "claude":
                 sid = hashlib.sha256(("claude|%s|%d|%d" % (session_id, seq_from, seq_to)).encode()).hexdigest()[:32]
+            elif src_kind == "trae":
+                sid = hashlib.sha256(("trae|%s|%d|%d" % (session_id, seq_from, seq_to)).encode()).hexdigest()[:32]
             elif os.path.basename(path) == "session.v4.jsonl.zstd":
                 sid = hashlib.sha256(("dsh4|%s|%d|%d" % (session_id, seq_from, seq_to)).encode()).hexdigest()[:32]
             else:

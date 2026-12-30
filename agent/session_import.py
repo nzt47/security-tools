@@ -8,6 +8,9 @@
     JSONL 首行是 `{"type":"session",...}`）：取 source.kind=user 的 user/message 与 assistant/message 的 text 块。
   · `claude.session.v1` —— Claude Code 会话日志（`~/.claude/projects/**.jsonl`）：取 user/assistant 的 text 块，
     跳过 tool_result / thinking / tool_use / sidechain 行，并剥离 IDE 注入的 `<ide_opened_file>` / `<system-reminder>`。
+  · `trae.export.v1` —— Trae（TRAE SOLO CN）多程序对话导出工具生成的 Markdown（`.md`）：取 user 正文与
+    助手最终回答（`finish.summary`；旧格式 summary 为空时取最后一个工具块之后的尾部正文）；工具调用/工具
+    结果/思考详情<b>不进消息流</b>。
   本机来源（扫描本机而非上传）：见 LOCAL_SOURCES；DSH 读 `~/.dsh/sessions` 顶层，Claude 读 `~/.claude/projects` 顶层，
   Trae 复用 `agent.memory_import.readers.trae`（本地只有用户提问轨迹）；扫描结果与上传格式共用同一套去重/上限/写入路径。
     字段别名：title|name|chat_name、role|message_role（ai→assistant / human→user）、
@@ -34,11 +37,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+from . import trae_markdown as _trae_md
+
 #: 白名单格式（顺序即展示顺序；新增格式必须同批加解析 + 夹具 + 文档）
-FORMATS: Tuple[str, ...] = ("yunshu.session.v1", "deepseek.export.v1", "dsh.session.v1", "claude.session.v1")
+FORMATS: Tuple[str, ...] = ("yunshu.session.v1", "deepseek.export.v1", "dsh.session.v1", "claude.session.v1",
+                            "trae.export.v1")
 
 #: 允许的上传后缀（只解析，不落盘）
-ALLOWED_EXTS: Tuple[str, ...] = (".json", ".zip", ".jsonl", ".jsonl.zstd", ".jsonl.zst")
+ALLOWED_EXTS: Tuple[str, ...] = (".json", ".zip", ".jsonl", ".jsonl.zstd", ".jsonl.zst", ".md")
 
 #: 本机来源（自动扫描本机数据；顺序即展示顺序）
 LOCAL_SOURCES: Tuple[str, ...] = ("dsh", "claude", "trae")
@@ -461,6 +467,18 @@ def parse_upload(data: bytes, filename: str) -> Dict[str, Any]:
         except UnicodeDecodeError:
             raise ImportFormatError("bad_json", "文件不是 UTF-8 文本") from None
         parsed.append(_parse_jsonl_text(jsonl_text, stats, filename))
+    elif ext == ".md":
+        stats["files"] += 1
+        try:
+            md_text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ImportFormatError("bad_json", "文件不是 UTF-8 文本") from None
+        if not _trae_md.is_trae_export(md_text):
+            raise ImportFormatError("unsupported_format",
+                                    "无法识别 Markdown 会话导出（目前只支持 Trae 多程序对话导出 .md）")
+        conv = _trae_md.to_conversation(md_text, filename)
+        conv = _conversation(conv, stats) if conv else None
+        parsed.append(("trae.export.v1", [conv] if conv else []))
     else:
         stats["files"] += 1
         try:
