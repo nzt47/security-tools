@@ -229,9 +229,14 @@ export default function MemoryMaintenance() {
   const loadWindows = useCallback(async () => {
     setBusy('windows'); setErr('')
     try {
-      const [cur, st, ev, cfg] = await Promise.all([
+      // 【2026-12-31 429 修复】插件级并发闸门（默认每插件 4）下，一次发 4 个窗口请求 +
+      //   首屏并行的 review/vector 会让 memory 蓝图瞬间 6 并发 ⇒ 第 5/6 个被 429（页面报
+      //   「读取窗口监控失败：插件并发请求过多」）。分两波各 2 个，并让首屏三类加载串行。
+      const [cur, st] = await Promise.all([
         hubGet<WindowCurrent>(MEMORY_WINDOWS_CURRENT),
         hubGet<{ apps?: WindowStat[]; total_switches?: number; total_duration_sec?: number }>(MEMORY_WINDOWS_STATS),
+      ])
+      const [ev, cfg] = await Promise.all([
         hubGet<{ events?: WindowEvent[] }>(MEMORY_WINDOWS_EVENTS + '?limit=20'),
         hubGet<WindowConfig>(MEMORY_WINDOWS_CONFIG),
       ])
@@ -331,7 +336,12 @@ export default function MemoryMaintenance() {
   }
 
   useEffect(() => {
-    void loadReview(); void loadWindows(); void loadRecent()
+    // 串行首屏：峰值并发 = 窗口两波里的 2 个请求，避免撞上插件级并发闸门（默认 4）
+    void (async () => {
+      await loadWindows()
+      await loadReview()
+      await loadRecent()
+    })()
   }, [loadReview, loadWindows, loadRecent])
 
   const loading = busy !== ''

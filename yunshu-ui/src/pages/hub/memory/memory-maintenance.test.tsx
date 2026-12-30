@@ -52,6 +52,44 @@ describe('MemoryMaintenance', () => {
     expect(screen.getByText(/vscode/)).toBeTruthy()
   })
 
+  it('首屏请求受控并发：峰值不超过插件并发上限（避免 429）', async () => {
+    // 【2026-12-31 429 修复】memory 插件级并发闸门默认 4；首屏曾同时发 6 个请求。
+    // 用受控 hubGet 记录在飞请求峰值：应 ≤4（本页峰值=2：窗口两波各 2 个，其余串行）。
+    let active = 0
+    let peak = 0
+    const pending: Array<{ url: string; resolve: (v: unknown) => void }> = []
+    const respFor = (url: string): unknown => {
+      if (url === '/api/memory/review') return { last_review: null, stats: {} }
+      if (url === '/api/memory/windows/current') return { process: 'Code.exe', title: 'vscode', elapsed_sec: 1, is_idle: false }
+      if (url === '/api/memory/windows/stats') return { apps: [], total_switches: 0, total_duration_sec: 0 }
+      if (url.startsWith('/api/memory/windows/events')) return { events: [] }
+      if (url === '/api/memory/windows/config') return { enabled: true, idle_timeout_sec: 300, max_events: 500, poll_interval_sec: 0.5, ignore_processes: [] }
+      if (url.startsWith('/api/vector/recent')) return { items: [] }
+      return { ok: true }
+    }
+    api.hubGet.mockImplementation((url: string) => {
+      active += 1
+      peak = Math.max(peak, active)
+      return new Promise((resolve) => pending.push({
+        url,
+        resolve: (v) => { active -= 1; resolve(v) },
+      }))
+    })
+    render(<MemoryMaintenance />)
+    await waitFor(() => expect(pending.length).toBeGreaterThan(0))
+    for (let i = 0; i < 20; i += 1) {
+      await new Promise((r) => setTimeout(r, 0))
+      const batch = pending.splice(0, pending.length)
+      if (!batch.length) break
+      batch.forEach((item) => item.resolve(respFor(item.url)))
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/vector/recent?limit=20'))
+    await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/memory/review'))
+    expect(peak).toBeLessThanOrEqual(4)
+    expect(peak).toBe(2)
+  })
+
   it('执行审查与触发压缩各自打 POST', async () => {
     baseGets()
     api.hubPost.mockResolvedValue({ ok: true })
