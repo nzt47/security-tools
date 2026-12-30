@@ -59,6 +59,13 @@ def test_header_meta_and_title_parse():
     assert _fast(tm.parse_header, bad)["title"] == "T"
 
 
+def test_tilde_json_linear_and_equivalent():
+    assert tm._find_tilde_json("x ~~~ {\"a\": 1} ~~~ y") == "{\"a\": 1}"
+    assert tm._find_tilde_json("~~~ notjson ~~~") is None
+    bad = "~~~{" * 20000
+    assert _fast(tm._find_tilde_json, bad) is None
+
+
 def test_claude_context_strip_linear():
     bad = "<system-reminder>" * 5000 + "x"
     out = _fast(si._strip_claude_context, bad)

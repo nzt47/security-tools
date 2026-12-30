@@ -27,8 +27,33 @@ _META_KEYS = ("来源程序", "创建时间", "更新时间", "消息数量", "�
 _CALL_HEAD_RE = re.compile(r"^>\s*🔧\s*\*\*调用工具\*\*:\s*`([^`]+)`[ \t]*$", re.M)
 _FENCE_OPEN_RE = re.compile(r"^>\s*```json[ \t]*$", re.M)
 _FENCE_CLOSE_RE = re.compile(r"^>\s*```[ \t]*$", re.M)
-_TILDE_JSON_RE = re.compile(r"~~~\s*(\{.*?\})\s*~~~", re.S)
 _RESULT_MARKER = "<summary>📎 工具返回结果</summary>"
+
+
+def _find_tilde_json(text: str):
+    """等价于原 `_TILDE_JSON_RE.search`（~~~ {json} ~~~ 取 group(1)），线性扫描无回溯。"""
+    n = len(text)
+    i = 0
+    while True:
+        s = text.find("~~~", i)
+        if s < 0:
+            return None
+        p = s + 3
+        while p < n and text[p].isspace():
+            p += 1
+        if p < n and text[p] == "{":
+            t = p + 1
+            while True:
+                e = text.find("~~~", t)
+                if e < 0:
+                    break
+                k = e - 1
+                while k > p and text[k].isspace():
+                    k -= 1
+                if k > p and text[k] == "}":
+                    return text[p:k + 1]
+                t = e + 1
+        i = s + 1
 
 # 【2026-12-31 CodeQL py/polynomial-redos】分块剥离/查找原来是
 #   `<details>.*?</details>` / `<details>\s*<summary>…</summary>(.*?)</details>` /
@@ -203,11 +228,11 @@ def parse_tools(raw_text: str) -> List[Dict[str, Any]]:
         calls.append({"name": m.group(1), "args": {}, "result": None, "pos": m.start(), "_after": m.end()})
     results: List[Tuple[int, Dict[str, Any]]] = []
     for block_start, cs, ce in _iter_result_blocks(text):
-        fm = _TILDE_JSON_RE.search(text[cs:ce])
-        if not fm:
+        blob = _find_tilde_json(text[cs:ce])
+        if not blob:
             continue
         try:
-            obj = json.loads(fm.group(1))
+            obj = json.loads(blob)
         except Exception:
             continue
         if isinstance(obj, dict):
