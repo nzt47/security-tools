@@ -19,12 +19,12 @@ from agent.experience_cli import build_parser, main
 from agent.experience_cli._common import iter_sessions
 
 
-def _mk_session(dirpath: str, records) -> str:
+def _mk_session(dirpath: str, records, filename: str = "session.jsonl.zstd") -> str:
     """把记录写成**多帧** session.jsonl.zstd —— 真实 DSH 会话正是这种结构，
     只解首帧的读取器会静默截断（实测 3,830 条 -> 1 条）。
     """
     os.makedirs(dirpath, exist_ok=True)
-    p = os.path.join(dirpath, "session.jsonl.zstd")
+    p = os.path.join(dirpath, filename)
     c = zstd.ZstdCompressor()
     with open(p, "wb") as fh:
         for r in records:
@@ -320,3 +320,54 @@ def test_extract_claude_transcript(fake_claude, tmp_path):
     assert s2["diffs"][0]["path"] == "b.py"
     assert s2["verified"] == "fail" and s2["signal"]["isError"] == 1, s2["signal"]
     assert all(r["source"]["type"] == "claude" for r in rows)
+
+# ── DSH v4（tool/ptc-dispatch + apply_patch，2026-12-30）────────────────
+
+@pytest.fixture()
+def fake_v4(tmp_path):
+    root = tmp_path / "sessions_v4" / "session-v4-abc"
+    cwd = str(tmp_path / "proj")
+    patch_text = ("*** Begin Patch\n*** Update File: " + cwd + "\\a.py\n@@\n-x = 1\n+x = 2\n"
+                  "*** Add File: " + cwd + "\\b.py\n+print(1)\n*** End Patch")
+    recs = [
+        {"type": "session", "version": 4, "id": "session-v4-abc", "cwd": cwd},
+        _rec(2, "user/message", {"content": [{"type": "text", "text": "修复 pytest 断言失败并补充回归测试"}],
+                                 "source": {"kind": "user"}}),
+        _rec(3, "turn/start", {"turn": 1}),
+        _rec(4, "tool/call", {"turn": 1, "step": 1, "name": "run_code", "callId": "root1", "arguments": "{}"}),
+        _rec(5, "tool/ptc-dispatch", {"rootCallId": "root1", "parentCallId": "root1",
+                                      "subCallId": "root1:ptc:1", "name": "apply_patch",
+                                      "arguments": {"input": patch_text}, "isError": False,
+                                      "content": [{"type": "text", "text": "ok"}]}),
+        _rec(6, "tool/ptc-dispatch", {"rootCallId": "root1", "parentCallId": "root1",
+                                      "subCallId": "root1:ptc:2", "name": "pwsh",
+                                      "arguments": {"command": "pytest -q"}, "isError": False,
+                                      "content": [{"type": "text", "text": "2 passed"}]}),
+        _rec(7, "tool/result", {"turn": 1, "message": {"source": {"kind": "tool", "callId": "root1"},
+                                                     "content": [{"type": "text", "isError": False}]}}),
+        _rec(8, "turn/end", {"turn": 1}),
+    ]
+    _mk_session(str(root), recs, filename="session.v4.jsonl.zstd")
+    return str(tmp_path / "sessions_v4")
+
+
+def test_iter_sessions_finds_v4(fake_v4):
+    found = iter_sessions(fake_v4)
+    assert len(found) == 1 and found[0].endswith("session.v4.jsonl.zstd")
+
+
+def test_extract_dsh_v4_ptc_dispatch(fake_v4, tmp_path):
+    out = tmp_path / "v4.ndjson"
+    assert main(["extract", fake_v4, "--out", str(out)]) == 0
+    rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines() if x.strip()]
+    assert len(rows) == 1, rows
+    s = rows[0]
+    assert s["source"]["type"] == "dsh" and s["source"]["session"] == "session-v4-abc"
+    paths = sorted(d["path"] for d in s["diffs"])
+    assert paths == ["a.py", "b.py"], paths
+    diff_a = [d for d in s["diffs"] if d["path"] == "a.py"][0]
+    assert diff_a["op"] == "apply_patch:update"
+    assert "-x = 1" in diff_a["diff"] and "+x = 2" in diff_a["diff"]
+    diff_b = [d for d in s["diffs"] if d["path"] == "b.py"][0]
+    assert diff_b["op"] == "apply_patch:add" and "print(1)" in diff_b["diff"]
+    assert s["verified"] == "pass"

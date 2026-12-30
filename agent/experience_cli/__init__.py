@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r"""yunshu learn —— DSH 历史会话 -> 经验库 的本地流水线（方案交付物 A）。
+r"""yunshu learn —— DSH 会话(v3/v4) / Claude Code 转录 -> 经验库 的本地流水线（方案交付物 A）。
 
 子命令（与方案 §5A 对齐）：
     probe   <session-dir>   扫描 schema，产出报告（P0）

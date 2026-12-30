@@ -103,11 +103,12 @@ def scan_privacy(files: List[str]) -> Dict[str, Any]:
 
 
 def iter_sessions(root: str) -> List[str]:
-    """递归查找 session.jsonl.zstd。"""
+    """递归查找 DSH 会话文件（v3: session.jsonl.zstd；v4: session.v4.jsonl.zstd）。"""
     out: List[str] = []
     for dp, _dn, fn in os.walk(root):
-        if "session.jsonl.zstd" in fn:
-            out.append(os.path.join(dp, "session.jsonl.zstd"))
+        for name in ("session.jsonl.zstd", "session.v4.jsonl.zstd"):
+            if name in fn:
+                out.append(os.path.join(dp, name))
     return sorted(out)
 
 

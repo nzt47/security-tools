@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from ._common import (content_text, decompress_lines, desensitize, iter_sessions,
                       ms_to_iso, result_text, ts_le)
 from . import claude as claude_src
+from . import dsh_v4
 
 FILE_WRITE_TOOLS = {"write", "write_file"}
 FILE_EDIT_TOOLS = {"edit", "multiedit", "str_replace_editor"}
@@ -199,6 +200,8 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                     raw_records.append(json.loads(ln))
                 except Exception:
                     stat["parse_fail"] += 1
+            if os.path.basename(path) == "session.v4.jsonl.zstd":
+                raw_records = dsh_v4.normalize(raw_records)
         for o in raw_records:
             if ts_le(o.get("time"), snapshot):
                 records.append(o)
@@ -270,6 +273,14 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                                             "args": json.loads(d.get("arguments") or "{}")})
                         except Exception:
                             pass
+                    elif nm == "apply_patch" and t == "tool/call":
+                        try:
+                            pa = json.loads(d.get("arguments") or "{}")
+                        except Exception:
+                            pa = {}
+                        if pa.get("file_path"):
+                            changes.append({"tool": "apply_patch", "seq": o.get("seq"),
+                                            "args": pa})
                     elif nm == "pwsh" and t == "tool/call":
                         try:
                             cmd = json.loads(d.get("arguments") or "{}").get("command", "")
@@ -323,6 +334,8 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                     old, new = a.get("old_string", ""), a.get("new_string", "")
                     body = "--- a/%s\n+++ b/%s\n-%s\n+%s" % (
                         sp, sp, "\n-".join((old or "").split("\n")), "\n+".join((new or "").split("\n")))
+                elif c["tool"] == "apply_patch":
+                    body = a.get("diff", "") or ""
                 else:
                     body = a.get("content", "") or ""
                 body, blk, nr = desensitize(body)
@@ -333,7 +346,10 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                 body, trunc = truncate(body, WRITE_KEEP_FULL)
                 if trunc:
                     stat["truncated_diffs"] += 1
-                diffs_out.append({"path": sp, "op": c["tool"], "diff": body,
+                op = c["tool"]
+                if c["tool"] == "apply_patch":
+                    op = "apply_patch:%s" % (a.get("op") or "update")
+                diffs_out.append({"path": sp, "op": op, "diff": body,
                                   "bytes": len(body), "truncated": trunc})
 
             if blocked_by:
@@ -379,6 +395,8 @@ def extract(root: str, snapshot: Optional[str] = None, verbose: bool = False):
                           else os.path.basename(os.path.dirname(path)))
             if src_kind == "claude":
                 sid = hashlib.sha256(("claude|%s|%d|%d" % (session_id, seq_from, seq_to)).encode()).hexdigest()[:32]
+            elif os.path.basename(path) == "session.v4.jsonl.zstd":
+                sid = hashlib.sha256(("dsh4|%s|%d|%d" % (session_id, seq_from, seq_to)).encode()).hexdigest()[:32]
             else:
                 sid = hashlib.sha256(("%s|%d|%d" % (session_id, seq_from, seq_to)).encode()).hexdigest()[:32]
             samples.append({
