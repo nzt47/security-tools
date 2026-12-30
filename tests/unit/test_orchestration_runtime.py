@@ -2,7 +2,7 @@
 
 判据来自 docs/plan/2026-11-27-p4-编排安全设计.md §8（实现完成时逐条验）：
   1) 开关关 ⇒ disabled，**不 spawn、不写 run_dir**；
-  2) 白名单：write/shell/govern/编排自身/terminal 一律 denied_tool；
+  2) 白名单：L3/治理家族/编排自身/terminal 一律 denied_tool（写/网络 L0–L2 可按授权进）；
   3) 五道上限：墙钟 / 输出 / 调用次数 / 内存（平台各一条），越界杀树；
   4) 协议：脚本拿不到 require/process；未知工具名回 denied_tool；
   5) 审计 ≥3 条事件（run / tool_call / exit），工具台账**不重复计数**；
@@ -106,52 +106,91 @@ class TestWhitelist:
             assert str(item.effect) == "read", f"{name} 的 effect 不是 read"
             assert str(item.plane) != "govern", f"{name} 属治理平面"
 
-    def test_治理平面与写工具一律出局(self, monkeypatch):
-        monkeypatch.setattr(whitelist, "_available_tool_names", lambda: (
-            "read_file", "grep", "write_file", "shell_execute", "ext_install",
-            "terminal", "run_orchestration_script",
-        ))
-        result = whitelist.resolve(line="engineering", allow_tools=["write_file"])
+    def test_L3与治理家族被拒_写与网络按授权进白名单(self, monkeypatch):
+        names = (
+            "read_file", "grep", "write_file", "web_get", "web_post", "shell_execute",
+            "terminal", "run_sandbox", "run_orchestration_script", "fan_out", "delegate",
+            "schedule_create", "ext_send_channel", "generate_tool", "skill_script_run",
+            "todo_write", "remember",
+        )
+        monkeypatch.setattr(whitelist, "_visible_tool_names", lambda: names)
+        monkeypatch.setattr(whitelist, "_available_tool_names", lambda: names)
+        result = whitelist.resolve(
+            line="engineering",
+            allow_tools=["web_get", "web_post", "shell_execute", "terminal",
+                         "schedule_create", "ext_send_channel", "generate_tool",
+                         "skill_script_run", "fan_out", "delegate"],
+        )
         assert result["ok"] is True, result
-        assert "read_file" in result["tools"]
-        for denied in ("write_file", "shell_execute", "ext_install", "terminal",
-                       "run_orchestration_script"):
+        # Owner 2026-12-30：写/网络（L0–L2）进脚本白名单
+        for allowed in ("write_file", "web_get", "web_post"):
+            assert allowed in result["tools"], f"{allowed} 应可进脚本白名单: {result['dropped']}"
+        # L3 / 治理家族 / 派生 / 执行面永不放行
+        assert result["dropped"].get("shell_execute") == "level_not_allowed"
+        for denied in ("terminal", "run_sandbox", "run_orchestration_script", "fan_out",
+                       "delegate", "schedule_create", "ext_send_channel",
+                       "generate_tool", "skill_script_run"):
             assert denied not in result["tools"], f"{denied} 不该进脚本白名单"
+        assert result["dropped"].get("schedule_create") == "governance_family"
+        assert result["dropped"].get("ext_send_channel") == "governance_family"
+        assert result["dropped"].get("terminal") == "never_allowed"
 
-    def test_静态清单被误加也拒绝(self, monkeypatch):
-        """纵深防御：即使有人把 terminal/编排自身误写进静态清单，也一律出局"""
-        monkeypatch.setattr(whitelist, "_available_tool_names", lambda: (
-            "read_file", "terminal", "run_orchestration_script",
-        ))
+    def test_allow_tools_可显式加主线之外的写与网络工具(self, monkeypatch):
+        names = ("read_file", "write_file", "web_get", "web_post", "web_search")
+        monkeypatch.setattr(whitelist, "_visible_tool_names", lambda: names)
+        monkeypatch.setattr(whitelist, "_available_tool_names", lambda: names)
+        result = whitelist.resolve(
+            line="engineering",
+            allow_tools=["write_file", "web_get", "web_post", "web_search"],
+        )
+        assert result["ok"] is True, result
+        for allowed in ("write_file", "web_get", "web_post", "web_search"):
+            assert allowed in result["tools"], f"{allowed} 应可经 allow_tools 进白名单: {result['dropped']}"
+
+    def test_永久禁止项即使误加静态清单也拒绝(self, monkeypatch):
+        """纵深防御：即使有人把 terminal/编排自身/fan_out 误写进静态清单，也一律出局"""
+        names = ("read_file", "terminal", "run_orchestration_script", "fan_out")
+        monkeypatch.setattr(whitelist, "_visible_tool_names", lambda: names)
+        monkeypatch.setattr(whitelist, "_available_tool_names", lambda: names)
         monkeypatch.setattr(
             whitelist, "STATIC_ALLOWED",
-            tuple(whitelist.STATIC_ALLOWED) + ("terminal", "run_orchestration_script"),
+            tuple(whitelist.STATIC_ALLOWED) + ("terminal", "run_orchestration_script", "fan_out"),
         )
-        result = whitelist.resolve(line="engineering",
-                                   allow_tools=["terminal", "run_orchestration_script"])
+        result = whitelist.resolve(
+            line="engineering",
+            allow_tools=["terminal", "run_orchestration_script", "fan_out"])
         assert "read_file" in result["tools"]
         assert result["dropped"].get("terminal") == "never_allowed"
         assert result["dropped"].get("run_orchestration_script") == "never_allowed"
+        assert result["dropped"].get("fan_out") == "never_allowed"
 
-    def test_allow_tools_不能放宽静态清单(self, monkeypatch):
-        monkeypatch.setattr(whitelist, "_available_tool_names", lambda: (
-            "read_file", "write_file",
-        ))
-        result = whitelist.resolve(line="engineering", allow_tools=["write_file"])
+    def test_回滚开关_0_恢复只读静态清单(self, monkeypatch):
+        monkeypatch.setenv("CP_ORCH_ALLOW_NON_READ", "0")
+        names = ("read_file", "write_file", "web_get", "shell_execute")
+        monkeypatch.setattr(whitelist, "_visible_tool_names", lambda: names)
+        monkeypatch.setattr(whitelist, "_available_tool_names", lambda: names)
+        result = whitelist.resolve(
+            line="engineering", allow_tools=["write_file", "web_get", "read_file"])
+        assert result["ok"] is True, result
+        assert "read_file" in result["tools"]
         assert "write_file" not in result["tools"]
+        assert "web_get" not in result["tools"]
 
-    def test_主线不存在按不可用处理(self):
+    def test_主线不存在按不可用处理(self, monkeypatch):
+        monkeypatch.setattr(whitelist, "_visible_tool_names", lambda: ("read_file",))
+        monkeypatch.setattr(whitelist, "_available_tool_names", lambda: ("read_file",))
         result = whitelist.resolve(line="definitely-not-a-line")
         assert result["ok"] is False
         assert result["code"] == "line_unavailable"
 
-    def test_注册表为空时白名单为空(self, monkeypatch):
+    def test_模型可见集为空时白名单为空(self, monkeypatch):
+        monkeypatch.setattr(whitelist, "_visible_tool_names", lambda: ())
         monkeypatch.setattr(whitelist, "_available_tool_names", lambda: ())
         result = whitelist.resolve(line="engineering")
         assert result["ok"] is True
         assert result["tools"] == ()
 
-    def test_真实注册表下的白名单全是只读工具(self):
+    def test_真实注册表下的白名单全部满足_L0至L2_与非治理过滤(self):
         result = whitelist.resolve(line="engineering")
         assert result["ok"] is True, result
         from agent.lines import load_tool_meta
@@ -159,8 +198,12 @@ class TestWhitelist:
         meta = load_tool_meta()
         assert isinstance(result["tools"], tuple)
         for name in result["tools"]:
-            assert name in whitelist.STATIC_ALLOWED
-            assert str(meta[name].effect) == "read"
+            assert name not in whitelist.NEVER_ALLOWED
+            item = meta.get(name)
+            assert item is not None, f"{name} 无 YAML 元数据"
+            assert str(item.plane) != "govern"
+            assert str(item.effect) in ("read", "write", "execute")
+            assert str(item.effective_confirm_level) in ("L0", "L1", "L2")
 
 
 # ════════════════════════════════════════════════════════════
@@ -202,10 +245,10 @@ class TestProtocol:
         assert result["denied"] == 1
 
     @NODE_ONLY
-    def test_写工具被白名单拒(self, monkeypatch, registered_read_tool):
+    def test_L3工具被白名单拒(self, monkeypatch, registered_read_tool):
         monkeypatch.setenv(runtime.ENABLED_ENV, "1")
-        script = 'const r = await tools.call("write_file", {path: "x", content: "y"}); return r;'
-        result = runtime.run(script, allow_tools=["write_file"], timeout_sec=30)
+        script = 'const r = await tools.call("shell_execute", {command: "echo hi"}); return r;'
+        result = runtime.run(script, allow_tools=["shell_execute"], timeout_sec=30)
         assert result["result"]["code"] == "denied_tool"
         assert result["denied"] == 1
 

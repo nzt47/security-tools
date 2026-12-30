@@ -1,7 +1,7 @@
 """E4-1b：编排 run-scope（整 run 一次性授权）的窄旁路。
 
 边界（见 agent/tool_gate.py 的 run-scope 小节）：
-  ① 只放行 L2，L3 一律不认；
+  ① 只放行 L1/L2（2026-12-30 起 L1 也算：写/网络工具进脚本后同样靠整 run 授权），L3 一律不认；
   ② 单次消费（命中一次即摘掉，防 fan_out 子代理沿同一线程继承而免审批）；
   ③ 只由 agent/orchestration/runtime 设置，不跨线程继承。
 """
@@ -51,6 +51,17 @@ class TestRunScopeGate:
             assert G.check_tool_call("fan_out", {}) is None
         finally:
             G.reset_run_scope(token)
+
+    def test_作用域内_L1_放行(self):
+        token = G.set_run_scope(["web_get"], run_id="run-t")
+        try:
+            assert G.check_tool_call("web_get", {}) is None
+        finally:
+            G.reset_run_scope(token)
+
+    def test_无作用域时_L1_仍被拦(self):
+        result = G.check_tool_call("web_get", {})
+        assert result is not None and result["error_code"] == "APPROVAL_REQUIRED"
 
     def test_单次消费_第二次又被拦(self):
         token = G.set_run_scope(["fan_out"], run_id="run-t")

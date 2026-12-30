@@ -33,7 +33,7 @@ SCHEMA: Dict[str, Any] = {
         "allow_tools": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "额外放行的工具名（仍受静态只读清单约束；治理平面/编排自身/终端永不放行）",
+            "description": "额外放行的工具名（可显式加入主线之外的写/网络等工具；仍受模型可见、L0–L2、非治理平面约束；编排自身/终端/子代理派生/程序执行面/schedule_*/ext_* 永不放行）",
         },
         "allow_spawn": {
             "type": "boolean",
@@ -79,7 +79,7 @@ def register_all(*_args, **_kwargs) -> int:
 
     @_tools.register(
         "run_orchestration_script",
-        "脚本编排（E4-1）：把一段 JavaScript 当程序跑，一次 run 内批量调用白名单只读工具、派子代理，变量保留。调工具用 await tools.<工具名>(参数)（本次可用名先 await tools.list()）或 await tools.call(名, 参数)；await Promise.all([...]) 可并行（在飞上限 CP_ORCH_MAX_PARALLEL，默认 4）；spawn(tasks) 派子代理；还有 console.log/sleep/state.get/set/clear。脚本跑在独立 node 子进程的 vm 沙箱里（无 require/process、无网络），工具由宿主执行并过全部闸门；白名单 = 主线装配集 ∩ 只读静态清单 ∩ allow_tools。需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。Run a JavaScript orchestration script in an isolated node subprocess",
+        "脚本编排（E4-1）：把一段 JavaScript 当程序跑，一次 run 内批量调用主线工具（含写/网络，L0–L2）、派子代理，变量保留。调工具用 await tools.<工具名>(参数)（本次可用名先 await tools.list()）或 await tools.call(名, 参数)；写/网络等不在主线里的工具用 allow_tools 显式列出；await Promise.all([...]) 可并行（在飞上限 CP_ORCH_MAX_PARALLEL，默认 4）；spawn(tasks) 派子代理；还有 console.log/sleep/state.get/set/clear。脚本跑在独立 node 子进程的 vm 沙箱里（无 require/process、无网络），工具由宿主执行并过全部闸门；白名单 = （主线装配集 ∪ allow_tools）∩ 模型可见工具，仅 effect∈{read,write,execute}、确认级 L0–L2、非治理平面；shell/沙箱/terminal/编排自身/子代理派生/程序执行面/schedule_*/ext_* 永不放行；L1/L2 由本次 run 的审批整 run 一次性授权。需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。Run a JavaScript orchestration script in an isolated node subprocess",
         schema=SCHEMA,
     )
     def _run_orchestration_script(**kwargs) -> Dict[str, Any]:

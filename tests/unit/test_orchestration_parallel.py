@@ -38,7 +38,7 @@ def _isolate(monkeypatch, tmp_path):
     monkeypatch.setenv(runtime.ENABLED_ENV, "0")
     for key in (runtime.NODE_PATH_ENV, runtime.TIMEOUT_ENV, runtime.MAX_CALLS_ENV,
                 runtime.MAX_OUTPUT_ENV, runtime.MAX_MEMORY_ENV, runtime.RESULT_CHARS_ENV,
-                runtime.MAX_PARALLEL_ENV):
+                runtime.MAX_PARALLEL_ENV, "CP_ORCH_ALLOW_NON_READ"):
         monkeypatch.delenv(key, raising=False)
     yield
     runtime.reset_probe_cache()
@@ -134,10 +134,10 @@ class TestParallelCalls:
         assert result["calls"] == 3
 
     @NODE_ONLY
-    def test_白名单外工具仍被拒(self, monkeypatch, registered_read_tool):
+    def test_L3工具仍被白名单拒(self, monkeypatch, registered_read_tool):
         monkeypatch.setenv(runtime.ENABLED_ENV, "1")
-        script = "const r = await tools.call('write_file', {path:'x', content:'y'}); return r;"
-        result = runtime.run(script, allow_tools=["write_file"], timeout_sec=30)
+        script = "const r = await tools.call('shell_execute', {command:'echo hi'}); return r;"
+        result = runtime.run(script, allow_tools=["shell_execute"], timeout_sec=30)
         assert result["ok"] is True
         assert result["result"]["code"] == "denied_tool"
         assert result["denied"] == 1
@@ -151,7 +151,7 @@ class TestGeneratedSdk:
             "const names = await tools.list();"
             "const r = await tools.read_file({path: 'README.md', range: '1-1'});"
             "return {names, ok: r.ok, fn: typeof tools.read_file, listFn: typeof tools.list,"
-            " callFn: typeof tools.call, denied: typeof tools.write_file};"
+            " callFn: typeof tools.call, denied: typeof tools.shell_execute};"
         )
         result = runtime.run(script, timeout_sec=30)
         assert result["ok"] is True, result
@@ -188,3 +188,33 @@ class TestToolSurfaceParity:
         assert "Promise.all" in desc
         assert "tools.list()" in desc
         assert "CP_ORCH_MAX_PARALLEL" in desc
+
+
+class TestWidenedToolsInScript:
+    @NODE_ONLY
+    def test_写与网络工具获得SDK绑定并交宿主执行(self, monkeypatch, registered_read_tool):
+        """Owner 2026-12-30：写/网络 L0–L2 进脚本白名单后，tools.<名> 绑定照样可用"""
+        monkeypatch.setenv(runtime.ENABLED_ENV, "1")
+        from agent.orchestration import whitelist as _wl
+
+        monkeypatch.setattr(_wl, "resolve", lambda **_kw: {
+            "ok": True, "tools": ("write_file", "web_get"), "line": ""})
+        seen = []
+
+        def fake(name, args, **kwargs):
+            seen.append(name)
+            return True, {"ok": True, "value": {"tool": name}}
+
+        monkeypatch.setattr(runtime, "_call_tool", fake)
+        script = (
+            "const names = await tools.list();"
+            "const a = await tools.write_file({path:'x', content:'y'});"
+            "const b = await tools.web_get({url:'https://example.invalid'});"
+            "return {names, a: a.ok, b: b.ok, wf: typeof tools.write_file};"
+        )
+        result = runtime.run(script, timeout_sec=30)
+        assert result["ok"] is True, result
+        assert seen == ["write_file", "web_get"]
+        assert result["result"] == {"names": ["write_file", "web_get"],
+                                     "a": True, "b": True, "wf": "function"}
+        assert result["calls"] == 2

@@ -623,8 +623,9 @@ _REGISTRY_ROWS: List[SettingSpec] = [
        "脚本编排（run_orchestration_script）：一次 run 内用 JavaScript 程序化调工具/派子代理。"
        "默认关；打开后仍要求权限预设为 full-access",
        owner="agent/orchestration/runtime.py",
-       impact="影响面：模型可写程序批量调工具（白名单 = 主线装配集 ∩ 只读静态清单 ∩ allow_tools），"
-              "单次 run 的墙钟/内存/输出/调用次数均受上限约束"),
+       impact="影响面：模型可写程序批量调工具（白名单 = （主线装配集 ∪ allow_tools）∩ 模型可见工具，"
+              "仅 effect∈{read,write,execute}、确认级 L0–L2、非治理平面；CP_ORCH_ALLOW_NON_READ=0 回滚为只读静态清单），"
+              "L1/L2 由本次 run 审批的整 run 一次性授权；单次 run 的墙钟/内存/输出/调用次数均受上限约束"),
     _mk("CP_ORCH_NODE_PATH", CAT_ORCHESTRATION, "node",
         "脚本编排使用的 node 可执行文件（默认 PATH 里的 node）；缺失回 no_node，"
         "不降级成在服务进程内 eval 执行",
@@ -642,6 +643,10 @@ _REGISTRY_ROWS: List[SettingSpec] = [
         "maxParallelSubCalls，只有脚本里用 Promise.all 才会并行",
         owner="agent/orchestration/runtime.py",
         validator=_range_validator(1, 10, kind="int")),
+    _a("CP_ORCH_ALLOW_NON_READ", CAT_ORCHESTRATION, True,
+       "脚本编排白名单放宽（Owner 2026-12-30 授权，默认开）：写/网络等 L0–L2 工具可进脚本白名单；"
+       "置 0/false/no/off ⇒ 逐字回滚到只读静态清单旧口径（主线装配集 ∩ 16 个只读工具 ∩ allow_tools）",
+       owner="agent/orchestration/whitelist.py"),
     _mk("CP_ORCH_MAX_OUTPUT", CAT_ORCHESTRATION, 1048576,
         "单次脚本编排的 stdout+stderr 字节上限（4KB–8MB）；越界回 cap_output",
         owner="agent/orchestration/runtime.py",

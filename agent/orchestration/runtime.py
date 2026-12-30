@@ -437,8 +437,8 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
 
     Args:
         script: 模型给的 JS 源码（跑在 vm 沙箱里；tools.call / spawn / console / sleep）
-        line: 主线 id（白名单 = 该线装配集 ∩ 静态只读清单 ∩ allow_tools）
-        allow_tools: 额外放行的工具名（仍受静态清单约束；治理平面/编排自身/终端永不放行）
+        line: 主线 id（白名单 = 该线主智能体装配集 ∪ allow_tools，再按 effect/确认级/治理过滤）
+        allow_tools: 额外显式放行的工具名（可加写/网络等 L0–L2；L3/治理家族/派生/执行面永不放行）
         allow_spawn: 是否允许脚本调 spawn（fan_out；仍过全部闸门）
         timeout_sec / max_calls: 本次收窄上限（只能小于 env 给的上限）
         session_id: 调用方所属会话（结果面按会话过滤用；空串 = 未声明）
@@ -485,7 +485,7 @@ def run(script: str, *, line: str = "", allow_tools: Sequence[str] = (),
 
     tools_allowed: Tuple[str, ...] = tuple(resolved.get("tools") or ())
     # 【E4-1b】run-scope = 本次白名单 ∪（allow_spawn 时的 fan_out）。
-    #   fan_out 不在静态只读清单里（它是 execute），所以它只可能通过 spawn 入口
+    #   fan_out 在 whitelist.NEVER_ALLOWED 里（子代理派生只走 spawn），所以它只可能通过 spawn 入口
     #   被授权；把"整 run 已批准"这件事显式写进作用域，别在别处再判一次。
     scope_tools: Tuple[str, ...] = tools_allowed + (("fan_out",) if allow_spawn else ())
     run_dir = _write_run_dir(source)

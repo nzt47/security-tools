@@ -554,8 +554,11 @@ def reset_execution_identity(handle: Any) -> None:
 #   决策 3（docs/plan/2026-11-27-p4-编排安全设计.md §10）明确：高危工具若进白名单，
 #   走「整 run 一次性授权」，不做逐次弹窗。
 # 【边界（三条，缺一不可）】
-#   ① 只放行 **L2**：L3（govern / critical / extend）一律不认 —— 与豁免名单同一裁决
-#      （"免确认名单"不能把 L3 的"默认禁止"改写成"人来点一下也不用"）；
+ #   ① 只放行 **L1/L2**：L3（govern / critical / extend）一律不认 —— 与豁免名单同一裁决
+ #      （"免确认名单"不能把 L3 的"默认禁止"改写成"人来点一下也不用"）。
+ #      【2026-12-30 Owner 授权】脚本白名单放宽到写/网络等 L0–L2 工具后，L1 工具
+ #      （如 web_get/web_post/web_download/remember）在脚本内也没有逐次审批面 ⇒ 由
+ #      本次 run 的审批一次性授权（置 0 开关 CP_ORCH_ALLOW_NON_READ 即回到只读口径）；
 #   ② **单次消费**：命中一次即把该名字从作用域里摘掉。这不是偷懒 —— 是为了防**泄漏**：
 #      fan_out 处理器的执行线程与发起脚本同线程，其子代理若在同一线程里继续调工具，
 #      会继承 contextvars；不做单次消费，子代理就等于拿到了"免审批"的通行证；
@@ -1804,7 +1807,9 @@ def _confirm_level_outcome(func_name: str, args: Optional[Dict[str, Any]],
     #   【为什么还要 `not _ethics`】伦理硬规则（E00x）是"人看到也必须犹豫"的那类信号；
     #   整 run 授权不等于把伦理判定也一起授权 —— 命中伦理就不走这条旁路，照常要人确认
     #   （宁可让脚本收到 needs_approval，也不静默放行一条伦理上该被看见的调用）。
-    if level == "L2" and not _ethics and _run_scope_allows(func_name):
+    # 2026-12-30：脚本白名单放宽后，L1（web_* 等）与 L2（write_file/edit/git 等）都可能
+    #   在 run 内被调用；脚本内没有交互面 ⇒ 同样靠本次 run 的审批一次性授权。L3 仍不认。
+    if level in ("L1", "L2") and not _ethics and _run_scope_allows(func_name):
         _audit_confirm_decision(
             tool=func_name, level=level, decision="run_scope",
             identity=identity, source=source,

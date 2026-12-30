@@ -1,8 +1,8 @@
 name: run_orchestration_script
 category: async
-description: "脚本编排（E4-1）：把一段 JavaScript 当程序跑，一次 run 内批量调用白名单只读工具、派子代理，变量保留。调工具用 await tools.<工具名>(参数)（本次可用名先 await tools.list()）或 await tools.call(名, 参数)；await Promise.all([...]) 可并行（在飞上限 CP_ORCH_MAX_PARALLEL，默认 4）；spawn(tasks) 派子代理；还有 console.log/sleep/state.get/set/clear。脚本跑在独立 node 子进程的 vm 沙箱里（无 require/process、无网络），工具由宿主执行并过全部闸门；白名单 = 主线装配集 ∩ 只读静态清单 ∩ allow_tools。需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。Run a JavaScript orchestration script in an isolated node subprocess"
+description: "脚本编排（E4-1）：把一段 JavaScript 当程序跑，一次 run 内批量调用主线工具（含写/网络，L0–L2）、派子代理，变量保留。调工具用 await tools.<工具名>(参数)（本次可用名先 await tools.list()）或 await tools.call(名, 参数)；写/网络等不在主线里的工具用 allow_tools 显式列出；await Promise.all([...]) 可并行（在飞上限 CP_ORCH_MAX_PARALLEL，默认 4）；spawn(tasks) 派子代理；还有 console.log/sleep/state.get/set/clear。脚本跑在独立 node 子进程的 vm 沙箱里（无 require/process、无网络），工具由宿主执行并过全部闸门；白名单 = （主线装配集 ∪ allow_tools）∩ 模型可见工具，仅 effect∈{read,write,execute}、确认级 L0–L2、非治理平面；shell/沙箱/terminal/编排自身/子代理派生/程序执行面/schedule_*/ext_* 永不放行；L1/L2 由本次 run 的审批整 run 一次性授权。需要 CP_ORCH_SCRIPT_ENABLED=1 且权限预设 full-access。run_in_background=true 走异步任务（get_task_status/get_task_result 查结果）。Run a JavaScript orchestration script in an isolated node subprocess"
 deprecated: false
-version: 1.1.0
+version: 1.2.0
 location: remote
 location_reason: "调用链经 agent.orchestration.runtime 起独立 node 子进程（subprocess.Popen）"
 plane: act
@@ -11,6 +11,8 @@ risk: high
 tool_type: tool
 # E4-1：YAML 保持 enabled=true（与 terminal 同语义），真正的闸门是 env 开关
 # CP_ORCH_SCRIPT_ENABLED（默认 0）与权限预设（受限档一律拒绝）。
+# 2026-12-30 Owner 授权：白名单放宽到写/网络等 L0–L2（见 docs/plan/2026-11-27-p4-编排安全设计.md §13）；
+# 回滚开关 CP_ORCH_ALLOW_NON_READ=0 逐字恢复只读静态清单口径。
 enabled: true
 llm_callable: true
 callable_mode: auto
@@ -30,7 +32,7 @@ schema:
       type: array
       items:
         type: string
-      description: 额外放行的工具名（仍受静态只读清单约束；治理平面/编排自身/终端永不放行）
+      description: 额外放行的工具名（可显式加入主线之外的写/网络等工具；仍受模型可见、L0–L2、非治理平面约束；编排自身/终端/子代理派生/程序执行面/schedule_*/ext_* 永不放行）
     allow_spawn:
       type: boolean
       description: 是否允许脚本调 spawn（fan_out；仍过全部闸门）
