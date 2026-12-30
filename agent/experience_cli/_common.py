@@ -42,7 +42,14 @@ TOOL_ALIAS = {
 #: 硬阻断（P0 假阳性审计后的定稿集：身份证号校验位仅 4.1% 通过、AWS AKIA 100% 为文档示例，均已剔除）
 HARD_BLOCK = [
     ("private_key_block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
-    ("api_key_sk", re.compile(r"\bsk-[A-Za-z0-9_\-]{24,}")),
+    # 2026-12-30：Trae 导出经验里发现旧规则漏掉的形态（16–23 位 sk-、tvly-、智谱式 key、
+    # apiKey/token/password 字面量赋值）；扩大硬阻断并对现存语料做清理。
+    ("api_key_sk", re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{16,}")),
+    ("tavily_key", re.compile(r"(?<![A-Za-z0-9])tvly-[A-Za-z0-9_\-]{16,}")),
+    ("zhipu_key", re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{32}\.[A-Za-z0-9]{12,}(?![A-Za-z0-9])")),
+    ("credential_assignment", re.compile(
+        r"(?i)\b(api[_-]?key|apikey|secret|password|passwd|token)\b\s*[:=]\s*[\"']?[A-Za-z0-9_\-]{20,}")),
+    ("google_api_key", re.compile(r"(?<![A-Za-z0-9])AIza[0-9A-Za-z_\-]{30,}")),
     ("bearer_token", re.compile(r"\bBearer\s+[A-Za-z0-9._\-]{20,}")),
     ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36}\b")),
     ("slack_webhook", re.compile(r"https://hooks\.slack\.com/\S+")),

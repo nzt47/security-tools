@@ -98,3 +98,18 @@ def test_session_import_reuses_trae_markdown_parser():
     doc = si.parse_upload(md.encode("utf-8"), "x.md")
     assert doc["format"] == "trae.export.v1"
     assert doc["sessions"][0]["messages"][-1]["content"] == "回答"
+
+
+def test_expanded_hard_block_patterns():
+    """2026-12-30：Trae 语料暴露的密钥形态要硬阻断；risk- 之类正常词不能误报。"""
+    from agent.experience_cli._common import desensitize
+    blocked = [
+        "ANTHROPIC_AUTH_TOKEN=sk-" + "a" * 20,
+        "TAVILY_API_KEY=tvly-" + "b" * 20,
+        "ZHIPU_API_KEY=\"" + "a" * 32 + "." + "c" * 16 + "\"",
+        'apiKey: "' + "d" * 24 + '"',
+        "token=" + "e" * 24,
+    ]
+    for text in blocked:
+        assert desensitize(text)[1], text
+    assert desensitize("risk-and-hard-to-detect colorectal lesions")[1] is None
