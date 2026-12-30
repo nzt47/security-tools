@@ -252,10 +252,36 @@ def _message_text(content: Any) -> str:
     return ""
 
 
+def _strip_tag_blocks(text: str, tag: str) -> str:
+    """线性移除 `<tag>…</tag>` 及其后的空白（替代 `re.sub(r"<tag>.*?</tag>\\s*", ...)`，
+    2026-12-31 修 CodeQL py/polynomial-redos：用户上传导出里大量重复标记会触发多项式回溯）。
+    """
+    open_tag = "<%s>" % tag
+    close_tag = "</%s>" % tag
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        s = text.find(open_tag, i)
+        if s < 0:
+            out.append(text[i:])
+            break
+        e = text.find(close_tag, s + len(open_tag))
+        if e < 0:
+            out.append(text[i:s + len(open_tag)])
+            i = s + len(open_tag)
+            continue
+        out.append(text[i:s])
+        i = e + len(close_tag)
+        while i < n and text[i].isspace():
+            i += 1
+    return "".join(out)
+
+
 def _strip_claude_context(text: str) -> str:
     """剥离 Claude Code 注入的用户角色上下文（IDE 打开文件、system-reminder）。"""
-    text = re.sub(r"<ide_opened_file>.*?</ide_opened_file>\s*", "", text, flags=re.S)
-    text = re.sub(r"<system-reminder>.*?</system-reminder>\s*", "", text, flags=re.S)
+    text = _strip_tag_blocks(text, "ide_opened_file")
+    text = _strip_tag_blocks(text, "system-reminder")
     return text.strip()
 
 

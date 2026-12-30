@@ -21,19 +21,93 @@ _SEP_RE = re.compile(
     r"^##\s+(👤 用户|🤖 AI助手)\s*·\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\s*·\s*.*?)?\s*$",
     re.M,
 )
-_META_RE = re.compile(r"^- \*\*(来源程序|创建时间|更新时间|消息数量|对话轮次)\*\*:\s*(.*?)\s*$", re.M)
-_TITLE_RE = re.compile(r"^#\s+(.+?)\s*$", re.M)
+# 【2026-12-31 CodeQL py/polynomial-redos】元信息/标题不再用「\s*…(.*?)…\s*$」这类可回溯正则，
+# 改为逐行 startswith / partition 的线性解析（见 _parse_meta / _parse_title）。
+_META_KEYS = ("来源程序", "创建时间", "更新时间", "消息数量", "对话轮次")
 _CALL_HEAD_RE = re.compile(r"^>\s*🔧\s*\*\*调用工具\*\*:\s*`([^`]+)`[ \t]*$", re.M)
 _FENCE_OPEN_RE = re.compile(r"^>\s*```json[ \t]*$", re.M)
 _FENCE_CLOSE_RE = re.compile(r"^>\s*```[ \t]*$", re.M)
-_RESULT_DETAILS_RE = re.compile(r"<details>\s*<summary>📎 工具返回结果</summary>(.*?)</details>", re.S)
 _TILDE_JSON_RE = re.compile(r"~~~\s*(\{.*?\})\s*~~~", re.S)
-_DETAILS_RE = re.compile(r"<details>.*?</details>", re.S)
-_WRAPPER_RE = re.compile(
-    r"<(ide_opened_file|system-reminder|command-name|command-message|command-args|"
-    r"local-command-stdout|command-caveat)[^>]*>.*?</\1>",
-    re.S,
-)
+_RESULT_MARKER = "<summary>📎 工具返回结果</summary>"
+
+# 【2026-12-31 CodeQL py/polynomial-redos】分块剥离/查找原来是
+#   `<details>.*?</details>` / `<details>\s*<summary>…</summary>(.*?)</details>` /
+#   `<tag...>.*?</\1>` 正则 —— 面对用户上传的 .md（上限 20MiB）在大量重复标记下有
+#   多项式回溯风险。改为 str.find 线性扫描（非贪婪、非重叠，语义与原正则一致）。
+def _iter_block_spans(text: str, open_tag: str, close_tag: str):
+    """按出现顺序产出 `<open_tag>...</close_tag>` 的非重叠区间 [start, end)。"""
+    i = 0
+    n = len(text)
+    olen = len(open_tag)
+    while i < n:
+        s = text.find(open_tag, i)
+        if s < 0:
+            return
+        e = text.find(close_tag, s + olen)
+        if e < 0:
+            return
+        yield s, e + len(close_tag)
+        i = e + len(close_tag)
+
+
+def _remove_blocks(text: str, open_tag: str, close_tag: str) -> str:
+    parts = []
+    last = 0
+    for s, e in _iter_block_spans(text, open_tag, close_tag):
+        parts.append(text[last:s])
+        last = e
+    if not parts:
+        return text
+    parts.append(text[last:])
+    return "".join(parts)
+
+
+def _iter_result_blocks(text: str):
+    """产出 `<details>` + 可选空白 + 已知结果 summary 的 (block_start, content_start, content_end)。"""
+    i = 0
+    n = len(text)
+    while i < n:
+        s = text.find("<details>", i)
+        if s < 0:
+            return
+        p = s + len("<details>")
+        while p < n and text[p].isspace():
+            p += 1
+        if text.startswith(_RESULT_MARKER, p):
+            e = text.find("</details>", p + len(_RESULT_MARKER))
+            if e < 0:
+                return
+            yield s, p + len(_RESULT_MARKER), e
+            i = e + len("</details>")
+        else:
+            i = s + 1
+
+
+_WRAPPER_TAGS = ("ide_opened_file", "system-reminder", "command-name", "command-message",
+                 "command-args", "local-command-stdout", "command-caveat")
+_WRAPPER_OPEN_RE = re.compile(
+    r"<(?P<name>" + "|".join(_WRAPPER_TAGS) + r")(?=[\s>])[^>]*>")
+
+
+def _strip_wrapper_blocks(text: str) -> str:
+    """移除已知包裹标签及其内容（<tag ...>…</tag>）；没有闭合标签的开放标签保留为文本。"""
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        m = _WRAPPER_OPEN_RE.search(text, i)
+        if not m:
+            out.append(text[i:])
+            break
+        close = "</%s>" % m.group("name")
+        e = text.find(close, m.end())
+        if e < 0:
+            out.append(text[i:m.end()])
+            i = m.end()
+            continue
+        out.append(text[i:m.start()])
+        i = e + len(close)
+    return "".join(out)
 
 
 def is_trae_export(text: str) -> bool:
@@ -41,11 +115,31 @@ def is_trae_export(text: str) -> bool:
     return "**来源程序**" in (text or "")[:4000] and "**创建时间**" in (text or "")[:4000]
 
 
+def _parse_meta(preface: str) -> Dict[str, str]:
+    """线性解析首部 `- **键**: 值` 行（替代原 _META_RE；语义等价，无回溯风险）。"""
+    out: Dict[str, str] = {}
+    for line in (preface or "").splitlines():
+        if not line.startswith("- **") or "**:" not in line:
+            continue
+        key, _sep, rest = line[4:].partition("**:")
+        key = key.strip()
+        if key in _META_KEYS:
+            out[key] = rest.strip()
+    return out
+
+
+def _parse_title(preface: str) -> str:
+    """取首部第一个 `# 标题` 行（替代原 _TITLE_RE；语义等价，无回溯风险）。"""
+    for line in (preface or "").splitlines():
+        if len(line) > 1 and line[0] == "#" and line[1].isspace():
+            return line[1:].strip()
+    return ""
+
+
 def parse_header(text: str) -> Dict[str, str]:
     preface = (text or "").split("\n## ", 1)[0]
-    meta = dict(_META_RE.findall(preface))
-    tm = _TITLE_RE.search(preface)
-    title = (tm.group(1).strip() if tm else "")[:120]
+    meta = _parse_meta(preface)
+    title = _parse_title(preface)[:120]
     created = (meta.get("创建时间") or "").strip()
     return {
         "title": title,
@@ -108,8 +202,8 @@ def parse_tools(raw_text: str) -> List[Dict[str, Any]]:
     for m in _CALL_HEAD_RE.finditer(text):
         calls.append({"name": m.group(1), "args": {}, "result": None, "pos": m.start(), "_after": m.end()})
     results: List[Tuple[int, Dict[str, Any]]] = []
-    for m in _RESULT_DETAILS_RE.finditer(text):
-        fm = _TILDE_JSON_RE.search(m.group(1))
+    for block_start, cs, ce in _iter_result_blocks(text):
+        fm = _TILDE_JSON_RE.search(text[cs:ce])
         if not fm:
             continue
         try:
@@ -117,7 +211,7 @@ def parse_tools(raw_text: str) -> List[Dict[str, Any]]:
         except Exception:
             continue
         if isinstance(obj, dict):
-            results.append((m.start(), obj))
+            results.append((block_start, obj))
     for i, c in enumerate(calls):
         limit = calls[i + 1]["pos"] if i + 1 < len(calls) else len(text)
         c["args"] = _parse_args(text, c["_after"], limit)
@@ -149,7 +243,7 @@ def _strip_details(text: str) -> str:
     prev = None
     while prev != text:
         prev = text
-        text = _DETAILS_RE.sub("", text)
+        text = _remove_blocks(text, "<details>", "</details>")
     return text
 
 
@@ -159,7 +253,7 @@ def visible_text(role: str, raw: str) -> str:
     if role == "assistant":
         text = _strip_details(text)
         text = _strip_tool_blocks(text)
-    text = _WRAPPER_RE.sub("", text)
+    text = _strip_wrapper_blocks(text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
@@ -178,15 +272,15 @@ def assistant_reply(raw: str) -> str:
     # 旧格式 finish 的 summary 可能是空串：最终回答是最后一个工具块之后的尾部正文
     text = raw or ""
     ends: List[int] = []
-    for m in _DETAILS_RE.finditer(text):
-        ends.append(m.end())
+    for _s, _e in _iter_block_spans(text, "<details>", "</details>"):
+        ends.append(_e)
     for m in _CALL_HEAD_RE.finditer(text):
         ends.append(m.end())
     if ends:
         tail = text[max(ends):]
         tail = _strip_details(tail)
         tail = "\n".join(ln for ln in tail.splitlines() if not ln.startswith(">"))
-        tail = _WRAPPER_RE.sub("", tail)
+        tail = _strip_wrapper_blocks(tail)
         lines = tail.splitlines()
         while lines and lines[0].strip() in ("", "---"):
             lines.pop(0)
