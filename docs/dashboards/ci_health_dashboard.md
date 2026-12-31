@@ -501,6 +501,7 @@
 | 2026-12-31 | `720f6ef` | 100.0% (10/10) | 0 | 0 | 91.73 | — | 0 | ↑ | fix(observability): _derive_high_freq_tools 默认上限同步 20→21（QuickNote 167 回归） |
 | 2026-12-31 | `2106c90` | 100.0% (10/10) | 0 | 0 | 75.16 | — | 0 | ↑ | test(lines): 同步 pruning 基线至 engineering 48 工具（CI Shard2 修复） |
 | 2026-12-31 | `d47f2a5` | 100.0% (11/11) | 0 | 0 | 63.93 | — | 0 | ↑ | test(planning): 并行分组基线改用峰值并发判据（CI 计时抖动修复） |
+| 2026-12-31 | `9b2dde9` | 100.0% (14/14) | 0 | 0 | 93.79 | — | 0 | ↑ | feat(tools): 接入语音 TTS/STT 工具 voice_speak/voice_listen/voice_status（P1） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
