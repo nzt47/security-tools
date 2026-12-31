@@ -478,7 +478,7 @@
       "name": "utils",
       "layer": "utils",
       "file_path": "",
-      "in_degree": 40,
+      "in_degree": 41,
       "out_degree": 0
     },
     {
@@ -2167,7 +2167,7 @@
       "layer": "tools",
       "file_path": "",
       "in_degree": 3,
-      "out_degree": 2
+      "out_degree": 3
     },
     {
       "path": "agent.knowledge",
@@ -40641,6 +40641,19 @@
       "is_dynamic": false
     },
     {
+      "source": "agent.tools.tool_generator",
+      "target": "agent.utils",
+      "source_layer": "tools",
+      "target_layer": "utils",
+      "import_type": "from_import",
+      "line": 159,
+      "source_file": "agent/tools/tool_generator.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
       "source": "agent.tools.ui_guard_tools",
       "target": "agent",
       "source_layer": "tools",
@@ -42048,8 +42061,8 @@
   "stats": {
     "total_files": 920,
     "total_nodes": 788,
-    "total_edges": 2749,
-    "cross_layer_edges": 1759,
+    "total_edges": 2750,
+    "cross_layer_edges": 1760,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {

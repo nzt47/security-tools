@@ -3563,6 +3563,7 @@ flowchart LR
     agent_tools_test_tools -.-> agent_sandbox_fs_fence
     agent_tools_tool_generator --> agent
     agent_tools_tool_generator -.-> agent_logging_utils
+    agent_tools_tool_generator -.-> agent_utils
     agent_tools_ui_guard_tools --> agent
     agent_tools_ui_guard_tools -.-> agent_ui_guard
     agent_tools_ui_guard_tools -.-> agent_ui_guard
@@ -3681,7 +3682,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 920
 - 模块节点数: 788
-- 依赖边数: 2749
-- 跨层调用数: 1759
+- 依赖边数: 2750
+- 跨层调用数: 1760
 - 违规调用数: 0
 - 动态 import 数: 1
