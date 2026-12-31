@@ -32,6 +32,10 @@ classifiers = [
 ]
 keywords = ["AI", "digital-life", "agent", "cognitive"]
 dependencies = [
+  # 【2026-12-31 QuickNote 167】Office 写出工具直接 import（CI 只 pip install -e .，故必须显式声明）
+  "python-docx>=1.2.0,<2.0.0",
+  "python-pptx>=1.0.2,<2.0.0",
+  "openpyxl>=3.1.5,<4.0.0",
   "psutil>=7.2.2,<8.0.0",
   "openai>=2.0.0,<3.0.0",
   "anthropic>=0.40.0,<1.0.0",

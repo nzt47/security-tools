@@ -566,7 +566,9 @@ class TestCasesVersionSelection:
         #   工具 description 保持原长（新增说明只进参数描述/枚举），否则 rc-006 会被 split_pdf 反超（实伤）。
         # 【2026-12-31】run_orchestration_script 描述精简 + S0 二十度重标定 6.2113→6.2164 ⇒ τ 0.0426→0.0425；
         #   决策层仍 28/50、下发层仍 40/50（判据不变，τ 是派生值）
-        assert "τ 建议   : 0.0425" in out
+        # 【2026-12-31 QuickNote 167】0.0425 → 0.0427：新增 5 个工具（docx_write/xlsx_write/pptx_write/read_image/browser_interact）
+        #   进入索引后 S0 重标定；决策层仍 28/50、下发层仍 40/50（判据不变，τ 是派生值）
+        assert "τ 建议   : 0.0427" in out
         # 【2026-11-26】0.0563 → 0.0297：新增 subagent_control 后索引 101→102 篇（E2-1）；
         #   决策层 27→28/50（同一处检索排序变化带来的**提升**），τ 随索引重标定，判据不变
 
