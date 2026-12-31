@@ -186,7 +186,8 @@ class TestQuery:
         # 【2026-12-23 A1】163 → 167：team_task_create/list/get/update
         # 【2026-12-25 P2】171 → 172：session_send_message（跨会话消息）
         # 【2026-12-28 提示词精简】172 → 174：status-audit / solution-eval 两个新 Skill
-        assert st["total"] == 174, f"能力总数应为 174，实际 {st['total']}"
+        # 【2026-12-31 QuickNote 167】174 → 179：新增 5 个工具（docx_write/xlsx_write/pptx_write/read_image/browser_interact）
+        assert st["total"] == 179, f"能力总数应为 179，实际 {st['total']}"
         # 【2026-11-09】tool 93 → 94：skill_script_run（技能 L3 显式执行点）
         # 【2026-11-27 E4-3】tool 108 → 109：mcp_resource
         # 【2026-12-15】tool 109 → 110：collab_write
@@ -232,7 +233,8 @@ class TestQuery:
         # 【2026-12-23】111 → 113：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】tools 113 → 117：team_task_create/list/get/update
         # 【2026-12-25 P2】tools 121 → 122：session_send_message
-        assert len(tools) == 122
+        # 【2026-12-31 QuickNote 167】122 → 127：新增 5 个工具 YAML
+        assert len(tools) == 127
         assert len(skills) == 48
         remote = real_registry.query(location="remote")
         # 【2026-11-05】21 -> 22：software_install（subprocess.run ⇒ location=remote）
@@ -260,7 +262,8 @@ class TestQuery:
         # 【2026-12-23】161 → 163：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】primary 163 → 167：team_task_create/list/get/update
         # 【2026-12-25 P2】171 → 172：session_send_message
-        assert idx["primary"] == 174
+        # 【2026-12-31 QuickNote 167】174 → 179
+        assert idx["primary"] == 179
         assert idx["facet"] >= 1
 
 
