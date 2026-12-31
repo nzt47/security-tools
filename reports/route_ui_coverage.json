@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-31T18:52:40",
+  "generated_at": "2027-01-01T00:40:16",
   "totals": {
-    "routes": 607,
-    "live": 607,
+    "routes": 608,
+    "live": 608,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 544,
+    "ui": 545,
     "cli_script": 17,
     "runtime_only": 11,
     "unreferenced": 35,
     "live_by_category": {
-      "ui": 544,
+      "ui": 545,
       "cli_script": 17,
       "runtime_only": 11,
       "unreferenced": 35
@@ -18,7 +18,7 @@
     "by_intent": {
       "should_be_in_ui": 483,
       "should_not_be_in_ui": 84,
-      "unclassified": 40
+      "unclassified": 41
     },
     "by_domain": {
       "页面入口": 7,
@@ -26,7 +26,7 @@
       "观测与诊断": 85,
       "系统与配置": 51,
       "治理与审批": 52,
-      "对话与会话": 70,
+      "对话与会话": 71,
       "资产与文件": 21,
       "管理与后台": 19,
       "调度与任务": 28,
@@ -37,7 +37,7 @@
       "记忆与知识": 43
     }
   },
-  "frontend_endpoints": 548,
+  "frontend_endpoints": 549,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -1606,6 +1606,31 @@
       "intent": "should_be_in_ui",
       "intent_area": "会话管理/交互",
       "intent_note": "E1-3b 变更文件卡：读 E0-3 最近一次工作区检查点的逐文件变更与 diff（GET /api/changes?session_id=）。消费方是会话页的 ChangeCard（yunshu-ui/src/components/workbench/chat/ChangeCard.tsx）。",
+      "ui_pending": false,
+      "domain": "对话与会话"
+    },
+    {
+      "path": "/api/changes/restore",
+      "norm": "/api/changes/restore",
+      "methods": [
+        "POST"
+      ],
+      "category": "ui",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_changes.py:144"
+      ],
+      "description": "把检查点里捕获过的文件还原为检查点内容（写路径；默认 dry_run）",
+      "description_source": "handler",
+      "intent": "unclassified",
+      "intent_area": "",
+      "intent_note": "",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -4085,8 +4110,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_changes.py:144",
-        "agent/server_routes/routes_changes.py:163"
+        "agent/server_routes/routes_changes.py:173",
+        "agent/server_routes/routes_changes.py:192"
       ],
       "description": "E4-5：git worktree 的**只读**投影（默认关；不建/不删/不提交）",
       "description_source": "handler",
@@ -4111,7 +4136,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_changes.py:184"
+        "agent/server_routes/routes_changes.py:213"
       ],
       "description": "在指定 worktree 里本地提交（B 级；默认关；**不推送**）",
       "description_source": "handler",
@@ -4237,7 +4262,6 @@
       ],
       "non_ui_refs": [
         "agent/audit/ui_middleware.py",
-        "agent/data/checkpoints/20261124T181601Z-ac7d1564/files/agent/settings/registry.py",
         "agent/modules_api.py",
         "agent/server_auth.py",
         "agent/settings/registry.py",
@@ -4247,7 +4271,8 @@
         "scripts/deploy_workbench.py",
         "scripts/deployment_drill.py",
         "scripts/dev/graceful_shutdown_persist_probe.py",
-        "scripts/full_alert_verify.py"
+        "scripts/full_alert_verify.py",
+        "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
         "plugins/status.py:237"
@@ -11833,7 +11858,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1006"
+        "agent/server_routes/routes_subagent.py:1012"
       ],
       "description": "获取指定分身详情",
       "description_source": "handler",
@@ -11858,7 +11883,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1023"
+        "agent/server_routes/routes_subagent.py:1029"
       ],
       "description": "导出可带走 bundle（只读；**导出前必经密钥闸**）",
       "description_source": "handler",
@@ -11883,7 +11908,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1461"
+        "agent/server_routes/routes_subagent.py:1467"
       ],
       "description": "**真委派**：把任务交给指定分身，经真实执行器跑（八要素 + 隔离 + Trace + 成本）",
       "description_source": "handler",
@@ -11908,7 +11933,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1407"
+        "agent/server_routes/routes_subagent.py:1413"
       ],
       "description": "销毁指定分身",
       "description_source": "handler",
@@ -11931,7 +11956,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1429"
+        "agent/server_routes/routes_subagent.py:1435"
       ],
       "description": "在指定分身中执行任务",
       "description_source": "handler",
@@ -11956,7 +11981,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1070"
+        "agent/server_routes/routes_subagent.py:1076"
       ],
       "description": "下载**预构建**的离线包（``<name>.tar.gz``）—— 把\"可带走\"交付到产品面",
       "description_source": "handler",
@@ -11982,8 +12007,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1109",
-        "agent/server_routes/routes_subagent.py:1155"
+        "agent/server_routes/routes_subagent.py:1115",
+        "agent/server_routes/routes_subagent.py:1161"
       ],
       "description": "在服务侧**后台构建**离线包（立即返回，状态用 GET 同路径查）",
       "description_source": "handler",
@@ -12008,7 +12033,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1172"
+        "agent/server_routes/routes_subagent.py:1178"
       ],
       "description": "取消在跑的构建（按 pid 树 kill；成功记 cancelled，**不显示成 failed**）",
       "description_source": "handler",
@@ -12033,7 +12058,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1714"
+        "agent/server_routes/routes_subagent.py:1720"
       ],
       "description": "热更新分身配置",
       "description_source": "handler",
@@ -12058,7 +12083,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1893"
+        "agent/server_routes/routes_subagent.py:1899"
       ],
       "description": "看板当前态（折叠后）+ 按状态分组计数",
       "description_source": "handler",
@@ -12083,7 +12108,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1980"
+        "agent/server_routes/routes_subagent.py:1986"
       ],
       "description": "标记任务「已处理」（不改 status；用于把历史 failed 清出待介入视图）",
       "description_source": "handler",
@@ -12108,7 +12133,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1932"
+        "agent/server_routes/routes_subagent.py:1938"
       ],
       "description": "认领任务（他人持有未过期租约 ⇒ 409；force=true 可运维抢占）",
       "description_source": "handler",
@@ -12133,7 +12158,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:2020"
+        "agent/server_routes/routes_subagent.py:2026"
       ],
       "description": "交接给另一个人（to 必填；非持有者交接 ⇒ 409）",
       "description_source": "handler",
@@ -12158,7 +12183,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1957"
+        "agent/server_routes/routes_subagent.py:1963"
       ],
       "description": "释放认领（owner 非空且不是持有者 ⇒ 409）",
       "description_source": "handler",
@@ -12181,7 +12206,7 @@
       "ui_refs": [],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1264"
+        "agent/server_routes/routes_subagent.py:1270"
       ],
       "description": "接收分身/远端的委派结果回调（**只落账，不执行任何工具、不建/改容器**）",
       "description_source": "handler",
@@ -12231,7 +12256,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1322"
+        "agent/server_routes/routes_subagent.py:1328"
       ],
       "description": "创建新分身",
       "description_source": "handler",
@@ -12256,7 +12281,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1600"
+        "agent/server_routes/routes_subagent.py:1606"
       ],
       "description": "**临时分身委派**：不要求先存在分身 —— 与模型侧 ``delegate`` 工具同一条链路",
       "description_source": "handler",
@@ -12283,7 +12308,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:950"
+        "agent/server_routes/routes_subagent.py:956"
       ],
       "description": "委派记录（最近 N 条，**最新在前**）——「子代理」下拉的历史数据源",
       "description_source": "handler",
@@ -12308,7 +12333,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1196"
+        "agent/server_routes/routes_subagent.py:1202"
       ],
       "description": "从 bundle 导入一个分身（非法 bundle ⇒ 400 且**不建容器**）",
       "description_source": "handler",
@@ -12386,8 +12411,8 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:915",
-        "agent/server_routes/routes_subagent.py:936"
+        "agent/server_routes/routes_subagent.py:918",
+        "agent/server_routes/routes_subagent.py:942"
       ],
       "description": "更新自定义模板（title/scene/body；role_id 不可改）。",
       "description_source": "handler",
@@ -12412,7 +12437,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1789"
+        "agent/server_routes/routes_subagent.py:1795"
       ],
       "description": "正在运行的委派（运行期登记表只读视图）",
       "description_source": "handler",
@@ -12437,7 +12462,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1831"
+        "agent/server_routes/routes_subagent.py:1837"
       ],
       "description": "协作式打断（置位；执行器在每轮之间结束，已产出保留）",
       "description_source": "handler",
@@ -12462,7 +12487,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1804"
+        "agent/server_routes/routes_subagent.py:1810"
       ],
       "description": "给运行中的子代理追加一条指令（下一轮生效；不打断当前轮）",
       "description_source": "handler",
@@ -12487,7 +12512,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "agent/server_routes/routes_subagent.py:1856"
+        "agent/server_routes/routes_subagent.py:1862"
       ],
       "description": "显式冷恢复一条已结束/中断的历史 run（P2-4 P1；默认关）",
       "description_source": "handler",
@@ -15570,5 +15595,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "55f71737bac220fb"
+  "content_hash": "e617840817adbb20"
 }

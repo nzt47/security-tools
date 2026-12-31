@@ -39,7 +39,7 @@ import { QuestionCard } from '../chat/QuestionCard';
 import { PresentCard } from '../chat/PresentCard';
 import { ChangeCard } from '../chat/ChangeCard';
 import { getPendingAsk } from '@/lib/askApi';
-import { getChanges } from '@/lib/changesApi';
+import { getChanges, restoreChanges } from '@/lib/changesApi';
 import { authHeader } from '@/lib/apiToken';
 
 import {
@@ -124,6 +124,22 @@ export function ChatPanel() {
     const timer = setTimeout(pull, 1500);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [activeSessionId, streaming, changeScope, setChanges]);
+
+  const handleRestoreChanges = async (): Promise<{ message?: string } | void> => {
+    const cid = changes?.checkpoint?.id;
+    if (!activeSessionId || !cid) return;
+    const res = await restoreChanges(activeSessionId, cid);
+    const doc = await getChanges(activeSessionId, undefined, changeScope);
+    setChanges(doc);
+    const skipped = res.skipped?.length || 0;
+    const errors = res.errors?.length || 0;
+    return {
+      message: `已还原 ${res.rewritten?.length ?? 0} 个文件`
+        + (res.unchanged?.length ? `；${res.unchanged.length} 个原本就一致` : '')
+        + (skipped ? `；${skipped} 个未捕获/二进制文件已跳过` : '')
+        + (errors ? `；${errors} 个写入失败` : ''),
+    };
+  };
 
   const togglePlanMode = async () => {
     if (!activeSessionId || planBusy) return;
@@ -529,7 +545,14 @@ export function ChatPanel() {
               })}
             </AnimatePresence>
             <div ref={bottomRef} />
-            {changes && <ChangeCard changes={changes} scope={changeScope} onScopeChange={setChangeScope} />}
+            {changes && (
+              <ChangeCard
+                changes={changes}
+                scope={changeScope}
+                onScopeChange={setChangeScope}
+                onRestore={handleRestoreChanges}
+              />
+            )}
             {presented && presented.files.length > 0 && (
               <PresentCard files={presented.files} note={presented.note} />
             )}

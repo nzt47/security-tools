@@ -74,13 +74,33 @@ export function ChangeCard({
   changes,
   scope = 'workspace',
   onScopeChange,
+  onRestore,
 }: {
   changes: ChangesState;
   /** 请求口径（E1-3 余项）：session=只看本会话；workspace=看全部 */
   scope?: 'session' | 'workspace';
   onScopeChange?: (next: 'session' | 'workspace') => void;
+  /** 回退到此检查点（仅本会话触发的快照可回退）；传了才显示按钮 */
+  onRestore?: () => Promise<{ message?: string } | void>;
 }) {
+  const [restoring, setRestoring] = useState(false);
+  const [restoreNote, setRestoreNote] = useState('');
   const cp = changes.checkpoint;
+  const restorable = (changes.files || []).some((f) => f.captured && !f.binary);
+  const handleRestore = async () => {
+    if (!onRestore || !cp) return;
+    if (!window.confirm('把本会话检查点捕获过的文件还原到该检查点？会先备份当前文件；未捕获/二进制/超大文件会跳过，不会删除之后新建的文件。')) return;
+    setRestoring(true);
+    setRestoreNote('');
+    try {
+      const res = await onRestore();
+      if (res && res.message) setRestoreNote(res.message);
+    } catch (e) {
+      setRestoreNote('回退失败：' + (e instanceof Error ? e.message : '未知错误'));
+    } finally {
+      setRestoring(false);
+    }
+  };
   const files = changes.files || [];
   const toggle = onScopeChange ? (
     <div className="ml-auto flex items-center gap-1" data-testid="change-scope-toggle">
@@ -132,6 +152,18 @@ export function ChangeCard({
           {cp.trigger_tool ? `触发：${cp.trigger_tool}` : ''}
           {cp.created_at ? ` · ${String(cp.created_at).replace('T', ' ')}` : ''}
         </span>
+        {changes.scope === 'session' && onRestore && (
+          <Button
+            type="button" size="xs" variant="default"
+            data-testid="change-restore"
+            loading={restoring}
+            disabled={!restorable}
+            hint="把该检查点捕获过的文件还原为检查点内容；当前内容先备份，未捕获/二进制文件跳过，不删除之后新建的文件"
+            onClick={() => void handleRestore()}
+          >
+            回退到此检查点
+          </Button>
+        )}
         {toggle}
       </div>
       <ul className="mt-1.5 flex flex-col gap-1">
@@ -151,6 +183,9 @@ export function ChangeCard({
         <p className="mt-1 text-micro text-amber-500/80">
           {changes.counts.truncated} 个文件的 diff 被截断
         </p>
+      )}
+      {restoreNote && (
+        <p className="mt-1 text-micro text-slate-400" data-testid="change-restore-note">{restoreNote}</p>
       )}
     </Card>
   );

@@ -25,6 +25,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -420,6 +421,118 @@ def read_file(checkpoint_id: str, rel_path: str) -> Optional[str]:
         return None
 
 
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    """同目录临时文件 + os.replace 的原子写（还原检查点用；不改变编码/换行）。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".restore-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def restore(checkpoint_id: str, *, session_id: str = "", dry_run: bool = True,
+            confirm_workspace: bool = False) -> Dict[str, Any]:
+    """把检查点里**捕获过**的文件还原为该检查点的内容（仅此而已）。
+
+    边界（刻意不做的）——检查点只保存「当时工作区里有改动的文件当前内容」，
+    不保存改动前的基线与之后才新增的文件；因此还原：
+      · 只覆盖清单里 captured=true 且非二进制的文件；未捕获/二进制/超大/哈希不符 ⇒ skipped；
+      · 不会删除检查点之后新建的文件，也不会把「当时干净的 tracked 文件」回滚到旧 commit；
+      · 还原前把将被覆盖的当前内容备份到该检查点目录 `pre_restore/<UTC>/…`；
+      · 仅允许还原到 manifest.workspace_root == 当前 workspace_root() 的仓库，
+        并逐文件校验路径仍在仓库内（拒绝 `..`/绝对路径/越界）；
+      · 非本会话触发的快照（含无 session_id 的老快照）需调用方显式 confirm_workspace。
+    默认 dry_run=True（只报告），HTTP 路由要显式 dry_run=false 才写盘。
+    """
+    manifest = load_manifest(checkpoint_id)
+    if manifest is None:
+        return {"ok": False, "code": "unknown_checkpoint",
+                "error": "检查点不存在或已清理"}
+    sid = str(session_id or "").strip()
+    owner = str(manifest.get("session_id") or "")
+    if owner != sid:
+        if not (confirm_workspace and sid):
+            return {"ok": False,
+                    "code": "not_in_session" if owner else "workspace_scope_confirm_required",
+                    "error": "该检查点不是本会话触发的；工作区级快照需显式 confirm_workspace"}
+    root = Path(manifest.get("workspace_root") or workspace_root()).resolve()
+    if root != workspace_root().resolve():
+        return {"ok": False, "code": "workspace_mismatch",
+                "error": "检查点的工作区不是当前工作区，拒绝还原"}
+    target = _resolve(checkpoint_id)
+    if target is None:
+        return {"ok": False, "code": "unknown_checkpoint",
+                "error": "检查点不存在或已清理"}
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    backup_dir = target / "pre_restore" / stamp
+    result: Dict[str, Any] = {
+        "ok": True, "checkpoint": checkpoint_id, "session_id": sid, "dry_run": bool(dry_run),
+        "rewritten": [], "unchanged": [], "skipped": [], "errors": [],
+        "backup_dir": "" if dry_run else str(backup_dir.relative_to(target)).replace("\\", "/"),
+    }
+    for entry in manifest.get("changed") or []:
+        rel = _norm_rel(str(entry.get("path") or ""))
+        if not rel:
+            continue
+        if entry.get("binary"):
+            result["skipped"].append({"path": rel, "reason": "binary"})
+            continue
+        if not entry.get("captured"):
+            result["skipped"].append({"path": rel, "reason": "not_captured"})
+            continue
+        if rel.startswith("/") or any(part == ".." for part in Path(rel).parts):
+            result["skipped"].append({"path": rel, "reason": "unsafe_path"})
+            continue
+        dest = (root / rel).resolve()
+        try:
+            dest.relative_to(root)
+        except ValueError:
+            result["skipped"].append({"path": rel, "reason": "unsafe_path"})
+            continue
+        src = target / "files" / rel
+        try:
+            data = src.read_bytes()
+        except OSError:
+            result["skipped"].append({"path": rel, "reason": "missing_capture"})
+            continue
+        want = str(entry.get("sha256_16") or "")
+        if want and hashlib.sha256(data).hexdigest()[:16] != want:
+            result["skipped"].append({"path": rel, "reason": "capture_hash_mismatch"})
+            continue
+        try:
+            current = dest.read_bytes() if dest.is_file() else None
+        except OSError:
+            current = None
+        if current == data:
+            result["unchanged"].append(rel)
+            continue
+        if dry_run:
+            result["rewritten"].append(rel)
+            continue
+        try:
+            if current is not None:
+                bpath = backup_dir / rel
+                bpath.parent.mkdir(parents=True, exist_ok=True)
+                bpath.write_bytes(current)
+            _atomic_write_bytes(dest, data)
+            result["rewritten"].append(rel)
+        except OSError:
+            result["errors"].append({"path": rel, "reason": "write_failed"})
+    result["counts"] = {
+        "rewritten": len(result["rewritten"]), "unchanged": len(result["unchanged"]),
+        "skipped": len(result["skipped"]), "errors": len(result["errors"]),
+    }
+    return result
 def compare(checkpoint_id: str, against: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """逐文件对比：默认与**当前工作区**；给 against 则与另一个检查点。"""
     base = load_manifest(checkpoint_id)

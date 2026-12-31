@@ -141,6 +141,35 @@ def register_routes(app, state=None):
                      "检查点是工作区级快照（可能由一个会话外的动作触发），不保证只含本会话的改动"),
         })
 
+    @app.route("/api/changes/restore", methods=["POST"])
+    @require_token
+    @trace_route("ChangesRestore")
+    def api_changes_restore():
+        """把检查点里捕获过的文件还原为检查点内容（写路径；默认 dry_run）"""
+        body = request.get_json(silent=True) or {}
+        sid = str(body.get("session_id") or "").strip()
+        if not sid:
+            return jsonify({"ok": False, "error": "session_id 不能为空"}), 400
+        checkpoint_id = str(body.get("checkpoint") or "").strip()
+        if not checkpoint_id:
+            return jsonify({"ok": False, "error": "checkpoint 不能为空"}), 400
+        dry_run = body.get("dry_run")
+        if dry_run is None:
+            dry_run = True
+        try:
+            result = _cp.restore(
+                checkpoint_id, session_id=sid, dry_run=bool(dry_run),
+                confirm_workspace=body.get("confirm_workspace") is True)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[changes] 还原检查点失败: %s", exc)
+            return jsonify({"ok": False, "error": _safe(exc, logger)}), 500
+        if not result.get("ok"):
+            code = str(result.get("code") or "")
+            status = {"unknown_checkpoint": 404, "not_in_session": 403,
+                      "workspace_scope_confirm_required": 400,
+                      "workspace_mismatch": 409}.get(code, 400)
+            return jsonify(result), status
+        return jsonify(result), 200
     @app.route("/api/git/worktrees", methods=["GET"])
     @trace_route("GitWorktrees")
     def api_git_worktrees():

@@ -305,6 +305,8 @@ export const ASK_ANSWER = '/api/ask/answer';
 // ═══════════════════════════════════════════════════════════════
 /** 最近一次（或 ?checkpoint= 指定）工作区检查点的逐文件变更（只读） */
 export const CHANGES = '/api/changes';
+/** 把检查点捕获过的文件还原为检查点内容（POST，写路径；默认 dry_run） */
+export const CHANGES_RESTORE = '/api/changes/restore';
 
 // ═══════════════════════════════════════════════════════════════
 //  知识库（/api/knowledge）
