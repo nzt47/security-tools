@@ -155,9 +155,11 @@ def _exec_with_timeout(code: str, timeout_sec: float = _TOOL_CODE_TIMEOUT_SEC) -
         env = dict(os.environ)
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONUTF8"] = "1"
+        # Windows 隐藏子进程控制台窗口（2026-12-31：test_proc_hidden_window 守卫要求）
+        from agent.utils import proc as _proc
         try:
             proc = subprocess.run(
-                [sys.executable, script],
+                [sys.executable, script], **_proc.hidden_kwargs(),
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
                 timeout=timeout_sec, env=env,
             )
