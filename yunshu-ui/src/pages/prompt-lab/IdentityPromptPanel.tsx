@@ -16,9 +16,12 @@
  *     （onFocusRow 上抛 key，由页面把 emitText 传给 PreviewPanel.highlightSnippet）。
  * 排序：行序由 identityPrompt.buildRows 按「发出顺序」（模板中的注入位置）给出。
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Copy, Loader2, RefreshCw, RotateCcw, Save, TriangleAlert, Zap } from 'lucide-react'
-import { SectionTitle, Switch, Textarea, Button} from '@/components/ui'
+import { SectionTitle, Switch, Textarea, Button, Input, Notice } from '@/components/ui'
+import {
+  createRolePromptTemplate, deleteRolePromptTemplate, updateRolePromptTemplate,
+} from './identityPrompt'
 import type {
   IdentityRow, IdentitySummary, RolePromptSet, RolePromptSetGroup, UseIdentityPromptResult,
 } from './identityPrompt'
@@ -262,11 +265,73 @@ export default function IdentityPromptPanel(props: IdentityPromptPanelProps) {
  * red 档需审计），从提示词页越权改分身会绕开那条链路。这里只提供成稿 + 复制。
  */
 function RolePromptSetSection({ roleSets }: { roleSets: RolePromptSetGroup[] }) {
+  // 【2026-12-31 QuickNote 164】本地副本：新建/编辑/删除自定义模板后即时上屏，
+  //   不必整页重拉（父组件重新拉取方案库时 props 引用变化会再同步）。
+  const [groups, setGroups] = useState<RolePromptSetGroup[]>(roleSets)
+  useEffect(() => { setGroups(roleSets) }, [roleSets])
   const [roleId, setRoleId] = useState('')
   const [copied, setCopied] = useState('')
   const [copyErr, setCopyErr] = useState('')
-  const active = roleSets.find((g) => g.role_id === roleId) ?? roleSets[0]
-  const total = roleSets.reduce((n, g) => n + g.sets.length, 0)
+  const active = groups.find((g) => g.role_id === roleId) ?? groups[0]
+  const total = groups.reduce((n, g) => n + g.sets.length, 0)
+
+  // ── 我的模板（自定义身份提示词；运行期 data/role_prompt_templates.json）──
+  const [tplId, setTplId] = useState('')
+  const [tplTitle, setTplTitle] = useState('')
+  const [tplScene, setTplScene] = useState('')
+  const [tplBody, setTplBody] = useState('')
+  const [tplSaving, setTplSaving] = useState(false)
+  const [tplErr, setTplErr] = useState('')
+  const [tplMsg, setTplMsg] = useState('')
+  const customSets = (active?.sets ?? []).filter((s) => s.custom)
+
+  useEffect(() => {
+    setTplId(''); setTplTitle(''); setTplScene(''); setTplBody(''); setTplErr(''); setTplMsg('')
+  }, [active?.role_id])
+
+  const resetTpl = () => { setTplId(''); setTplTitle(''); setTplScene(''); setTplBody(''); setTplErr(''); setTplMsg('') }
+
+  const saveTpl = async () => {
+    if (!active) return
+    setTplErr(''); setTplMsg('')
+    if (!tplTitle.trim() || !tplBody.trim()) { setTplErr('模板标题与正文为必填项'); return }
+    setTplSaving(true)
+    try {
+      const r = tplId
+        ? await updateRolePromptTemplate(tplId, { title: tplTitle.trim(), scene: tplScene.trim(), body: tplBody })
+        : await createRolePromptTemplate(active.role_id, tplTitle.trim(), tplScene.trim(), tplBody)
+      if (r?.ok === false) { setTplErr(r.error || '保存模板失败'); return }
+      const t = r?.template
+      if (!t) { setTplErr('后端未返回保存后的模板'); return }
+      const saved: RolePromptSet = { id: t.id, title: t.title, scene: t.scene || '', body: t.body, chars: t.body.length, custom: true }
+      setGroups((gs) => gs.map((g) => g.role_id !== active.role_id ? g : {
+        ...g,
+        sets: g.sets.some((s) => s.id === saved.id)
+          ? g.sets.map((s) => (s.id === saved.id ? saved : s))
+          : [...g.sets, saved],
+      }))
+      setTplId(''); setTplTitle(''); setTplScene(''); setTplBody('')
+      setTplMsg(tplId ? '已更新自定义模板（分身需在「角色说明」里重新套用才会生效）' : '已创建自定义模板，可在下方或分身角色编辑器里选用')
+    } catch (e) {
+      setTplErr('保存模板失败：' + (e instanceof Error ? e.message : String(e)))
+    } finally { setTplSaving(false) }
+  }
+
+  const editTpl = (s: RolePromptSet) => {
+    setTplId(s.id); setTplTitle(s.title); setTplScene(s.scene); setTplBody(s.body); setTplErr(''); setTplMsg('')
+  }
+
+  const removeTpl = async (s: RolePromptSet) => {
+    if (!window.confirm('删除自定义模板「' + s.title + '」？已把它复制进分身 role_text 的内容不受影响。')) return
+    setTplErr(''); setTplMsg('')
+    try {
+      const r = await deleteRolePromptTemplate(s.id)
+      if (r?.ok === false) { setTplErr(r.error || '删除模板失败'); return }
+      setGroups((gs) => gs.map((g) => g.role_id !== active?.role_id ? g : { ...g, sets: g.sets.filter((x) => x.id !== s.id) }))
+      if (tplId === s.id) resetTpl()
+      setTplMsg('已删除自定义模板')
+    } catch (e) { setTplErr('删除模板失败：' + (e instanceof Error ? e.message : String(e))) }
+  }
 
   const copy = async (s: RolePromptSet) => {
     setCopyErr('')
@@ -282,13 +347,15 @@ function RolePromptSetSection({ roleSets }: { roleSets: RolePromptSetGroup[] }) 
 
   return (
     <div className="pl-role-sets mt-6">
-      <SectionTitle level={2} actions={<span className="pl-category-count">{roleSets.length} 类角色 · {total} 套</span>}>
+      <SectionTitle level={2} actions={<span className="pl-category-count">{groups.length} 类角色 · {total} 套</span>}>
         分身角色方案（按角色类型）
       </SectionTitle>
       <p className="pl-category-desc">
         分身创建时可从这里挑一套<b>角色说明</b>。先选角色类型，再选方案；每套都是自足的通用提示词，
         <b>复制</b>后粘到「分身 → 角色说明」，档位选「模板+说明」（正文不能超过 2000 字符，后端会拒）。
         这里只提供成稿，不会改动任何分身。
+        下方「我的模板」可手动创建多个<b>自定义</b>身份模板（按角色类型分组、可编辑/删除，≤2000 字）；
+        保存后会同时出现在这里与分身角色编辑器里，可套给不同分身，再由不同分身包选用各自的分身身份。
       </p>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="分身角色类型">
@@ -315,6 +382,7 @@ function RolePromptSetSection({ roleSets }: { roleSets: RolePromptSetGroup[] }) 
           <div key={s.id} className="pl-factor-card" data-cp-role-set={s.id}>
             <div className="pl-factor-head">
               <span className="pl-factor-name">{s.title}</span>
+              {s.custom && <span className="pl-token-chip" title="用户自定义模板（data/role_prompt_templates.json）">自定义</span>}
               <span className="pl-token-chip" title="正文字符数（role_text 上限 2000）">
                 {s.chars ?? s.body.length} 字
               </span>
@@ -338,6 +406,52 @@ function RolePromptSetSection({ roleSets }: { roleSets: RolePromptSetGroup[] }) 
           </div>
         ))}
       </div>
+
+      {/* ── 我的模板：自定义身份提示词（2026-12-31 QuickNote 164）── */}
+      {active && (
+        <div className="mt-6 rounded-lg border border-slate-800/70 p-3">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <span className="pl-factor-name">我的模板（{active.role_title} · {customSets.length} 个自定义）</span>
+            {tplId && <span className="pl-token-chip">正在编辑：{tplTitle || tplId}</span>}
+          </div>
+          <p className="pl-category-desc">
+            手动创建多个自定义身份模板（按角色类型分组，正文 ≤2000 字、不含花括号占位符）。
+            保存后可在「分身角色编辑器」里点选填入该分身的角色说明；不同分身可套用不同模板，
+            分身包按所选分身身份导出 —— 模板本身不会改动任何分身。
+          </p>
+          {tplErr && <Notice tone="danger" size="sm" className="mb-2">{tplErr}</Notice>}
+          {tplMsg && <Notice tone="success" size="sm" className="mb-2">{tplMsg}</Notice>}
+          <div className="grid gap-2 md:grid-cols-2">
+            <Input size="sm" value={tplTitle} onChange={(e) => setTplTitle(e.target.value)}
+              placeholder="模板标题（必填，如：前端验收专员）" aria-label="自定义模板标题" />
+            <Input size="sm" value={tplScene} onChange={(e) => setTplScene(e.target.value)}
+              placeholder="适用场景（一句话，可选）" aria-label="自定义模板适用场景" />
+          </div>
+          <Textarea className="mt-2" rows={5} value={tplBody} onChange={(e) => setTplBody(e.target.value)}
+            spellCheck={false} placeholder="身份提示词正文（必填，≤2000 字，不含 {} 占位符）"
+            aria-label="自定义模板正文" />
+          <div className="mt-2 flex items-center gap-2">
+            <Button type="button" size="sm" variant="primary" disabled={tplSaving} onClick={() => void saveTpl()}>
+              {tplSaving ? '保存中…' : tplId ? '保存修改' : '创建模板'}
+            </Button>
+            {tplId && <Button type="button" size="sm" variant="default" disabled={tplSaving} onClick={resetTpl}>取消编辑</Button>}
+            <span className="pl-id-hint">保存到 data/role_prompt_templates.json（运行期数据，不入库）</span>
+          </div>
+          {customSets.length > 0 && (
+            <div className="mt-3 space-y-1">
+              {customSets.map((s) => (
+                <div key={s.id} className="flex flex-wrap items-center gap-2 rounded border border-slate-800/60 px-2 py-1">
+                  <span className="text-body text-slate-200">{s.title}</span>
+                  <span className="pl-id-hint">{s.scene || '（未填场景）'}</span>
+                  <span className="pl-token-chip">{s.chars ?? s.body.length} 字</span>
+                  <Button type="button" size="xs" variant="default" onClick={() => editTpl(s)}>编辑</Button>
+                  <Button type="button" size="xs" variant="danger-outline" onClick={() => void removeTpl(s)}>删除</Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

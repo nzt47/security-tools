@@ -876,6 +876,77 @@ def register_routes(app, state):
         except Exception as e:  # noqa: BLE001
             return _fail(e, log="模板删除失败")
 
+    # ══════════════════════════════════════════════════════════════════
+    #  身份提示词自定义模板库（2026-12-31，QuickNote 164 Stage 1）
+    #  与 /api/subagent/templates（分身组装起点模板）不是同一个东西：
+    #  这里是分身的 role_text 身份提示词正文模板（按角色类型分组），落
+    #  data/role_prompt_templates.json（运行期数据）；写入分身仍走既有 reload 链路。
+    # ══════════════════════════════════════════════════════════════════
+    @app.route("/api/subagent/prompt-templates")
+    @require_token
+    @trace_route("Subagent")
+    @log_request(show_response=False)
+    def api_subagent_prompt_templates():
+        """自定义身份提示词模板列表（?role_id= 过滤）。"""
+        try:
+            from agent.subagent import role_prompt_templates as _rpt
+            role_id = (request.args.get("role_id") or "").strip() or None
+            return jsonify({"ok": True, "templates": _rpt.list_templates(role_id)})
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, log="身份提示词模板列表失败")
+
+    @app.route("/api/subagent/prompt-templates", methods=["POST"])
+    @require_token
+    @trace_route("Subagent")
+    @log_request(show_response=False)
+    def api_subagent_prompt_template_create():
+        """新建自定义身份提示词模板：{role_id, title, scene?, body}。"""
+        try:
+            from agent.subagent import role_prompt_templates as _rpt
+            data = request.get_json(silent=True) or {}
+            rec = _rpt.create_template(data.get("role_id", ""), data.get("title", ""),
+                                       data.get("scene", ""), data.get("body", ""))
+            return jsonify({"ok": True, "template": rec})
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, log="身份提示词模板创建失败")
+
+    @app.route("/api/subagent/prompt-templates/<template_id>", methods=["PUT"])
+    @require_token
+    @trace_route("Subagent")
+    @log_request(show_response=False)
+    def api_subagent_prompt_template_update(template_id):
+        """更新自定义模板（title/scene/body；role_id 不可改）。"""
+        try:
+            from agent.subagent import role_prompt_templates as _rpt
+            data = request.get_json(silent=True) or {}
+            rec = _rpt.update_template(template_id,
+                                       title=data.get("title") if "title" in data else None,
+                                       scene=data.get("scene") if "scene" in data else None,
+                                       body=data.get("body") if "body" in data else None)
+            if rec is None:
+                return jsonify({"ok": False, "error": "模板不存在"}), 404
+            return jsonify({"ok": True, "template": rec})
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, log="身份提示词模板更新失败")
+
+    @app.route("/api/subagent/prompt-templates/<template_id>", methods=["DELETE"])
+    @require_token
+    @trace_route("Subagent")
+    @log_request(show_response=False)
+    def api_subagent_prompt_template_delete(template_id):
+        """删除自定义模板（不存在 404）。"""
+        try:
+            from agent.subagent import role_prompt_templates as _rpt
+            if not _rpt.delete_template(template_id):
+                return jsonify({"ok": False, "error": "模板不存在"}), 404
+            return jsonify({"ok": True, "deleted": template_id})
+        except Exception as e:  # noqa: BLE001
+            return _fail(e, log="身份提示词模板删除失败")
+
     @app.route("/api/subagent/history")
     @trace_route("Subagent")
     @log_request(show_response=False)

@@ -10,10 +10,11 @@
  * 一套与线上脱节的「7 段沙箱组件」——深度数据合并）。
  */
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
-import { hubGet, hubPost } from '../hub/components/ui'
+import { hubGet, hubPost, hubPut, hubDelete } from '../hub/components/ui'
 
 import {
   SUBAGENT_LIST,
+  SUBAGENT_PROMPT_TEMPLATES,
   SYSTEM_PROMPT_CONFIG,
   SYSTEM_PROMPT_CONFIG_APPLY,
   SYSTEM_PROMPT_CONFIG_PREVIEW,
@@ -469,6 +470,8 @@ export interface RolePromptSet {
   body: string
   /** 正文字符数（后端算好一并给出，前端不再重复数） */
   chars?: number
+  /** 用户自定义模板（data/role_prompt_templates.json）；静态方案库不带此字段 */
+  custom?: boolean
 }
 
 export interface RolePromptSetGroup {
@@ -476,6 +479,35 @@ export interface RolePromptSetGroup {
   role_title: string
   role_note?: string
   sets: RolePromptSet[]
+}
+
+/** 自定义身份提示词模板（后端 role_prompt_templates 记录） */
+export interface RolePromptTemplate {
+  id: string
+  role_id: string
+  title: string
+  scene: string
+  body: string
+  created_at?: string
+  updated_at?: string
+}
+
+/** 新建自定义模板（POST /api/subagent/prompt-templates） */
+export function createRolePromptTemplate(roleId: string, title: string, scene: string, body: string):
+  Promise<{ ok?: boolean; error?: string; template?: RolePromptTemplate }> {
+  return hubPost(SUBAGENT_PROMPT_TEMPLATES, { role_id: roleId, title, scene, body })
+}
+
+/** 更新自定义模板（PUT /api/subagent/prompt-templates/<id>） */
+export function updateRolePromptTemplate(id: string, fields: { title?: string; scene?: string; body?: string }):
+  Promise<{ ok?: boolean; error?: string; template?: RolePromptTemplate }> {
+  return hubPut(SUBAGENT_PROMPT_TEMPLATES + '/' + encodeURIComponent(id), fields)
+}
+
+/** 删除自定义模板（DELETE /api/subagent/prompt-templates/<id>） */
+export function deleteRolePromptTemplate(id: string):
+  Promise<{ ok?: boolean; error?: string; deleted?: string }> {
+  return hubDelete(SUBAGENT_PROMPT_TEMPLATES + '/' + encodeURIComponent(id))
 }
 
 export interface UseRolePromptSetsResult {

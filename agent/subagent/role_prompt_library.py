@@ -241,7 +241,18 @@ ROLE_PROMPT_SETS: Mapping[str, Tuple[PromptSet, ...]] = {
 
 
 def prompt_sets_catalog() -> List[Dict[str, Any]]:
-    """按角色词表顺序投影方案库（UI 数据源；角色 id 与标题全部取自 role_templates）"""
+    """按角色词表顺序投影方案库（UI 数据源；角色 id 与标题全部取自 role_templates）。
+
+    2026-12-31：在静态只读方案后追加**用户自定义模板**（data/role_prompt_templates.json，
+    运行期数据；按角色分组）。静态库校验 validate_library() 仍只校验代码内方案。
+    """
+    try:
+        from agent.subagent.role_prompt_templates import templates_as_prompt_sets
+        custom = templates_as_prompt_sets()
+    except Exception as e:  # noqa: BLE001 自定义模板文件问题不得让静态方案库挂掉
+        import logging
+        logging.getLogger(__name__).warning("[SubagentRole] 自定义身份模板不可用: %s", e)
+        custom = {}
     out: List[Dict[str, Any]] = []
     for tid in ROLE_TEMPLATE_IDS:
         sets = ROLE_PROMPT_SETS.get(tid, ())
@@ -249,7 +260,7 @@ def prompt_sets_catalog() -> List[Dict[str, Any]]:
             "role_id": tid,
             "role_title": ROLE_TEMPLATES[tid].title,
             "role_note": ROLE_TEMPLATES[tid].note,
-            "sets": [s.to_dict() for s in sets],
+            "sets": [s.to_dict() for s in sets] + list(custom.get(tid, [])),
         })
     return out
 

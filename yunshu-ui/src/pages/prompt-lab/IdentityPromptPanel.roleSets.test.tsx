@@ -6,7 +6,20 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+
+// 【2026-12-31 QuickNote 164】自定义身份提示词模板：新建/编辑/删除调用后端 API
+vi.mock('./identityPrompt', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./identityPrompt')>()
+  return {
+    ...actual,
+    createRolePromptTemplate: vi.fn(),
+    updateRolePromptTemplate: vi.fn(),
+    deleteRolePromptTemplate: vi.fn(),
+  }
+})
+
 import IdentityPromptPanel from './IdentityPromptPanel'
+import { createRolePromptTemplate } from './identityPrompt'
 import type { IdentityRow, IdentitySummary, RolePromptSetGroup } from './identityPrompt'
 
 const ROWS: IdentityRow[] = [{
@@ -87,6 +100,31 @@ describe('IdentityPromptPanel · 分身角色方案', () => {
     fireEvent.click(card.querySelector('button') as HTMLButtonElement)
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('标准只读正文'))
     await waitFor(() => expect(screen.getByText('已复制')).toBeInTheDocument())
+  })
+
+  it('自定义模板：我的模板区展示自定义方案，并可手动创建新模板', async () => {
+    const withCustom: RolePromptSetGroup[] = [{
+      ...ROLE_SETS[0],
+      sets: [
+        ...ROLE_SETS[0].sets,
+        { id: 'custom-abc', title: '我的验收专员', scene: '前端验收', body: '自定义正文', chars: 5, custom: true },
+      ],
+    }]
+    vi.mocked(createRolePromptTemplate).mockResolvedValue({
+      ok: true,
+      template: { id: 'custom-new', role_id: 'generic_readonly', title: '新模板', scene: '新场景', body: '新模板正文', chars: 5 },
+    } as never)
+    render(<IdentityPromptPanel {...props({ roleSets: withCustom })} />)
+    expect(screen.getByText('我的模板（通用只读执行体 · 1 个自定义）')).toBeInTheDocument()
+    const customCard = document.querySelector('[data-cp-role-set="custom-abc"]') as HTMLElement
+    expect(customCard.textContent).toContain('自定义')
+    fireEvent.change(screen.getByLabelText('自定义模板标题'), { target: { value: '新模板' } })
+    fireEvent.change(screen.getByLabelText('自定义模板适用场景'), { target: { value: '新场景' } })
+    fireEvent.change(screen.getByLabelText('自定义模板正文'), { target: { value: '新模板正文' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建模板' }))
+    await waitFor(() => expect(createRolePromptTemplate).toHaveBeenCalledWith('generic_readonly', '新模板', '新场景', '新模板正文'))
+    // 新模板同时出现在方案卡片（可复制）与「我的模板」列表（可编辑/删除）⇒ 多元素
+    await waitFor(() => expect(screen.getAllByText('新模板').length).toBeGreaterThanOrEqual(1))
   })
 
   it('没有方案（接口降级/未取到）⇒ 整块不渲染，身份提示词照常', () => {
