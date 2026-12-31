@@ -889,6 +889,15 @@ def call(*args, **params) -> Any:
             except Exception as _prune_err:  # noqa: BLE001
                 logger.debug("[%s] 结果裁剪跳过: %s", trace_id, type(_prune_err).__name__)
 
+            # ── P2 PostToolUse 本地钩子（默认关闭：data/tool_hooks.json enabled=true 才执行）──
+            # 放在结果交给调用方之前的唯一汇聚点；钩子异常/超时绝不改变工具返回值。
+            try:
+                from agent.tool_hooks import run_post_tool_use as _run_post_hooks
+                _run_post_hooks(name, params, result, ok=True,
+                                duration_ms=(time.time() - start) * 1000.0)
+            except Exception as _hook_err:  # noqa: BLE001
+                logger.debug("[%s] tool hooks 跳过: %s", trace_id, type(_hook_err).__name__)
+
             return result
         except Exception as e:
             duration = time.time() - start
@@ -898,6 +907,14 @@ def call(*args, **params) -> Any:
             # 操作追踪失败
             if _action_tracker:
                 _action_tracker.finish_action("failed", str(e)[:200])
+
+            # P2 PostToolUse 钩子（失败路径同样通知；钩子自身异常不影响原始错误）
+            try:
+                from agent.tool_hooks import run_post_tool_use as _run_post_hooks
+                _run_post_hooks(name, params, {"error": str(e)[:500]}, ok=False,
+                                duration_ms=(time.time() - start) * 1000.0)
+            except Exception:  # noqa: BLE001
+                pass
 
             raise ToolError(f"工具 '{name}' 执行失败: {e}") from e
     finally:
