@@ -908,7 +908,10 @@ def register_routes(app, state):
                                        data.get("scene", ""), data.get("body", ""))
             return jsonify({"ok": True, "template": rec})
         except ValueError as e:
-            return jsonify({"ok": False, "error": str(e)}), 400
+            # 错误卫生口径（CodeQL B2）：异常原文只进日志，响应体固定文案 + error_code
+            logger.info("[SubagentAPI] 身份提示词模板校验拒绝: %s", e)
+            return jsonify({"ok": False, "error": "模板校验未通过（标题/正文/角色不合规，详见服务日志）",
+                            "error_code": "prompt_template_invalid"}), 400
         except Exception as e:  # noqa: BLE001
             return _fail(e, log="身份提示词模板创建失败")
 
@@ -929,7 +932,10 @@ def register_routes(app, state):
                 return jsonify({"ok": False, "error": "模板不存在"}), 404
             return jsonify({"ok": True, "template": rec})
         except ValueError as e:
-            return jsonify({"ok": False, "error": str(e)}), 400
+            # 错误卫生口径（CodeQL B2）：异常原文只进日志，响应体固定文案 + error_code
+            logger.info("[SubagentAPI] 身份提示词模板校验拒绝: %s", e)
+            return jsonify({"ok": False, "error": "模板校验未通过（标题/正文/角色不合规，详见服务日志）",
+                            "error_code": "prompt_template_invalid"}), 400
         except Exception as e:  # noqa: BLE001
             return _fail(e, log="身份提示词模板更新失败")
 
