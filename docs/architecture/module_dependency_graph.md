@@ -497,6 +497,7 @@ flowchart LR
     subgraph office [office]
         agent_office_docx_text["agent.office.docx_text"]:::crosslayer
         agent_office_pptx_text["agent.office.pptx_text"]:::crosslayer
+        agent_office_writers["agent.office.writers"]:::crosslayer
         agent_office_xlsx_text["agent.office.xlsx_text"]:::crosslayer
     end
     subgraph orchestration [orchestration]
@@ -823,11 +824,13 @@ flowchart LR
         agent_tools_git_tools["agent.tools.git_tools"]:::crosslayer
         agent_tools_goal_tools["agent.tools.goal_tools"]:::crosslayer
         agent_tools_governance["agent.tools.governance"]
+        agent_tools_image_read_tools["agent.tools.image_read_tools"]:::crosslayer
         agent_tools_lint_tools["agent.tools.lint_tools"]:::crosslayer
         agent_tools_mcp_connector["agent.tools.mcp_connector"]
         agent_tools_mcp_resource_tools["agent.tools.mcp_resource_tools"]:::crosslayer
         agent_tools_notify_tools["agent.tools.notify_tools"]:::crosslayer
         agent_tools_observability["agent.tools.observability"]
+        agent_tools_office_write_tools["agent.tools.office_write_tools"]:::crosslayer
         agent_tools_orchestration_tools["agent.tools.orchestration_tools"]:::crosslayer
         agent_tools_pdf_tools["agent.tools.pdf_tools"]:::crosslayer
         agent_tools_persistence["agent.tools.persistence"]:::crosslayer
@@ -2042,6 +2045,8 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_docx_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_xlsx_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_pptx_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_office_write_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_image_read_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_orchestration_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_mcp_resource_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_skill_tools
@@ -3364,6 +3369,7 @@ flowchart LR
     agent_tools_ask_tools -.-> agent_context
     agent_tools_browser_tools -.-> agent_guardrails_ssrf_guard
     agent_tools_browser_tools -.-> agent_guardrails_ssrf_guard
+    agent_tools_browser_tools -.-> agent_guardrails_ssrf_guard
     agent_tools_code_tools --> agent
     agent_tools_code_tools -.-> agent_diagram_tools
     agent_tools_code_tools -.-> agent_text_tools
@@ -3399,6 +3405,7 @@ flowchart LR
     agent_tools_extra_tools -.-> agent_system_tools
     agent_tools_extra_tools -.-> agent_system_tools
     agent_tools_extra_tools -.-> agent_system_tools
+    agent_tools_extra_tools --> agent_tools_browser_tools
     agent_tools_extra_tools --> agent_tools_browser_tools
     agent_tools_extra_tools --> agent_tools_browser_tools
     agent_tools_extra_tools --> agent_tools_browser_tools
@@ -3445,6 +3452,9 @@ flowchart LR
     agent_tools_goal_tools --> agent_tools
     agent_tools_goal_tools -.-> agent_context
     agent_tools_governance -.-> agent_audit_facade
+    agent_tools_image_read_tools --> agent
+    agent_tools_image_read_tools -.-> agent_context_image_offload
+    agent_tools_image_read_tools -.-> agent_context_image_offload
     agent_tools_lint_tools --> agent
     agent_tools_lint_tools -.-> agent_utils
     agent_tools_mcp_connector --> agent
@@ -3456,6 +3466,10 @@ flowchart LR
     agent_tools_notify_tools --> agent
     agent_tools_observability -.-> agent_logging_utils
     agent_tools_observability -.-> agent_monitoring_business_metrics
+    agent_tools_office_write_tools --> agent
+    agent_tools_office_write_tools -.-> agent_office_writers
+    agent_tools_office_write_tools -.-> agent_office_writers
+    agent_tools_office_write_tools -.-> agent_office_writers
     agent_tools_orchestration_tools --> agent
     agent_tools_orchestration_tools -.-> agent_orchestration
     agent_tools_orchestration_tools -.-> agent_context
@@ -3680,9 +3694,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 920
-- 模块节点数: 788
-- 依赖边数: 2750
-- 跨层调用数: 1760
+- 扫描文件数: 923
+- 模块节点数: 791
+- 依赖边数: 2761
+- 跨层调用数: 1768
 - 违规调用数: 0
 - 动态 import 数: 1
