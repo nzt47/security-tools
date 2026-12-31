@@ -855,6 +855,7 @@ flowchart LR
         agent_tools_terminal_tools["agent.tools.terminal_tools"]:::crosslayer
         agent_tools_test_tools["agent.tools.test_tools"]:::crosslayer
         agent_tools_tool_generator["agent.tools.tool_generator"]:::crosslayer
+        agent_tools_translate_research_tools["agent.tools.translate_research_tools"]:::crosslayer
         agent_tools_ui_guard_tools["agent.tools.ui_guard_tools"]:::crosslayer
         agent_tools_web_tools["agent.tools.web_tools"]:::crosslayer
         agent_tools_win_bash["agent.tools.win_bash"]
@@ -2041,6 +2042,7 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_extra_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_git_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_worktree_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_translate_research_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_test_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_notify_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_db_tools
@@ -3590,6 +3592,8 @@ flowchart LR
     agent_tools_tool_generator --> agent
     agent_tools_tool_generator -.-> agent_logging_utils
     agent_tools_tool_generator -.-> agent_utils
+    agent_tools_translate_research_tools --> agent
+    agent_tools_translate_research_tools -.-> agent_context
     agent_tools_ui_guard_tools --> agent
     agent_tools_ui_guard_tools -.-> agent_ui_guard
     agent_tools_ui_guard_tools -.-> agent_ui_guard
@@ -3708,9 +3712,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 926
-- 模块节点数: 794
-- 依赖边数: 2772
-- 跨层调用数: 1776
+- 扫描文件数: 927
+- 模块节点数: 795
+- 依赖边数: 2775
+- 跨层调用数: 1778
 - 违规调用数: 0
 - 动态 import 数: 1
