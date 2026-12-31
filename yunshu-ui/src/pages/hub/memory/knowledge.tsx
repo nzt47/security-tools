@@ -16,6 +16,7 @@
  */
 import KnowledgeAddPanel from './KnowledgeAddPanel'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { BookOpen, Plus, RefreshCw, Search } from 'lucide-react'
 import type { Card, CardDetail, CardInput, HealthReport, KnowledgeHit } from '../../../api/knowledge-types'
 import {
@@ -582,12 +583,15 @@ export default function MemoryKnowledge() {
           )}
 
       {/* ── 详情抽屉（复用 legacy CardDetail 组件）── */}
-      {detailLoading && (
+      {/* 弹层一律 createPortal 到 document.body：mosaic 面板 body 的 z-index:1 是层叠上下文，
+          留在页面内会被右坞盖住（2026-12-31 遮挡修复） */}
+      {detailLoading && createPortal(
         <div className="fixed inset-0 z-1100 flex items-center justify-center">
           <div className="rounded-lg border border-slate-700 bg-slate-900 px-5 py-3 text-sm text-slate-300 shadow-2xl">
             加载详情中…
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
       {detailCard && (
         <CardDetailView
@@ -598,7 +602,7 @@ export default function MemoryKnowledge() {
       )}
 
       {/* ── 新建/编辑弹层（表单复用 legacy CardForm 组件）── */}
-      {formOpen && (
+      {formOpen && createPortal(
         <div
           className="fixed inset-0 z-1050 flex items-center justify-center bg-black/50"
           onClick={() => { if (!submitting) { setFormOpen(false); setEditing(null) } }}
@@ -622,7 +626,8 @@ export default function MemoryKnowledge() {
               </Notice>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

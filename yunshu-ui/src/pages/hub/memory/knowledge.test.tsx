@@ -121,6 +121,16 @@ describe('CardDetail 抽屉', () => {
     fireEvent.click(document.querySelector('.kb-detail-overlay') as HTMLElement);
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('详情层挂到 document.body：不留在面板层叠上下文里被右坞挡住', () => {
+    // 【2026-12-31】工作台 .mosaic-window-body 自带 position:relative + z-index:1（层叠上下文），
+    //   详情层若留在页面内，fixed + z-index:1000 也只在面板内部生效 ⇒ 压在 DOM 更靠后的右坞下面。
+    const { container } = render(<CardDetailView card={BASE_DETAIL} onClose={() => {}} />);
+    const overlay = document.querySelector('.kb-detail-overlay') as HTMLElement;
+    expect(overlay).toBeTruthy();
+    expect(overlay.parentElement).toBe(document.body);
+    expect(container.contains(overlay)).toBe(false);
+  });
 });
 
 describe('工作台知识库页（MemoryKnowledge）', () => {
@@ -165,6 +175,9 @@ describe('工作台知识库页（MemoryKnowledge）', () => {
       expect(screen.getByText('出链 (1)')).toBeTruthy();
     });
     expect(apiMock.getCard).toHaveBeenCalledWith('test-concept');
+    // 详情层必须挂在 document.body 顶层（页面容器之外），否则会被右坞遮挡
+    const overlay = document.querySelector('.kb-detail-overlay') as HTMLElement;
+    expect(overlay.parentElement).toBe(document.body);
   });
 
   it('快速切换卡片时丢弃过期详情响应（竞态守卫）', async () => {
@@ -246,6 +259,21 @@ describe('工作台知识库页（MemoryKnowledge）', () => {
     expect(alertMsg).toContain('删除被拒');
     confirmSpy.mockRestore();
     alertSpy.mockRestore();
+  });
+
+  it('新建/编辑弹层挂到 document.body：不留在面板层叠上下文里被右坞挡住', async () => {
+    render(<MemoryKnowledge />);
+    await waitFor(() => {
+      expect(screen.getByText('测试概念卡')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /新建卡片/ }));
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('唯一标识（创建后不可修改）')).toBeTruthy();
+    });
+    const input = screen.getByPlaceholderText('唯一标识（创建后不可修改）');
+    const overlay = input.closest('.fixed') as HTMLElement;
+    expect(overlay).toBeTruthy();
+    expect(overlay.parentElement).toBe(document.body);
   });
 
   it('新建卡片表单提交后关闭弹层并刷新列表', async () => {

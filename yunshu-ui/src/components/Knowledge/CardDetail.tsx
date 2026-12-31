@@ -3,6 +3,7 @@
  * 纯展示组件：由 Knowledge 页面传入卡片数据与关闭回调。
  */
 import React from 'react';
+import { createPortal } from 'react-dom';
 import type { CardDetail, CardStatus } from '../../api/knowledge-types';
 import { Button } from '@/components/ui';
 import StatusBadge from './StatusBadge';
@@ -48,7 +49,11 @@ const CardDetail: React.FC<CardDetailProps> = ({ card, onOpenLink, onClose }) =>
     </Button>
   );
 
-  return (
+  // 【2026-12-31 右坞遮挡修复】知识库页嵌在工作台 mosaic 面板内，
+  //   .mosaic-window-body 自带 position:relative + z-index:1（独立层叠上下文）⇒
+  //   在这里写 fixed + z-index:1000 只在面板内部生效，永远压不过 DOM 更靠后的右坞。
+  //   挂到 document.body 后才是真正的顶层，遮罩/抽屉不再被右坞挡住。
+  return createPortal(
     <div className="kb-detail-overlay" onClick={onClose}>
       <div className="kb-detail-drawer" onClick={(e) => e.stopPropagation()}>
         <div className="kb-detail-header">
@@ -127,7 +132,8 @@ const CardDetail: React.FC<CardDetailProps> = ({ card, onOpenLink, onClose }) =>
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
