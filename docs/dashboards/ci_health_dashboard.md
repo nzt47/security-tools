@@ -500,6 +500,7 @@
 | 2026-12-31 | `18113b4` | 100.0% (10/10) | 0 | 0 | 95.84 | — | 0 | ↑ | fix(tools): 工具探针 subprocess.run 加 _proc.hidden_kwargs()，避免 Windows 弹黑窗（QuickNote |
 | 2026-12-31 | `720f6ef` | 100.0% (10/10) | 0 | 0 | 91.73 | — | 0 | ↑ | fix(observability): _derive_high_freq_tools 默认上限同步 20→21（QuickNote 167 回归） |
 | 2026-12-31 | `2106c90` | 100.0% (10/10) | 0 | 0 | 75.16 | — | 0 | ↑ | test(lines): 同步 pruning 基线至 engineering 48 工具（CI Shard2 修复） |
+| 2026-12-31 | `d47f2a5` | 100.0% (11/11) | 0 | 0 | 63.93 | — | 0 | ↑ | test(planning): 并行分组基线改用峰值并发判据（CI 计时抖动修复） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
