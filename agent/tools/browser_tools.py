@@ -201,7 +201,129 @@ def browser_close():
         _browser_instance = None
 
 
+
+
+# ════════════════════════════════════════════════════════════
+#  页面交互（2026-12-31 QuickNote 167：浏览器缺口补齐）
+#  click / type / clear / select / press_key / scroll / wait / get_text
+#  需先 browser_navigate 打开页面；动作后复检落地 URL（防跳转内网绕过 SSRF）。
+# ════════════════════════════════════════════════════════════
+
+_INTERACT_ACTIONS = ("click", "type", "clear", "select", "press_key", "scroll", "wait", "get_text")
+
+
+def _landing_guard(browser):
+    """交互后复检当前 URL 是否仍公网；返回拦截结果或 None。"""
+    try:
+        from agent.guardrails.ssrf_guard import audit_block, check_url
+        landed = str(getattr(browser, "current_url", "") or "")
+        if not landed:
+            return None
+        verdict = check_url(landed)
+        if not verdict.allowed:
+            audit_block(verdict, url=landed, surface="tools.browser_tools.interact")
+            return {"ok": False, "blocked": True, "blocked_by": "guardrails.ssrf_guard",
+                    "error": "页面跳转到内网地址，已拒绝返回内容：" + verdict.reason,
+                    "landed_host": verdict.host}
+        return None
+    except Exception as exc:  # noqa: BLE001 守卫故障一律拒绝
+        logger.warning("[browser] 交互落地复检失败，按拒绝处理: %s", exc)
+        return {"ok": False, "blocked": True, "blocked_by": "guardrails.ssrf_guard",
+                "error": "落地地址复检失败，拒绝继续操作（详见服务日志）"}
+
+
+def browser_interact(action: str, selector: str = "", value: object = None, seconds: object = None):
+    """与当前受控浏览器页面交互（需先 browser_navigate）。
+
+    action：click / type / clear / select / press_key / scroll / wait / get_text。
+    selector：CSS 选择器（click/type/clear/select/press_key 需要；press_key 留空发到焦点元素）。
+    value：type 的文本 / select 的可见文本 / press_key 的键名（ENTER、TAB、ESC、BACKSPACE 等）/
+           scroll 的 top|bottom|up:N|down:N。
+    """
+    act = str(action or "").strip().lower()
+    if act not in _INTERACT_ACTIONS:
+        return {"ok": False, "error": "不支持的 action：%s（允许：%s）" % (act, ", ".join(_INTERACT_ACTIONS))}
+    sel = str(selector or "").strip()
+    if len(sel) > 500:
+        return {"ok": False, "error": "selector 过长（最多 500 字符）"}
+    needs_selector = act in ("click", "type", "clear", "select") or (act == "press_key" and sel)
+    if needs_selector and not sel:
+        return {"ok": False, "error": "action=%s 需要 selector（CSS 选择器）" % act}
+    browser = get_browser()
+    if not browser:
+        return {"ok": False, "error": "浏览器不可用（需要安装 selenium）"}
+    try:
+        if act == "wait":
+            try:
+                sec = max(0.0, min(10.0, float(seconds if seconds is not None else 1.0)))
+            except (TypeError, ValueError):
+                sec = 1.0
+            import time as _time
+            _time.sleep(sec)
+            return {"ok": True, "action": act, "waited": sec,
+                    "url": str(getattr(browser, "current_url", "") or ""),
+                    "title": str(getattr(browser, "title", "") or "")}
+        if act == "scroll":
+            spec = str(value or "down").strip().lower()
+            if spec == "top":
+                script = "window.scrollTo(0, 0);"
+            elif spec == "bottom":
+                script = "window.scrollTo(0, document.body ? document.body.scrollHeight : 0);"
+            elif spec.startswith("up:"):
+                script = "window.scrollBy(0, -%d);" % max(1, int(float(spec[3:] or 500)))
+            else:
+                px = 600
+                if spec.startswith("down:") and spec[5:]:
+                    px = max(1, int(float(spec[5:])))
+                script = "window.scrollBy(0, %d);" % px
+            browser.execute_script(script)
+            return {"ok": True, "action": act, "scrolled": spec,
+                    "url": str(getattr(browser, "current_url", "") or "")}
+        if act == "get_text":
+            blocked = _landing_guard(browser)
+            if blocked:
+                return blocked
+            try:
+                text = browser.find_element("tag name", "body").text[:5000]
+            except Exception:
+                text = ""
+            return {"ok": True, "action": act, "title": str(getattr(browser, "title", "") or ""),
+                    "url": str(getattr(browser, "current_url", "") or ""), "text": text}
+        if act == "press_key":
+            from selenium.webdriver.common.keys import Keys
+            key_name = str(value or "").strip().upper()
+            key = getattr(Keys, key_name, None)
+            if key is None:
+                return {"ok": False, "error": "不支持的键名：%s（示例：ENTER、TAB、ESC、BACKSPACE、ARROW_DOWN）" % key_name}
+            target = browser.find_element("css selector", sel) if sel else browser.switch_to.active_element
+            target.send_keys(key)
+        elif act in ("click", "type", "clear", "select"):
+            from selenium.webdriver.common.by import By
+            el = browser.find_element(By.CSS_SELECTOR, sel)
+            if act == "click":
+                el.click()
+            elif act == "clear":
+                el.clear()
+            elif act == "type":
+                text = str(value if value is not None else "")
+                if len(text) > 10000:
+                    return {"ok": False, "error": "type 文本过长（最多 10000 字符）"}
+                el.clear()
+                el.send_keys(text)
+            elif act == "select":
+                from selenium.webdriver.support.ui import Select
+                Select(el).select_by_visible_text(str(value if value is not None else ""))
+        blocked = _landing_guard(browser)
+        if blocked:
+            return blocked
+        return {"ok": True, "action": act, "url": str(getattr(browser, "current_url", "") or ""),
+                "title": str(getattr(browser, "title", "") or "")}
+    except Exception as e:  # noqa: BLE001 统一固定文案，异常原文只进日志
+        logger.warning("[browser] 页面交互失败 action=%s: %s", act, e)
+        return {"ok": False, "error": "浏览器操作失败（详见服务日志）"}
+
+
 __all__ = [
     "set_browser_config", "get_browser", "_cleanup_browser_instance",
-    "browser_navigate", "browser_screenshot", "browser_close",
+    "browser_navigate", "browser_screenshot", "browser_close", "browser_interact",
 ]

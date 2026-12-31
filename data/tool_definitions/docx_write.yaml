@@ -1,0 +1,58 @@
+name: docx_write
+category: file
+description: 生成 .docx（Word）文档：可写标题 + 段落/小标题/项目符号/表格/分页。默认不覆盖已有文件（overwrite=true 才覆盖）。只生成本地文件，不执行宏。Create a .docx Word document from structured blocks
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: "本地文件生成（python-docx）；不联网、不起子进程"
+plane: act
+effect: write
+risk: high
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: restricted
+sandbox_allowed: false
+tags: [doc, office]
+schema:
+  type: object
+  properties:
+    path:
+      type: string
+      description: 输出文件路径（必须以 .docx 结尾；相对路径按服务当前目录）
+    title:
+      type: string
+      description: 文档标题（可选）
+    blocks:
+      type: array
+      description: 内容块数组
+      items:
+        type: object
+        properties:
+          type:
+            type: string
+            enum: [heading, paragraph, bullets, table, page_break]
+          text:
+            type: string
+          level:
+            type: integer
+            description: heading 级别 1-4
+          items:
+            type: array
+            items:
+              type: string
+          headers:
+            type: array
+            items:
+              type: string
+          rows:
+            type: array
+            items:
+              type: array
+    overwrite:
+      type: boolean
+      description: 是否覆盖已存在文件（默认 false）
+  required:
+  - path
+examples: []

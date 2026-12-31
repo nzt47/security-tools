@@ -1,0 +1,30 @@
+name: read_image
+category: file
+description: 读取本地图片（png/jpg/jpeg/webp/gif/bmp/tif/tiff）的元数据（尺寸/格式/字节数）并尽力 OCR；也支持已 offload 图片的 locator（image:<16 位十六进制>）。不做视觉语义描述（本机未接多模态模型）。Read local image metadata and best-effort OCR text
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: "本地图片元数据（PIL）+ 尽力 OCR（image_offload.ocr_text）；不联网"
+plane: perceive
+effect: read
+risk: low
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: public
+sandbox_allowed: false
+tags: [image, vision]
+schema:
+  type: object
+  properties:
+    path:
+      type: string
+      description: 本地图片路径（绝对或相对服务当前目录）
+    locator:
+      type: string
+      description: 已 offload 图片的 locator，形如 image:<16 位十六进制>
+    ocr:
+      type: boolean
+      description: 是否尝试 OCR（默认 true；不可用时如实回 available=false）
+examples: []

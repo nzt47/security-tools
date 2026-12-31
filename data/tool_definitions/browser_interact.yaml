@@ -1,0 +1,35 @@
+name: browser_interact
+category: web
+description: 与当前受控浏览器页面交互（需先 browser_navigate）：action=click/type/clear/select/press_key/scroll/wait/get_text。selector 为 CSS 选择器；value 为输入文本/选项可见文本/键名（ENTER/TAB/ESC 等）/滚动 top|bottom|down:600；动作后会复检落地 URL（跳转内网一律拒绝）。Interact with the controlled browser page (click/type/scroll/get_text/wait)
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: "受控浏览器页面交互（agent.tools.browser_tools）；动作后复检落地 URL"
+plane: act
+effect: execute
+risk: medium
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false
+tags: [web, browser]
+schema:
+  type: object
+  properties:
+    action:
+      type: string
+      enum: [click, type, clear, select, press_key, scroll, wait, get_text]
+      description: 交互动作
+    selector:
+      type: string
+      description: CSS 选择器（click/type/clear/select 必填；press_key 留空表示发到焦点元素）
+    value:
+      description: type 的文本 / select 的可见文本 / press_key 键名 / scroll 的 top|bottom|up:N|down:N
+    seconds:
+      type: number
+      description: wait 动作等待秒数（0-10，默认 1）
+  required:
+  - action
+examples: []

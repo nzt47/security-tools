@@ -1176,6 +1176,9 @@ class LifecycleManager:
         from agent.tools.docx_tools import register_all as reg_docx
         from agent.tools.xlsx_tools import register_all as reg_xlsx
         from agent.tools.pptx_tools import register_all as reg_pptx
+        # 2026-12-31 QuickNote 167：Office 写出（docx/xlsx/pptx）+ read_image（对标 DSH/WorkBuddy/豆包/Cherry Studio）
+        from agent.tools.office_write_tools import register_all as reg_office_write
+        from agent.tools.image_read_tools import register_all as reg_read_image
         # E4-1 脚本编排：独立 node 子进程 + 宿主执行工具。默认关（CP_ORCH_SCRIPT_ENABLED=0）
         # 且受限权限预设一律拒绝 ⇒ 接线本身不改变现网行为。
         from agent.tools.orchestration_tools import register_all as reg_orchestration
@@ -1250,6 +1253,8 @@ class LifecycleManager:
         reg_docx(self)
         reg_xlsx(self)
         reg_pptx(self)
+        reg_office_write(self)
+        reg_read_image(self)
         reg_orchestration(self)
         reg_mcp_resource(self)
 

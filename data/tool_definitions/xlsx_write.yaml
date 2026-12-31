@@ -1,0 +1,46 @@
+name: xlsx_write
+category: file
+description: 生成 .xlsx（Excel）工作簿：多个工作表，每表可带表头与行数据（值原样写入，不计算公式）。默认不覆盖已有文件（overwrite=true 才覆盖）。Create a .xlsx workbook from sheets/headers/rows
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: "本地文件生成（openpyxl）；不联网、不起子进程"
+plane: act
+effect: write
+risk: high
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: restricted
+sandbox_allowed: false
+tags: [doc, office]
+schema:
+  type: object
+  properties:
+    path:
+      type: string
+      description: 输出文件路径（必须以 .xlsx 结尾）
+    sheets:
+      type: array
+      description: 工作表数组（至少一项）
+      items:
+        type: object
+        properties:
+          name:
+            type: string
+            description: 表名（≤31 字符）
+          headers:
+            type: array
+            items:
+              type: string
+          rows:
+            type: array
+            items:
+              type: array
+    overwrite:
+      type: boolean
+  required:
+  - path
+  - sheets
+examples: []

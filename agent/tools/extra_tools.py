@@ -251,6 +251,23 @@ def register_all(dl):
         except Exception as e:  # noqa: BLE001
             return _fail("关闭浏览器失败", e)
 
+    @_tools.register("browser_interact", "与当前受控浏览器页面交互（需先 browser_navigate）：action=click/type/clear/select/press_key/scroll/wait/get_text。selector 为 CSS 选择器；value 为输入文本/选项可见文本/键名（ENTER/TAB/ESC 等）/滚动 top|bottom|down:600；动作后会复检落地 URL（跳转内网一律拒绝）。Interact with the controlled browser page (click/type/scroll/get_text/wait)", schema={
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["click", "type", "clear", "select", "press_key", "scroll", "wait", "get_text"], "description": "交互动作"},
+            "selector": {"type": "string", "description": "CSS 选择器（click/type/clear/select 必填；press_key 留空表示发到焦点元素）"},
+            "value": {"description": "type 的文本 / select 的可见文本 / press_key 键名 / scroll 的 top|bottom|up:N|down:N"},
+            "seconds": {"type": "number", "description": "wait 动作等待秒数（0-10，默认 1）"},
+        },
+        "required": ["action"],
+    })
+    def _browser_interact(**kwargs):
+        try:
+            from agent.tools.browser_tools import browser_interact as _impl
+            return _impl(kwargs.get("action", ""), kwargs.get("selector") or "", kwargs.get("value"), kwargs.get("seconds"))
+        except Exception as e:  # noqa: BLE001
+            return _fail("浏览器交互失败", e)
+
     # ════════════════════════════════════════════════════════════
     #  受保护工作区（workspace/，路径越界一律拒绝）
     # ════════════════════════════════════════════════════════════

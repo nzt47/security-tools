@@ -1,0 +1,46 @@
+name: pptx_write
+category: file
+description: 生成 .pptx（PowerPoint）演示文稿：可选封面（标题/副标题）+ 多页（标题 + 要点列表 + 备注）。默认不覆盖已有文件（overwrite=true 才覆盖）。Create a .pptx presentation from slides/bullets
+deprecated: false
+version: 1.0.0
+location: local
+location_reason: "本地文件生成（python-pptx）；不联网、不起子进程"
+plane: act
+effect: write
+risk: high
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: restricted
+sandbox_allowed: false
+tags: [doc, office]
+schema:
+  type: object
+  properties:
+    path:
+      type: string
+      description: 输出文件路径（必须以 .pptx 结尾）
+    title:
+      type: string
+    subtitle:
+      type: string
+    slides:
+      type: array
+      items:
+        type: object
+        properties:
+          title:
+            type: string
+          bullets:
+            type: array
+            items:
+              type: string
+          notes:
+            type: string
+    overwrite:
+      type: boolean
+  required:
+  - path
+  - slides
+examples: []

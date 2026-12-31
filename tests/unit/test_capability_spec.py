@@ -166,7 +166,9 @@ class TestCapabilitySpecFields:
         # 【2026-12-23】111 → 113：working_directory / load_workspace_dependencies（E5-2，默认停用仍入清单）
         # 【2026-12-23 A1】113 → 117：team_task_create/list/get/update（E5-2 之后 +4）
         # 【2026-12-25 P2】121 → 122：session_send_message（跨会话消息，默认停用仍入清单）
-        assert len(committed) == 122, f"入库工具 YAML 数量变了：{len(committed)}"
+        # 【2026-12-31 QuickNote 167】122 → 127：补齐 office 写出 docx_write/xlsx_write/pptx_write、
+        #   read_image、browser_interact（对标 DSH/Claude/WorkBuddy/豆包/Cherry/OpenClaw/Hermes）
+        assert len(committed) == 127, f"入库工具 YAML 数量变了：{len(committed)}"
         for name, meta in committed.items():
             d = meta.to_dict()          # 不抛异常即通过
             assert d["capability_id"], f"{name}: capability_id 为空"
@@ -198,7 +200,8 @@ class TestLocationCoverage:
         # 【2026-12-23 A1】163 → 167：team_task_create/list/get/update
         # 【2026-12-23 B2/B3】schedule_* 4 工具 + 2026-12-25 P2 session_send_message
         # 【2026-12-28 提示词精简】172 → 174：新增 status-audit / solution-eval 两个按需 Skill
-        assert len(manifest["entries"]) == 174
+        # 【2026-12-31 QuickNote 167】174 → 179：新增 5 个工具（docx_write/xlsx_write/pptx_write/read_image/browser_interact）
+        assert len(manifest["entries"]) == 179
         for e in manifest["entries"]:
             assert e.get("location") in ("local", "remote"), \
                 f"{e['tool_name']}: location 缺失或非法"
