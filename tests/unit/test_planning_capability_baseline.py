@@ -23,15 +23,20 @@ async def test_parallel_execution_uses_parallel_groups():
     from planning.models import Plan, PlanState, Task
 
     registry = ToolRegistry()
+    active = 0
+    peak = 0
 
-    async def tool_a():
-        await asyncio.sleep(0.2)
+    async def tool():
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        try:
+            await asyncio.sleep(0.2)
+        finally:
+            active -= 1
 
-    async def tool_b():
-        await asyncio.sleep(0.2)
-
-    registry.register("ta", tool_a)
-    registry.register("tb", tool_b)
+    registry.register("ta", tool)
+    registry.register("tb", tool)
 
     executor = PlanExecutor(registry, config={"parallel_execution": True})
     plan = Plan(original_task="并行任务", state=PlanState.READY)
@@ -43,8 +48,10 @@ async def test_parallel_execution_uses_parallel_groups():
     await executor.execute_plan(plan)
     elapsed = time.monotonic() - t0
 
-    # 目标行为：两个 0.2s 任务并行执行，总耗时应显著小于串行和（0.4s）
-    assert elapsed < 0.4
+    # 并行分组的判据用「同时在飞的峰值」而不是墙钟阈值（CI 负载抖动下 0.4s 阈值会假红）；
+    # 串行执行峰值为 1；墙钟只保留一个宽松上界防止卡死。
+    assert peak == 2, f"互不依赖的两个任务应同时执行，实际峰值并发 {peak}"
+    assert elapsed < 5.0
 
 
 @pytest.mark.asyncio
