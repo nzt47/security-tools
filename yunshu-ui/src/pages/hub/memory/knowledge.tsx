@@ -35,6 +35,7 @@ import StatusBadge from '../../../components/Knowledge/StatusBadge'
 import CardDetailView from '../../../components/Knowledge/CardDetail'
 import CardForm from '../../../components/Knowledge/CardForm'
 import KnowledgeBatchImport from '../../../components/Knowledge/KnowledgeBatchImport'
+import KnowledgeVisibilityPanel from '../../../components/Knowledge/KnowledgeVisibilityPanel'
 import { TOPIC_VOCABULARY, topicLabel } from '@/lib/topics'
 
 const TYPE_LABEL: Record<string, string> = { concepts: '概念', entities: '实体', insights: '洞见' }
@@ -332,6 +333,8 @@ export default function MemoryKnowledge() {
             主题类（业务域）决定智能体可读范围：由「智能工坊 → 智能体线」的 topics 白名单（分身：memory_topics）控制；
             <span className="text-slate-400">general 是默认公共类</span>，内置智能体线均包含，可作为跨智能体共享的知识。
           </p>
+
+          <KnowledgeVisibilityPanel />
 
           <HubCard title={`知识卡片（${visibleCards.length}/${cards.length}）`}>
             {loading ? (
