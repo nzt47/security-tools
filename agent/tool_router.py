@@ -100,6 +100,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             "web_extract",
             # 浏览器自动化（能力补全：实现早已存在、此前未注册为工具）
             "browser_navigate", "browser_screenshot", "browser_close",
+            # 【2026-12-31 QuickNote 167】受控浏览器页面交互（click/type/scroll/get_text…）
+            "browser_interact",
         ],
     },
     "file": {
@@ -125,6 +127,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             "xlsx_read",
             # 【2026-11-27】E3-2 收口：.pptx 每页正文/表格抽取（默认表与 YAML 派生必须逐字一致）
             "pptx_read",
+            # 【2026-12-31 QuickNote 167】Office 写出 + read_image（YAML 新增工具按字母序追加）
+            "docx_write", "pptx_write", "read_image", "xlsx_write",
         ],
     },
     "code": {

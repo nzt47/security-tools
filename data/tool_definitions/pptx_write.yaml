@@ -23,10 +23,13 @@ schema:
       description: 输出文件路径（必须以 .pptx 结尾）
     title:
       type: string
+      description: 封面标题（可选；给了就生成封面页）
     subtitle:
       type: string
+      description: 封面副标题（可选）
     slides:
       type: array
+      description: 内容页数组
       items:
         type: object
         properties:
