@@ -347,7 +347,7 @@ class TestConsistencyWithPermissionLevel:
         # 【2026-12-23 A1】tools 113 → 117：team_task_create/list/get/update
         # 【2026-12-25 P2】tools 121 → 122：session_send_message
         # 【2026-12-31 QuickNote 167】122 → 127：新增 5 个工具 YAML
-    assert len(tools) == 127, len(tools)
+        assert len(tools) == 127, len(tools)
 
         mismatch = []
         for e in tools:
@@ -1131,7 +1131,7 @@ class TestNoYamlWritesNeeded:
         # 【2026-12-23 A1】metas 113 → 117：team_task_create/list/get/update
         # 【2026-12-25 P2】metas 121 → 122：session_send_message
         # 【2026-12-31 QuickNote 167】122 → 127：新增 5 个工具 YAML
-    assert len(metas) == 127, len(metas)
+        assert len(metas) == 127, len(metas)
         declared = {k: v.confirm_level for k, v in metas.items() if v.confirm_level}
         assert declared == {}, f"若要写进 YAML 就属于口径变更，必须同时更新本裁决：{declared}"
 

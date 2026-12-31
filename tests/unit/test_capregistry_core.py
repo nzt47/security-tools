@@ -194,7 +194,8 @@ class TestQuery:
         # 【2026-12-23】tool 111 → 113：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】tool 113 → 117：team_task_create/list/get/update
         # 【2026-12-25 P2】tool 121 → 122：session_send_message
-        assert st["by_kind"] == {"skill": 52, "tool": 122}
+        # 【2026-12-31 QuickNote 167】tool 122 → 127：新增 5 个工具
+        assert st["by_kind"] == {"skill": 52, "tool": 127}
         # 【2026-11-09】remote 22 → 23：skill_script_run（子进程执行 ⇒ remote）
         # 【2026-11-27】local 132 / remote 24：terminal 是 remote、docx/xlsx_read 是 local
         # 【2026-11-27】local 132 → 133：pptx_read（local）
@@ -324,7 +325,8 @@ class TestModelCapabilityProbe:
         # 【2026-12-23 A1】159 → 163：team_task_create/list/get/update
         # 【2026-12-25 P2】167 → 168：session_send_message（默认停用仍计入 total）
         # 【2026-12-28 提示词精简】168 → 170：status-audit / solution-eval 两个新 Skill
-        assert env["data"]["returned"] == env["data"]["total"] == 170
+        # 【2026-12-31 QuickNote 167】170 → 175：新增 5 个工具（envelope 不按 enabled 过滤）
+        assert env["data"]["returned"] == env["data"]["total"] == 175
         assert env["data"]["model_capability"]["supports_tool_calling"] is True
 
     @pytest.mark.parametrize("sentinel", ["none", "off", "-", "no-tools"])
@@ -345,7 +347,8 @@ class TestModelCapabilityProbe:
         # 【2026-12-23】157 → 159：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】159 → 163：team_task_create/list/get/update
         # 【2026-12-28】168 → 170：两个新 Skill（同上）
-        assert env["data"]["total"] == 170
+        # 【2026-12-31 QuickNote 167】170 → 175：新增 5 个工具
+        assert env["data"]["total"] == 175
 
     def test_不支持前缀被识别(self):
         ok, why = modelcaps.supports_tool_calling("text-davinci-003")
