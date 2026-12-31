@@ -12,8 +12,9 @@
       5. 已知假能力不得出现在"可用能力"集合里（E5）；
       6. 表驱动注册的 6 个 `kb_*` 必须在清单里（E11 的静态扫描盲区）；
       7. 同名冲突必须**可见**且**未被静默改名为 `_2`**（E11）；
-      8. 主线装配结果必须纳入清单（E12）——可见性以主线实跑 `visible` 为准（2026-12-31 起 web 三件套
-         已解除 mute 并进 engineering 主线；未装配工具仍须如实标注 `not_assembled`）；
+      8. 主线装配结果必须纳入清单（E12）——可见性以主线实跑 `visible` 为准（2026-12-31 起 web 三件套、
+         浏览器三件套、look_at_screen、notify、read_image 与 Office 写出三件套已进 engineering 主线；
+         未装配工具仍须如实标注 `not_assembled`）；
       9. 无效配置开关与技能侧实施约束必须被显式标注（E13 / E14）；
      10. `tenant_id` 不可由客户端指定（E8）。
 
@@ -478,7 +479,9 @@ class TestMainLine:
         #   模型调用；预览实测 44 时它不入选，45 时 added=[subagent_control]、lost=[]）
         # 【2026-12-31 P0】45 → 48：解除 web_search/web_extract/web_batch 的 mute 并进 boost
         #   （离线装配实测 45/46/47 都会丢 run_tests 等，48 时 added=3、lost=[]）。
-        assert len(line["visible"]) == 48, f"engineering 主线可见集应为 48 条，实得 {len(line['visible'])}"
+        # 【2026-12-31 P0 第二步】48 → 57：read_image/docx_write/xlsx_write/pptx_write/browser_navigate/
+        #   browser_screenshot/browser_interact/look_at_screen/notify 进 boost（57 时 added=9、lost=[]）。
+        assert len(line["visible"]) == 57, f"engineering 主线可见集应为 57 条，实得 {len(line['visible'])}"
         assert line["muted"] == []
         assert "connect_mcp" in line["denied_by_effect"]
 

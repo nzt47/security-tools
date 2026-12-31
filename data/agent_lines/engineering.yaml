@@ -87,6 +87,22 @@ boost:
 - web_search
 - web_extract
 - web_batch
+# 2026-12-31 P0 第二步（QuickNote 167 路线图）：把此前 not_assembled 的浏览器交互、
+#   屏幕 OCR、通知与 QuickNote 167 新增的 Office 写出 / read_image 补进主线 boost，
+#   保证启用后稳定可见（read_image / docx_write / xlsx_write / pptx_write / browser_navigate /
+#   browser_screenshot / browser_interact / look_at_screen / notify，共 9 个）。
+#   离线装配（候选池=133 个工具定义）：max_tools 48 会挤掉 apply_patch/run_* 等 9 个；
+#   50/52/54/55/56 仍分别丢 decompress/git/run_lint/run_sandbox/run_tests；
+#   57 时 added=9、lost=[]、无截断。九工具 token 粗估合计 1801。
+- read_image
+- docx_write
+- xlsx_write
+- pptx_write
+- browser_navigate
+- browser_screenshot
+- browser_interact
+- look_at_screen
+- notify
 mute: []
 tags:
 - code
@@ -112,7 +128,9 @@ tags:
 #   45 时 added=[subagent_control]、lost=[]、总数 45=上限。
 # 45 → 48（2026-12-31 P0）：web_search/web_extract/web_batch 解除 mute + 进 boost；
 #   离线装配实测 45/46/47 都会丢 run_tests 等，48 时 added=3、lost=[]、总数 48=上限。
-max_tools: 48
+# 48 → 57（2026-12-31 P0 第二步）：补 9 个 not_assembled 工具进 boost；实测 48~56 均丢
+#   apply_patch/run_tests 等，57 时 added=9、lost=[]、总数 57=上限。
+max_tools: 57
 # 本分身默认上下文窗口（2026-11-15）：按任务类型的建议起点取中位 —— 代码 Agent / 跨文件理解：需要上下文，但推理比检索更怕噪声
 context_window_tokens: 65536
 effect_allow:

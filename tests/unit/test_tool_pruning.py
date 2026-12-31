@@ -180,7 +180,7 @@ class Test真实数据两个口径:
         assert prot == (high | cl2 | always)
 
     def test_口径二_生产实际上限与截断(self, meta):
-        """**生产实际口径**：激活主线 `engineering` 的 48 个工具里 15 个受保护
+        """**生产实际口径**：激活主线 `engineering` 的 57 个工具里 18 个受保护
 
         同时如实记录一件重要事实：**当前 7 条内置主线的名额截断一次都没发生**
         （`truncated` 恒空 —— 见 `Test装配层裁剪::test_名额截断路径当前不可达`），
@@ -210,8 +210,9 @@ class Test真实数据两个口径:
         # 【2026-12-25 P2】43 → 44：session_send_message 进 engineering boost（act/write/medium）
         # 【2026-12-25 P2-5】44 → 45：subagent_control 进 engineering boost（govern/write/medium）
         # 【2026-12-31 P0】45 → 48：web_search/web_extract/web_batch 解除 mute + 进 boost（离线装配零丢失）
+        # 【2026-12-31 P0 第二步】48 → 57：浏览器三件套/look_at_screen/notify/read_image/Office 写出三件套进 boost
         assert res.max_tools == prof.max_tools
-        assert len(res.tools) == res.max_tools == 48
+        assert len(res.tools) == res.max_tools == 57
         # 【2026-11-05 复核】仍是 8：两条 software_* 不在 engineering 线的名额里
         # （本机有运行时登记工具时会多 —— 那是本机噪音，判绿以干净 worktree 为准）
         # 【2026-11-20】8 → 9：ui_guard_fix（write/high）进入 engineering 线并受保护
@@ -223,7 +224,8 @@ class Test真实数据两个口径:
         # 【2026-12-10】13 → 14：read_spill 进永不裁名单（它是大输出落盘的**唯一读回入口**，
         #   被裁 = 模型读不回自己溢出的结果；实测 37 工具 9033 tok、预算 7000 时它正好在 would_drop 里）
         # 【2026-12-24】14 → 15：skill_script_run 进入 engineering 线并受保护（execute/high）
-        assert len(in_line) == 15
+        # 【2026-12-31 P0 第二步】15 → 18：docx_write/xlsx_write/pptx_write 进入工程线（write/high ⇒ 受保护）
+        assert len(in_line) == 18
         assert res.truncated == []
         assert res.token_pruned == []
 
@@ -385,7 +387,8 @@ class Test装配层裁剪:
         # 43 → 44（2026-12-25 P2：session_send_message 进 boost）
         # 44 → 45（2026-12-25 P2-5：subagent_control 进 boost）
         # 45 → 48（2026-12-31 P0：web 三件套解除 mute + 进 boost）
-        assert len(res.tools) == res.max_tools == 48
+        # 48 → 57（2026-12-31 P0 第二步：9 个 not_assembled 工具进 boost）
+        assert len(res.tools) == res.max_tools == 57
 
     def test_装配层_shadow只看不裁(self, meta, monkeypatch):
         """CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW=1：账照记、工具集不动"""
