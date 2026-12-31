@@ -205,7 +205,8 @@ class TestQuery:
         # 【2026-12-23】local 134 → 136：working_directory / load_workspace_dependencies
         # 【2026-12-23 A1】local 136 → 140：team_task_create/list/get/update
         # 【2026-12-25 P2】local 141 → 142：session_send_message（local）
-        assert st["by_location"] == {"local": 144, "remote": 30}
+        # 【2026-12-31 QuickNote 167】local 144 → 149：新增 5 个 local 工具（remote 仍 30）
+        assert st["by_location"] == {"local": 149, "remote": 30}
         assert st["degraded"] is False
 
     def test_主键索引_tenant_name(self, real_registry):
