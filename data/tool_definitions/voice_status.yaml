@@ -1,0 +1,39 @@
+name: voice_status
+category: system
+description: 查询语音功能状态：是否启用、TTS/STT 是否可用、可用 TTS 引擎。Get voice (TTS/STT) status
+deprecated: false
+version: 1.0.0
+location: local
+plane: perceive
+effect: read
+risk: low
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: public
+sandbox_allowed: false
+tags: [voice]
+schema:
+  type: object
+  properties: {}
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    enabled:
+      type: boolean
+    available:
+      type: boolean
+    tts:
+      type: boolean
+    stt:
+      type: boolean
+    tts_engines:
+      type: array
+    error:
+      type: string
+  required: [ok]
+  additionalProperties: true
+examples: []

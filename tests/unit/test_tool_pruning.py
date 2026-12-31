@@ -180,7 +180,7 @@ class Test真实数据两个口径:
         assert prot == (high | cl2 | always)
 
     def test_口径二_生产实际上限与截断(self, meta):
-        """**生产实际口径**：激活主线 `engineering` 的 57 个工具里 18 个受保护
+        """**生产实际口径**：激活主线 `engineering` 的 60 个工具里 19 个受保护
 
         同时如实记录一件重要事实：**当前 7 条内置主线的名额截断一次都没发生**
         （`truncated` 恒空 —— 见 `Test装配层裁剪::test_名额截断路径当前不可达`），
@@ -211,8 +211,9 @@ class Test真实数据两个口径:
         # 【2026-12-25 P2-5】44 → 45：subagent_control 进 engineering boost（govern/write/medium）
         # 【2026-12-31 P0】45 → 48：web_search/web_extract/web_batch 解除 mute + 进 boost（离线装配零丢失）
         # 【2026-12-31 P0 第二步】48 → 57：浏览器三件套/look_at_screen/notify/read_image/Office 写出三件套进 boost
+        # 【2027-01-01 P1】57 → 60：语音三工具进 boost
         assert res.max_tools == prof.max_tools
-        assert len(res.tools) == res.max_tools == 57
+        assert len(res.tools) == res.max_tools == 60
         # 【2026-11-05 复核】仍是 8：两条 software_* 不在 engineering 线的名额里
         # （本机有运行时登记工具时会多 —— 那是本机噪音，判绿以干净 worktree 为准）
         # 【2026-11-20】8 → 9：ui_guard_fix（write/high）进入 engineering 线并受保护
@@ -225,7 +226,8 @@ class Test真实数据两个口径:
         #   被裁 = 模型读不回自己溢出的结果；实测 37 工具 9033 tok、预算 7000 时它正好在 would_drop 里）
         # 【2026-12-24】14 → 15：skill_script_run 进入 engineering 线并受保护（execute/high）
         # 【2026-12-31 P0 第二步】15 → 18：docx_write/xlsx_write/pptx_write 进入工程线（write/high ⇒ 受保护）
-        assert len(in_line) == 18
+        # 【2027-01-01 P1】18 → 19：voice_listen 进入工程线（execute/high ⇒ 受保护）
+        assert len(in_line) == 19
         assert res.truncated == []
         assert res.token_pruned == []
 
@@ -323,7 +325,8 @@ class TestToken预算零误伤:
         #   分布再变，高危误裁基线为 8；保护口径（零误伤）不变。
         # 【2026-12-31 QuickNote 167】8 → 10：新增 3 个 risk=high 的 Office 写出工具后，
         #   同一 60% 预算的无保护高危误裁基线变为 10；保护口径（零误伤）不变。
-        assert len(hit) == 10, f"无保护口径下的高危误裁基线是 10，实测 {len(hit)}"
+        # 【2027-01-01 P1】10 → 11：新增 voice_listen（risk=high）后同一预算高危误裁基线 11。
+        assert len(hit) == 11, f"无保护口径下的高危误裁基线是 11，实测 {len(hit)}"
 
     def test_预算充足时不裁剪(self, meta, real_defs):
         """对照：预算充足 ⇒ `applied=False`、`dropped=[]`（防"裁剪"被误判为发生）"""
@@ -388,7 +391,8 @@ class Test装配层裁剪:
         # 44 → 45（2026-12-25 P2-5：subagent_control 进 boost）
         # 45 → 48（2026-12-31 P0：web 三件套解除 mute + 进 boost）
         # 48 → 57（2026-12-31 P0 第二步：9 个 not_assembled 工具进 boost）
-        assert len(res.tools) == res.max_tools == 57
+        # 57 → 60（2027-01-01 P1：语音三工具进 boost）
+        assert len(res.tools) == res.max_tools == 60
 
     def test_装配层_shadow只看不裁(self, meta, monkeypatch):
         """CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW=1：账照记、工具集不动"""

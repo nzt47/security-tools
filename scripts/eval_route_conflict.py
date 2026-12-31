@@ -84,7 +84,9 @@ BASELINE_BY_VERSION: Dict[str, Dict[str, Optional[Dict[str, int]]]] = {
         #   （决策层仍 48/111；payload 期望命中少 1 条是新增候选稀释所致，判据不变）
         # 【2026-12-25】session_send_message 进候选池（system 类）后决策层 48 → 49（提升），
         #   下发层 expected 仍 86/111；τ 随索引重标定（0.0431 → 0.0291，派生值）。
-        "bm25_only": {"cases": 121, "positives": 111, "decision_pass": 49,
+        # 【2027-01-01 P1】voice 三工具进候选池后决策层 49 → 48（索引变化带来的被动漂移，
+        #   非判据变化）；下发层 expected 仍 86/111；τ 随索引重标定（v2 0.0372）。
+        "bm25_only": {"cases": 121, "positives": 111, "decision_pass": 48,
                       "payload_expect_pass": 86},
         "hybrid": None,
     },

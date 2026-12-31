@@ -1,0 +1,41 @@
+name: voice_speak
+category: system
+description: 把文字用本机/已配置的语音合成朗读出来（需要语音功能已启用）。Speak text aloud with TTS
+deprecated: false
+version: 1.0.0
+location: local
+plane: act
+effect: execute
+risk: medium
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false
+tags: [voice, tts]
+schema:
+  type: object
+  properties:
+    text:
+      type: string
+      description: 要朗读的文本（≤2000 字符）
+    save_to_file:
+      type: boolean
+      description: 是否把合成音频保存为文件（默认 false）
+  required:
+  - text
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    text:
+      type: string
+    audio_path:
+      type: string
+    error:
+      type: string
+  required: [ok]
+  additionalProperties: true
+examples: []

@@ -183,6 +183,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             "working_directory", "load_workspace_dependencies",
             # 【2026-12-25 P2】跨会话消息（默认停用；投本机会话收件箱，带 hop/限速/审计）
             "session_send_message",
+            # 【2027-01-01 P1】语音 TTS/STT：把 dl.voice 已有能力暴露给模型（YAML 派生按字母序）
+            "voice_listen", "voice_speak", "voice_status",
         ],
     },
     "extension": {

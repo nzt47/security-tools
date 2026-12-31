@@ -77,6 +77,8 @@ EXPECTED_HIGH: tuple = (
     "skill_node_run",
     # 【2026-12-31 QuickNote 167】新增 3 个 Office 写出工具（act/write/high ⇒ L2 逐次确认）
     "docx_write", "xlsx_write", "pptx_write",
+    # 【2027-01-01 P1】voice_listen（act/execute/high ⇒ L2 逐次确认）
+    "voice_listen",
 )
 # 【2026-11-27】15 → 16：run_orchestration_script（E4-1；act/execute/high ⇒ L2 逐次确认）
 # 【2026-11-09】13 → 14：skill_script_run（技能 L3 脚本执行，effect=execute + risk=high
@@ -272,7 +274,8 @@ class TestThirteenHighTools:
         metas = load_tool_meta()
         l2 = sorted(k for k in EXPECTED_HIGH if k not in HIGH_BUT_L3)
         # 【2026-12-31 QuickNote 167】14 → 17：+ docx_write / xlsx_write / pptx_write
-        assert len(l2) == 17
+        # 【2027-01-01 P1】17 → 18：+ voice_listen
+        assert len(l2) == 18
         for name in l2:
             assert metas[name].effective_confirm_level == "L2", name
 
@@ -298,7 +301,8 @@ class TestL0StaysFree:
         # 【2026-11-27】23 → 24：run_orchestration_script（E4-1，execute/high ⇒ L2）
         # 【2026-12-22】24 → 25：skill_node_run（asset .mjs 受控试运行，execute/high ⇒ L2）
         # 【2026-12-31 QuickNote 167】25 → 28：+ 3 个 Office 写出（act/write/high ⇒ L2）
-        assert dist["L2"] + dist["L3"] == 28, dist      # 17 个 L2 + 11 个 L3
+        # 【2027-01-01 P1】28 → 29：+ voice_listen（act/execute/high ⇒ L2）
+        assert dist["L2"] + dist["L3"] == 29, dist      # 18 个 L2 + 11 个 L3
 
     @pytest.mark.parametrize("tool", ["read_file", "list_dir", "grep",
                                       "get_weather", "web_search"])
@@ -351,7 +355,8 @@ class TestConsistencyWithPermissionLevel:
         # 【2026-12-23 A1】tools 113 → 117：team_task_create/list/get/update
         # 【2026-12-25 P2】tools 121 → 122：session_send_message
         # 【2026-12-31 QuickNote 167】122 → 127：新增 5 个工具 YAML
-        assert len(tools) == 127, len(tools)
+        # 【2027-01-01 P1】127 → 130：新增 3 个语音工具 YAML
+        assert len(tools) == 130, len(tools)
 
         mismatch = []
         for e in tools:
@@ -1135,7 +1140,8 @@ class TestNoYamlWritesNeeded:
         # 【2026-12-23 A1】metas 113 → 117：team_task_create/list/get/update
         # 【2026-12-25 P2】metas 121 → 122：session_send_message
         # 【2026-12-31 QuickNote 167】122 → 127：新增 5 个工具 YAML
-        assert len(metas) == 127, len(metas)
+        # 【2027-01-01 P1】127 → 130：新增 3 个语音工具 YAML
+        assert len(metas) == 130, len(metas)
         declared = {k: v.confirm_level for k, v in metas.items() if v.confirm_level}
         assert declared == {}, f"若要写进 YAML 就属于口径变更，必须同时更新本裁决：{declared}"
 

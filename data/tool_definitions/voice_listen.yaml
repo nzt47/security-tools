@@ -1,0 +1,36 @@
+name: voice_listen
+category: system
+description: 录制一段麦克风音频并转写为文字（需要语音功能已启用）。注意：会采集环境声音，可能录到敏感内容；属高隐私风险，调用需要人工确认。Record microphone and transcribe (STT)
+deprecated: false
+version: 1.0.0
+location: local
+plane: act
+effect: execute
+risk: high
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: restricted
+sandbox_allowed: false
+tags: [voice, stt, privacy]
+schema:
+  type: object
+  properties:
+    duration:
+      type: integer
+      description: 录音时长（秒），默认 5，范围 1-15
+      minimum: 1
+      maximum: 15
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    text:
+      type: string
+    error:
+      type: string
+  required: [ok]
+  additionalProperties: true
+examples: []

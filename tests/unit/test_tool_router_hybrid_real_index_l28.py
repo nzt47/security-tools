@@ -125,7 +125,8 @@ class TestFixtureShapeMatchesProduction:
         # 【2026-12-23 A1】112 → 116：team_task_create/list/get/update（llm_callable=true、默认停用仍入索引）
         # 【2026-12-25 P2】120→121：新增 session_send_message（跨会话消息）
         # 【2026-12-31 QuickNote 167】121 → 126：新增 docx_write/xlsx_write/pptx_write/read_image/browser_interact（均 llm_callable=true 未弃用）
-        assert len(real_tools) == 126, f"真实工具数应为 126，实际 {len(real_tools)}"
+        # 【2027-01-01 P1】126 → 129：新增 voice_listen/voice_speak/voice_status
+        assert len(real_tools) == 129, f"真实工具数应为 129，实际 {len(real_tools)}"
 
     def test_index_is_not_a_toy_fixture(self, real_retriever, real_tools):
         # 【2026-11-25 E1-3a】交互原语不进检索索引（META_ALWAYS_TOOLS）⇒ BM25 文档数
@@ -141,7 +142,8 @@ class TestFixtureShapeMatchesProduction:
         # 【2026-12-23】108 → 110：working_directory / load_workspace_dependencies 进索引（112 - 2 个交互原语）
         # 【2026-12-23 A1】110 → 114：team_task_create/list/get/update 进索引（116 - 2 个交互原语）
         # 【2026-12-31 QuickNote 167】119 → 124：126 个 llm_callable 工具 - 2 个交互原语
-        assert real_retriever._bm25.size == len(real_tools) - len(META_ALWAYS_TOOLS) == 124
+        # 【2027-01-01 P1】124 → 127：129 个 llm_callable 工具 - 2 个交互原语
+        assert real_retriever._bm25.size == len(real_tools) - len(META_ALWAYS_TOOLS) == 127
 
 
 # ════════════════════════════════════════════════════════════

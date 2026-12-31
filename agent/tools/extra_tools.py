@@ -454,6 +454,90 @@ def register_all(dl):
             return _fail("屏幕 OCR 失败", e)
 
     # ════════════════════════════════════════════════════════════
+    #  语音（TTS / STT）—— P1 2027-01-01：把 dl.voice 已有能力暴露给模型
+    # ════════════════════════════════════════════════════════════
+    @_tools.register("voice_speak", "把文字用本机/已配置的语音合成朗读出来（需要语音功能已启用）。Speak text aloud with TTS", schema={
+        "type": "object",
+        "properties": {
+            "text": {"type": "string", "description": "要朗读的文本（≤2000 字符）"},
+            "save_to_file": {"type": "boolean", "description": "是否把合成音频保存为文件（默认 false）"},
+        },
+        "required": ["text"],
+    })
+    def _voice_speak(**kwargs):
+        text = str(kwargs.get("text") or "").strip()
+        if not text:
+            return {"ok": False, "error": "请提供要朗读的文本"}
+        if len(text) > 2000:
+            return {"ok": False, "error": "文本过长（最多 2000 字符）"}
+        blocked = _action_allowed(dl, "voice_speak", text[:80])
+        if blocked:
+            return blocked
+        try:
+            voice = getattr(dl, "voice", None)
+        except Exception as e:  # noqa: BLE001
+            return _fail("语音模块不可用", e)
+        if voice is None or not callable(getattr(voice, "speak", None)):
+            return {"ok": False, "error": "语音功能未启用"}
+        try:
+            result = voice.speak(text, bool(kwargs.get("save_to_file")))
+        except Exception as e:  # noqa: BLE001 语音设备/引擎错误只回结构化失败
+            return {"ok": False, "error": "语音合成失败：" + str(e)[:200]}
+        if isinstance(result, dict):
+            return result
+        return {"ok": True, "text": text}
+
+    @_tools.register("voice_listen", "录制一段麦克风音频并转写为文字（需要语音功能已启用）。注意：会采集环境声音，可能录到敏感内容；属高隐私风险，调用需要人工确认。Record microphone and transcribe (STT)", schema={
+        "type": "object",
+        "properties": {
+            "duration": {"type": "integer", "minimum": 1, "maximum": 15, "description": "录音时长（秒），默认 5，范围 1-15"},
+        },
+    })
+    def _voice_listen(**kwargs):
+        raw = kwargs.get("duration", 5)
+        try:
+            duration = int(raw)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "duration 必须是整数"}
+        if duration < 1 or duration > 15:
+            return {"ok": False, "error": "duration 必须在 1-15 秒之间"}
+        blocked = _action_allowed(dl, "voice_listen", "record microphone %ds" % duration)
+        if blocked:
+            return blocked
+        try:
+            voice = getattr(dl, "voice", None)
+        except Exception as e:  # noqa: BLE001
+            return _fail("语音模块不可用", e)
+        if voice is None or not callable(getattr(voice, "listen", None)):
+            return {"ok": False, "error": "语音功能未启用"}
+        try:
+            result = voice.listen(duration)
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": "语音识别失败：" + str(e)[:200]}
+        if isinstance(result, dict):
+            return result
+        return {"ok": True, "text": str(result)}
+
+    @_tools.register("voice_status", "查询语音功能状态：是否启用、TTS/STT 是否可用、可用 TTS 引擎。Get voice (TTS/STT) status", schema={
+        "type": "object",
+        "properties": {},
+    })
+    def _voice_status(**kwargs):
+        try:
+            voice = getattr(dl, "voice", None)
+        except Exception as e:  # noqa: BLE001
+            return _fail("语音模块不可用", e)
+        if voice is None or not callable(getattr(voice, "get_voice_status", None)):
+            return {"ok": True, "enabled": False, "available": False}
+        try:
+            status = voice.get_voice_status()
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": "查询语音状态失败：" + str(e)[:200]}
+        if isinstance(status, dict):
+            return {"ok": True, **status}
+        return {"ok": True, "enabled": bool(status)}
+
+    # ════════════════════════════════════════════════════════════
     #  周报生成
     # ════════════════════════════════════════════════════════════
 

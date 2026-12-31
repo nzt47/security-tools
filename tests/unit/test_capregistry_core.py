@@ -187,7 +187,8 @@ class TestQuery:
         # 【2026-12-25 P2】171 → 172：session_send_message（跨会话消息）
         # 【2026-12-28 提示词精简】172 → 174：status-audit / solution-eval 两个新 Skill
         # 【2026-12-31 QuickNote 167】174 → 179：新增 5 个工具（docx_write/xlsx_write/pptx_write/read_image/browser_interact）
-        assert st["total"] == 179, f"能力总数应为 179，实际 {st['total']}"
+        # 【2027-01-01 P1】179 → 182：新增 3 个语音工具
+        assert st["total"] == 182, f"能力总数应为 182，实际 {st['total']}"
         # 【2026-11-09】tool 93 → 94：skill_script_run（技能 L3 显式执行点）
         # 【2026-11-27 E4-3】tool 108 → 109：mcp_resource
         # 【2026-12-15】tool 109 → 110：collab_write
@@ -195,7 +196,8 @@ class TestQuery:
         # 【2026-12-23 A1】tool 113 → 117：team_task_create/list/get/update
         # 【2026-12-25 P2】tool 121 → 122：session_send_message
         # 【2026-12-31 QuickNote 167】tool 122 → 127：新增 5 个工具
-        assert st["by_kind"] == {"skill": 52, "tool": 127}
+        # 【2027-01-01 P1】tool 127 → 130：新增 3 个语音工具
+        assert st["by_kind"] == {"skill": 52, "tool": 130}
         # 【2026-11-09】remote 22 → 23：skill_script_run（子进程执行 ⇒ remote）
         # 【2026-11-27】local 132 / remote 24：terminal 是 remote、docx/xlsx_read 是 local
         # 【2026-11-27】local 132 → 133：pptx_read（local）
@@ -206,7 +208,8 @@ class TestQuery:
         # 【2026-12-23 A1】local 136 → 140：team_task_create/list/get/update
         # 【2026-12-25 P2】local 141 → 142：session_send_message（local）
         # 【2026-12-31 QuickNote 167】local 144 → 149：新增 5 个 local 工具（remote 仍 30）
-        assert st["by_location"] == {"local": 149, "remote": 30}
+        # 【2027-01-01 P1】local 149 → 152：3 个语音工具均 local（remote 仍 30）
+        assert st["by_location"] == {"local": 152, "remote": 30}
         assert st["degraded"] is False
 
     def test_主键索引_tenant_name(self, real_registry):
@@ -236,7 +239,8 @@ class TestQuery:
         # 【2026-12-23 A1】tools 113 → 117：team_task_create/list/get/update
         # 【2026-12-25 P2】tools 121 → 122：session_send_message
         # 【2026-12-31 QuickNote 167】122 → 127：新增 5 个工具 YAML
-        assert len(tools) == 127
+        # 【2027-01-01 P1】127 → 130：新增 3 个语音工具 YAML
+        assert len(tools) == 130
         assert len(skills) == 48
         remote = real_registry.query(location="remote")
         # 【2026-11-05】21 -> 22：software_install（subprocess.run ⇒ location=remote）
@@ -265,7 +269,8 @@ class TestQuery:
         # 【2026-12-23 A1】primary 163 → 167：team_task_create/list/get/update
         # 【2026-12-25 P2】171 → 172：session_send_message
         # 【2026-12-31 QuickNote 167】174 → 179
-        assert idx["primary"] == 179
+        # 【2027-01-01 P1】179 → 182
+        assert idx["primary"] == 182
         assert idx["facet"] >= 1
 
 
@@ -327,7 +332,8 @@ class TestModelCapabilityProbe:
         # 【2026-12-25 P2】167 → 168：session_send_message（默认停用仍计入 total）
         # 【2026-12-28 提示词精简】168 → 170：status-audit / solution-eval 两个新 Skill
         # 【2026-12-31 QuickNote 167】170 → 175：新增 5 个工具（envelope 不按 enabled 过滤）
-        assert env["data"]["returned"] == env["data"]["total"] == 175
+        # 【2027-01-01 P1】175 → 178：新增 3 个语音工具
+        assert env["data"]["returned"] == env["data"]["total"] == 178
         assert env["data"]["model_capability"]["supports_tool_calling"] is True
 
     @pytest.mark.parametrize("sentinel", ["none", "off", "-", "no-tools"])
@@ -349,7 +355,8 @@ class TestModelCapabilityProbe:
         # 【2026-12-23 A1】159 → 163：team_task_create/list/get/update
         # 【2026-12-28】168 → 170：两个新 Skill（同上）
         # 【2026-12-31 QuickNote 167】170 → 175：新增 5 个工具
-        assert env["data"]["total"] == 175
+        # 【2027-01-01 P1】175 → 178：新增 3 个语音工具
+        assert env["data"]["total"] == 178
 
     def test_不支持前缀被识别(self):
         ok, why = modelcaps.supports_tool_calling("text-davinci-003")

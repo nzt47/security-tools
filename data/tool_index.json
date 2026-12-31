@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-31T21:04:10",
-  "tool_count": 126,
+  "generated_at": "2027-01-01T02:31:14",
+  "tool_count": 129,
   "categories": [
     "async",
     "code",
@@ -1351,6 +1351,35 @@
       "parameter_names": [
         "pid"
       ]
+    },
+    {
+      "name": "voice_listen",
+      "category": "system",
+      "description": "录制一段麦克风音频并转写为文字（STT）；需要语音功能已启用。会采集环境声音、可能录到敏感内容，属高隐私风险，调用会请求人工确认。duration 1-15 秒（默认 5）。Record microphone and transcribe (STT)",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "duration"
+      ]
+    },
+    {
+      "name": "voice_speak",
+      "category": "system",
+      "description": "把文字用本机/已配置的语音合成（TTS）朗读出来；需要语音功能已启用。只朗读指定文本（≤2000 字符），不读会话历史。Speak text aloud with TTS",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "text",
+        "save_to_file"
+      ]
+    },
+    {
+      "name": "voice_status",
+      "category": "system",
+      "description": "查询语音功能状态：是否启用、TTS/STT 是否可用、可用 TTS 引擎。Get voice (TTS/STT) status",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": []
     },
     {
       "name": "working_directory",
