@@ -103,7 +103,7 @@ def register_tool_category_source(source: Any) -> None:
     HIGH_FREQ_TOOLS = _derive_high_freq_tools()
 
 
-def _derive_high_freq_tools(limit: int = 20) -> frozenset:
+def _derive_high_freq_tools(limit: int = 21) -> frozenset:
     """按类别优先级平铺取前 N 个工具名（来源见 ``register_tool_category_source``）
 
     【简易】纯读取；未注入来源或任何异常都回退到 _FALLBACK_HIGH_FREQ_TOOLS。
