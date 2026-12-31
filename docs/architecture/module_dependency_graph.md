@@ -834,6 +834,7 @@ flowchart LR
         agent_tools_orchestration_tools["agent.tools.orchestration_tools"]:::crosslayer
         agent_tools_pdf_tools["agent.tools.pdf_tools"]:::crosslayer
         agent_tools_persistence["agent.tools.persistence"]:::crosslayer
+        agent_tools_plan_mode_tools["agent.tools.plan_mode_tools"]:::crosslayer
         agent_tools_plan_tools["agent.tools.plan_tools"]:::crosslayer
         agent_tools_pptx_tools["agent.tools.pptx_tools"]:::crosslayer
         agent_tools_process_tools["agent.tools.process_tools"]:::crosslayer
@@ -2030,6 +2031,7 @@ flowchart LR
     agent_orchestrator_lifecycle_manager -.-> agent_tools_subagent_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_fan_out_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_plan_tools
+    agent_orchestrator_lifecycle_manager -.-> agent_tools_plan_mode_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_goal_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_ask_tools
     agent_orchestrator_lifecycle_manager -.-> agent_tools_session_tools
@@ -3483,6 +3485,8 @@ flowchart LR
     agent_tools_persistence --> agent_tools_tool_generator
     agent_tools_persistence --> agent
     agent_tools_persistence --> agent
+    agent_tools_plan_mode_tools --> agent
+    agent_tools_plan_mode_tools -.-> agent_context
     agent_tools_plan_tools --> agent
     agent_tools_plan_tools -.-> agent_observability_trace_v2
     agent_tools_pptx_tools --> agent
@@ -3694,9 +3698,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 923
-- 模块节点数: 791
-- 依赖边数: 2761
-- 跨层调用数: 1768
+- 扫描文件数: 924
+- 模块节点数: 792
+- 依赖边数: 2764
+- 跨层调用数: 1770
 - 违规调用数: 0
 - 动态 import 数: 1
