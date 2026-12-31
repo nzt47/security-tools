@@ -65,12 +65,14 @@ _FALLBACK_HIGH_FREQ_TOOLS = frozenset([
 ])
 
 
-def _flatten_by_priority(table: Any, limit: int = 21) -> frozenset:
+def _flatten_by_priority(table: Any, limit: int = 23) -> frozenset:
     """把「类别 → {priority, tools}」表按 priority 平铺取前 N 个工具名（纯函数）
 
     【2026-12-31 QuickNote 167】20 → 21：web 类新增 browser_interact 后，前 20 个位置
     把 write_file 挤出高频采样集（test_tool_trace::test_high_freq_tool_in_set 红）；
     保留 write_file 仍在 10% 高频采样集，故上限 +1。
+    【2027-01-01 P2】21 → 23：新增 voice 三工具与 enter_plan_mode/exit_plan_mode 后，
+    read_file / write_file 落到第 22/23 位，上限 +2 以保留两者在 10% 高频采样集。
     """
     ordered: list[str] = []
     for _cat, info in sorted(
@@ -103,7 +105,7 @@ def register_tool_category_source(source: Any) -> None:
     HIGH_FREQ_TOOLS = _derive_high_freq_tools()
 
 
-def _derive_high_freq_tools(limit: int = 21) -> frozenset:
+def _derive_high_freq_tools(limit: int = 23) -> frozenset:
     """按类别优先级平铺取前 N 个工具名（来源见 ``register_tool_category_source``）
 
     【简易】纯读取；未注入来源或任何异常都回退到 _FALLBACK_HIGH_FREQ_TOOLS。
