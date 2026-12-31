@@ -414,6 +414,11 @@ export default function MemoryKnowledge() {
                   />
                 )}
               </HubCard>
+
+              {/* 新增知识文档（向量库直写）：2026-12-31 从健康巡检移到「列表与统计」。
+                  它是写入动作，不是健康巡检读数；仍只挂一处，避免旧版「每个小节各一份」的重复实例。
+                  完整的知识分类 / 多智能体可见性 / 批量导入见 handoff 知识库重构计划。 */}
+              <KnowledgeAddPanel />
             </>
           )}
 
@@ -573,10 +578,6 @@ export default function MemoryKnowledge() {
                     </LintSection>
                   )}
 
-                  {/* 新增知识文档：**只在这里挂一次**。2026-11-18 审计发现它此前挂在 LintSection 里，
-                      于是健康巡检页每个小节后面都重复一份（6 份"新增知识文档"）——同一张表单 6 个实例，
-                      各自的 useState 互不同步，用户填错地方还以为没保存。 */}
-                  <KnowledgeAddPanel />
                 </div>
               )}
             </HubCard>

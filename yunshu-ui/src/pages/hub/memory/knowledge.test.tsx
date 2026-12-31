@@ -156,6 +156,19 @@ describe('工作台知识库页（MemoryKnowledge）', () => {
     });
   });
 
+  it('新增知识文档面板在「列表与统计」Tab，不在「健康巡检」Tab', async () => {
+    // 【2026-12-31】它是写入动作，不是巡检读数；旧版放在健康巡检里被 Owner 追问。
+    render(<MemoryKnowledge />);
+    await waitFor(() => {
+      expect(screen.getByText('测试概念卡')).toBeTruthy();
+    });
+    expect(screen.getByText('新增知识文档')).toBeTruthy();
+    fireEvent.click(screen.getByText('健康巡检'));
+    await waitFor(() => {
+      expect(screen.queryByText('新增知识文档')).toBeNull();
+    });
+  });
+
   it('知识库为空时不自动创建数据（空白状态）', async () => {
     apiMock.listCards.mockResolvedValue({ ok: true, cards: [], count: 0 });
     render(<MemoryKnowledge />);
