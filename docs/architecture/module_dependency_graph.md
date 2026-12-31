@@ -176,6 +176,7 @@ flowchart LR
         agent_tool_exemptions["agent.tool_exemptions"]
         agent_tool_fewshot_store["agent.tool_fewshot_store"]:::crosslayer
         agent_tool_gate["agent.tool_gate"]:::crosslayer
+        agent_tool_hooks["agent.tool_hooks"]:::crosslayer
         agent_tool_router["agent.tool_router"]:::crosslayer
         agent_tool_router_hybrid["agent.tool_router_hybrid"]:::crosslayer
         agent_tool_router_reranker["agent.tool_router_reranker"]:::crosslayer
@@ -3327,6 +3328,9 @@ flowchart LR
     agent_tool_gate -.-> agent_settings_overrides
     agent_tool_gate --> agent_permission_system
     agent_tool_gate -.-> agent_lines
+    agent_tool_hooks -.-> agent_utils
+    agent_tool_hooks -.-> agent_audit_facade
+    agent_tool_hooks -.-> agent_audit_facade
     agent_tool_router -.-> agent_observability_tool_trace
     agent_tool_router -.-> agent_observability_tool_trace
     agent_tool_router -.-> agent_evolution_injector
@@ -3365,7 +3369,9 @@ flowchart LR
     agent_tools -.-> agent_context_checkpoint
     agent_tools -.-> agent_context_image_offload
     agent_tools -.-> agent_context_spill
+    agent_tools -.-> agent_tool_hooks
     agent_tools -.-> agent_context_tool_result_pruner
+    agent_tools -.-> agent_tool_hooks
     agent_tools_ask_tools --> agent_tools
     agent_tools_ask_tools -.-> agent_context
     agent_tools_ask_tools -.-> agent_context
@@ -3698,9 +3704,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 924
-- 模块节点数: 792
-- 依赖边数: 2764
-- 跨层调用数: 1770
+- 扫描文件数: 925
+- 模块节点数: 793
+- 依赖边数: 2769
+- 跨层调用数: 1775
 - 违规调用数: 0
 - 动态 import 数: 1

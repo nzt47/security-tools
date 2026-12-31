@@ -319,7 +319,7 @@
       "layer": "tools",
       "file_path": "",
       "in_degree": 23,
-      "out_degree": 25
+      "out_degree": 27
     },
     {
       "path": "agent.tool_gate",
@@ -350,7 +350,7 @@
       "name": "facade",
       "layer": "audit",
       "file_path": "agent/audit/facade.py",
-      "in_degree": 74,
+      "in_degree": 76,
       "out_degree": 2
     },
     {
@@ -478,7 +478,7 @@
       "name": "utils",
       "layer": "utils",
       "file_path": "",
-      "in_degree": 41,
+      "in_degree": 42,
       "out_degree": 0
     },
     {
@@ -6120,6 +6120,14 @@
       "file_path": "agent/tool_exemptions.py",
       "in_degree": 0,
       "out_degree": 5
+    },
+    {
+      "path": "agent.tool_hooks",
+      "name": "tool_hooks",
+      "layer": "core",
+      "file_path": "agent/tool_hooks.py",
+      "in_degree": 2,
+      "out_degree": 3
     },
     {
       "path": "agent.tools.governance",
@@ -37553,6 +37561,45 @@
       "is_dynamic": false
     },
     {
+      "source": "agent.tool_hooks",
+      "target": "agent.utils",
+      "source_layer": "core",
+      "target_layer": "utils",
+      "import_type": "from_import",
+      "line": 24,
+      "source_file": "agent/tool_hooks.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tool_hooks",
+      "target": "agent.audit.facade",
+      "source_layer": "core",
+      "target_layer": "audit",
+      "import_type": "from_import",
+      "line": 92,
+      "source_file": "agent/tool_hooks.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tool_hooks",
+      "target": "agent.audit.facade",
+      "source_layer": "core",
+      "target_layer": "audit",
+      "import_type": "from_import",
+      "line": 105,
+      "source_file": "agent/tool_hooks.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
       "source": "agent.tool_router",
       "target": "agent.observability.tool_trace",
       "source_layer": "core",
@@ -37753,7 +37800,7 @@
       "source_layer": "tools",
       "target_layer": "tools",
       "import_type": "from_import",
-      "line": 1359,
+      "line": 1376,
       "source_file": "agent/tools/__init__.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -37766,7 +37813,7 @@
       "source_layer": "tools",
       "target_layer": "tools",
       "import_type": "from_import",
-      "line": 1365,
+      "line": 1382,
       "source_file": "agent/tools/__init__.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -37779,7 +37826,7 @@
       "source_layer": "tools",
       "target_layer": "tools",
       "import_type": "from_import",
-      "line": 1372,
+      "line": 1389,
       "source_file": "agent/tools/__init__.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -37922,7 +37969,7 @@
       "source_layer": "tools",
       "target_layer": "lines",
       "import_type": "from_import",
-      "line": 988,
+      "line": 1005,
       "source_file": "agent/tools/__init__.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -37935,7 +37982,7 @@
       "source_layer": "tools",
       "target_layer": "lines",
       "import_type": "from_import",
-      "line": 1074,
+      "line": 1091,
       "source_file": "agent/tools/__init__.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -37948,7 +37995,7 @@
       "source_layer": "tools",
       "target_layer": "lines",
       "import_type": "from_import",
-      "line": 1093,
+      "line": 1110,
       "source_file": "agent/tools/__init__.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -37974,7 +38021,7 @@
       "source_layer": "tools",
       "target_layer": "lines",
       "import_type": "from_import",
-      "line": 1010,
+      "line": 1027,
       "source_file": "agent/tools/__init__.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -38048,11 +38095,37 @@
     },
     {
       "source": "agent.tools",
+      "target": "agent.tool_hooks",
+      "source_layer": "tools",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 895,
+      "source_file": "agent/tools/__init__.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tools",
       "target": "agent.context.tool_result_pruner",
       "source_layer": "tools",
       "target_layer": "context",
       "import_type": "from_import",
       "line": 881,
+      "source_file": "agent/tools/__init__.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tools",
+      "target": "agent.tool_hooks",
+      "source_layer": "tools",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 913,
       "source_file": "agent/tools/__init__.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -42273,14 +42346,14 @@
     }
   ],
   "stats": {
-    "total_files": 924,
-    "total_nodes": 792,
-    "total_edges": 2764,
-    "cross_layer_edges": 1770,
+    "total_files": 925,
+    "total_nodes": 793,
+    "total_edges": 2769,
+    "cross_layer_edges": 1775,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
-      "core": 97,
+      "core": 98,
       "utils": 13,
       "alarms": 10,
       "learning": 3,
