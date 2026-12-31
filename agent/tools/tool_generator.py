@@ -9,6 +9,9 @@ import keyword
 import logging
 import multiprocessing
 import os
+import subprocess
+import sys
+import tempfile
 from typing import Any
 
 from agent import tools as _tools
@@ -131,60 +134,49 @@ def _tool_code_worker(code_str: str, result_queue):
 
 
 def _exec_with_timeout(code: str, timeout_sec: float = _TOOL_CODE_TIMEOUT_SEC) -> tuple[bool, str]:
-    """子进程超时动态校验：在 spawn 子进程中执行代码定义
+    """子进程超时动态校验：用独立 Python 子进程执行代码定义。
 
-    Why: AST 校验无法捕获阻塞型赋值（如 x = blocking_call()）和阻塞型 import，
-    子进程超时是第二层防御。验证通过后主进程会重新 exec 获取函数对象。
+    Why 用 subprocess 而不是 multiprocessing.spawn（2026-12-31 QuickNote 166）：
+    Windows 的 spawn 会在子进程里重新导入主模块 `app_server.py`（实测 import 约 49 秒），
+    远超 5 秒超时 ⇒ 在线后端里任何工具登记都会被误判成「代码执行超时」，真实错误
+    （如骨架的 NotImplementedError）反而看不到。subprocess 直接跑一个临时脚本，
+    不导入主模块，启动约 0.2 秒，既保留超时/异常捕获，又能回传真实异常。
 
     Returns:
         (True, "") 验证通过； (False, error_msg) 验证失败或超时
     """
     code_preview = code[:80].replace("\n", "\\n")
     logger.debug(log_dict({'module_name': 'tool_generator', 'action': 'toolgen', 'msg': "[ToolGen] 子进程校验启动: timeout=%.1fs, %d 字符, 预览=%r" % (timeout_sec, len(code), code_preview)}))
-
-    ctx = multiprocessing.get_context("spawn")
-    result_queue = ctx.Queue()
-    process = ctx.Process(
-        target=_tool_code_worker,
-        args=(code, result_queue),
-        daemon=True,
-    )
-    process.start()
-    logger.debug(log_dict({'module_name': 'tool_generator', 'action': 'toolgen', 'msg': "[ToolGen] 子进程已启动: PID=%s" % process.pid}))
-    process.join(timeout=timeout_sec)
-
-    if process.is_alive():
-        logger.warning(log_dict({'module_name': 'tool_generator', 'action': 'toolgen', 'msg': "[ToolGen] 子进程超时: PID=%s, timeout=%.1fs, 预览=%r" % (process.pid, timeout_sec, code_preview)}))
-        process.terminate()
-        process.join(timeout=2)
-        if process.is_alive():
-            process.kill()
-            process.join(timeout=1)
-        result_queue.close()
-        result_queue.join_thread()
-        return False, f"代码执行超时（{timeout_sec}秒）——可能包含无限循环或阻塞操作"
-
-    if process.exitcode is not None and process.exitcode < 0:
-        logger.warning(log_dict({'module_name': 'tool_generator', 'action': 'toolgen', 'msg': "[ToolGen] 子进程被信号终止: PID=%s, exitcode=%s, 预览=%r" % (process.pid, process.exitcode, code_preview)}))
-
+    tmpdir = tempfile.mkdtemp(prefix="toolgen-probe-")
+    script = os.path.join(tmpdir, "probe.py")
     try:
-        result = result_queue.get(timeout=1)
-    except Exception:
-        logger.warning(log_dict({'module_name': 'tool_generator', 'action': 'toolgen', 'msg': "[ToolGen] 子进程未返回结果: PID=%s, exitcode=%s" % (process.pid, process.exitcode)}))
-        result_queue.close()
-        result_queue.join_thread()
-        return False, "子进程异常终止，未返回结果"
-
-    result_queue.close()
-    result_queue.join_thread()
-
-    if not result.get("ok"):
-        error = result.get("error", "未知错误")
-        logger.warning(log_dict({'module_name': 'tool_generator', 'action': 'toolgen.failed', 'msg': "[ToolGen] 子进程执行失败: PID=%s, error=%s, 预览=%r" % (process.pid, error, code_preview)}))
-        return False, error
-
-    logger.debug(log_dict({'module_name': 'tool_generator', 'action': 'toolgen.success', 'msg': "[ToolGen] 子进程校验通过: PID=%s" % process.pid}))
-    return True, ""
+        with open(script, "w", encoding="utf-8") as fh:
+            fh.write(code)
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        try:
+            proc = subprocess.run(
+                [sys.executable, script],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=timeout_sec, env=env,
+            )
+        except subprocess.TimeoutExpired:
+            logger.warning(log_dict({'module_name': 'tool_generator', 'action': 'adapter.failed', 'msg': "[ToolGen] 子进程超时: timeout=%.1fs, 预览=%r" % (timeout_sec, code_preview)}))
+            return False, f"代码执行超时（{timeout_sec}秒）——可能包含无限循环或阻塞操作"
+        if proc.returncode == 0:
+            logger.debug(log_dict({'module_name': 'tool_generator', 'action': 'toolgen.success', 'msg': "[ToolGen] 子进程校验通过: exitcode=0"}))
+            return True, ""
+        err_lines = [ln.strip() for ln in (proc.stderr or "").splitlines() if ln.strip()]
+        err = err_lines[-1] if err_lines else f"子进程异常终止（exitcode={proc.returncode}）"
+        logger.warning(log_dict({'module_name': 'tool_generator', 'action': 'adapter.failed', 'msg': "[ToolGen] 子进程执行失败: exitcode=%s, error=%s, 预览=%r" % (proc.returncode, err[:300], code_preview)}))
+        return False, err[:500]
+    finally:
+        try:
+            import shutil as _shutil
+            _shutil.rmtree(tmpdir, ignore_errors=True)
+        except Exception:
+            pass
 
 
 class ToolGenEngine:
