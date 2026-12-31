@@ -39,6 +39,7 @@ const BASE_CARD: Card = {
   slug: 'test-concept',
   status: 'current',
   type: 'concepts',
+  topic: 'general',
   source: '测试',
   date: '2026-08-08',
   tags: ['测试'],
@@ -167,6 +168,24 @@ describe('工作台知识库页（MemoryKnowledge）', () => {
     await waitFor(() => {
       expect(screen.queryByText('新增知识文档')).toBeNull();
     });
+  });
+
+  it('主题类列与筛选：按 topic 过滤列表，非 general 主题类可见', async () => {
+    // 【2026-12-31 QuickNote 163①】topic 是后端既有单一事实源（agent/topics.py），页面需可见/可筛。
+    const engCard: Card = { ...BASE_CARD, slug: 'eng-card', title: '工程卡', topic: 'engineering' };
+    apiMock.listCards.mockResolvedValue({ ok: true, cards: [BASE_CARD, engCard], count: 2 });
+    render(<MemoryKnowledge />);
+    await waitFor(() => {
+      expect(screen.getByText('工程卡')).toBeTruthy();
+    });
+    // 主题类列展示中文标签（筛选下拉选项里也有"工程"，故用 getAllByText）；筛选后 general 卡片被隐藏
+    expect(screen.getAllByText('工程').length).toBeGreaterThanOrEqual(2);
+    fireEvent.change(screen.getByLabelText('主题类筛选'), { target: { value: 'engineering' } });
+    await waitFor(() => {
+      expect(screen.queryByText('测试概念卡')).toBeNull();
+    });
+    expect(screen.getByText('工程卡')).toBeTruthy();
+    expect(screen.getByText('知识卡片（1/2）')).toBeTruthy();
   });
 
   it('知识库为空时不自动创建数据（空白状态）', async () => {
@@ -308,10 +327,12 @@ describe('工作台知识库页（MemoryKnowledge）', () => {
     fireEvent.change(screen.getByPlaceholderText('一句话核心洞见（必填）'), {
       target: { value: '新卡洞见' },
     });
+    fireEvent.change(screen.getByLabelText('主题类'), { target: { value: 'ops' } });
     fireEvent.click(screen.getByText('创建'));
     await waitFor(() => {
       expect(apiMock.createCard).toHaveBeenCalled();
     });
+    expect(apiMock.createCard.mock.calls[0][0]).toMatchObject({ topic: 'ops' });
     // 成功后弹层关闭（表单输入框消失）
     await waitFor(() => {
       expect(screen.queryByPlaceholderText('唯一标识（创建后不可修改）')).toBeNull();

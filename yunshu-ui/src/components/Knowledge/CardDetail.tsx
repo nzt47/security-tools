@@ -6,6 +6,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import type { CardDetail, CardStatus } from '../../api/knowledge-types';
 import { Button } from '@/components/ui';
+import { topicLabel } from '@/lib/topics';
 import StatusBadge from './StatusBadge';
 import './CardDetail.css';
 
@@ -66,6 +67,7 @@ const CardDetail: React.FC<CardDetailProps> = ({ card, onOpenLink, onClose }) =>
         <div className="kb-detail-meta">
           <StatusBadge status={card.status as CardStatus} />
           <span className="kb-detail-meta-item">类型: {TYPE_TEXT[card.type] ?? card.type}</span>
+          <span className="kb-detail-meta-item">主题类: {topicLabel(card.topic || 'general')}</span>
           <span className="kb-detail-meta-item">slug: {card.slug}</span>
           <span className="kb-detail-meta-item">来源: {card.source}</span>
           <span className="kb-detail-meta-item">日期: {card.date}</span>

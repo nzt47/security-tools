@@ -34,6 +34,7 @@ import { Badge, Button, Card as HubCard, DataTable, ErrorBox, Input, Loading, No
 import StatusBadge from '../../../components/Knowledge/StatusBadge'
 import CardDetailView from '../../../components/Knowledge/CardDetail'
 import CardForm from '../../../components/Knowledge/CardForm'
+import { TOPIC_VOCABULARY, topicLabel } from '@/lib/topics'
 
 const TYPE_LABEL: Record<string, string> = { concepts: '概念', entities: '实体', insights: '洞见' }
 const TYPE_BADGE: Record<string, 'cyan' | 'green' | 'amber'> = {
@@ -65,6 +66,7 @@ export default function MemoryKnowledge() {
   const [listError, setListError] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
+  const [topicFilter, setTopicFilter] = useState('')
 
   // ── 图谱统计（只读视图保留 /graph 数据）──
   const [graphInfo, setGraphInfo] = useState<{ nodes: number; edges: number } | null>(null)
@@ -149,7 +151,8 @@ export default function MemoryKnowledge() {
   const visibleCards = cards.filter(
     (c) =>
       (!statusFilter || c.status === statusFilter) &&
-      (!typeFilter || c.type === typeFilter),
+      (!typeFilter || c.type === typeFilter) &&
+      (!topicFilter || (c.topic || 'general') === topicFilter),
   )
 
   // ── 融合检索 ──
@@ -312,6 +315,7 @@ export default function MemoryKnowledge() {
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Select value={statusFilter} onChange={(v) => setStatusFilter(v)} aria-label="状态筛选" size="sm" placeholder="全部状态" placeholderOptionDisabled={false} options={[{ label: '草稿', value: 'draft' }, { label: '有效', value: 'current' }, { label: '归档', value: 'archive' }, { label: '未知', value: 'unknown' }]} />
             <Select value={typeFilter} onChange={(v) => setTypeFilter(v)} aria-label="类型筛选" size="sm" placeholder="全部类型" placeholderOptionDisabled={false} options={[{ label: '概念', value: 'concepts' }, { label: '实体', value: 'entities' }, { label: '洞见', value: 'insights' }]} />
+            <Select value={topicFilter} onChange={(v) => setTopicFilter(v)} aria-label="主题类筛选" size="sm" placeholder="全部主题类" placeholderOptionDisabled={false} options={TOPIC_VOCABULARY.map((t) => ({ label: t.label, value: t.id }))} />
             <span className="text-xs text-slate-500">
               全库 {cards.length} 张
               {(['concepts', 'entities', 'insights'] as const).map((t) => (
@@ -322,6 +326,11 @@ export default function MemoryKnowledge() {
               <span className="ml-2 text-slate-600">当前筛选显示 {visibleCards.length} 张</span>
             </span>
           </div>
+
+          <p className="mb-2 text-caption text-slate-500">
+            主题类（业务域）决定智能体可读范围：由「智能工坊 → 智能体线」的 topics 白名单（分身：memory_topics）控制；
+            <span className="text-slate-400">general 是默认公共类</span>，内置智能体线均包含，可作为跨智能体共享的知识。
+          </p>
 
           <HubCard title={`知识卡片（${visibleCards.length}/${cards.length}）`}>
             {loading ? (
@@ -365,6 +374,15 @@ export default function MemoryKnowledge() {
                         render: (r) => (
                           <Badge color={TYPE_BADGE[r.type] ?? 'slate'}>
                             {TYPE_LABEL[r.type] ?? r.type}
+                          </Badge>
+                        ),
+                      },
+                      {
+                        key: 'topic',
+                        title: '主题类',
+                        render: (r) => (
+                          <Badge color={(r.topic || 'general') === 'general' ? 'slate' : 'cyan'}>
+                            {topicLabel(r.topic || 'general')}
                           </Badge>
                         ),
                       },

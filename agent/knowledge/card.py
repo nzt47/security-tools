@@ -37,6 +37,7 @@ from agent.knowledge.links_index import read_links_index, update_links_delta
 from agent.knowledge.logbook import append_log
 from agent.knowledge.schema import Card, validate_card
 from agent.logging_utils import log_dict
+from agent.topics import normalize_topic
 
 logger = logging.getLogger(__name__)
 
@@ -637,10 +638,13 @@ class CardStore:
         status: Optional[str] = None,
         type: Optional[str] = None,
         *,
+        topic: Optional[str] = None,
         use_cache: bool = False,
         parallel: bool = False,
     ) -> list[Card]:
-        """列出卡片，可按状态/类型过滤（按 slug 字典序）。
+        """列出卡片，可按状态/类型/主题类过滤（按 slug 字典序）。
+
+        topic：业务主题类（agent/topics.py 闭集），None=不过滤；旧卡片缺字段按 general 计。
 
         parallel=True 时全量读盘改用线程池并发（IO 密集提速，默认关闭
         保持既有行为；结果排序/损坏跳过语义与串行完全一致）。
@@ -661,8 +665,9 @@ class CardStore:
                         for c in self._list_cache
                         if (status is None or c.status == status)
                         and (type is None or c.type == type)
+                        and (topic is None or normalize_topic(getattr(c, 'topic', None), strict=False) == topic)
                     ]
-                    logger.info(log_dict({'module_name': 'card', 'action': 'adapter', 'msg': "list: 缓存命中(use_cache) 指纹未变 返回卡片=%d（过滤 status=%s type=%s）" % (len(cards), status, type)}))
+                    logger.info(log_dict({'module_name': 'card', 'action': 'adapter', 'msg': "list: 缓存命中(use_cache) 指纹未变 返回卡片=%d（过滤 status=%s type=%s topic=%s）" % (len(cards), status, type, topic)}))
                     return cards
             else:
                 # 缓存未加载（首次调用 或 批量写后失效）：跳过指纹扫描直接重载，
@@ -674,22 +679,24 @@ class CardStore:
             if fp is None:
                 fp = self._fingerprint()  # 重建指纹基线
             self._list_fingerprint = fp
-            if status is not None or type is not None:
+            if status is not None or type is not None or topic is not None:
                 cards = [
                     c
                     for c in cards
                     if (status is None or c.status == status)
                     and (type is None or c.type == type)
+                    and (topic is None or normalize_topic(getattr(c, 'topic', None), strict=False) == topic)
                 ]
             return cards
         with self._rwlock.read():  # 与写锁互斥：全库列举不被多步写打断
             cards = self._list_from_disk(parallel=parallel)
-            if status is not None or type is not None:
+            if status is not None or type is not None or topic is not None:
                 cards = [
                     c
                     for c in cards
                     if (status is None or c.status == status)
                     and (type is None or c.type == type)
+                    and (topic is None or normalize_topic(getattr(c, 'topic', None), strict=False) == topic)
                 ]
             return cards
 

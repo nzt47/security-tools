@@ -44,6 +44,8 @@ export interface Card {
   slug: string;
   status: CardStatus;
   type: CardType;
+  /** 主题类（业务域）：agent/topics.py 闭集；旧卡片/未声明归 general */
+  topic: string;
   /** 来源（文章/播客/资产等） */
   source: string;
   /** 创建日期（YYYY-MM-DD） */
@@ -76,6 +78,7 @@ export interface CardUpdate {
   title?: string;
   status?: CardStatus;
   type?: CardType;
+  topic?: string;
   source?: string;
   date?: string;
   tags?: string[];
@@ -154,6 +157,7 @@ export interface HealthReport {
 export interface ListCardsParams {
   status?: CardStatus;
   type?: CardType;
+  topic?: string;
 }
 
 /** 检索请求体 */

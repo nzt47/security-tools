@@ -119,6 +119,24 @@ def test_list_cards_filter_by_status_and_type(kb_env):
     assert [c["slug"] for c in cards] == [slugify("Card A")]
 
 
+def test_list_cards_filter_by_topic_and_invalid_topic(kb_env):
+    """2026-12-31 QuickNote 163①：列表支持 ?topic=（白名单闭集，未知 422）。"""
+    client, _ = kb_env
+    client.post("/api/knowledge/cards", json=_card_dict("Card A", topic="engineering"))
+    client.post("/api/knowledge/cards", json=_card_dict("Card B", topic="ops"))
+
+    resp = client.get("/api/knowledge/cards?topic=engineering")
+    assert resp.status_code == 200
+    assert [c["slug"] for c in _json(resp)["cards"]] == [slugify("Card A")]
+
+    resp = client.get("/api/knowledge/cards?topic=ops")
+    assert [c["slug"] for c in _json(resp)["cards"]] == [slugify("Card B")]
+
+    resp = client.get("/api/knowledge/cards?topic=no-such-topic")
+    assert resp.status_code == 422
+    assert resp.get_json()["ok"] is False
+
+
 def test_list_cards_unknown_type_filter_returns_empty(kb_env):
     """CardStore.list 的 type 过滤不校验合法性：未知 type 返回空列表（200）。"""
     client, _ = kb_env

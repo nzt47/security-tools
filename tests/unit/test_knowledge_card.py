@@ -471,6 +471,19 @@ def test_list_all_and_filters(store):
     assert store.list(status="archive") == []
 
 
+def test_list_filter_by_topic(store):
+    # 【2026-12-31 QuickNote 163①】topic 是业务域单一事实源；旧卡缺省按 general
+    store.create(make_card("默认卡"))
+    store.create(make_card("工程卡", topic="engineering"))
+    store.create(make_card("运维卡", topic="ops"))
+    assert {c.slug for c in store.list(topic="engineering")} == {"工程卡"}
+    assert {c.slug for c in store.list(topic="general")} == {"默认卡"}
+    assert {c.slug for c in store.list(topic="ops")} == {"运维卡"}
+    assert {c.slug for c in store.list(topic="product")} == set()
+    assert {c.slug for c in store.list(topic="engineering", use_cache=True)} == {"工程卡"}
+    assert {c.slug for c in store.list(topic="general", use_cache=True)} == {"默认卡"}
+
+
 def test_list_empty_wiki(store):
     assert store.list() == []
 

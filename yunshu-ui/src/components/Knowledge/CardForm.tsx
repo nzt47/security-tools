@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import type { Card, CardInput, CardStatus, CardType } from '../../api/knowledge-types';
 import './CardForm.css';
 import { Button, Input, Select, Textarea } from '@/components/ui';
+import { TOPIC_VOCABULARY } from '@/lib/topics';
 
 interface CardFormProps {
   /** 编辑模式传入原卡（用于回填）；新建模式省略 */
@@ -26,6 +27,8 @@ const CardForm: React.FC<CardFormProps> = ({ initial, onSubmit, onCancel, submit
   const [slug, setSlug] = useState(initial?.slug ?? '');
   const [status, setStatus] = useState<CardStatus>(initial?.status ?? 'draft');
   const [type, setType] = useState<CardType>(initial?.type ?? 'concepts');
+  // 主题类（业务域）：与后端 agent/topics.py 同源；决定哪些智能体线/分身可按 topics 白名单读到
+  const [topic, setTopic] = useState(initial?.topic ?? 'general');
   const [source, setSource] = useState(initial?.source ?? '');
   const [date, setDate] = useState(initial?.date ?? new Date().toISOString().slice(0, 10));
   const [insight, setInsight] = useState(initial?.insight ?? '');
@@ -45,6 +48,7 @@ const CardForm: React.FC<CardFormProps> = ({ initial, onSubmit, onCancel, submit
       slug: slug.trim(),
       status,
       type,
+      topic: topic.trim() || 'general',
       source: source.trim(),
       date,
       insight: insight.trim(),
@@ -81,6 +85,17 @@ const CardForm: React.FC<CardFormProps> = ({ initial, onSubmit, onCancel, submit
             value={status}
             onChange={(v) => setStatus(v as CardStatus)}
             options={STATUS_OPTIONS.map((s) => ({ label: s, value: s }))}
+          />
+        </label>
+        <label className="kb-form-field">
+          <span className="kb-form-label">主题类（业务域）</span>
+          <Select
+            size="sm"
+            hidePlaceholder
+            aria-label="主题类"
+            value={topic}
+            onChange={(v) => setTopic(v)}
+            options={TOPIC_VOCABULARY.map((t) => ({ label: t.label, value: t.id }))}
           />
         </label>
         <label className="kb-form-field">

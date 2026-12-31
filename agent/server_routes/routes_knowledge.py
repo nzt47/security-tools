@@ -204,8 +204,13 @@ def register_routes(app, state):
             return err
         status = request.args.get("status") or None
         type_ = request.args.get("type") or None
+        topic = (request.args.get("topic") or "").strip().lower() or None
+        if topic is not None:
+            from agent.topics import TOPICS
+            if topic not in TOPICS:
+                return jsonify({"ok": False, "error": "非法 topic: %r（允许: %s）" % (topic, ", ".join(TOPICS))}), 422
         try:
-            cards = store.list(status=status, type=type_, use_cache=True)
+            cards = store.list(status=status, type=type_, topic=topic, use_cache=True)
             return jsonify({
                 "ok": True,
                 "cards": [_card_to_dict(c) for c in cards],
