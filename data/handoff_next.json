@@ -1,5 +1,5 @@
 {
- "updated_at": "2026-12-31T23:13:57+08:00",
+ "updated_at": "2027-01-01T02:27:55+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2730,7 +2730,31 @@
    "priority": "P1",
    "title": "智能体工具对标剩余缺口（P0 装配/按需发现 → P1 桌面控制/VLM/TTS-STT/密钥保险箱/checkpoint restore → P2/P3 长尾）",
    "criteria": "QuickNote 7358854a「全部补上」的后续批次；详见 docs/plan/2026-12-31-工具缺口对标与补齐.md §5 与口径 §217。",
-   "next": "P0：装配/按需发现——engineering 主线只装配 45/179，web_search/web_extract/web_batch muted，ask_user_question/present/browser_*/look_at_screen/notify 等 not_assembled；评估取消 mute/调整 boost+max_tools 或实现 ToolSearch 按需加载（涉及权限与上下文成本，逐项验证后再改默认线）。P1：桌面 computer-use（screenshot/click/type/scroll/wait，pyautogui 或 cua-driver + 审批 + 急停，二期元素索引）；VLM 图片/视频理解（扩展 read_image 描述/问答）；TTS/STT 工具（dl.voice.speak/listen 已存在但未暴露/可能未启用，录音需隐私审批）；密钥保险箱（非回显采集→本机加密→按名引用→取用审批）；检查点 restore 端点 + 变更卡回退按钮。P2：enter/exit_plan_mode 工具（复用 /api/plan-mode/decide）；PostToolUse hooks；worktree 工具化（agent/git_worktree.py 已有、默认关）；translate 封装；deep_research 编排模板；渠道读消息/附件。P3：LSP、NotebookEdit、交互画布/进度卡、设备节点/摄像头/录屏、音乐/智能家居/Spotify/X 搜索等长尾。 2026-12-31 23:12 最终收尾：head 720f6efb1 主 CI 52983483783 success（30/30，0 failed）；修复链（remote）：29a41eb67→3c5706928→394aa7f3c→7f52c1b53→82782880a→dda8d6a7c→e817cd9dd→03cfdeb96→720f6efb1（tool_index 127、能力 179、分类/裁剪/确认级别/τ/校准基线/Office 依赖/HIGH_FREQ 上限全部对齐）；最终部署 720f6efb1 pid 4260 / backend 720f6efb1e05 / bundle index-KR2FywXC.js / built 23:12:44；详见口径 §217.1。 本项为剩余缺口路线图（非本轮已交付）。 2026-12-31 23:3x P0 第一步已落地（提交 fe4dbdcf4）：engineering 主线解除 web_search/web_extract/web_batch 的 mute + 三者进 boost、max_tools 45→48（离线装配 48 时 added=3、lost=[]），capability_manifest/盘点表重派生 visible 48、muted []、max_tools 48，test_capability_spec 基线更新；干净 worktree 校验 155 passed/6 skipped（slow）+ 21 passed。P0 仍剩：ask_user_question/present/browser_*/look_at_screen/notify 按需装配、ToolSearch 式按需发现；P1–P3 未动。CI/部署：首轮 52991058929 因 test_tool_pruning 两处硬编码 45 失败（Shard2 win/ubuntu），修复 2106c9025（pruning 基线 45→48；test_tool_pruning 45 passed）；最终 head 2106c9025 主 CI 52994564227 success（30/30，0 failed，2027-01-01 00:22）；部署 2106c9025 → pid 1144 / backend 2106c90250aa / bundle index-s59GmlG3.js / built 2027-01-01T00:22:27；真机 /api/agent-lines/engineering preview count 48、mute []、truncated []，web 三工具在可见集；/api/tools/config 133 工具 / 130 启用。"
+   "next": "P0：装配/按需发现——engineering 主线只装配 45/179，web_search/web_extract/web_batch muted，ask_user_question/present/browser_*/look_at_screen/notify 等 not_assembled；评估取消 mute/调整 boost+max_tools 或实现 ToolSearch 按需加载（涉及权限与上下文成本，逐项验证后再改默认线）。P1：桌面 computer-use（screenshot/click/type/scroll/wait，pyautogui 或 cua-driver + 审批 + 急停，二期元素索引）；VLM 图片/视频理解（扩展 read_image 描述/问答）；TTS/STT 工具（dl.voice.speak/listen 已存在但未暴露/可能未启用，录音需隐私审批）；密钥保险箱（非回显采集→本机加密→按名引用→取用审批）；检查点 restore 端点 + 变更卡回退按钮。P2：enter/exit_plan_mode 工具（复用 /api/plan-mode/decide）；PostToolUse hooks；worktree 工具化（agent/git_worktree.py 已有、默认关）；translate 封装；deep_research 编排模板；渠道读消息/附件。P3：LSP、NotebookEdit、交互画布/进度卡、设备节点/摄像头/录屏、音乐/智能家居/Spotify/X 搜索等长尾。 2026-12-31 23:12 最终收尾：head 720f6efb1 主 CI 52983483783 success（30/30，0 failed）；修复链（remote）：29a41eb67→3c5706928→394aa7f3c→7f52c1b53→82782880a→dda8d6a7c→e817cd9dd→03cfdeb96→720f6efb1（tool_index 127、能力 179、分类/裁剪/确认级别/τ/校准基线/Office 依赖/HIGH_FREQ 上限全部对齐）；最终部署 720f6efb1 pid 4260 / backend 720f6efb1e05 / bundle index-KR2FywXC.js / built 23:12:44；详见口径 §217.1。 本项为剩余缺口路线图（非本轮已交付）。 2026-12-31 23:3x P0 第一步已落地（提交 fe4dbdcf4）：engineering 主线解除 web_search/web_extract/web_batch 的 mute + 三者进 boost、max_tools 45→48（离线装配 48 时 added=3、lost=[]），capability_manifest/盘点表重派生 visible 48、muted []、max_tools 48，test_capability_spec 基线更新；干净 worktree 校验 155 passed/6 skipped（slow）+ 21 passed。P0 仍剩：ask_user_question/present/browser_*/look_at_screen/notify 按需装配、ToolSearch 式按需发现；P1–P3 未动。CI/部署：首轮 52991058929 因 test_tool_pruning 两处硬编码 45 失败（Shard2 win/ubuntu），修复 2106c9025（pruning 基线 45→48；test_tool_pruning 45 passed）；最终 head 2106c9025 主 CI 52994564227 success（30/30，0 failed，2027-01-01 00:22）；部署 2106c9025 → pid 1144 / backend 2106c90250aa / bundle index-s59GmlG3.js / built 2027-01-01T00:22:27；真机 /api/agent-lines/engineering preview count 48、mute []、truncated []，web 三工具在可见集；/api/tools/config 133 工具 / 130 启用。 2027-01-01 P0 第一/二步完成（fe4dbdcf4 + aecc4b29a）：web 三件套 + 9 个 not_assembled 工具进 engineering boost，max_tools 45→57，visible 57；P1 checkpoint restore 已交付（2a9aecde0）。仍剩：P1 TTS/STT、密钥保险箱、VLM、桌面 computer-use；P2 plan_mode/hooks/worktree/translate/deep_research；P3 长尾；ToolSearch 式按需发现未做。CI/部署：最终 head d47f2a576 主 CI 53012250594 success（30/30，0 failed，2027-01-01 02:25:59）；部署 d47f2a576 → pid 15684 / backend d47f2a576a3f / bundle index--SRA5lxs.js / built 2027-01-01T02:26:37；真机 engineering preview count 57，9 个新工具在可见集；/api/tools/config 133 工具 / 130 启用。期间修两个既有 CI 抖动（test_tlm_markdown_sync、test_planning_capability_baseline）。"
+  },
+  {
+   "id": "tool-parity-p0-engineering-assembly-20270101",
+   "status": "done",
+   "priority": "P0",
+   "title": "engineering 主线装配补齐：web 三件套 + 9 个 not_assembled 工具（max_tools 45→57）",
+   "criteria": "QuickNote 167 路线图 P0：已有但不可见的工具放回主线。",
+   "next": "fe4dbdcf4：web_search/web_extract/web_batch 解除 mute + 进 boost，max_tools 45→48；aecc4b29a：read_image/docx_write/xlsx_write/pptx_write/browser_navigate/browser_screenshot/browser_interact/look_at_screen/notify 进 boost，max_tools→57（added=9、lost=[]）；manifest visible 57/not_assembled 62；ask_user_question/present 由 merge_meta_tools 运行时固定追加；测试 200 passed/6 skipped。ToolSearch 按需发现未做（留 open）。"
+  },
+  {
+   "id": "checkpoint-restore-20270101",
+   "status": "done",
+   "priority": "P1",
+   "title": "检查点回退：POST /api/changes/restore + 变更卡「回退到此检查点」",
+   "criteria": "tool-parity-remaining-gaps P1：检查点 restore 端点 + 变更卡回退按钮。",
+   "next": "2a9aecde0：checkpoint.restore（dry_run 默认、captured 非二进制、原子写、覆盖前备份 pre_restore/<UTC>/、sha256_16 校验、路径越界/工作区不一致拒绝、非本会话快照需 confirm_workspace、不删除之后新建文件）；POST /api/changes/restore（require_token）；changesApi.restoreChanges + ChangeCard 按钮（仅 scope=session）+ ChatPanel 重拉；测试 56 passed（含新增 11）；ChangeCard 12 passed；ui:check 通过；route coverage 48 passed。"
+  },
+  {
+   "id": "dsh-rollover-prompted-inbox-lock-20270101",
+   "status": "done",
+   "priority": "P1",
+   "title": "DSH 换会话锁定缺陷：续接会话 inbox 排队/转 goal 的真人输入计入 contextRolloverPrompted",
+   "criteria": "Owner 问「自动换入当前新会话，并有输入之后，上一个会话为什么还能输入？」——旧会话锁定只认 user/message，Auto work mode 把真人输入转 goal 后不落 user/message → prompted 永远 false。",
+   "next": "dsh-context-rollover（本地插件源码，非云枢仓库）：policy.js isPromptEvent（user/message + agent/inbox/spliced 中 isPromptMessage 项）；index.js prompted projection stateVersion 1→2 + apply isPromptEvent；targetHasPrompt 冷回放 isPromptEvent；test/policy.test.mjs 28 passed（+1）。生效需插件重载/DSH 重启；ds h-context-rollover 目录在 deepseek-H git 中为 untracked。"
   }
  ]
 }
