@@ -15,6 +15,7 @@ import { hubGet, hubPost, hubPut, hubDelete } from '../hub/components/ui'
 import {
   SUBAGENT_LIST,
   SUBAGENT_PROMPT_TEMPLATES,
+  SUBAGENT_PROMPT_TEMPLATE_BY_ID,
   SYSTEM_PROMPT_CONFIG,
   SYSTEM_PROMPT_CONFIG_APPLY,
   SYSTEM_PROMPT_CONFIG_PREVIEW,
@@ -501,13 +502,13 @@ export function createRolePromptTemplate(roleId: string, title: string, scene: s
 /** 更新自定义模板（PUT /api/subagent/prompt-templates/<id>） */
 export function updateRolePromptTemplate(id: string, fields: { title?: string; scene?: string; body?: string }):
   Promise<{ ok?: boolean; error?: string; template?: RolePromptTemplate }> {
-  return hubPut(SUBAGENT_PROMPT_TEMPLATES + '/' + encodeURIComponent(id), fields)
+  return hubPut(SUBAGENT_PROMPT_TEMPLATE_BY_ID(id), fields)
 }
 
 /** 删除自定义模板（DELETE /api/subagent/prompt-templates/<id>） */
 export function deleteRolePromptTemplate(id: string):
   Promise<{ ok?: boolean; error?: string; deleted?: string }> {
-  return hubDelete(SUBAGENT_PROMPT_TEMPLATES + '/' + encodeURIComponent(id))
+  return hubDelete(SUBAGENT_PROMPT_TEMPLATE_BY_ID(id))
 }
 
 export interface UseRolePromptSetsResult {

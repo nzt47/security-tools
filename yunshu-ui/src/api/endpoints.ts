@@ -723,6 +723,8 @@ export const NETWORK_CONFIG_IMPORT = '/api/network-config/import';
 export const SUBAGENT_LIST = '/api/subagent/list';
 // 2026-12-31 QuickNote 164：分身身份提示词自定义模板库（按角色类型分组，运行期 data/role_prompt_templates.json）
 export const SUBAGENT_PROMPT_TEMPLATES = '/api/subagent/prompt-templates';
+// 模板单条地址（模板串：供路由↔UI 覆盖统计识别 /api/subagent/prompt-templates/* 已接线）
+export const SUBAGENT_PROMPT_TEMPLATE_BY_ID = (id: string) => `/api/subagent/prompt-templates/${encodeURIComponent(id)}`;
 export const SUBAGENT_CREATE = '/api/subagent/create';
 export const SUBAGENT_DELEGATE = '/api/subagent/delegate';
 export const SUBAGENT_HISTORY = '/api/subagent/history';
