@@ -273,13 +273,15 @@ def render_inventory_markdown(manifest: dict) -> str:
         add(f"- 激活主线：**`{line.get('line_id')}`**（`max_tools={line.get('max_tools')}`）")
         add(f"- 实际装配可见集（{len(line.get('visible') or [])} 条）："
             f"`{', '.join(line.get('visible') or [])}`")
-        add(f"- `muted`（**YAML 里有、但本主线不发给模型**）："
-            f"`{', '.join(line.get('muted') or [])}`")
+        _muted = list(line.get("muted") or [])
+        add("- `muted`（**YAML 里有、但本主线不发给模型**）："
+            + (f"`{', '.join(_muted)}`" if _muted else "无"))
         add(f"- `denied_by_effect`：`{', '.join(line.get('denied_by_effect') or [])}`")
         add(f"- `needs_approval`：`{', '.join(line.get('needs_approval') or [])}`")
         add("")
         add("> ⚠️ **不得因为某个工具在 YAML 里存在就认为模型能用它** ——")
-        add("> 上面的 `muted` 是主线装配的实跑结果，`web_search` 在其中。")
+        add("> 上面的 `visible` / `muted` / `denied_by_effect` 是主线装配的实跑结果，"
+            "模型可见性一律以 `visible` 为准（不硬编码任何工具名）。")
     else:
         add(f"- 未能计算：{line.get('note')}")
     add("")

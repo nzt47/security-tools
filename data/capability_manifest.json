@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-31T20:48:37",
+  "generated_at": "2026-12-31T23:26:19",
   "scope": "仓库可复现口径：data/tool_definitions/*.yaml + data/skill_callability.yaml + data/skills_repo/*/skill.md + data/permission_policies.json + 注册点静态扫描（不含 .gitignore 里的运行时技能目录/台账）",
   "runtime_only_declarations": [
     "global-core-principles",
@@ -345,6 +345,9 @@
       "submit_task",
       "terminal",
       "ui_guard_check",
+      "web_batch",
+      "web_extract",
+      "web_search",
       "xlsx_read",
       "apply_patch",
       "compress",
@@ -356,11 +359,7 @@
       "run_sandbox",
       "run_tests"
     ],
-    "muted": [
-      "web_batch",
-      "web_extract",
-      "web_search"
-    ],
+    "muted": [],
     "denied_by_effect": [
       "connect_mcp",
       "disconnect_mcp",
@@ -386,7 +385,7 @@
       "git",
       "run_sandbox"
     ],
-    "max_tools": 45,
+    "max_tools": 48,
     "note": ""
   },
   "performance_note": "性能列（avg_ms / p99_ms / dpm）**一律未采集**：仓库现有实测只有一次 HTTP 压测（p50=15.84s），且进程内计时冒充压测的产物已确认不可引用（见 TASK-00 §0.2b）。清单**不提供估算值**；采集方案与 TASK-08 对接。",
@@ -461,9 +460,8 @@
     "by_main_line_status": {
       "not_assembled": 71,
       "n/a": 52,
-      "visible": 45,
-      "denied_by_effect": 8,
-      "muted": 3
+      "visible": 48,
+      "denied_by_effect": 8
     },
     "location_confidence": {
       "low": 98,
@@ -13644,7 +13642,7 @@
       "confirm_level_reason": "",
       "internal": false,
       "enabled": true,
-      "main_line_status": "muted"
+      "main_line_status": "visible"
     },
     {
       "tool_name": "web_download",
@@ -13898,7 +13896,7 @@
       "confirm_level_reason": "",
       "internal": false,
       "enabled": true,
-      "main_line_status": "muted"
+      "main_line_status": "visible"
     },
     {
       "tool_name": "web_get",
@@ -14338,7 +14336,7 @@
       "confirm_level_reason": "",
       "internal": false,
       "enabled": true,
-      "main_line_status": "muted"
+      "main_line_status": "visible"
     },
     {
       "tool_name": "weekly_report",
@@ -31896,7 +31894,7 @@
       "confirm_level_reason": "",
       "internal": false,
       "enabled": true,
-      "main_line_status": "muted"
+      "main_line_status": "visible"
     },
     {
       "tool_name": "web_download",
@@ -32150,7 +32148,7 @@
       "confirm_level_reason": "",
       "internal": false,
       "enabled": true,
-      "main_line_status": "muted"
+      "main_line_status": "visible"
     },
     {
       "tool_name": "web_get",
@@ -32590,7 +32588,7 @@
       "confirm_level_reason": "",
       "internal": false,
       "enabled": true,
-      "main_line_status": "muted"
+      "main_line_status": "visible"
     },
     {
       "tool_name": "weekly_report",
