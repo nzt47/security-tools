@@ -180,7 +180,7 @@ class Test真实数据两个口径:
         assert prot == (high | cl2 | always)
 
     def test_口径二_生产实际上限与截断(self, meta):
-        """**生产实际口径**：激活主线 `engineering` 的 37 个工具里 14 个受保护
+        """**生产实际口径**：激活主线 `engineering` 的 48 个工具里 15 个受保护
 
         同时如实记录一件重要事实：**当前 7 条内置主线的名额截断一次都没发生**
         （`truncated` 恒空 —— 见 `Test装配层裁剪::test_名额截断路径当前不可达`），
@@ -209,8 +209,9 @@ class Test真实数据两个口径:
         # 【2026-12-24】42 → 43：skill_script_run 进 engineering boost（Owner 拍板开通；execute/high ⇒ 受保护）
         # 【2026-12-25 P2】43 → 44：session_send_message 进 engineering boost（act/write/medium）
         # 【2026-12-25 P2-5】44 → 45：subagent_control 进 engineering boost（govern/write/medium）
+        # 【2026-12-31 P0】45 → 48：web_search/web_extract/web_batch 解除 mute + 进 boost（离线装配零丢失）
         assert res.max_tools == prof.max_tools
-        assert len(res.tools) == res.max_tools == 45
+        assert len(res.tools) == res.max_tools == 48
         # 【2026-11-05 复核】仍是 8：两条 software_* 不在 engineering 线的名额里
         # （本机有运行时登记工具时会多 —— 那是本机噪音，判绿以干净 worktree 为准）
         # 【2026-11-20】8 → 9：ui_guard_fix（write/high）进入 engineering 线并受保护
@@ -383,7 +384,8 @@ class Test装配层裁剪:
         # 42 → 43（2026-12-24：skill_script_run 进 boost）
         # 43 → 44（2026-12-25 P2：session_send_message 进 boost）
         # 44 → 45（2026-12-25 P2-5：subagent_control 进 boost）
-        assert len(res.tools) == res.max_tools == 45
+        # 45 → 48（2026-12-31 P0：web 三件套解除 mute + 进 boost）
+        assert len(res.tools) == res.max_tools == 48
 
     def test_装配层_shadow只看不裁(self, meta, monkeypatch):
         """CP_TOOLSET_SCHEMA_TOKEN_BUDGET_SHADOW=1：账照记、工具集不动"""
