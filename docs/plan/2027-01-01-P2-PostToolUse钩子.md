@@ -1,6 +1,6 @@
 # PostToolUse 工具钩子（P2，2027-01-01）
 
-**状态**：已实现，默认关闭。实现：[agent/tool_hooks.py](C:/Users/Administrator/agent/agent/tool_hooks.py) + `agent/tools/__init__.py::call()` 的唯一汇聚点（成功与失败路径都触发）。
+**状态**：已实现，默认关闭。实现：`agent/tool_hooks.py` + `agent/tools/__init__.py::call()` 的唯一汇聚点（成功与失败路径都触发）。
 
 ## 开启方式
 
