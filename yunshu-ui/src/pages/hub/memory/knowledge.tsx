@@ -34,6 +34,7 @@ import { Badge, Button, Card as HubCard, DataTable, ErrorBox, Input, Loading, No
 import StatusBadge from '../../../components/Knowledge/StatusBadge'
 import CardDetailView from '../../../components/Knowledge/CardDetail'
 import CardForm from '../../../components/Knowledge/CardForm'
+import KnowledgeBatchImport from '../../../components/Knowledge/KnowledgeBatchImport'
 import { TOPIC_VOCABULARY, topicLabel } from '@/lib/topics'
 
 const TYPE_LABEL: Record<string, string> = { concepts: '概念', entities: '实体', insights: '洞见' }
@@ -437,6 +438,9 @@ export default function MemoryKnowledge() {
                   它是写入动作，不是健康巡检读数；仍只挂一处，避免旧版「每个小节各一份」的重复实例。
                   完整的知识分类 / 多智能体可见性 / 批量导入见 handoff 知识库重构计划。 */}
               <KnowledgeAddPanel />
+
+              {/* 批量导入多格式文档/图像（2026-12-31 QuickNote 163②） */}
+              <KnowledgeBatchImport onImported={reloadAll} />
             </>
           )}
 

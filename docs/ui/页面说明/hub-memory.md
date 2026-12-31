@@ -41,6 +41,7 @@
 3. 「新增知识文档」面板在「列表与统计」Tab 底部：填正文（必填）、来源、标签 →「写入知识库」（POST /api/knowledge/add，向量库直写；向量索引异步写入，稍后刷新可见）。
 4. 「融合检索」：输入问题 → 检索（RRF + 双链扩展 + 精排）；命中可点开卡片详情。
 5. 「健康巡检」：看健康分、孤儿卡片、死链、索引漂移、超期未访问、未裁决矛盾；可点「重新巡检」。
+6. 「批量导入知识文档 / 图像」（列表与统计 Tab 底部）：选文件（md/txt/json/csv/pdf/docx/pptx/xlsx/png/jpg/webp/gif，单次 ≤30 个、单文件 ≤10MB）→ 选主题类/类型/标签/来源 → 可勾「仅预览」dry_run 校验 →「开始导入」。文档转卡片、图像存 knowledge/assets 并生成引用卡片（当前不做 OCR/视觉摘要）；同内容同主题/类型按 sha256 去重跳过；完成后自动刷新列表。
 
 ### 经验库（经验不会自动生成）
 1. 经验来源：由离线 CLI 从其他智能体会话提炼（DSH .zstd / Claude Code .jsonl）：`python -m agent.experience_cli extract <会话目录或文件> --out samples.ndjson`；本页「导入经验样本」粘贴单条 JSON / JSON 数组 / NDJSON → 解析预览 → 勾确认 → 确认导入（POST /api/experience/ingest；可按 batch_id 回滚）。

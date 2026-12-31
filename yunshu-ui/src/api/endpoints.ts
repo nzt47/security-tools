@@ -312,6 +312,7 @@ export const CHANGES = '/api/changes';
 // 新增知识文档（legacy 记忆/向量域端点；content 必填）
 export const KNOWLEDGE_ADD = '/api/knowledge/add';
 export const KNOWLEDGE_CARDS = '/api/knowledge/cards';
+export const KNOWLEDGE_BATCH_IMPORT = '/api/knowledge/import/batch';
 export const KNOWLEDGE_GRAPH = '/api/knowledge/graph';
 export const KNOWLEDGE_INDEX = '/api/knowledge/index';
 export const KNOWLEDGE_LINT = '/api/knowledge/lint';

@@ -265,6 +265,41 @@ def register_routes(app, state):
             return jsonify({"ok": False, "error": _safe(e, logger)}), 500
         return jsonify({"ok": True, "card": _card_to_dict(created)}), 201
 
+    @app.route("/api/knowledge/import/batch", methods=["POST"])
+    @trace_route("Knowledge")
+    @require_token
+    @log_request(show_response=False)
+    def api_knowledge_import_batch():
+        """批量导入知识文档/图像（multipart：files[] 可多选；form：topic/type/tags/source/dry_run）。
+
+        【2026-12-31 QuickNote 163②】同步导入；单文件/数量/总量上限见 agent.knowledge.batch_import。
+        dry_run=1 只校验并返回 would_import/skipped/failed，不落盘。
+        """
+        store, err = _store_required()
+        if err:
+            return err
+        raw_files = request.files.getlist("files") or []
+        if not raw_files:
+            return jsonify({"ok": False, "error": "缺少 files（multipart 文件字段，可多选）"}), 400
+        import re as _re
+        from agent.knowledge.batch_import import BatchImportError, import_files
+        pairs = [(f.filename or "unnamed", f.read()) for f in raw_files]
+        tags = [t for t in _re.split(r"[,，\s]+", request.form.get("tags") or "") if t]
+        dry = (request.form.get("dry_run") or "").strip().lower() in ("1", "true", "yes", "on")
+        try:
+            result = import_files(
+                store, pairs,
+                topic=request.form.get("topic") or "general",
+                card_type=request.form.get("type") or "concepts",
+                tags=tags, source=request.form.get("source") or "", dry_run=dry,
+            )
+        except BatchImportError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        except Exception as e:  # noqa: BLE001
+            logger.error("知识库: 批量导入异常: %s", e)
+            return jsonify({"ok": False, "error": _safe(e, logger)}), 500
+        return jsonify({"ok": True, **result})
+
     @app.route("/api/knowledge/cards/<slug>", methods=["PATCH"])
     @trace_route("Knowledge")
     @require_token
