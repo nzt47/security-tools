@@ -373,10 +373,15 @@ class TestIdempotency:
         #   此时 db 已 commit 且 file_hash==db_hash，后续 _do_process 走幂等跳过分支。
         expected_hash = compute_content_hash(new_content)
         watcher._do_process(fp)
-        assert _wait_for(
-            lambda: parse_markdown_file(fp)["front_matter"].get("content_hash") == expected_hash,
-            timeout=2.0,
-        ), "等待第 1 次反向同步 + refresh_single 完成（file content_hash 应更新为新值）"
+
+        def _reverse_synced() -> bool:
+            # Windows：覆盖/替换瞬间 .md 可能暂不可解析（parse→None）——这是「还没就绪」而非失败；
+            # 等待只决定何时读，不改断言口径（同 _parse_after_flush 的约定）。
+            parsed_now = parse_markdown_file(fp)
+            return bool(parsed_now) and parsed_now["front_matter"].get("content_hash") == expected_hash
+
+        assert _wait_for(_reverse_synced, timeout=2.0), \
+            "等待第 1 次反向同步 + refresh_single 完成（file content_hash 应更新为新值）"
         watcher._do_process(fp)
         watcher._do_process(fp)
         time.sleep(0.5)
