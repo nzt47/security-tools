@@ -217,7 +217,8 @@ class TestKeywordRouteIsCrossProcessDeterministic:
         # 【2026-11-20】17 → 18：code 类新增 ui_guard_fix（受控修复，默认停用）
         # 【2026-11-27】18 → 19：code 类新增 terminal（E3-1，默认关但入分类表）
         # 【2026-12-22】19 → 20：code 类新增 skill_node_run
-        assert len(got) == len(decl) == 20, "本判据依赖 code 类 20 个工具，实测 %d" % len(got)
+        # 【2027-01-01 P2】20 → 21：code 类新增 worktree（git worktree 模型工具，默认停用）
+        assert len(got) == len(decl) == 21, "本判据依赖 code 类 21 个工具，实测 %d" % len(got)
 
 
 class TestSkillScanOrderIsDeterministic:
