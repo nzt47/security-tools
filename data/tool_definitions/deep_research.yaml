@@ -1,0 +1,49 @@
+name: deep_research
+category: knowledge
+description: 生成深度研究编排模板：给定主题/depth/language，返回子问题拆解、检索与取证步骤、交叉验证要求、报告结构与引用规则；随后按模板用 web_search/web_extract/fan_out/write_file 执行。Build a deep-research orchestration template
+deprecated: false
+version: 1.0.0
+location: local
+plane: perceive
+effect: read
+risk: low
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: public
+sandbox_allowed: false
+tags: [research, template]
+schema:
+  type: object
+  properties:
+    topic:
+      type: string
+      description: 研究主题（最多 500 字符）
+    depth:
+      type: string
+      enum:
+      - quick
+      - standard
+      - deep
+      description: 研究深度：quick / standard / deep，默认 standard
+    language:
+      type: string
+      enum:
+      - zh
+      - en
+      description: 模板语言：zh / en，默认 zh
+  required:
+  - topic
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+  required: [ok]
+  additionalProperties: true
+examples: []

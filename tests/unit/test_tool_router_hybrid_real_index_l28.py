@@ -128,7 +128,8 @@ class TestFixtureShapeMatchesProduction:
         # 【2027-01-01 P1】126 → 129：新增 voice_listen/voice_speak/voice_status
         # 【2027-01-01 P2】129 → 131：新增 enter_plan_mode/exit_plan_mode
         # 【2027-01-01 P2】131 → 132：新增 worktree（llm_callable=true 未弃用）
-        assert len(real_tools) == 132, f"真实工具数应为 132，实际 {len(real_tools)}"
+        # 【2027-01-01 P2】132 → 134：新增 translate/deep_research
+        assert len(real_tools) == 134, f"真实工具数应为 134，实际 {len(real_tools)}"
 
     def test_index_is_not_a_toy_fixture(self, real_retriever, real_tools):
         # 【2026-11-25 E1-3a】交互原语不进检索索引（META_ALWAYS_TOOLS）⇒ BM25 文档数
@@ -147,7 +148,8 @@ class TestFixtureShapeMatchesProduction:
         # 【2027-01-01 P1】124 → 127：129 个 llm_callable 工具 - 2 个交互原语
         # 【2027-01-01 P2】127 → 129：131 个 llm_callable 工具 - 2 个交互原语
         # 【2027-01-01 P2】129 → 130：132 个 llm_callable 工具 - 2 个交互原语
-        assert real_retriever._bm25.size == len(real_tools) - len(META_ALWAYS_TOOLS) == 130
+        # 【2027-01-01 P2】130 → 132：134 个 llm_callable 工具 - 2 个交互原语
+        assert real_retriever._bm25.size == len(real_tools) - len(META_ALWAYS_TOOLS) == 132
 
 
 # ════════════════════════════════════════════════════════════

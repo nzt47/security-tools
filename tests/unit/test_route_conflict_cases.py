@@ -576,7 +576,9 @@ class TestCasesVersionSelection:
         #   决策层仍 28/50、下发层仍 40/50（τ 是派生值）
         # 【2027-01-01 P2】0.0281 → 0.0280：新增 worktree 后索引 132 篇、S0 6.3223；
         #   决策层仍 28/50、下发层仍 40/50（τ 是派生值）
-        assert "τ 建议   : 0.0280" in out
+        # 【2027-01-01 P2】0.0280 → 0.0279：新增 translate/deep_research 后索引 134 篇、S0 6.343；
+        #   决策层仍 28/50，下发层 40→39（新候选稀释；τ 是派生值）
+        assert "τ 建议   : 0.0279" in out
         # 【2026-11-26】0.0563 → 0.0297：新增 subagent_control 后索引 101→102 篇（E2-1）；
         #   决策层 27→28/50（同一处检索排序变化带来的**提升**），τ 随索引重标定，判据不变
 
@@ -595,7 +597,8 @@ class TestEvalRunsV2:
                 assert isinstance(r["passed"], bool)
 
     def test_基线可复现(self, eval_run_v2):
-        """E1-B 基线（bm25_only，v2）：决策层 48/111 正样本（2027-01-01 voice 三工具进池后 49→48），下发层 expected 86/111。
+        """E1-B 基线（bm25_only，v2）：决策层 49/111 正样本、下发层 expected 85/111
+        （2027-01-01 translate/deep_research 进池后 48→49、86→85 的被动漂移）。
         低分是现状（新样本刻意压测难的一侧），这条断言守的是「数字有没有漂」。"""
         base = EV.BASELINE_BY_VERSION["v2"]["bm25_only"]
         s = eval_run_v2["summary"]

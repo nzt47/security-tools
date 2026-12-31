@@ -1,0 +1,48 @@
+name: translate
+category: knowledge
+description: 把一段文本翻译成目标语言（zh/en/ja/ko/fr/de/es/ru）。只输出译文（保留格式、代码与专有名词）；需要可用的 LLM 配置。Translate text between languages
+deprecated: false
+version: 1.0.0
+location: local
+plane: perceive
+effect: read
+risk: low
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: public
+sandbox_allowed: false
+tags: [language, llm]
+schema:
+  type: object
+  properties:
+    text:
+      type: string
+      description: 要翻译的文本（最多 6000 字符）
+    target:
+      type: string
+      enum:
+      - zh
+      - en
+      - ja
+      - ko
+      - fr
+      - de
+      - es
+      - ru
+      description: 目标语言，默认 en
+  required:
+  - text
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+  required: [ok]
+  additionalProperties: true
+examples: []

@@ -290,6 +290,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             "distill_process_from_knowledge",
             # 【2026-11-26 E1-4d】会话检索工具（读本机会话索引/消息）
             "session_search", "session_trace",
+            # 【2027-01-01 P2】翻译封装（LLM）与深度研究编排模板（纯函数）
+            "translate", "deep_research",
         ],
     },
 }

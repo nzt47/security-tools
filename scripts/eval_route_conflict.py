@@ -74,7 +74,8 @@ MIN_CASES_BY_VERSION: Dict[str, int] = {"v1": 50, "v2": 100}
 # 键 = 用例集版本 → 检索模式；None = 该模式尚未标定（不得当作 0 用）。
 BASELINE_BY_VERSION: Dict[str, Dict[str, Optional[Dict[str, int]]]] = {
     "v1": {
-        "bm25_only": {"cases": 50, "decision_pass": 28, "payload_expect_pass": 40},
+        # 【2027-01-01 P2】translate/deep_research 进池后下发层 40 → 39（新候选稀释；决策仍 28/50）
+        "bm25_only": {"cases": 50, "decision_pass": 28, "payload_expect_pass": 39},
         "hybrid": None,
     },
     "v2": {
@@ -86,8 +87,10 @@ BASELINE_BY_VERSION: Dict[str, Dict[str, Optional[Dict[str, int]]]] = {
         #   下发层 expected 仍 86/111；τ 随索引重标定（0.0431 → 0.0291，派生值）。
         # 【2027-01-01 P1】voice 三工具进候选池后决策层 49 → 48（索引变化带来的被动漂移，
         #   非判据变化）；下发层 expected 仍 86/111；τ 随索引重标定（v2 0.0372）。
-        "bm25_only": {"cases": 121, "positives": 111, "decision_pass": 48,
-                      "payload_expect_pass": 86},
+        # 【2027-01-01 P2】translate/deep_research 进池后决策层 48 → 49（提升）、下发层 86 → 85
+        #   （新候选稀释）；均为索引变化的被动漂移，判据不变；τ 派生 0.0278。
+        "bm25_only": {"cases": 121, "positives": 111, "decision_pass": 49,
+                      "payload_expect_pass": 85},
         "hybrid": None,
     },
 }
