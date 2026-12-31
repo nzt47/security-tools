@@ -2182,7 +2182,7 @@
       "name": "schema",
       "layer": "knowledge",
       "file_path": "",
-      "in_degree": 10,
+      "in_degree": 11,
       "out_degree": 1
     },
     {
@@ -2214,7 +2214,7 @@
       "name": "card",
       "layer": "knowledge",
       "file_path": "",
-      "in_degree": 13,
+      "in_degree": 14,
       "out_degree": 9
     },
     {
@@ -2306,6 +2306,54 @@
       "out_degree": 1
     },
     {
+      "path": "agent.knowledge.batch_import",
+      "name": "batch_import",
+      "layer": "knowledge",
+      "file_path": "agent/knowledge/batch_import.py",
+      "in_degree": 1,
+      "out_degree": 7
+    },
+    {
+      "path": "agent.topics",
+      "name": "topics",
+      "layer": "core",
+      "file_path": "",
+      "in_degree": 10,
+      "out_degree": 0
+    },
+    {
+      "path": "agent.pdf_tools",
+      "name": "pdf_tools",
+      "layer": "core",
+      "file_path": "",
+      "in_degree": 3,
+      "out_degree": 0
+    },
+    {
+      "path": "agent.office.docx_text",
+      "name": "docx_text",
+      "layer": "office",
+      "file_path": "",
+      "in_degree": 2,
+      "out_degree": 0
+    },
+    {
+      "path": "agent.office.pptx_text",
+      "name": "pptx_text",
+      "layer": "office",
+      "file_path": "",
+      "in_degree": 2,
+      "out_degree": 0
+    },
+    {
+      "path": "agent.office.xlsx_text",
+      "name": "xlsx_text",
+      "layer": "office",
+      "file_path": "",
+      "in_degree": 2,
+      "out_degree": 0
+    },
+    {
       "path": "agent.knowledge.light_loader",
       "name": "light_loader",
       "layer": "knowledge",
@@ -2320,14 +2368,6 @@
       "file_path": "",
       "in_degree": 3,
       "out_degree": 1
-    },
-    {
-      "path": "agent.topics",
-      "name": "topics",
-      "layer": "core",
-      "file_path": "",
-      "in_degree": 9,
-      "out_degree": 0
     },
     {
       "path": "agent.knowledge.convert",
@@ -4807,7 +4847,7 @@
       "layer": "server_routes",
       "file_path": "agent/server_routes/routes_knowledge.py",
       "in_degree": 0,
-      "out_degree": 9
+      "out_degree": 10
     },
     {
       "path": "agent.tool_router_reranker",
@@ -6106,22 +6146,6 @@
       "out_degree": 3
     },
     {
-      "path": "agent.office.docx_text",
-      "name": "docx_text",
-      "layer": "office",
-      "file_path": "",
-      "in_degree": 1,
-      "out_degree": 0
-    },
-    {
-      "path": "agent.pdf_tools",
-      "name": "pdf_tools",
-      "layer": "core",
-      "file_path": "",
-      "in_degree": 2,
-      "out_degree": 0
-    },
-    {
       "path": "agent.tools.observability",
       "name": "observability",
       "layer": "tools",
@@ -6130,28 +6154,12 @@
       "out_degree": 2
     },
     {
-      "path": "agent.office.pptx_text",
-      "name": "pptx_text",
-      "layer": "office",
-      "file_path": "",
-      "in_degree": 1,
-      "out_degree": 0
-    },
-    {
       "path": "agent.tools.win_bash",
       "name": "win_bash",
       "layer": "tools",
       "file_path": "agent/tools/win_bash.py",
       "in_degree": 0,
       "out_degree": 1
-    },
-    {
-      "path": "agent.office.xlsx_text",
-      "name": "xlsx_text",
-      "layer": "office",
-      "file_path": "",
-      "in_degree": 1,
-      "out_degree": 0
     },
     {
       "path": "agent.ui_guard.models",
@@ -13822,6 +13830,97 @@
       "line": 29,
       "source_file": "agent/knowledge/audit_job.py",
       "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.knowledge.batch_import",
+      "target": "agent.knowledge.card",
+      "source_layer": "knowledge",
+      "target_layer": "knowledge",
+      "import_type": "from_import",
+      "line": 28,
+      "source_file": "agent/knowledge/batch_import.py",
+      "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.knowledge.batch_import",
+      "target": "agent.knowledge.schema",
+      "source_layer": "knowledge",
+      "target_layer": "knowledge",
+      "import_type": "from_import",
+      "line": 29,
+      "source_file": "agent/knowledge/batch_import.py",
+      "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.knowledge.batch_import",
+      "target": "agent.topics",
+      "source_layer": "knowledge",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 30,
+      "source_file": "agent/knowledge/batch_import.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.knowledge.batch_import",
+      "target": "agent.pdf_tools",
+      "source_layer": "knowledge",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 106,
+      "source_file": "agent/knowledge/batch_import.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.knowledge.batch_import",
+      "target": "agent.office.docx_text",
+      "source_layer": "knowledge",
+      "target_layer": "office",
+      "import_type": "from_import",
+      "line": 112,
+      "source_file": "agent/knowledge/batch_import.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.knowledge.batch_import",
+      "target": "agent.office.pptx_text",
+      "source_layer": "knowledge",
+      "target_layer": "office",
+      "import_type": "from_import",
+      "line": 118,
+      "source_file": "agent/knowledge/batch_import.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.knowledge.batch_import",
+      "target": "agent.office.xlsx_text",
+      "source_layer": "knowledge",
+      "target_layer": "office",
+      "import_type": "from_import",
+      "line": 124,
+      "source_file": "agent/knowledge/batch_import.py",
+      "is_cross_layer": true,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
@@ -27472,6 +27571,19 @@
       "line": 42,
       "source_file": "agent/server_routes/routes_knowledge.py",
       "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.server_routes.routes_knowledge",
+      "target": "agent.knowledge.batch_import",
+      "source_layer": "server_routes",
+      "target_layer": "knowledge",
+      "import_type": "from_import",
+      "line": 285,
+      "source_file": "agent/server_routes/routes_knowledge.py",
+      "is_cross_layer": true,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
@@ -41934,10 +42046,10 @@
     }
   ],
   "stats": {
-    "total_files": 919,
-    "total_nodes": 787,
-    "total_edges": 2741,
-    "cross_layer_edges": 1753,
+    "total_files": 920,
+    "total_nodes": 788,
+    "total_edges": 2749,
+    "cross_layer_edges": 1759,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
@@ -41983,7 +42095,8 @@
       "human_in_the_loop": 5,
       "inbound": 3,
       "ingestion": 12,
-      "knowledge": 28,
+      "knowledge": 29,
+      "office": 3,
       "lazy_loader": 3,
       "log_system": 10,
       "common": 1,
@@ -42004,8 +42117,7 @@
       "ui_guard": 4,
       "voice": 1,
       "feedback_collector": 1,
-      "task_planner": 5,
-      "office": 3
+      "task_planner": 5
     }
   }
 }

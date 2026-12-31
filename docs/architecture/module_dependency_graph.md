@@ -322,6 +322,7 @@ flowchart LR
         agent_knowledge___main__["agent.knowledge.__main__"]
         agent_knowledge_audit_entry["agent.knowledge.audit_entry"]
         agent_knowledge_audit_job["agent.knowledge.audit_job"]
+        agent_knowledge_batch_import["agent.knowledge.batch_import"]:::crosslayer
         agent_knowledge_card["agent.knowledge.card"]:::crosslayer
         agent_knowledge_conflict["agent.knowledge.conflict"]
         agent_knowledge_convert["agent.knowledge.convert"]
@@ -1500,6 +1501,13 @@ flowchart LR
     agent_knowledge_audit_job --> agent_knowledge_lint
     agent_knowledge_audit_job --> agent_knowledge_logbook
     agent_knowledge_audit_job --> agent_knowledge_reporting
+    agent_knowledge_batch_import --> agent_knowledge_card
+    agent_knowledge_batch_import --> agent_knowledge_schema
+    agent_knowledge_batch_import -.-> agent_topics
+    agent_knowledge_batch_import -.-> agent_pdf_tools
+    agent_knowledge_batch_import -.-> agent_office_docx_text
+    agent_knowledge_batch_import -.-> agent_office_pptx_text
+    agent_knowledge_batch_import -.-> agent_office_xlsx_text
     agent_knowledge_card --> agent_knowledge_index
     agent_knowledge_card --> agent_knowledge_lifecycle
     agent_knowledge_card --> agent_knowledge_light_loader
@@ -2550,6 +2558,7 @@ flowchart LR
     agent_server_routes_routes_knowledge --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_knowledge -.-> agent_api_envelope
     agent_server_routes_routes_knowledge --> agent_server_routes__errors
+    agent_server_routes_routes_knowledge -.-> agent_knowledge_batch_import
     agent_server_routes_routes_knowledge -.-> agent_topics
     agent_server_routes_routes_knowledge -.-> agent_tool_router_reranker
     agent_server_routes_routes_liveshare --> agent
@@ -3670,9 +3679,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 919
-- 模块节点数: 787
-- 依赖边数: 2741
-- 跨层调用数: 1753
+- 扫描文件数: 920
+- 模块节点数: 788
+- 依赖边数: 2749
+- 跨层调用数: 1759
 - 违规调用数: 0
 - 动态 import 数: 1
