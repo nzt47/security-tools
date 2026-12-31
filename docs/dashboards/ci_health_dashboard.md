@@ -499,6 +499,7 @@
 | 2026-12-31 | `a96a4cf` | 100.0% (10/10) | 0 | 0 | 64.18 | — | 0 | ↑ | fix(ui): 新增知识文档面板从健康巡检移到列表与统计 Tab |
 | 2026-12-31 | `18113b4` | 100.0% (10/10) | 0 | 0 | 95.84 | — | 0 | ↑ | fix(tools): 工具探针 subprocess.run 加 _proc.hidden_kwargs()，避免 Windows 弹黑窗（QuickNote |
 | 2026-12-31 | `720f6ef` | 100.0% (10/10) | 0 | 0 | 91.73 | — | 0 | ↑ | fix(observability): _derive_high_freq_tools 默认上限同步 20→21（QuickNote 167 回归） |
+| 2026-12-31 | `2106c90` | 100.0% (10/10) | 0 | 0 | 75.16 | — | 0 | ↑ | test(lines): 同步 pruning 基线至 engineering 48 工具（CI Shard2 修复） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
