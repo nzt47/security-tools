@@ -379,7 +379,10 @@ class TestS0Provenance:
             # 【2026-12-31 二十度重标定】run_orchestration_script 描述精简（§207；711→464 字避免检索翻转）
             #   （calib n=11，p10 3.1222 / p50 6.2164 / p90 12.0571 / max 12.2863；
             #    S0=6.2164 与 _BM25_HALF_SATURATION 同源）
-            11, 3.1222, 6.2164, 12.0571, 12.2863), f"注释引用的分位数与产物不符：{st}"
+            # 【2026-12-31 QuickNote 167 二十一度重标定】新增 5 工具（索引 121→126 篇）
+            #   （calib n=11，p10 3.1644 / p50 6.2788 / p90 12.2404 / max 12.4329；
+            #    S0=6.2788 与 _BM25_HALF_SATURATION 同源）
+            11, 3.1644, 6.2788, 12.2404, 12.4329), f"注释引用的分位数与产物不符：{st}"
 
     def test_uni_log_caliber_is_also_reproducible(self, artifact, monkeypatch):
         """提交1（仅对数 idf、单字分词）口径同样可复算（A1-b-prime 需要该口径的 S0）"""
