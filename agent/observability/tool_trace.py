@@ -65,8 +65,13 @@ _FALLBACK_HIGH_FREQ_TOOLS = frozenset([
 ])
 
 
-def _flatten_by_priority(table: Any, limit: int = 20) -> frozenset:
-    """把「类别 → {priority, tools}」表按 priority 平铺取前 N 个工具名（纯函数）"""
+def _flatten_by_priority(table: Any, limit: int = 21) -> frozenset:
+    """把「类别 → {priority, tools}」表按 priority 平铺取前 N 个工具名（纯函数）
+
+    【2026-12-31 QuickNote 167】20 → 21：web 类新增 browser_interact 后，前 20 个位置
+    把 write_file 挤出高频采样集（test_tool_trace::test_high_freq_tool_in_set 红）；
+    保留 write_file 仍在 10% 高频采样集，故上限 +1。
+    """
     ordered: list[str] = []
     for _cat, info in sorted(
             dict(table or {}).items(), key=lambda kv: kv[1].get("priority", 99)):
