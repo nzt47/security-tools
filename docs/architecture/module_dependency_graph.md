@@ -780,6 +780,7 @@ flowchart LR
         agent_subagent_readonly_policy["agent.subagent.readonly_policy"]:::crosslayer
         agent_subagent_resume["agent.subagent.resume"]:::crosslayer
         agent_subagent_role_prompt_library["agent.subagent.role_prompt_library"]:::crosslayer
+        agent_subagent_role_prompt_templates["agent.subagent.role_prompt_templates"]
         agent_subagent_role_templates["agent.subagent.role_templates"]:::crosslayer
         agent_subagent_rounds["agent.subagent.rounds"]:::crosslayer
         agent_subagent_runs["agent.subagent.runs"]:::crosslayer
@@ -1507,6 +1508,7 @@ flowchart LR
     agent_knowledge_card --> agent_knowledge_logbook
     agent_knowledge_card --> agent_knowledge_schema
     agent_knowledge_card -.-> agent_logging_utils
+    agent_knowledge_card -.-> agent_topics
     agent_knowledge_conflict --> agent_knowledge_card
     agent_knowledge_conflict --> agent_knowledge_logbook
     agent_knowledge_convert --> agent_knowledge_schema
@@ -2548,6 +2550,7 @@ flowchart LR
     agent_server_routes_routes_knowledge --> agent_server_routes_tracing_decorator
     agent_server_routes_routes_knowledge -.-> agent_api_envelope
     agent_server_routes_routes_knowledge --> agent_server_routes__errors
+    agent_server_routes_routes_knowledge -.-> agent_topics
     agent_server_routes_routes_knowledge -.-> agent_tool_router_reranker
     agent_server_routes_routes_liveshare --> agent
     agent_server_routes_routes_liveshare -.-> agent_server_auth
@@ -2736,6 +2739,10 @@ flowchart LR
     agent_server_routes_routes_subagent -.-> agent_subagent_task_board
     agent_server_routes_routes_subagent -.-> agent_subagent_task_board
     agent_server_routes_routes_subagent -.-> agent_subagent_capabilities
+    agent_server_routes_routes_subagent -.-> agent_subagent
+    agent_server_routes_routes_subagent -.-> agent_subagent
+    agent_server_routes_routes_subagent -.-> agent_subagent
+    agent_server_routes_routes_subagent -.-> agent_subagent
     agent_server_routes_routes_subagent -.-> agent_subagent
     agent_server_routes_routes_subagent -.-> agent_subagent
     agent_server_routes_routes_subagent -.-> agent_subagent
@@ -3168,6 +3175,8 @@ flowchart LR
     agent_subagent_resume --> agent_subagent_llm_factory
     agent_subagent_resume --> agent_subagent_local_inference
     agent_subagent_role_prompt_library --> agent_subagent_role_templates
+    agent_subagent_role_prompt_library --> agent_subagent_role_prompt_templates
+    agent_subagent_role_prompt_templates --> agent_subagent_role_templates
     agent_subagent_role_templates -.-> agent_prompt_manager_roles
     agent_subagent_runs -.-> agent_jsonl_history
     agent_subagent_runtime_tool_decls -.-> agent_lines_models
@@ -3661,9 +3670,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 918
-- 模块节点数: 786
-- 依赖边数: 2733
-- 跨层调用数: 1747
+- 扫描文件数: 919
+- 模块节点数: 787
+- 依赖边数: 2741
+- 跨层调用数: 1753
 - 违规调用数: 0
 - 动态 import 数: 1
