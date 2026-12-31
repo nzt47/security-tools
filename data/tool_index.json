@@ -1,6 +1,6 @@
 {
-  "generated_at": "2027-01-01T02:31:14",
-  "tool_count": 129,
+  "generated_at": "2027-01-01T03:50:09",
+  "tool_count": 131,
   "categories": [
     "async",
     "code",
@@ -449,6 +449,22 @@
         "allow_custom",
         "context"
       ]
+    },
+    {
+      "name": "enter_plan_mode",
+      "category": "core",
+      "description": "进入计划模式（会话级）：先给出书面计划等待用户批准，批准前不执行改动。进入时会同时关闭自动工作模式（两者互斥）。Enter plan mode for this session",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": []
+    },
+    {
+      "name": "exit_plan_mode",
+      "category": "core",
+      "description": "退出计划模式（会话级）：保留已写计划与版本历史；未批准的计划不会自动批准。Exit plan mode for this session",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": []
     },
     {
       "name": "get_sensor_summary",
@@ -1355,7 +1371,7 @@
     {
       "name": "voice_listen",
       "category": "system",
-      "description": "录制一段麦克风音频并转写为文字（STT）；需要语音功能已启用。会采集环境声音、可能录到敏感内容，属高隐私风险，调用会请求人工确认。duration 1-15 秒（默认 5）。Record microphone and transcribe (STT)",
+      "description": "录制一段麦克风音频并转写为文字（需要语音功能已启用）。注意：会采集环境声音，可能录到敏感内容；属高隐私风险，调用需要人工确认。Record microphone and transcribe (STT)",
       "version": "1.0.0",
       "deprecated": false,
       "parameter_names": [
@@ -1365,7 +1381,7 @@
     {
       "name": "voice_speak",
       "category": "system",
-      "description": "把文字用本机/已配置的语音合成（TTS）朗读出来；需要语音功能已启用。只朗读指定文本（≤2000 字符），不读会话历史。Speak text aloud with TTS",
+      "description": "把文字用本机/已配置的语音合成朗读出来（需要语音功能已启用）。Speak text aloud with TTS",
       "version": "1.0.0",
       "deprecated": false,
       "parameter_names": [

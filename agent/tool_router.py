@@ -79,6 +79,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             # 【2026-11-25 E1-2b】会话级持续目标：与 todo_write 同为常驻自管理原语
             # （模型要能随时登记/完成/阻塞目标；8 动作单工具，schema 很小）。
             "goal",
+            # 【2027-01-01 P2】模型侧计划模式切换（会话级；与 /api/plan-mode 同一状态机）
+            "enter_plan_mode", "exit_plan_mode",
             # 【2026-11-25 E1-3a】交互原语：提问与交付声明必须随时可用
             # （模型缺信息时要能问、有产物时要能交），否则会被名额截断成"猜着做"。
             "ask_user_question", "present",

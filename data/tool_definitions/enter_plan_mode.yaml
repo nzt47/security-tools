@@ -1,0 +1,41 @@
+name: enter_plan_mode
+category: core
+description: 进入计划模式（会话级）：先给出书面计划等待用户批准，批准前不执行改动。进入时会同时关闭自动工作模式（两者互斥）。Enter plan mode for this session
+deprecated: false
+version: 1.0.0
+location: local
+plane: resident
+effect: write
+risk: low
+tool_type: tool
+enabled: true
+llm_callable: true
+callable_mode: auto
+permission_level: internal
+sandbox_allowed: false
+tags: [plan, mode]
+schema:
+  type: object
+  properties: {}
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    session_id:
+      type: string
+    plan_mode:
+      type: boolean
+    status:
+      type: string
+    version:
+      type: integer
+    plan:
+      type: string
+    note:
+      type: string
+    error:
+      type: string
+  required: [ok]
+  additionalProperties: true
+examples: []

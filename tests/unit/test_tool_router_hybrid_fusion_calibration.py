@@ -380,9 +380,9 @@ class TestS0Provenance:
             #   （calib n=11，p10 3.1222 / p50 6.2164 / p90 12.0571 / max 12.2863；
             #    S0=6.2164 与 _BM25_HALF_SATURATION 同源）
             # 【2026-12-31 QuickNote 167 二十一度重标定】新增 5 工具（索引 121→126 篇）
-            #   （calib n=11，p10=3.1801 / p50=6.3032 / p90=12.3287 / max=12.502；
-            #    S0=6.3032 与 _BM25_HALF_SATURATION 同源 —— 2027-01-01 新增语音三工具后重标定）
-            11, 3.1801, 6.3032, 12.3287, 12.502), f"注释引用的分位数与产物不符：{st}"
+            #   （calib n=11，p10=3.1852 / p50=6.3122 / p90=12.3756 / max=12.5376；
+            #    S0=6.3122 与 _BM25_HALF_SATURATION 同源 —— 2027-01-01 P2 计划模式两工具后重标定）
+            11, 3.1852, 6.3122, 12.3756, 12.5376), f"注释引用的分位数与产物不符：{st}"
 
     def test_uni_log_caliber_is_also_reproducible(self, artifact, monkeypatch):
         """提交1（仅对数 idf、单字分词）口径同样可复算（A1-b-prime 需要该口径的 S0）"""

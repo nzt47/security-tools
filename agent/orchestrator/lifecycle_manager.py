@@ -1147,6 +1147,8 @@ class LifecycleManager:
         # 并行多线委派（一次调用把 N 个任务并发派给 N 个子代理，各按主线档案装配工具集）
         from agent.tools.fan_out_tools import register_all as reg_fan_out
         from agent.tools.plan_tools import register_all as reg_plan
+        # P2 2027-01-01：会话级计划模式切换（enter_plan_mode / exit_plan_mode；与 /api/plan-mode 同一状态机）
+        from agent.tools.plan_mode_tools import register_all as reg_plan_mode
         # E1-2b：会话级持续目标工具（goal，8 动作；与 /goal 命令族共用同一状态机）
         from agent.tools.goal_tools import register_all as reg_goal
         # E1-3a：交互工具（结构化提问 / 交付声明）
@@ -1231,6 +1233,7 @@ class LifecycleManager:
         reg_subagent(self)
         reg_fan_out(self)
         reg_plan(self)
+        reg_plan_mode()
         reg_goal(self)
         reg_ask(self)
         reg_session_tools(self)

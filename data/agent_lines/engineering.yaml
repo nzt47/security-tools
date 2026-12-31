@@ -109,6 +109,10 @@ boost:
 - voice_listen
 - voice_speak
 - voice_status
+# 2027-01-01 P2：模型侧计划模式切换（enter_plan_mode / exit_plan_mode）。离线装配（候选池=138）：
+#   60/61 仍丢 run_tests 等，62 时 added=2、lost=[]、无截断；受保护仍 19。
+- enter_plan_mode
+- exit_plan_mode
 mute: []
 tags:
 - code
@@ -137,7 +141,8 @@ tags:
 # 48 → 57（2026-12-31 P0 第二步）：补 9 个 not_assembled 工具进 boost；实测 48~56 均丢
 #   apply_patch/run_tests 等，57 时 added=9、lost=[]、总数 57=上限。
 # 57 → 60（2027-01-01 P1）：语音三工具进 boost；57/58/59 仍丢 run_tests 等，60 时 added=3、lost=[]。
-max_tools: 60
+# 60 → 62（2027-01-01 P2）：计划模式两工具进 boost；60/61 仍丢 run_tests，62 时 added=2、lost=[]。
+max_tools: 62
 # 本分身默认上下文窗口（2026-11-15）：按任务类型的建议起点取中位 —— 代码 Agent / 跨文件理解：需要上下文，但推理比检索更怕噪声
 context_window_tokens: 65536
 effect_allow:
