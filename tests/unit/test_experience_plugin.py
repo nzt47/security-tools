@@ -71,6 +71,24 @@ def test_ingest_accepts_and_creates_batch(client):
     assert client.get("/api/experience/list").get_json()["total"] == 1
 
 
+def test_ingest_dry_run_previews_without_writing(client):
+    """2026-12-31 QuickNote 165：dry_run 按同一套判据预览（硬阻断/原始字段），不写语料/批次。"""
+    bad = _sample("c9"); bad["diffs"][0]["diff"] = "-----BEGIN RSA PRIVATE KEY-----"
+    r = client.post("/api/experience/ingest",
+                    json={"samples": [_sample("x1"), bad], "dry_run": True}, headers=AUTH)
+    j = r.get_json()
+    assert r.status_code == 200 and j["ok"] and j["dry_run"] is True
+    assert j["accepted"] == ["x1"]
+    assert j["rejected"][0]["reason"] == "desensitize_hard_block"
+    assert j["batch_id"] is None
+    # 预览不得落库
+    assert client.get("/api/experience/list").get_json()["total"] == 0
+    # 原始会话字段在预览阶段同样整批拒绝
+    raw_bad = _sample("c10"); raw_bad["turns"] = []
+    r2 = client.post("/api/experience/ingest", json={"samples": [raw_bad], "dry_run": True}, headers=AUTH)
+    assert r2.status_code == 400
+
+
 def test_ingest_rejects_raw_session_fields(client):
     bad = _sample("b1"); bad["messages"] = [{"role": "user"}]
     j = client.post("/api/experience/ingest", json={"samples": [bad]}, headers=AUTH).get_json()

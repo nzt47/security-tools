@@ -137,6 +137,29 @@ describe('ExperiencePanel', () => {
     expect(await screen.findByText(/语料过少时 BM25/)).toBeTruthy()
   })
 
+  it('手工导入经验：NDJSON 解析预览、确认后调用 ingestSamples 并回显批次', async () => {
+    apiMock.ingestSamples.mockResolvedValue({ ok: true, accepted: ['x1'], rejected: [], batch_id: 'b-imp' })
+    render(<ExperiencePanel />)
+    fireEvent.click(screen.getByRole('button', { name: /导入经验样本/ }))
+    const ta = screen.getByLabelText('经验样本 JSON')
+    fireEvent.change(ta, { target: { value: '{"id":"x1","task":"任务一"}\n{"id":"x2","task":"任务二"}' } })
+    fireEvent.click(screen.getByRole('button', { name: '解析预览' }))
+    expect(screen.getByText(/解析到 2 条/)).toBeTruthy()
+    // 预览先走后端 dry-run（不写库，按真实 ingest 判据预检）
+    await waitFor(() => expect(apiMock.ingestSamples).toHaveBeenCalledWith(expect.any(Array), true))
+    expect(await screen.findByText(/后端校验：可接受 1 条/)).toBeTruthy()
+    apiMock.ingestSamples.mockClear()
+    // 未勾确认：点击不会调用后端
+    fireEvent.click(screen.getByRole('button', { name: '确认导入' }))
+    expect(apiMock.ingestSamples).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: '确认导入' }))
+    await waitFor(() => expect(apiMock.ingestSamples).toHaveBeenCalled())
+    expect(apiMock.ingestSamples.mock.calls[0][0]).toEqual([{ id: 'x1', task: '任务一' }, { id: 'x2', task: '任务二' }])
+    expect(await screen.findByText(/已导入：接受 1 条/)).toBeTruthy()
+    expect(await screen.findByText(/b-imp/)).toBeTruthy()
+  })
+
   it('接口报错时展示错误框', async () => {
     apiMock.fetchStats.mockRejectedValue(new Error('HTTP 500'))
     render(<ExperiencePanel />)

@@ -18,8 +18,9 @@
  */
 import { Suspense, lazy, useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { PageTabsHeader, Tabs } from '../components/ui'
+import { Button, PageTabsHeader, Tabs } from '../components/ui'
 import { BookOpen, Brain, Layers, Loader2, Search, Wrench } from 'lucide-react'
+import MemoryHelp from '@/components/MemoryHelp'
 
 // MemoryPage = 向量记忆（手动录入 + 自动沉淀合并后的单一视图，2026-12-01）
 const MemoryPage = lazy(() => import('./index'))
@@ -45,7 +46,7 @@ export const MEMORY_TABS: MemoryTabDef[] = [
   { id: 'structure', label: '记忆结构', icon: Layers, hint: '记忆的层次、组成部分、数据来源与职责边界' },
   { id: 'vector', label: '向量记忆', icon: Brain, hint: '记忆本体：手动录入 + 对话中自动沉淀，统一走向量检索' },
   { id: 'knowledge', label: '知识库系统', icon: BookOpen, hint: '知识卡片编辑 / 双链图谱 / 融合检索' },
-  { id: 'experience', label: '经验库', icon: BookOpen, hint: '从历史会话提炼的任务经验（审查台）' },
+  { id: 'experience', label: '经验库', icon: BookOpen, hint: '手工提炼/导入的经验样本审查台（不自动生成）' },
   { id: 'search', label: '全库检索', icon: Search, hint: '一个入口，分面检索：向量记忆 / 知识库 / 经验库' },
   { id: 'maintenance', label: '记忆运维', icon: Wrench, hint: '审查 / 压缩 / 长期摘要 / 窗口监控 / 向量维护（改写类动作一律先确认）' },
 ]
@@ -79,6 +80,8 @@ export interface MemoryHubProps {
 
 export default function MemoryHub({ initialTab }: MemoryHubProps) {
   const [tab, setTab] = useState<MemoryTab>(() => (isMemoryTab(initialTab) ? initialTab : readSavedTab()))
+  // 【2026-12-31 QuickNote 165】六个 Tab 的联机操作指南（经验库经验来源/手工导入也写在这里）
+  const [helpOpen, setHelpOpen] = useState(false)
 
   useEffect(() => {
     try {
@@ -96,6 +99,16 @@ export default function MemoryHub({ initialTab }: MemoryHubProps) {
         icon={<Brain size={14} className="text-primary" />}
         title="记忆管理"
         hint={active.hint}
+        actions={(
+          <Button
+            type="button" variant="default" size="xs"
+            onClick={() => setHelpOpen(true)}
+            aria-label="记忆管理帮助"
+            hint="六个 Tab 的操作指南 / 经验库经验怎么来"
+          >
+            <BookOpen size={11} /> 帮助
+          </Button>
+        )}
         tabs={(
           <Tabs
             variant="folder"
@@ -110,6 +123,8 @@ export default function MemoryHub({ initialTab }: MemoryHubProps) {
           />
         )}
       />
+
+      <MemoryHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       <div className="min-h-0 flex-1 overflow-y-auto bg-slate-950">
         <Suspense

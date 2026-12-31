@@ -72,6 +72,7 @@ export interface ExperienceHit {
 
 export interface IngestResult {
   ok: boolean
+  dry_run?: boolean
   batch_id?: string | null
   accepted?: string[]
   rejected?: { id?: string; reason?: string; pattern?: string }[]
@@ -128,9 +129,10 @@ export function rollbackBatch(batchId: string, reason = '') {
   )
 }
 
-export function ingestSamples(samples: ExperienceItem[]) {
+export function ingestSamples(samples: ExperienceItem[], dryRun = false) {
+  // dryRun=true：后端按真实 ingest 同一套判据预览（硬阻断/原始会话字段拒收），不写语料/批次/审计
   return request<IngestResult>(EXPERIENCE_INGEST, {
     method: 'POST',
-    body: { samples },
+    body: dryRun ? { samples, dry_run: true } : { samples },
   })
 }

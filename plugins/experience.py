@@ -162,6 +162,7 @@ def _atomic_write_corpus(rows: List[Dict[str, Any]]) -> None:
 @require_token
 def experience_ingest():
     body = request.get_json(silent=True) or {}
+    dry_run = bool(body.get("dry_run"))
     items = body.get("samples")
     if not isinstance(items, list) or not items:
         # 兼容单条提交
@@ -183,9 +184,15 @@ def experience_ingest():
             hit = _scan_hard_block(it)
             if hit:
                 rejected.append({"id": it["id"], "reason": "desensitize_hard_block", "pattern": hit})
-                _audit("experience.ingest.rejected", str(it["id"]), {"pattern": hit})
+                if not dry_run:
+                    _audit("experience.ingest.rejected", str(it["id"]), {"pattern": hit})
                 continue
             accepted.append(it["id"])
+
+        if dry_run:
+            # 【2026-12-31 QuickNote 165】预览：按真实 ingest 的同一套判据校验，但不写语料/批次/审计
+            return jsonify({"ok": True, "dry_run": True, "batch_id": None,
+                            "accepted": accepted, "rejected": rejected})
 
         if accepted:
             existing = {r.get("id") for r in _read_corpus()}
