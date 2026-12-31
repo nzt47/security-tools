@@ -1161,6 +1161,8 @@ class LifecycleManager:
         from agent.tools.extra_tools import register_all as reg_extra
         # 工程闭环三件套（git / run_tests / apply_patch）
         from agent.tools.git_tools import register_all as reg_git
+        # P2 2027-01-01：git worktree 模型工具（worktree 单工具 action=list/create/commit；YAML 默认停用）
+        from agent.tools.worktree_tools import register_all as reg_worktree_tools
         from agent.tools.test_tools import register_all as reg_test
         # B 档能力补全（docs/工具能力补全路线.md）：
         #   notify       —— 主动通知/提醒（schedule_task 是"周期重复执行"，不是"到点提醒"）
@@ -1240,6 +1242,7 @@ class LifecycleManager:
         reg_subagent_control(self)
         reg_extra(self)
         reg_git(self)
+        reg_worktree_tools()
         reg_test(self)
         reg_notify(self)
         reg_db(self)

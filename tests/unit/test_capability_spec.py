@@ -172,7 +172,8 @@ class TestCapabilitySpecFields:
         #   read_image、browser_interact（对标 DSH/Claude/WorkBuddy/豆包/Cherry/OpenClaw/Hermes）
         # 【2027-01-01 P1】127 → 130：语音三工具 voice_speak/voice_listen/voice_status
         # 【2027-01-01 P2】130 → 132：计划模式两工具 enter_plan_mode/exit_plan_mode
-        assert len(committed) == 132, f"入库工具 YAML 数量变了：{len(committed)}"
+        # 【2027-01-01 P2】132 → 133：git worktree 模型工具 worktree（YAML 默认停用）
+        assert len(committed) == 133, f"入库工具 YAML 数量变了：{len(committed)}"
         for name, meta in committed.items():
             d = meta.to_dict()          # 不抛异常即通过
             assert d["capability_id"], f"{name}: capability_id 为空"
@@ -185,7 +186,7 @@ class TestCapabilitySpecFields:
 
 class TestLocationCoverage:
 
-    def test_132_条全部有_location(self, manifest):
+    def test_133_条全部有_location(self, manifest):
         # 【2026-10-24】119 -> 127：8 个技能目录补回文件轨（此前只在 DB 里，
         # data/skills_repo/<id>/skill.md 未入仓，清单因此少算）。
         # 【2026-10-31】133 -> 135：autoresearch / pdf 入文件轨（§11.32 C · N5）。
@@ -207,7 +208,8 @@ class TestLocationCoverage:
         # 【2026-12-31 QuickNote 167】174 → 179：新增 5 个工具（docx_write/xlsx_write/pptx_write/read_image/browser_interact）
         # 【2027-01-01 P1】179 → 182：语音三工具 voice_speak/voice_listen/voice_status
         # 【2027-01-01 P2】182 → 184：计划模式两工具
-        assert len(manifest["entries"]) == 184
+        # 【2027-01-01 P2】184 → 185：worktree 工具
+        assert len(manifest["entries"]) == 185
         for e in manifest["entries"]:
             assert e.get("location") in ("local", "remote"), \
                 f"{e['tool_name']}: location 缺失或非法"

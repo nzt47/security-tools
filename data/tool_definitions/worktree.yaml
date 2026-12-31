@@ -1,0 +1,46 @@
+name: worktree
+category: code
+description: git worktree 管理：action=list 列出现有 worktree；create 在 .worktrees/<name> 新建分支 yunshu/<name>；commit 在该 worktree 内 git add -A && git commit -m <message>（不推送）。受开关 CP_WORKTREE_PANEL_ENABLED（读）与 CP_WORKTREE_WRITE_ENABLED（写，默认关）控制。Manage git worktrees (list/create/commit)
+deprecated: false
+version: 1.0.0
+location: remote
+plane: act
+effect: execute
+risk: high
+tool_type: tool
+enabled: false
+llm_callable: true
+callable_mode: auto
+permission_level: restricted
+sandbox_allowed: false
+tags: [code, git, worktree]
+schema:
+  type: object
+  properties:
+    action:
+      type: string
+      enum:
+      - list
+      - create
+      - commit
+      description: list 列出现有 worktree（只读）；create 在 .worktrees/<name> 新建分支 yunshu/<name>；commit 在指定 worktree 本地提交（不推送）
+    name:
+      type: string
+      description: worktree 名字（1-40 位小写字母/数字/连字符，以字母或数字开头）；create/commit 必填
+    message:
+      type: string
+      description: commit 提交信息（1-200 字符）；commit 必填
+  required:
+  - action
+result_schema:
+  type: object
+  properties:
+    ok:
+      type: boolean
+    code:
+      type: string
+    error:
+      type: string
+  required: [ok]
+  additionalProperties: true
+examples: []

@@ -79,6 +79,8 @@ EXPECTED_HIGH: tuple = (
     "docx_write", "xlsx_write", "pptx_write",
     # 【2027-01-01 P1】voice_listen（act/execute/high ⇒ L2 逐次确认）
     "voice_listen",
+    # 【2027-01-01 P2】worktree（act/execute/high ⇒ L2 逐次确认；YAML 默认停用）
+    "worktree",
 )
 # 【2026-11-27】15 → 16：run_orchestration_script（E4-1；act/execute/high ⇒ L2 逐次确认）
 # 【2026-11-09】13 → 14：skill_script_run（技能 L3 脚本执行，effect=execute + risk=high
@@ -275,7 +277,8 @@ class TestThirteenHighTools:
         l2 = sorted(k for k in EXPECTED_HIGH if k not in HIGH_BUT_L3)
         # 【2026-12-31 QuickNote 167】14 → 17：+ docx_write / xlsx_write / pptx_write
         # 【2027-01-01 P1】17 → 18：+ voice_listen
-        assert len(l2) == 18
+        # 【2027-01-01 P2】18 → 19：+ worktree
+        assert len(l2) == 19
         for name in l2:
             assert metas[name].effective_confirm_level == "L2", name
 
@@ -302,7 +305,8 @@ class TestL0StaysFree:
         # 【2026-12-22】24 → 25：skill_node_run（asset .mjs 受控试运行，execute/high ⇒ L2）
         # 【2026-12-31 QuickNote 167】25 → 28：+ 3 个 Office 写出（act/write/high ⇒ L2）
         # 【2027-01-01 P1】28 → 29：+ voice_listen（act/execute/high ⇒ L2）
-        assert dist["L2"] + dist["L3"] == 29, dist      # 18 个 L2 + 11 个 L3
+        # 【2027-01-01 P2】29 → 30：+ worktree（act/execute/high ⇒ L2）
+        assert dist["L2"] + dist["L3"] == 30, dist      # 19 个 L2 + 11 个 L3
 
     @pytest.mark.parametrize("tool", ["read_file", "list_dir", "grep",
                                       "get_weather", "web_search"])
@@ -357,7 +361,8 @@ class TestConsistencyWithPermissionLevel:
         # 【2026-12-31 QuickNote 167】122 → 127：新增 5 个工具 YAML
         # 【2027-01-01 P1】127 → 130：新增 3 个语音工具 YAML
         # 【2027-01-01 P2】130 → 132：新增计划模式两工具 YAML
-        assert len(tools) == 132, len(tools)
+        # 【2027-01-01 P2】132 → 133：新增 worktree 工具 YAML
+        assert len(tools) == 133, len(tools)
 
         mismatch = []
         for e in tools:
@@ -1143,7 +1148,8 @@ class TestNoYamlWritesNeeded:
         # 【2026-12-31 QuickNote 167】122 → 127：新增 5 个工具 YAML
         # 【2027-01-01 P1】127 → 130：新增 3 个语音工具 YAML
         # 【2027-01-01 P2】130 → 132：新增计划模式两工具 YAML
-        assert len(metas) == 132, len(metas)
+        # 【2027-01-01 P2】132 → 133：新增 worktree 工具 YAML
+        assert len(metas) == 133, len(metas)
         declared = {k: v.confirm_level for k, v in metas.items() if v.confirm_level}
         assert declared == {}, f"若要写进 YAML 就属于口径变更，必须同时更新本裁决：{declared}"
 

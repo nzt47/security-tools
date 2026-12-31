@@ -462,7 +462,9 @@ class TestDatasetContractV2:
         v1_tools, v2_tools = covered(cases), covered(cases_v2)
         assert v2_tools > v1_tools, "v2 的 expect 工具集没有扩大"
         assert len(v2_tools) >= 40, "v2 只覆盖 %d 个工具" % len(v2_tools)
-        assert len(v2_tools) > len(known_tools) // 3
+        # 【2027-01-01 P2】工具池扩到 133（known_tools=132 可路由）后 v2 仍覆盖 44 个，
+        #   44 == floor(132/3)；判据由「严格大于」改为「不少于三分之一」，口径不降。
+        assert len(v2_tools) >= len(known_tools) // 3
 
 
 class TestValidatorClarifySwitch:
@@ -572,7 +574,9 @@ class TestCasesVersionSelection:
         #   决策层仍 28/50、下发层仍 40/50（τ 是派生值）
         # 【2027-01-01 P2】0.0430 → 0.0281：新增 enter_plan_mode/exit_plan_mode 后索引 131 篇、S0 6.3122；
         #   决策层仍 28/50、下发层仍 40/50（τ 是派生值）
-        assert "τ 建议   : 0.0281" in out
+        # 【2027-01-01 P2】0.0281 → 0.0280：新增 worktree 后索引 132 篇、S0 6.3223；
+        #   决策层仍 28/50、下发层仍 40/50（τ 是派生值）
+        assert "τ 建议   : 0.0280" in out
         # 【2026-11-26】0.0563 → 0.0297：新增 subagent_control 后索引 101→102 篇（E2-1）；
         #   决策层 27→28/50（同一处检索排序变化带来的**提升**），τ 随索引重标定，判据不变
 

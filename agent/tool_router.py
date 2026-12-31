@@ -162,6 +162,8 @@ _DEFAULT_TOOL_CATEGORIES = {
             # 【2026-11-27】E3-1 持久终端（PTY）：默认关（CP_TERMINAL_ENABLED=0），
             #   且受限档一律拒绝 ⇒ 归 code 分类但不进默认可用集
             "terminal",
+            # 【2027-01-01 P2】git worktree 模型工具（YAML 默认停用；两把钥匙 CP_WORKTREE_* 默认关）
+            "worktree",
         ],
     },
     "system": {

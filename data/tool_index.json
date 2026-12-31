@@ -1,6 +1,6 @@
 {
-  "generated_at": "2027-01-01T03:50:09",
-  "tool_count": 131,
+  "generated_at": "2027-01-01T06:05:18",
+  "tool_count": 132,
   "categories": [
     "async",
     "code",
@@ -434,6 +434,18 @@
         "rules",
         "files",
         "max_files"
+      ]
+    },
+    {
+      "name": "worktree",
+      "category": "code",
+      "description": "git worktree 管理：action=list 列出现有 worktree；create 在 .worktrees/<name> 新建分支 yunshu/<name>；commit 在该 worktree 内 git add -A && git commit -m <message>（不推送）。受开关 CP_WORKTREE_PANEL_ENABLED（读）与 CP_WORKTREE_WRITE_ENABLED（写，默认关）控制。Manage git worktrees (list/create/commit)",
+      "version": "1.0.0",
+      "deprecated": false,
+      "parameter_names": [
+        "action",
+        "name",
+        "message"
       ]
     },
     {
