@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import uuid
 from typing import Any, Callable, Dict, Optional
 
 from . import model
@@ -295,6 +296,63 @@ def _start_trace(task_id: str, session_id: str) -> str:
         ) or "")
     except Exception:  # noqa: BLE001
         return ""
+
+
+def record_subagent_outcome(ctx: Any, outcome: Any, subagent: str = "",
+                            source: str = "") -> bool:
+    """把一次委派结果记为当前任务的子任务（kind=subagent，parent_task_id=当前任务）。
+
+    只在任务台账开启且当前线程绑定了任务时生效；fail-soft，不影响委派/看板/历史记录。
+    子任务在委派结束时写入（已终态），失败子任务会在父任务收口时计入 failed_children，
+    使父任务至多为 partial（除非父任务本来就无交付 -> failed）。
+    """
+    try:
+        if not tasks.enabled():
+            return False
+        parent = tasks.current_task_id()
+        if not parent:
+            return False
+        svc = tasks.get_service()
+        ptask = svc.get_task(parent)
+        if not ptask:
+            return False
+        ok = bool(getattr(outcome, "ok", False))
+        delegation_id = str(getattr(outcome, "delegation_id", "")
+                            or getattr(ctx, "delegation_id", "") or "")
+        ext = str(getattr(ctx, "task_id", "") or delegation_id or uuid.uuid4().hex[:12])
+        goal = str(getattr(ctx, "goal", "") or "")[:500]
+        name = str(subagent or "subagent")
+        created = svc.create(
+            session_id=str(ptask.get("session_id") or ""),
+            prompt=goal or name, turn_id=str(ptask.get("turn_id") or ""),
+            kind="subagent", parent_task_id=parent, title=name[:120],
+            trace_id=str(getattr(outcome, "trace_id", "") or ""),
+            cmd_id="subtask-create:%s" % ext,
+        )
+        if not created.get("ok"):
+            return False
+        child = str(created.get("task_id") or "")
+        started = svc.start(child, cmd_id="subtask-start:%s" % ext)
+        if not started.get("ok"):
+            svc.fail(child, code="subtask_start_failed",
+                     message=str(started.get("error") or "")[:300],
+                     cmd_id="subtask-startfail:%s" % ext, actor="system")
+            return False
+        if ok:
+            summary = str(getattr(outcome, "summary", "") or getattr(outcome, "text", "")
+                          or getattr(outcome, "answer", "") or "")
+            svc.complete(child, delivered=True, summary=summary[:500],
+                         cmd_id="subtask-done:%s" % ext, actor="subagent")
+        else:
+            svc.fail(
+                child,
+                code=str(getattr(outcome, "error_code", "") or "subagent_failed")[:64],
+                message=str(getattr(outcome, "error", "") or "")[:300],
+                cmd_id="subtask-fail:%s" % ext, actor="subagent",
+            )
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def begin_workbench_task(session_id: str, turn_id: str, prompt: str,

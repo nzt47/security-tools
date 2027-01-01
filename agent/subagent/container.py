@@ -538,6 +538,14 @@ class SubagentContainer:
                 ctx=ctx, outcome=outcome, subagent=self.config.name, source=source)
         except Exception as e:  # noqa: BLE001 看板写入失败绝不影响委派链路
             logger.debug("[Subagent:%s] 看板记录写入失败（不影响委派）: %s", self.id, e)
+        # 【2027-01-01 任务台账 Phase 3】委派结果记为当前工作台任务的子任务（默认关、fail-soft）
+        try:
+            from agent.tasks import hooks as _task_hooks
+            _task_hooks.record_subagent_outcome(
+                ctx=ctx, outcome=outcome, subagent=str(getattr(self.config, "name", "") or ""),
+                source=source)
+        except Exception as e:  # noqa: BLE001 任务台账写入失败绝不影响委派链路
+            logger.debug("[Subagent:%s] 任务台账子任务记录失败（不影响委派）: %s", self.id, e)
 
     # ── 记忆增量管理 ──
 

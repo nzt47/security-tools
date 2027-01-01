@@ -474,7 +474,7 @@ class TaskService:
             for t, policy in dep_rows
         )
         session_busy = False
-        if self.serialize_sessions:
+        if self.serialize_sessions and str(task.get("kind") or "") != "subagent":
             row = conn.execute(
                 "SELECT task_id FROM tasks WHERE session_id=? AND status IN ('running','cancelling') "
                 "AND task_id<>? LIMIT 1",

@@ -524,6 +524,14 @@ class SubagentLifecycleManager:
             except Exception as e:  # noqa: BLE001 看板写入失败绝不影响批量结果
                 logger.debug("[SubagentLifecycle] 批量看板记录写入失败（第 %d 条）: %s",
                              idx + 1, e)
+            # 【2027-01-01 任务台账 Phase 3】委派结果记为当前工作台任务的子任务（默认关、fail-soft）
+            try:
+                from agent.tasks import hooks as _task_hooks
+                _task_hooks.record_subagent_outcome(
+                    ctx=ctx, outcome=outcome, subagent=str(name or ""), source=source)
+            except Exception as e:  # noqa: BLE001 任务台账写入失败绝不影响批量结果
+                logger.debug("[SubagentLifecycle] 任务台账子任务记录失败（第 %d 条）: %s",
+                             idx + 1, e)
 
     # ════════════════════════════════════════════════════════════════════
     #  垃圾回收
