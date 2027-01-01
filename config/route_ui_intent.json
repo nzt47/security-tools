@@ -1277,6 +1277,26 @@
       "intent": "should_not_be_in_ui",
       "area": "工作流学习",
       "note": "Phase 2 L2 人审批准（默认需显式 approve；仅存 draft/disabled；CLI scripts/workflow_compile_review.py accept）"
+    },
+    "/api/tasks/summary": {
+      "intent": "should_not_be_in_ui",
+      "area": "会话任务台账（接口/运维）",
+      "note": "任务台账只读摘要（Phase 1；require_token；CP_TASK_LEDGER_ENABLED 默认关）；当前为接口/运维读面，最小任务 UI 待开关开启并有真实使用数据后再做。"
+    },
+    "/api/tasks/*/events": {
+      "intent": "should_not_be_in_ui",
+      "area": "会话任务台账（接口/运维）",
+      "note": "任务原始事件时间线（Phase 1 只读；require_token；默认关）；排障/运维读面，不进 UI。"
+    },
+    "/api/tasks/*/resume": {
+      "intent": "should_not_be_in_ui",
+      "area": "会话任务台账（接口/运维）",
+      "note": "任务显式恢复动作（Phase 2；require_token；默认关）；由运维/Owner 或后续任务面板发起，当前不进 UI。"
+    },
+    "/api/tasks/*/steps/*/reconcile": {
+      "intent": "should_not_be_in_ui",
+      "area": "会话任务台账（接口/运维）",
+      "note": "uncertain 步骤人工裁决（Phase 2；require_token；默认关）；仅 succeeded/failed 二选一，写审计；当前不进 UI。"
     }
   }
 }

@@ -1,23 +1,23 @@
 {
-  "generated_at": "2027-01-01T00:40:16",
+  "generated_at": "2027-01-01T12:34:29",
   "totals": {
-    "routes": 608,
-    "live": 608,
+    "routes": 612,
+    "live": 612,
     "dead_copy": 0,
     "dead_definitions": 0,
     "ui": 545,
     "cli_script": 17,
     "runtime_only": 11,
-    "unreferenced": 35,
+    "unreferenced": 39,
     "live_by_category": {
       "ui": 545,
       "cli_script": 17,
       "runtime_only": 11,
-      "unreferenced": 35
+      "unreferenced": 39
     },
     "by_intent": {
       "should_be_in_ui": 483,
-      "should_not_be_in_ui": 84,
+      "should_not_be_in_ui": 88,
       "unclassified": 41
     },
     "by_domain": {
@@ -29,7 +29,7 @@
       "对话与会话": 71,
       "资产与文件": 21,
       "管理与后台": 19,
-      "调度与任务": 28,
+      "调度与任务": 32,
       "业务与评估": 18,
       "技能与工具": 146,
       "认知与学习": 6,
@@ -61,12 +61,10 @@
       "ui_refs": [],
       "non_ui_refs": [
         "agent/ingestion/store_search.py",
-        "agent/tools/custom/api_multi_search_engine.py",
-        "agent/tools/custom/ingested/byted-bp-cdn-pagesdeploy/scripts/subscribe_cdn.py",
         "scripts/_check_page.py"
       ],
       "where": [
-        "app_server.py:2269"
+        "app_server.py:2279"
       ],
       "description": "首页：重定向到统一工作台（2026-10-03 R0-b legacy 收敛）。",
       "description_source": "handler",
@@ -226,10 +224,7 @@
       "ui_refs": [
         "yunshu-ui/src/api/endpoints.ts"
       ],
-      "non_ui_refs": [
-        "agent/data/checkpoints/20261210T123923Z-5dd8bed8/files/tests/unit/test_line_skillpack.py",
-        "agent/data/checkpoints/20261210T125302Z-f39ea08b/files/tests/unit/test_line_skillpack.py"
-      ],
+      "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_agent_lines.py:746"
       ],
@@ -254,10 +249,7 @@
       "ui_refs": [
         "yunshu-ui/src/api/endpoints.ts"
       ],
-      "non_ui_refs": [
-        "agent/data/checkpoints/20261210T123923Z-5dd8bed8/files/tests/unit/test_line_skillpack.py",
-        "agent/data/checkpoints/20261210T125302Z-f39ea08b/files/tests/unit/test_line_skillpack.py"
-      ],
+      "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_agent_lines.py:910"
       ],
@@ -1706,7 +1698,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:4622"
+        "plugins/chat.py:4720"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -4267,12 +4259,12 @@
         "agent/settings/registry.py",
         "agent/subagent/takeaway.py",
         "app_server.py",
-        "scripts/_t08_http_stress.py",
         "scripts/deploy_workbench.py",
         "scripts/deployment_drill.py",
         "scripts/dev/graceful_shutdown_persist_probe.py",
         "scripts/full_alert_verify.py",
-        "scripts/probe_prefix_cache_interaction.py"
+        "scripts/probe_prefix_cache_interaction.py",
+        "scripts/rollback.ps1"
       ],
       "where": [
         "plugins/status.py:237"
@@ -4481,7 +4473,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:1947"
+        "app_server.py:1957"
       ],
       "description": "混合检索器（embedding worker）健康状态（**只读**；永不 500）。",
       "description_source": "handler",
@@ -7754,7 +7746,7 @@
       ],
       "non_ui_refs": [],
       "where": [
-        "plugins/chat.py:3685"
+        "plugins/chat.py:3724"
       ],
       "description": "提示词实验室「真实接口」的后端代理（2026-10-14 修 404）。",
       "description_source": "handler",
@@ -13096,6 +13088,7 @@
       ],
       "non_ui_refs": [],
       "where": [
+        "agent/server_routes/routes_tasks.py:69",
         "plugins/mcp_scheduler.py:666"
       ],
       "description": "列出所有异步任务",
@@ -13121,6 +13114,7 @@
       ],
       "non_ui_refs": [],
       "where": [
+        "agent/server_routes/routes_tasks.py:100",
         "plugins/mcp_scheduler.py:675"
       ],
       "description": "获取单个异步任务状态",
@@ -13146,6 +13140,7 @@
       ],
       "non_ui_refs": [],
       "where": [
+        "agent/server_routes/routes_tasks.py:142",
         "plugins/mcp_scheduler.py:684"
       ],
       "description": "取消异步任务",
@@ -13153,6 +13148,98 @@
       "intent": "should_be_in_ui",
       "intent_area": "任务中心",
       "intent_note": "任务中心：列表/状态/取消。",
+      "ui_pending": false,
+      "domain": "调度与任务"
+    },
+    {
+      "path": "/api/tasks/<task_id>/events",
+      "norm": "/api/tasks/*/events",
+      "methods": [
+        "GET"
+      ],
+      "category": "unreferenced",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_tasks.py:117"
+      ],
+      "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
+      "description_source": "module",
+      "intent": "should_not_be_in_ui",
+      "intent_area": "会话任务台账（接口/运维）",
+      "intent_note": "任务原始事件时间线（Phase 1 只读；require_token；默认关）；排障/运维读面，不进 UI。",
+      "ui_pending": false,
+      "domain": "调度与任务"
+    },
+    {
+      "path": "/api/tasks/<task_id>/resume",
+      "norm": "/api/tasks/*/resume",
+      "methods": [
+        "POST"
+      ],
+      "category": "unreferenced",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_tasks.py:161"
+      ],
+      "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
+      "description_source": "module",
+      "intent": "should_not_be_in_ui",
+      "intent_area": "会话任务台账（接口/运维）",
+      "intent_note": "任务显式恢复动作（Phase 2；require_token；默认关）；由运维/Owner 或后续任务面板发起，当前不进 UI。",
+      "ui_pending": false,
+      "domain": "调度与任务"
+    },
+    {
+      "path": "/api/tasks/<task_id>/steps/<step_id>/reconcile",
+      "norm": "/api/tasks/*/steps/*/reconcile",
+      "methods": [
+        "POST"
+      ],
+      "category": "unreferenced",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_tasks.py:203"
+      ],
+      "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
+      "description_source": "module",
+      "intent": "should_not_be_in_ui",
+      "intent_area": "会话任务台账（接口/运维）",
+      "intent_note": "uncertain 步骤人工裁决（Phase 2；require_token；默认关）；仅 succeeded/failed 二选一，写审计；当前不进 UI。",
+      "ui_pending": false,
+      "domain": "调度与任务"
+    },
+    {
+      "path": "/api/tasks/summary",
+      "norm": "/api/tasks/summary",
+      "methods": [
+        "GET"
+      ],
+      "category": "unreferenced",
+      "live": true,
+      "dead_copy": false,
+      "dead_defs": [],
+      "ui_refs": [],
+      "non_ui_refs": [],
+      "where": [
+        "agent/server_routes/routes_tasks.py:56"
+      ],
+      "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
+      "description_source": "module",
+      "intent": "should_not_be_in_ui",
+      "intent_area": "会话任务台账（接口/运维）",
+      "intent_note": "任务台账只读摘要（Phase 1；require_token；CP_TASK_LEDGER_ENABLED 默认关）；当前为接口/运维读面，最小任务 UI 待开关开启并有真实使用数据后再做。",
       "ui_pending": false,
       "domain": "调度与任务"
     },
@@ -13375,7 +13462,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2425"
+        "app_server.py:2435"
       ],
       "description": "测试端点：测试除法运算（正常情况）",
       "description_source": "handler",
@@ -13400,7 +13487,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2401"
+        "app_server.py:2411"
       ],
       "description": "测试端点：触发除零错误以验证堆栈捕获",
       "description_source": "handler",
@@ -13425,7 +13512,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2414"
+        "app_server.py:2424"
       ],
       "description": "测试端点：触发空指针错误以验证堆栈捕获",
       "description_source": "handler",
@@ -15172,7 +15259,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2316"
+        "app_server.py:2326"
       ],
       "description": "云枢 React SPA 入口（build:flask 同步自 yunshu-ui/dist → templates/yunshu.html）。",
       "description_source": "handler",
@@ -15496,7 +15583,6 @@
       "non_ui_refs": [
         "agent/audit/ui_middleware.py",
         "agent/utils/perf_monitor.py",
-        "scripts/_t08_http_stress.py",
         "scripts/baseline_loadtest_py.py",
         "scripts/check_mcp_log_level.py",
         "scripts/deployment_drill.py",
@@ -15505,7 +15591,8 @@
         "scripts/mock_intent_layer_traffic.py",
         "scripts/mock_metrics_server.py",
         "scripts/mock_service_standalone.py",
-        "scripts/monitoring_longrun/c2_harness.py"
+        "scripts/monitoring_longrun/c2_harness.py",
+        "scripts/monitoring_longrun/gen_derived_config.py"
       ],
       "where": [
         "agent/server_routes/routes_logging.py:1268"
@@ -15533,7 +15620,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2380"
+        "app_server.py:2390"
       ],
       "description": "[简易] 用户行为回放页面",
       "description_source": "handler",
@@ -15558,7 +15645,7 @@
         "app_server.py"
       ],
       "where": [
-        "app_server.py:2372"
+        "app_server.py:2382"
       ],
       "description": "搜索引擎状态监控页面",
       "description_source": "handler",
@@ -15584,7 +15671,7 @@
         "scripts/dev/cp_panel_evidence_server.py"
       ],
       "where": [
-        "app_server.py:2353"
+        "app_server.py:2363"
       ],
       "description": "云枢 Web 应用 — 感知底座 + 数字生命对话",
       "description_source": "module",
@@ -15595,5 +15682,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "e617840817adbb20"
+  "content_hash": "d2cdc6e425ae6c60"
 }

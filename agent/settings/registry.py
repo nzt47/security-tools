@@ -3880,6 +3880,24 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        " [agent/session_turns.py:enabled]",
        owner="agent/session_turns.py"),
 
+    # 会话任务台账（2027-01-01 重构 Phase 0-2；默认关）
+    _a("CP_TASK_LEDGER_ENABLED", CAT_ORCHESTRATION, False,
+       "会话任务台账总开关（默认关）：开时工作台回合/工具/LLM 步骤写 data/tasks.db（SQLite："
+       "task_events+tasks/steps/deps/commands），提供 /api/tasks* 查询/动作接口、启动扫描与看护、"
+       "检查点与显式恢复；关时零任务库写入且 /api/tasks* 404"
+       " [agent/tasks/service.py:enabled]",
+       owner="agent/tasks/service.py"),
+    _a("CP_TASKS_DB", CAT_ORCHESTRATION, "",
+       "任务台账 SQLite 文件路径（默认空 = <repo>/data/tasks.db）；仅供测试/多实例隔离，生产不要改；"
+       "检查点目录派生为同目录下 tasks/ckpt/"
+       " [agent/tasks/service.py:default_db_path]",
+       owner="agent/tasks/service.py"),
+    _a("CP_TASK_SESSION_SERIAL", CAT_ORCHESTRATION, False,
+       "任务台账同会话串行开关（默认关；待开关开启并有真实数据后再决定是否默认开）：开时同会话已有 "
+       "running/cancelling 任务则新任务 start 返回 session_busy（子任务 kind=subagent 不受限）；"
+       "关时只记录不拦截 [agent/tasks/service.py:TaskService.__init__]",
+       owner="agent/tasks/service.py"),
+
     # grep 墙钟时间预算（2026-12-23 可配置化；默认保持 30s）
     _a("CP_GREP_TIME_BUDGET_SEC", CAT_SELF_HEALING, 30.0,
        "grep 单次内容检索的墙钟时间预算（秒）：0=不限（仍受外层 1800s 处理器超时约束），"
