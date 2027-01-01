@@ -661,6 +661,7 @@ flowchart LR
         agent_server_routes_routes_subagent["agent.server_routes.routes_subagent"]
         agent_server_routes_routes_system_prompt["agent.server_routes.routes_system_prompt"]
         agent_server_routes_routes_takeaway["agent.server_routes.routes_takeaway"]
+        agent_server_routes_routes_tasks["agent.server_routes.routes_tasks"]
         agent_server_routes_routes_ui_guard["agent.server_routes.routes_ui_guard"]
         agent_server_routes_routes_ui_panels["agent.server_routes.routes_ui_panels"]
         agent_server_routes_routes_units["agent.server_routes.routes_units"]
@@ -808,6 +809,8 @@ flowchart LR
         agent_task_planner_planner["agent.task_planner.planner"]
     end
     subgraph tasks [tasks]
+        agent_tasks["agent.tasks"]:::crosslayer
+        agent_tasks_hooks["agent.tasks.hooks"]
         agent_tasks_service["agent.tasks.service"]
     end
     subgraph tools [tools]
@@ -2800,6 +2803,11 @@ flowchart LR
     agent_server_routes_routes_takeaway -.-> agent_subagent_credentials
     agent_server_routes_routes_takeaway -.-> agent_subagent
     agent_server_routes_routes_takeaway -.-> agent_subagent
+    agent_server_routes_routes_tasks -.-> agent_server_auth
+    agent_server_routes_routes_tasks --> agent_server_routes__errors
+    agent_server_routes_routes_tasks --> agent_server_routes_tracing_decorator
+    agent_server_routes_routes_tasks -.-> agent_tasks
+    agent_server_routes_routes_tasks -.-> agent_tasks
     agent_server_routes_routes_ui_guard -.-> agent_server_auth
     agent_server_routes_routes_ui_guard --> agent_server_routes__errors
     agent_server_routes_routes_ui_guard --> agent_server_routes_tracing_decorator
@@ -3276,6 +3284,9 @@ flowchart LR
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
+    agent_tasks_hooks -.-> agent_audit_facade
+    agent_tasks_hooks -.-> agent_observability_trace_v2
+    agent_tasks_hooks -.-> agent_observability_trace_v2
     agent_tasks_service -.-> agent_audit_facade
     agent_test_permission_system --> agent_permission_system
     agent_text_tools --> agent_logging_utils
@@ -3295,6 +3306,7 @@ flowchart LR
     agent_tool_calling -.-> agent_capregistry_identity
     agent_tool_calling -.-> agent_observability_events
     agent_tool_calling --> agent_llm_idle_gate
+    agent_tool_calling -.-> agent_tasks
     agent_tool_calling --> agent_timeout_budget
     agent_tool_calling --> agent_timeout_budget
     agent_tool_calling --> agent_tools_prompt_guard
@@ -3303,9 +3315,14 @@ flowchart LR
     agent_tool_calling -.-> agent_observability_trace_v2
     agent_tool_calling -.-> agent_observability_tool_trace
     agent_tool_calling --> agent_response_workflows
+    agent_tool_calling -.-> agent_tasks
     agent_tool_calling --> agent_llm_idle_gate
     agent_tool_calling --> agent_timeout_budget
     agent_tool_calling --> agent_timeout_budget
+    agent_tool_calling -.-> agent_tasks
+    agent_tool_calling -.-> agent_tasks
+    agent_tool_calling -.-> agent_tasks
+    agent_tool_calling -.-> agent_tasks
     agent_tool_calling --> agent_timeout_budget
     agent_tool_calling --> agent_timeout_budget
     agent_tool_exemptions -.-> agent_lines
@@ -3367,6 +3384,7 @@ flowchart LR
     agent_tools -.-> agent_self_healing_saga
     agent_tools -.-> agent_inbound_readonly_guard
     agent_tools -.-> agent_tool_gate
+    agent_tools -.-> agent_tasks
     agent_tools -.-> agent_lines_models
     agent_tools -.-> agent_lines
     agent_tools -.-> agent_lines_callability
@@ -3716,9 +3734,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 932
-- 模块节点数: 796
-- 依赖边数: 2776
-- 跨层调用数: 1779
+- 扫描文件数: 934
+- 模块节点数: 799
+- 依赖边数: 2791
+- 跨层调用数: 1792
 - 违规调用数: 0
 - 动态 import 数: 1
