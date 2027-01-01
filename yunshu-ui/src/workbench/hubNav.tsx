@@ -125,48 +125,56 @@ export const HUB_NAV: HubNavItem[] = [
     // **key 不变（workspace）** ⇒ 顶层深链与 LEGACY 映射全部照旧。
     key: 'workspace', label: '会话与能力', icon: MessageSquare,
     children: [
-      { key: 'session', label: '会话任务', icon: MessageSquare, component: WorkbenchChatPage },
-      // 协作交接：DSH 与云枢共享台账（data/collab/ledger.jsonl）+ git/CI 共同认知。
-      // 放在会话任务之后：先对话、再看双方怎么交接；写操作（留言）只写运行期台账，不碰仓库。
-      { key: 'collab', label: '协作交接', icon: Handshake, component: CollabPage },
-      // 【2026-10-17 IA】用户口径：分身创建与组装紧跟「会话任务」（先对话、再配分身）。
-      // 【第三轮 IA】装配车间并入「会话与能力」：分身创建与组装 = 对话侧配置。
-      // 【2026-10-15 IA】「系统自我复制」并入本页第 3 视图「带走 / 自复制」——后端契约本就是
-      // /api/subagent/<name>/bundle（按分身打包），与「分身」是同一条主线的两端；独立叶子
-      // workshop/replicate 移除 ⇒ 旧深链经 LEGACY_NAV_KEY_MAP 落到本页（禁止双入口）。
-      // 【2026-10-31 IA 改名】侧栏被截断的「分身创建与组装」→「分身」；页内 5 个视图
-      // （分身 / 组装台 / 带走·自复制 / 主线档案 / 主线×四面）自己会说明分工。key 不变。
-      // 【2026-12-06 Owner 提问】叶子里的第 3 个视图是「带走 / 自复制」，只叫「分身」会让人
-      // 以为带走/离线包在别处 ⇒ 改名「分身与带走」。key 不变 ⇒ 深链 ?panel=workshop/agents 照旧。
-      { key: 'workshop/agents', label: '分身与带走', icon: Users, component: WorkshopAgents },
-      // 2026-10-24：吞噬前移到技能中心之前 —— 获取（获取外来能力）在前、管理（技能中心/工作流）在后，
-      // 与「单一获取入口」的口径一致：先拿到东西，再谈管理与编排。
-      // 【2026-11-15 Owner 改名】叶子「提示词实验室」→「提示词」：侧栏这一列本来就窄，
-      // 页面内部三个 Tab（提示词影响因素 / 身份提示词 / LLM 通信监控）已经说明它是什么。
-      // key 不变 ⇒ 深链 ?panel=prompt-lab 与 LEGACY_NAV_KEY_MAP 全部照旧。
-      { key: 'prompt-lab', label: '提示词', icon: FlaskConical, component: PromptLab },
-      // 【2026-10-31 IA 改名】'吞噬' 是内部黑话，用户看不出是"获取外来能力" ⇒ 改「能力获取」；
-      // key 不变 ⇒ 旧深链 `?panel=ingestion` 照旧有效。
-      { key: 'ingestion', label: '能力获取', icon: PackagePlus, component: IngestionPage },
-      // 技能中心 = 单一 LLM 表（模型执行）；工作流 = 独立叶子（本地执行 + 可视化编排），
-      // 2026-10-24 IA 拆出，避免两类执行模型在同一页用 Tab 混装。
-      { key: 'skills-center', label: '技能中心', icon: Hammer, component: SkillCenter },
-      { key: 'workflow', label: '工作流', icon: Workflow, component: WorkflowHub },
-      // 工具与接入（2026-10-28 由「工具调用」改名）：可调用面 + 各类接入/宿主同页 6 个 Tab
-      // （工具集 / 插件与扩展 / MCP 系统 / CLI 软件 / Computer Use / 工具治理）。
-      // 【为什么把插件并进来】四类都是「能力从哪接进来」，又各自决定工具为什么不可调用 ——
-      // 同页才有诊断闭环；插件包的定义/清单与 MCP/CLI/Computer Use 的启停/健康在同一处。
-      { key: 'tools', label: '工具与接入', icon: Wrench, component: ToolsPage },
-      // 【第四轮 IA · 2026-10-14】「记忆与资产」整桶并入本桶（顶层再少一个桶）；
-      // 「插件与扩展」「网络配置」从被取消的「系统组件」桶迁入。叶子 key 一律不变
-      // ⇒ 旧深链 ?panel=memory / ?panel=assets / ?panel=components/plugins / ?panel=network 仍有效。
-      { key: 'memory', label: '记忆管理', icon: Brain, component: MemoryHub },
-      { key: 'assets', label: '资产管理', icon: Database, component: AssetsPage },
-      // 2026-10-27 IA：网络配置并入「系统管理 · 实例与网络」第三 Tab（同一组系统级配置），
-      // 本桶不再保留独立叶子；旧深链 ?panel=network 经 LEGACY_NAV_KEY_MAP 落到 admin/instances。
-      // 2026-10-27 IA 第二批（§11.12）：「本地资源」迁到「系统管理」（本机文件/进程是系统级配置），
-      // 「回放中心」迁到「全景看板」（与健康/日志/审计同为运行时观测视图）。
-      // 两处 key 都保持不变 ⇒ 旧深链 ?panel=local / ?panel=replay 继续有效（无需 LEGACY 映射）。
+      // 【2027-01-01 Owner】桶内分成两节：「会话」（对话 / 协作 / 分身 / 提示词）与
+      // 「能力」（获取 / 技能 / 工作流 / 工具 / 记忆 / 资产）。叶子 key 一个不动 ⇒ 旧深链照旧；
+      // 节 key 只用于展开/折叠（不带 component，不是可导航叶子）。
+      {
+        key: 'workspace/chat', label: '会话', icon: MessageSquare,
+        children: [
+          { key: 'session', label: '会话任务', icon: MessageSquare, component: WorkbenchChatPage },
+          // 协作交接：DSH 与云枢共享台账（data/collab/ledger.jsonl）+ git/CI 共同认知。
+          // 放在会话任务之后：先对话、再看双方怎么交接；写操作（留言）只写运行期台账，不碰仓库。
+          { key: 'collab', label: '协作交接', icon: Handshake, component: CollabPage },
+          // 【2026-10-17 IA】用户口径：分身创建与组装紧跟「会话任务」（先对话、再配分身）。
+          // 【第三轮 IA】装配车间并入「会话与能力」：分身创建与组装 = 对话侧配置。
+          // 【2026-10-15 IA】「系统自我复制」并入本页第 3 视图「带走 / 自复制」——后端契约本就是
+          // /api/subagent/<name>/bundle（按分身打包），与「分身」是同一条主线的两端；独立叶子
+          // workshop/replicate 移除 ⇒ 旧深链经 LEGACY_NAV_KEY_MAP 落到本页（禁止双入口）。
+          // 【2026-10-31 IA 改名】侧栏被截断的「分身创建与组装」→「分身」；页内 5 个视图
+          // （分身 / 组装台 / 带走·自复制 / 主线档案 / 主线×四面）自己会说明分工。key 不变。
+          // 【2026-12-06 Owner 提问】叶子里的第 3 个视图是「带走 / 自复制」，只叫「分身」会让人
+          // 以为带走/离线包在别处 ⇒ 改名「分身与带走」。key 不变 ⇒ 深链 ?panel=workshop/agents 照旧。
+          { key: 'workshop/agents', label: '分身与带走', icon: Users, component: WorkshopAgents },
+          // 【2026-11-15 Owner 改名】叶子「提示词实验室」→「提示词」：侧栏这一列本来就窄，
+          // 页面内部三个 Tab（提示词影响因素 / 身份提示词 / LLM 通信监控）已经说明它是什么。
+          // key 不变 ⇒ 深链 ?panel=prompt-lab 与 LEGACY_NAV_KEY_MAP 全部照旧。
+          { key: 'prompt-lab', label: '提示词', icon: FlaskConical, component: PromptLab },
+        ],
+      },
+      {
+        key: 'workspace/capability', label: '能力', icon: Layers,
+        children: [
+          // 2026-10-24：吞噬前移到技能中心之前 —— 获取（获取外来能力）在前、管理（技能中心/工作流）在后，
+          // 与「单一获取入口」的口径一致：先拿到东西，再谈管理与编排。
+          // 【2026-10-31 IA 改名】'吞噬' 是内部黑话，用户看不出是"获取外来能力" ⇒ 改「能力获取」；
+          // key 不变 ⇒ 旧深链 `?panel=ingestion` 照旧有效。
+          { key: 'ingestion', label: '能力获取', icon: PackagePlus, component: IngestionPage },
+          // 技能中心 = 单一 LLM 表（模型执行）；工作流 = 独立叶子（本地执行 + 可视化编排），
+          // 2026-10-24 IA 拆出，避免两类执行模型在同一页用 Tab 混装。
+          { key: 'skills-center', label: '技能中心', icon: Hammer, component: SkillCenter },
+          { key: 'workflow', label: '工作流', icon: Workflow, component: WorkflowHub },
+          // 工具与接入（2026-10-28 由「工具调用」改名）：可调用面 + 各类接入/宿主同页 6 个 Tab
+          // （工具集 / 插件与扩展 / MCP 系统 / CLI 软件 / Computer Use / 工具治理）。
+          // 【为什么把插件并进来】四类都是「能力从哪接进来」，又各自决定工具为什么不可调用 ——
+          // 同页才有诊断闭环；插件包的定义/清单与 MCP/CLI/Computer Use 的启停/健康在同一处。
+          { key: 'tools', label: '工具与接入', icon: Wrench, component: ToolsPage },
+          // 【第四轮 IA · 2026-10-14】「记忆与资产」整桶并入本桶（顶层再少一个桶）；
+          // 「插件与扩展」「网络配置」从被取消的「系统组件」桶迁入。叶子 key 一律不变
+          // ⇒ 旧深链 ?panel=memory / ?panel=assets / ?panel=components/plugins / ?panel=network 仍有效。
+          { key: 'memory', label: '记忆管理', icon: Brain, component: MemoryHub },
+          { key: 'assets', label: '资产管理', icon: Database, component: AssetsPage },
+        ],
+      },
     ],
   },
   // ═══ 观测（只读）═══════════════════════════════════════════════════════
