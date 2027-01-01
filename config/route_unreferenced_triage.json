@@ -146,24 +146,39 @@
       "verdict": "keep-ops",
       "evidence": "【2026-12-19 登记】L3 换会话手动入口 POST /api/context/rollover（plugins/memory.py，_view auth=True）。前端自动路径走 SSE rollover 事件，不调用本端点；文档 docs/context_engineering/06_2026-12-19_L3换会话接线.md §2.3 + 口径 §84，供脚本/运维调用。"
     },
-    "/api/tasks/summary": {
+    "/api/session-tasks/summary": {
       "verdict": "keep-ops",
-      "evidence": "【2027-01-01 登记】会话任务台账 Phase 1 只读摘要（GET /api/tasks/summary，require_token；CP_TASK_LEDGER_ENABLED 默认关，关时 404）；面向运维/健康检查/后续任务面板轮询，当前无前端消费者；设计见 docs/plan/2027-01-01-会话任务管理重构方案.md。",
+      "evidence": "【2027-01-01 登记】会话任务台账 Phase 1 只读摘要（GET /api/session-tasks/summary，require_token；CP_TASK_LEDGER_ENABLED 默认关，关时 404）；面向运维/健康检查/后续任务面板轮询，当前无前端消费者；设计见 docs/plan/2027-01-01-会话任务管理重构方案.md。",
       "decided_at": "2027-01-01"
     },
-    "/api/tasks/*/events": {
+    "/api/session-tasks/*/events": {
       "verdict": "keep-ops",
-      "evidence": "【2027-01-01 登记】会话任务台账 Phase 1 只读原始事件时间线（GET /api/tasks/<task_id>/events，require_token；默认关）；排查“为什么失败/怎么卡住”的运维读面，当前无前端消费者；tests/unit/test_task_routes.py 覆盖契约。",
+      "evidence": "【2027-01-01 登记】会话任务台账 Phase 1 只读原始事件时间线（GET /api/session-tasks/<task_id>/events，require_token；默认关）；排查“为什么失败/怎么卡住”的运维读面，当前无前端消费者；tests/unit/test_task_routes.py 覆盖契约。",
       "decided_at": "2027-01-01"
     },
-    "/api/tasks/*/resume": {
+    "/api/session-tasks/*/resume": {
       "verdict": "keep-ops",
-      "evidence": "【2027-01-01 登记】会话任务台账 Phase 2 显式恢复动作（POST /api/tasks/<task_id>/resume，require_token；默认关）；只允许 blocked(process_lost/needs_reconcile) 且自愈审计，由运维/Owner 或后续任务面板发起；runner 启动期注入。",
+      "evidence": "【2027-01-01 登记】会话任务台账 Phase 2 显式恢复动作（POST /api/session-tasks/<task_id>/resume，require_token；默认关）；只允许 blocked(process_lost/needs_reconcile) 且自愈审计，由运维/Owner 或后续任务面板发起；runner 启动期注入。",
       "decided_at": "2027-01-01"
     },
-    "/api/tasks/*/steps/*/reconcile": {
+    "/api/session-tasks/*/steps/*/reconcile": {
       "verdict": "keep-ops",
-      "evidence": "【2027-01-01 登记】会话任务台账 Phase 2 人工裁决 uncertain 步骤（POST /api/tasks/<task_id>/steps/<step_id>/reconcile，require_token；默认关）；仅 succeeded/failed 二选一，写 step.reconciled 事件与审计；由运维/Owner 在显式恢复前使用。",
+      "evidence": "【2027-01-01 登记】会话任务台账 Phase 2 人工裁决 uncertain 步骤（POST /api/session-tasks/<task_id>/steps/<step_id>/reconcile，require_token；默认关）；仅 succeeded/failed 二选一，写 step.reconciled 事件与审计；由运维/Owner 在显式恢复前使用。",
+      "decided_at": "2027-01-01"
+    },
+    "/api/session-tasks": {
+      "verdict": "keep-ops",
+      "evidence": "【2027-01-01 登记】会话任务台账 Phase 1 只读列表（GET /api/session-tasks，require_token；CP_TASK_LEDGER_ENABLED 默认关，关时 404）；面向运维/健康检查/后续任务面板与外部轮询，当前无前端消费者；设计见 docs/plan/2027-01-01-会话任务管理重构方案.md。",
+      "decided_at": "2027-01-01"
+    },
+    "/api/session-tasks/*": {
+      "verdict": "keep-ops",
+      "evidence": "【2027-01-01 登记】会话任务台账 Phase 1 只读详情（GET /api/session-tasks/<task_id>，require_token；默认关）；排查“卡在哪一步/失败步骤/trace 链接”的运维读面，当前无前端消费者；tests/unit/test_task_routes.py 覆盖契约。",
+      "decided_at": "2027-01-01"
+    },
+    "/api/session-tasks/*/cancel": {
+      "verdict": "keep-ops",
+      "evidence": "【2027-01-01 登记】会话任务台账 Phase 2 显式取消（POST /api/session-tasks/<task_id>/cancel，require_token；默认关）；取消幂等并触发执行器中止，部分结果保留；由运维/Owner 或后续任务面板发起。",
       "decided_at": "2027-01-01"
     }
   }

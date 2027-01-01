@@ -50,8 +50,8 @@ def _seed(svc):
 def test_disabled_endpoints_404(make_client):
     client, svc = make_client(enabled=False)
     tid = _seed(svc)
-    for path in ("/api/tasks/summary", "/api/tasks", "/api/tasks/" + tid,
-                 "/api/tasks/" + tid + "/events"):
+    for path in ("/api/session-tasks/summary", "/api/session-tasks", "/api/session-tasks/" + tid,
+                 "/api/session-tasks/" + tid + "/events"):
         r = client.get(path)
         assert r.status_code == 404, (path, r.status_code)
         assert r.get_json()["code"] == "disabled"
@@ -60,24 +60,24 @@ def test_disabled_endpoints_404(make_client):
 def test_summary_list_detail_events(make_client):
     client, svc = make_client()
     tid = _seed(svc)
-    r = client.get("/api/tasks/summary")
+    r = client.get("/api/session-tasks/summary")
     assert r.status_code == 200
     body = r.get_json()
     assert body["ok"] and body["counts"]["running"] == 1 and body["open_tasks"] == 1
 
-    r = client.get("/api/tasks?status=running")
+    r = client.get("/api/session-tasks?status=running")
     assert r.status_code == 200
     body = r.get_json()
     assert body["total"] == 1 and body["tasks"][0]["task_id"] == tid
 
-    r = client.get("/api/tasks/" + tid)
+    r = client.get("/api/session-tasks/" + tid)
     assert r.status_code == 200
     body = r.get_json()
     assert body["task"]["task_id"] == tid and body["task"]["status"] == "running"
     assert len(body["steps"]) == 1 and len(body["failed_steps"]) == 1
     assert body["links"]["trace_id"] == ""
 
-    r = client.get("/api/tasks/" + tid + "/events?after_seq=0&limit=10")
+    r = client.get("/api/session-tasks/" + tid + "/events?after_seq=0&limit=10")
     assert r.status_code == 200
     body = r.get_json()
     assert body["ok"] and body["events"][0]["type"] == "task.created"
@@ -86,40 +86,40 @@ def test_summary_list_detail_events(make_client):
 
 def test_not_found_and_invalid_args(make_client):
     client, svc = make_client()
-    r = client.get("/api/tasks/nope")
+    r = client.get("/api/session-tasks/nope")
     assert r.status_code == 404 and r.get_json()["code"] == "not_found"
-    r = client.get("/api/tasks/nope/events")
+    r = client.get("/api/session-tasks/nope/events")
     assert r.status_code == 404
-    r = client.get("/api/tasks?status=bogus")
+    r = client.get("/api/session-tasks?status=bogus")
     assert r.status_code == 400 and r.get_json()["code"] == "invalid_status"
-    r = client.get("/api/tasks?limit=abc")
+    r = client.get("/api/session-tasks?limit=abc")
     assert r.status_code == 400 and r.get_json()["code"] == "invalid_paging"
     tid = _seed(svc)
-    r = client.get("/api/tasks/" + tid + "/events?limit=abc")
+    r = client.get("/api/session-tasks/" + tid + "/events?limit=abc")
     assert r.status_code == 400
 
 
 def test_token_required(make_client):
     client, svc = make_client(token="unit-token-abc")
     tid = _seed(svc)
-    assert client.get("/api/tasks/summary").status_code == 401
-    r = client.get("/api/tasks/summary", headers={"Authorization": "Bearer unit-token-abc"})
+    assert client.get("/api/session-tasks/summary").status_code == 401
+    r = client.get("/api/session-tasks/summary", headers={"Authorization": "Bearer unit-token-abc"})
     assert r.status_code == 200
-    assert client.get("/api/tasks/" + tid).status_code == 401
+    assert client.get("/api/session-tasks/" + tid).status_code == 401
 
 
 def test_store_errors_503(make_client, monkeypatch):
     client, svc = make_client()
     tid = _seed(svc)
     monkeypatch.setattr(svc, "summary", lambda: (_ for _ in ()).throw(RuntimeError("db down")))
-    r = client.get("/api/tasks/summary")
+    r = client.get("/api/session-tasks/summary")
     assert r.status_code == 503 and r.get_json()["code"] == "store_unavailable"
     monkeypatch.setattr(svc, "list_tasks", lambda **k: (_ for _ in ()).throw(RuntimeError("db down")))
-    r = client.get("/api/tasks")
+    r = client.get("/api/session-tasks")
     assert r.status_code == 503
     monkeypatch.setattr(svc, "detail", lambda task_id: (_ for _ in ()).throw(RuntimeError("db down")))
-    r = client.get("/api/tasks/" + tid)
+    r = client.get("/api/session-tasks/" + tid)
     assert r.status_code == 503
     monkeypatch.setattr(svc, "events", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db down")))
-    r = client.get("/api/tasks/" + tid + "/events")
+    r = client.get("/api/session-tasks/" + tid + "/events")
     assert r.status_code == 503

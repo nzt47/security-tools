@@ -23,6 +23,7 @@
         "/api/projects",
         "/api/session-groups",
         "/api/session-search",
+        "/api/session-tasks",
         "/api/sessions",
         "/api/voice",
         "/api/work-mode"

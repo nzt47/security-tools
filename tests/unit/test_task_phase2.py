@@ -203,15 +203,15 @@ def test_routes_cancel_action(make_client):
     client, svc = make_client()
     tid = svc.create(session_id="s", prompt="x", turn_id="t")["task_id"]
     svc.start(tid)
-    r = client.post("/api/tasks/" + tid + "/cancel", json={"cmd_id": "api-cancel-1"})
+    r = client.post("/api/session-tasks/" + tid + "/cancel", json={"cmd_id": "api-cancel-1"})
     assert r.status_code == 200
     body = r.get_json()
     assert body["ok"] and body["status"] == "cancelling"
-    r2 = client.post("/api/tasks/" + tid + "/cancel", json={"cmd_id": "api-cancel-1"})
+    r2 = client.post("/api/session-tasks/" + tid + "/cancel", json={"cmd_id": "api-cancel-1"})
     assert r2.status_code == 200 and r2.get_json()["replayed"] is True
-    r3 = client.post("/api/tasks/" + tid + "/cancel", json={"cmd_id": "api-cancel-2"})
+    r3 = client.post("/api/session-tasks/" + tid + "/cancel", json={"cmd_id": "api-cancel-2"})
     assert r3.status_code == 200 and r3.get_json().get("already") is True
-    assert client.post("/api/tasks/nope/cancel", json={}).status_code == 404
+    assert client.post("/api/session-tasks/nope/cancel", json={}).status_code == 404
 
 
 def test_routes_reconcile_action(make_client):
@@ -221,14 +221,14 @@ def test_routes_reconcile_action(make_client):
     svc.step_begin(tid, step_id="s1", kind="tool", name="write_file")
     svc.recover_startup(force_all=True)
     assert svc.get_task(tid)["block_reason"] == "needs_reconcile"
-    r = client.post("/api/tasks/" + tid + "/steps/s1/reconcile",
+    r = client.post("/api/session-tasks/" + tid + "/steps/s1/reconcile",
                     json={"resolution": "succeeded", "cmd_id": "rec-1", "note": "manual check"})
     assert r.status_code == 200
     assert r.get_json()["ok"] and r.get_json()["status"] == "succeeded"
-    r2 = client.post("/api/tasks/" + tid + "/steps/s1/reconcile",
+    r2 = client.post("/api/session-tasks/" + tid + "/steps/s1/reconcile",
                      json={"resolution": "failed"})
     assert r2.status_code == 409 and r2.get_json()["code"] == "step_not_reconcilable"
-    r3 = client.post("/api/tasks/" + tid + "/steps/s1/reconcile", json={"resolution": "bad"})
+    r3 = client.post("/api/session-tasks/" + tid + "/steps/s1/reconcile", json={"resolution": "bad"})
     assert r3.status_code == 400 and r3.get_json()["code"] == "invalid_resolution"
 
 
@@ -238,7 +238,7 @@ def test_routes_resume_action_and_unavailable(make_client):
     svc.start(tid)
     svc.recover_startup(force_all=True)
     # 无 runner：409 resume_unavailable
-    r = client.post("/api/tasks/" + tid + "/resume", json={})
+    r = client.post("/api/session-tasks/" + tid + "/resume", json={})
     assert r.status_code == 409 and r.get_json()["code"] == "resume_unavailable"
     calls = []
     done = threading.Event()
@@ -248,7 +248,7 @@ def test_routes_resume_action_and_unavailable(make_client):
         done.set()
 
     tasks.register_resume_runner(fake_runner)
-    r = client.post("/api/tasks/" + tid + "/resume", json={"cmd_id": "resume-api-1"})
+    r = client.post("/api/session-tasks/" + tid + "/resume", json={"cmd_id": "resume-api-1"})
     assert r.status_code == 202, r.get_data(as_text=True)
     body = r.get_json()
     assert body["ok"] and body["started"] is True and body["status"] == "running"
@@ -262,7 +262,7 @@ def test_routes_actions_disabled_404(make_client, monkeypatch):
     client, svc = make_client()
     tid = svc.create(session_id="s", prompt="x", turn_id="t")["task_id"]
     monkeypatch.delenv("CP_TASK_LEDGER_ENABLED", raising=False)
-    for path in ("/api/tasks/" + tid + "/cancel", "/api/tasks/" + tid + "/resume",
-                 "/api/tasks/" + tid + "/steps/s1/reconcile"):
+    for path in ("/api/session-tasks/" + tid + "/cancel", "/api/session-tasks/" + tid + "/resume",
+                 "/api/session-tasks/" + tid + "/steps/s1/reconcile"):
         r = client.post(path, json={})
         assert r.status_code == 404 and r.get_json()["code"] == "disabled"

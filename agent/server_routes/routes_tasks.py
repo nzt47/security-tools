@@ -1,9 +1,9 @@
 """会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。
 
-· GET /api/tasks/summary                     → 各状态计数/阻塞原因/最老 running/stale
-· GET /api/tasks?status=&session_id=&kind=   → 任务列表（默认摘要，分页 <=100）
-· GET /api/tasks/<task_id>                   → 任务详情（步骤/阻塞/失败步骤/trace 链接）
-· GET /api/tasks/<task_id>/events            → 原始事件时间线（after_seq/limit）
+· GET /api/session-tasks/summary                     → 各状态计数/阻塞原因/最老 running/stale
+· GET /api/session-tasks?status=&session_id=&kind=   → 任务列表（默认摘要，分页 <=100）
+· GET /api/session-tasks/<task_id>                   → 任务详情（步骤/阻塞/失败步骤/trace 链接）
+· GET /api/session-tasks/<task_id>/events            → 原始事件时间线（after_seq/limit）
 
 开关 CP_TASK_LEDGER_ENABLED（默认关）：关时全部 404（与 session_turns 路由同口径）。
 只读接口不加写审计；读取失败返回 503 store_unavailable（不裸 500）。
@@ -53,7 +53,7 @@ def register_routes(app, state=None):
     from agent.tasks import model as _task_model
     from agent.tasks import service as _tasks
 
-    @app.route("/api/tasks/summary", methods=["GET"])
+    @app.route("/api/session-tasks/summary", methods=["GET"])
     @require_token
     @trace_route("TaskSummary")
     def api_tasks_summary():
@@ -66,7 +66,7 @@ def register_routes(app, state=None):
             return jsonify({"ok": False, "code": "store_unavailable",
                             "error": _safe(exc, logger)}), 503
 
-    @app.route("/api/tasks", methods=["GET"])
+    @app.route("/api/session-tasks", methods=["GET"])
     @require_token
     @trace_route("TaskList")
     def api_tasks_list():
@@ -97,7 +97,7 @@ def register_routes(app, state=None):
             return jsonify({"ok": False, "code": "store_unavailable",
                             "error": _safe(exc, logger)}), 503
 
-    @app.route("/api/tasks/<task_id>", methods=["GET"])
+    @app.route("/api/session-tasks/<task_id>", methods=["GET"])
     @require_token
     @trace_route("TaskDetail")
     def api_tasks_detail(task_id):
@@ -114,7 +114,7 @@ def register_routes(app, state=None):
             return jsonify({"ok": False, "code": "store_unavailable",
                             "error": _safe(exc, logger)}), 503
 
-    @app.route("/api/tasks/<task_id>/events", methods=["GET"])
+    @app.route("/api/session-tasks/<task_id>/events", methods=["GET"])
     @require_token
     @trace_route("TaskEvents")
     def api_tasks_events(task_id):
@@ -139,7 +139,7 @@ def register_routes(app, state=None):
             return jsonify({"ok": False, "code": "store_unavailable",
                             "error": _safe(exc, logger)}), 503
 
-    @app.route("/api/tasks/<task_id>/cancel", methods=["POST"])
+    @app.route("/api/session-tasks/<task_id>/cancel", methods=["POST"])
     @require_token
     @trace_route("TaskCancel")
     def api_tasks_cancel(task_id):
@@ -158,7 +158,7 @@ def register_routes(app, state=None):
             return jsonify(res)
         return jsonify(res), _status_for_code(str(res.get("code") or ""))
 
-    @app.route("/api/tasks/<task_id>/resume", methods=["POST"])
+    @app.route("/api/session-tasks/<task_id>/resume", methods=["POST"])
     @require_token
     @trace_route("TaskResume")
     def api_tasks_resume(task_id):
@@ -200,7 +200,7 @@ def register_routes(app, state=None):
         out["started"] = True
         return jsonify(out), 202
 
-    @app.route("/api/tasks/<task_id>/steps/<step_id>/reconcile", methods=["POST"])
+    @app.route("/api/session-tasks/<task_id>/steps/<step_id>/reconcile", methods=["POST"])
     @require_token
     @trace_route("TaskStepReconcile")
     def api_tasks_step_reconcile(task_id, step_id):

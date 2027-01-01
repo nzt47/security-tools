@@ -3883,8 +3883,8 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
     # 会话任务台账（2027-01-01 重构 Phase 0-2；默认关）
     _a("CP_TASK_LEDGER_ENABLED", CAT_ORCHESTRATION, False,
        "会话任务台账总开关（默认关）：开时工作台回合/工具/LLM 步骤写 data/tasks.db（SQLite："
-       "task_events+tasks/steps/deps/commands），提供 /api/tasks* 查询/动作接口、启动扫描与看护、"
-       "检查点与显式恢复；关时零任务库写入且 /api/tasks* 404"
+       "task_events+tasks/steps/deps/commands），提供 /api/session-tasks* 查询/动作接口、启动扫描与看护、"
+       "检查点与显式恢复；关时零任务库写入且 /api/session-tasks* 404"
        " [agent/tasks/service.py:enabled]",
        owner="agent/tasks/service.py"),
     _a("CP_TASKS_DB", CAT_ORCHESTRATION, "",
