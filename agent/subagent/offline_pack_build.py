@@ -133,7 +133,11 @@ def _read_tail(path: str, limit: int = 4000, since: int = 0) -> str:
             if start > size:
                 start = max(0, size - limit)
             fh.seek(start)
-            return fh.read().decode("utf-8", errors="replace")
+            raw = fh.read()
+            try:
+                return raw.decode("utf-8")
+            except UnicodeDecodeError:
+                return raw.decode("gb18030", errors="replace")
     except (OSError, ValueError):
         return ""
 
@@ -241,6 +245,8 @@ def start(name: Any, bundle: Mapping[str, Any], *, pack_dir: str,
 
     env = dict(environ if environ is not None else os.environ)
     env.setdefault("PYTHONUNBUFFERED", "1")   # 日志实时落盘（否则长构建期间 build.log 一直不更新）
+    env.setdefault("PYTHONIOENCODING", "utf-8")  # Windows 重定向到日志默认 GBK ⇒ 读状态按 UTF-8 找不到成功标记
+    env.setdefault("PYTHONUTF8", "1")
     argv = [sys.executable, str(_REPO_ROOT / "scripts" / "build_offline_pack.py"),
             "--bundle", paths["bundle"], "--dest", paths["dest"],
             "--allow-sdist", "--pack-dir", str(pack_dir),

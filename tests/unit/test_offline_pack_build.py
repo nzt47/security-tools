@@ -52,6 +52,8 @@ def test_start_落bundle与状态且命令不含任意参数(tmp_path, root):
     assert "--bundle-python" not in argv          # 默认不带运行时
     # 子进程必须不弹窗（口径：agent/ 下 Popen 必须带 hidden_kwargs）
     assert spawn.kwargs.get("stdin") is not None
+    assert spawn.kwargs.get("env", {}).get("PYTHONIOENCODING") == "utf-8"
+    assert spawn.kwargs.get("env", {}).get("PYTHONUTF8") == "1"
 
 
 def test_bundle_python_开关只加一个布尔参数(tmp_path, root):
@@ -82,6 +84,16 @@ def test_进程没了又没有成功标记即_failed(tmp_path, root, monkeypatch
     st = b.read_status("sa-1")
     assert st["status"] == "failed"               # 不沿用 running，也不假装成功
     assert "成功标记" in st.get("detail", "")
+
+
+def test_GBK日志的成功标记也能识别(tmp_path, root, monkeypatch):
+    _start(tmp_path)
+    monkeypatch.setattr(b, "pid_alive", lambda pid: False)
+    paths = b.build_paths("sa-1")
+    with open(paths["log"], "ab") as fh:
+        fh.write("[offline-pack] 已交付到下载目录: x.tar.gz\n".encode("gbk"))
+    st = b.read_status("sa-1")
+    assert st["status"] == "done"
 
 
 def test_旧日志的成功标记不算本次(tmp_path, root, monkeypatch):

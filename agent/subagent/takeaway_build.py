@@ -338,7 +338,11 @@ def _read_tail(path: str, limit: int = 4000, since: int = 0) -> str:
             if start > size:
                 start = max(0, size - limit)
             fh.seek(start)
-            return fh.read().decode("utf-8", errors="replace")
+            raw = fh.read()
+            try:
+                return raw.decode("utf-8")
+            except UnicodeDecodeError:
+                return raw.decode("gb18030", errors="replace")
     except (OSError, ValueError):
         return ""
 
@@ -564,6 +568,8 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
     except OSError:
         log_offset = 0
     env.setdefault("PYTHONUNBUFFERED", "1")   # 日志实时落盘（否则长构建期间 build.log 一直不更新）
+    env.setdefault("PYTHONIOENCODING", "utf-8")  # Windows 重定向到日志默认 GBK ⇒ 读状态按 UTF-8 找不到成功标记
+    env.setdefault("PYTHONUTF8", "1")
     hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
     kwargs: Dict[str, Any] = {"cwd": str(_REPO_ROOT), "env": env,
                               "stdin": subprocess.DEVNULL}
@@ -720,6 +726,8 @@ def start_autopilot(root: Optional[str] = None, *,
     hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
     env = dict(os.environ)
     env.setdefault("PYTHONUNBUFFERED", "1")   # 日志实时落盘（否则长构建期间 autopilot.log 一直不更新）
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    env.setdefault("PYTHONUTF8", "1")
     kwargs: Dict[str, Any] = {"cwd": base, "env": env,
                               "stdin": subprocess.DEVNULL}
     if sys.platform == "win32":

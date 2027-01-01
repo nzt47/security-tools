@@ -110,6 +110,13 @@ class TestStatus:
         assert doc["status"] == "failed"
         assert "复制失败" in doc["detail"]
 
+    def test_GBK日志的成功标记也能识别(self, env):
+        paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
+        with open(paths["log"], "wb") as fh:
+            fh.write("[takeaway] 已打包：x\n[takeaway] 已交付到下载目录\n".encode("gbk"))
+        _touch_artifact(paths)
+        assert B.read_status("clone", environ=env)["status"] == "done"
+
     def test_旧日志的成功标记不算本次(self, env):
         paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
         _write_log(paths, "[takeaway] 已交付到下载目录\n")
