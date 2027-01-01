@@ -214,7 +214,9 @@ export const HUB_NAV: HubNavItem[] = [
       // 规范守卫：只读检查 + 受控自动修复（POST /api/ui-guard/fix，默认 dry_run）
       { key: 'governance/ui-guard', label: '规范守卫', icon: ShieldCheck, component: UiGuardPage },
       // 会话任务台账：任务列表/详情/事件，取消/恢复/人工裁决；开关默认关时页面显示未启用
-      { key: 'governance/session-tasks', label: '会话任务', icon: ListChecks, component: SessionTasksPage },
+      // 【2027-01-02 Owner 反馈】与「会话」组里首叶（chat 工作台，label 也叫「会话任务」）重名，
+      // 改成「任务台账」；key 不变 ⇒ 旧深链 ?panel=governance/session-tasks 照旧。
+      { key: 'governance/session-tasks', label: '任务台账', icon: ListChecks, component: SessionTasksPage },
       // 调度与开关 = 引擎（心跳/定时任务/执行历史/任务队列/语义与规划/开关中心）
       { key: 'engine', label: '调度与开关', icon: Activity, component: EngineHub },
     ],

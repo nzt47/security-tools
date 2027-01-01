@@ -110,6 +110,19 @@ class TestStatus:
         assert doc["status"] == "failed"
         assert "复制失败" in doc["detail"]
 
+    def test_旧日志的成功标记不算本次(self, env):
+        paths = _write_status(env, "clone", {"status": "running", "pid": 999999999})
+        _write_log(paths, "[takeaway] 已交付到下载目录\n")
+        offset = os.path.getsize(paths["log"])
+        with open(paths["log"], "a", encoding="utf-8") as fh:
+            fh.write("[takeaway] 复制失败 foo\n")
+        _write_status(env, "clone", {"status": "running", "pid": 999999999,
+                                      "log_offset": offset})
+        doc = B.read_status("clone", environ=env)
+        assert doc["status"] == "failed"
+        assert "复制失败" in doc["detail"]
+        assert "已交付" not in doc["detail"]
+
     def test_未知_profile_是_invalid(self, env):
         assert B.read_status("shard", environ=env)["status"] == "invalid"
 

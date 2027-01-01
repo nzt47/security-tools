@@ -328,14 +328,18 @@ def _read_json(path: str) -> Dict[str, Any]:
         return {}
 
 
-def _read_tail(path: str, limit: int = 4000) -> str:
+def _read_tail(path: str, limit: int = 4000, since: int = 0) -> str:
+    """读日志尾部（since = 本次构建开始时的日志字节偏移，避免把上一次的成功标记当成本次）"""
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(path, "rb") as fh:
             fh.seek(0, os.SEEK_END)
             size = fh.tell()
-            fh.seek(max(0, size - limit))
-            return fh.read()
-    except OSError:
+            start = max(0, size - limit, int(since or 0))
+            if start > size:
+                start = max(0, size - limit)
+            fh.seek(start)
+            return fh.read().decode("utf-8", errors="replace")
+    except (OSError, ValueError):
         return ""
 
 
@@ -433,7 +437,11 @@ def read_status(profile: str, *, environ: Optional[Mapping[str, str]] = None,
                 "artifact": artifact(profile, environ=environ)}
     state = str(doc.get("status") or "unknown")
     checker = alive or pid_alive
-    tail = _read_tail(paths["log"])
+    try:
+        since = int(doc.get("log_offset") or 0)
+    except (TypeError, ValueError):
+        since = 0
+    tail = _read_tail(paths["log"], since=since)
     if state == "running" and checker(doc.get("pid")):
         return {**doc, "status": "running", "stage": infer_stage(tail)}
     if state == "cancelled":
@@ -551,6 +559,11 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
     if bundle_file:
         argv += ["--bundle-json", bundle_file]
     env = dict(environ if environ is not None else os.environ)
+    try:
+        log_offset = os.path.getsize(paths["log"])
+    except OSError:
+        log_offset = 0
+    env.setdefault("PYTHONUNBUFFERED", "1")   # 日志实时落盘（否则长构建期间 build.log 一直不更新）
     hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
     kwargs: Dict[str, Any] = {"cwd": str(_REPO_ROOT), "env": env,
                               "stdin": subprocess.DEVNULL}
@@ -574,6 +587,7 @@ def start(profile: str, *, options: Optional[Mapping[str, Any]] = None,
         "pid": pid,
         "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "dest": paths["dest"],
+        "log_offset": log_offset,
         "options": {"items": selected, "selection_count": len(selected),
                     "offline_pack": offline_pack or (os.path.basename(os.path.dirname(offline_dir))
                                                      if offline_dir else ""),
@@ -704,7 +718,9 @@ def start_autopilot(root: Optional[str] = None, *,
     if skip_offline:
         argv.append("--skip-offline")
     hidden_kwargs: Dict[str, Any] = dict(_proc.hidden_kwargs())
-    kwargs: Dict[str, Any] = {"cwd": base, "env": dict(os.environ),
+    env = dict(os.environ)
+    env.setdefault("PYTHONUNBUFFERED", "1")   # 日志实时落盘（否则长构建期间 autopilot.log 一直不更新）
+    kwargs: Dict[str, Any] = {"cwd": base, "env": env,
                               "stdin": subprocess.DEVNULL}
     if sys.platform == "win32":
         hidden_kwargs["creationflags"] = int(hidden_kwargs.get("creationflags", 0)) | 0x00000008 | 0x00000200

@@ -2,6 +2,7 @@
 """scripts/deploy_workbench.py 的纯函数单测（不触发真实部署/重启）。"""
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -54,6 +55,33 @@ class TestOverwrites:
 
     def test_no_overlap(self):
         assert overwrites(["a.py"], ["b.py"]) == []
+
+
+class TestActiveBuildJobs:
+    def test_运行中的后台构建被点名_死pid不算(self, tmp_path, monkeypatch):
+        import scripts.deploy_workbench as dw
+
+        monkeypatch.setattr(dw, "pid_alive", lambda pid: int(pid) == 111)
+        files = {
+            "data/exports/takeaway/autopilot/state.json": {"status": "running", "pid": 111},
+            "data/exports/takeaway/full/status.json": {"status": "running", "pid": 111},
+            "data/exports/takeaway/clone/status.json": {"status": "running", "pid": 222},
+            "data/exports/_offline_build/demo/status.json": {"status": "running", "pid": 111},
+        }
+        for rel, doc in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        jobs = dw.active_build_jobs(tmp_path)
+        assert any("一键归类并重建" in j and "111" in j for j in jobs)
+        assert sum("带走包 full" in j for j in jobs) == 1
+        assert not any("clone" in j for j in jobs)       # pid 222 已死：历史遗留不算在跑
+        assert any("离线包 demo" in j for j in jobs)
+
+    def test_没有任何状态即无构建(self, tmp_path):
+        import scripts.deploy_workbench as dw
+
+        assert dw.active_build_jobs(tmp_path) == []
 
 
 class TestFrontendNeedsRebuild:

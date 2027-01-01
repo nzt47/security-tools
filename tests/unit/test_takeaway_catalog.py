@@ -453,10 +453,23 @@ class TestClassificationComplete:
     要么加条目/进 DATA_NEVER，要么同时改基线与本用例（写明原因）——不许静默。
     """
 
-    def test_基线为空(self):
+    #: 2026-12-09 起「一键归类并重建」把规则能判的"就该兜底"名字直接写进基线（Owner
+    #: 点按钮即确认）；它们不是"没归类"，而是**显式确认交给 data_rest**。新增名字要
+    #: 逐个写进这里并注明是什么 —— 不许静默长出来。
+    ACCEPTED_BASELINE = {
+        "agent_prompt_tasks.json",   # 工作台提示词任务
+        "session_handoffs",          # 会话交接状态
+        "session_inbox",             # 会话收件箱
+        "trae_import_batches",       # Trae 导入批次
+        "workflow_runs",             # 工作流运行记录
+        "tasks.db",                  # 会话任务台账（2027-01-01 Phase 0-3）
+    }
+
+    def test_基线只含已确认的兜底名(self):
         base = C.load_data_top_level_baseline(str(ROOT))
         assert base["error"] == ""
-        assert base["names"] == [], "基线必须为空：新增 data/ 顶层名先归类，别留给 data_rest"
+        assert set(base["names"]) <= self.ACCEPTED_BASELINE, (
+            "基线出现未确认的兜底名：先归类，或写进 ACCEPTED_BASELINE 并注明原因")
 
     def test_归类后的名字都能被认领(self, tmp_path):
         """显式条目覆盖的家族（含按日期滚动的台账）不再算"未归类"。"""

@@ -130,6 +130,8 @@ DATA_NEVER = (
     "data/*.bak*", "data/*.lock",   # 备份/锁（含 .bak / .bak. 时间戳 / .bak_时间戳 三种写法）
     # 2026-12-10 Owner 定：用户保存的分身模板**随包带走**（见 CatalogItem subagent_templates），
     # 故不再登记在 DATA_NEVER —— 这里留一行说明，避免下一个人又把它加回来。
+    # 2026-12-09 新增盘点一键处理（Owner 确认）：
+    "data/role_prompt_templates.json",
 )
 
 #: 分组（UI 按此顺序展示；id 进 payload，label 给用户看）

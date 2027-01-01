@@ -84,6 +84,19 @@ def test_进程没了又没有成功标记即_failed(tmp_path, root, monkeypatch
     assert "成功标记" in st.get("detail", "")
 
 
+def test_旧日志的成功标记不算本次(tmp_path, root, monkeypatch):
+    paths = b.build_paths("sa-1")
+    os.makedirs(paths["root"], exist_ok=True)
+    with open(paths["log"], "w", encoding="utf-8") as fh:
+        fh.write("[offline-pack] 已交付到下载目录: old.tar.gz\n")
+    offset = os.path.getsize(paths["log"])
+    _start(tmp_path)                              # 本次从 offset 之后开始
+    assert json.loads(open(paths["status"], encoding="utf-8").read())["log_offset"] == offset
+    monkeypatch.setattr(b, "pid_alive", lambda pid: False)
+    st = b.read_status("sa-1")
+    assert st["status"] == "failed" and "成功标记" in st.get("detail", "")
+
+
 def test_日志里的失败原因要如实带出(tmp_path, root, monkeypatch):
     _start(tmp_path)
     monkeypatch.setattr(b, "pid_alive", lambda pid: False)

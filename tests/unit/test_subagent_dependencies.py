@@ -95,10 +95,15 @@ class TestOfflineReadyContract:
         assert D.offline_ready({"artifacts": {"mode": "wheelhouse", "count": 3},
                                 "counts": {D.STATUS_MISSING: 0, D.STATUS_VERSION_MISMATCH: 0},
                                 "python": {"status": D.STATUS_OK}}) is True
-        # 有一个 missing 就不是就绪
+        # 导出机本机 missing/version_mismatch 是 satisfied_locally 的事实，不是"包能否自足"：
+        # 只要 wheelhouse 覆盖全部声明依赖（由 TestA2 守着）且 python 匹配，就仍是就绪。
         assert D.offline_ready({"artifacts": {"mode": "wheelhouse", "count": 3},
-                                "counts": {D.STATUS_MISSING: 1, D.STATUS_VERSION_MISMATCH: 0},
-                                "python": {"status": D.STATUS_OK}}) is False
+                                "counts": {D.STATUS_MISSING: 1, D.STATUS_VERSION_MISMATCH: 1},
+                                "python": {"status": D.STATUS_OK}}) is True
+        # python 版本不匹配仍不是就绪
+        assert D.offline_ready({"artifacts": {"mode": "wheelhouse", "count": 3},
+                                "counts": {D.STATUS_MISSING: 0, D.STATUS_VERSION_MISMATCH: 0},
+                                "python": {"status": D.STATUS_VERSION_MISMATCH}}) is False
 
 
 # ════════════════════════════════════════════════════════════

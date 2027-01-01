@@ -315,6 +315,51 @@ def kill_pid(pid: int) -> None:
     run(["taskkill", "/F", "/T", "/PID", str(int(pid))], timeout=15.0)
 
 
+def active_build_jobs(repo_root: Optional[Path] = None) -> List[str]:
+    """正在运行的后台构建（离线包 / 带走包 / 一键归类并重建）→ 可读描述列表。
+
+    【为什么部署要认它】这些构建是后端拉起的 detached 子进程，但 Windows 上仍是
+    后端的**子进程**；部署重启用 `taskkill /F /T` 杀进程树，会把正在跑的构建一起杀掉。
+    2027-01-02 实测：15:22 启动的一键到底在 repo 离线包重建阶段被 16:21 的部署杀掉，
+    state.json 永远停在 running。部署前先看这里，有在跑的就别静默截杀。
+    只读状态文件 + pid 存活；status=running 但 pid 已退出的历史遗留不算在跑。
+    """
+    repo = Path(repo_root or REPO_ROOT)
+    jobs: List[str] = []
+
+    def _running(status_path: Path) -> Optional[int]:
+        try:
+            doc = json.loads(status_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(doc, dict) or str(doc.get("status") or "") != "running":
+            return None
+        try:
+            pid = int(doc.get("pid"))
+        except (TypeError, ValueError):
+            return None
+        return pid if pid > 0 and pid_alive(pid) else None
+
+    for label, rel in (
+        ("一键归类并重建", "data/exports/takeaway/autopilot/state.json"),
+        ("带走包 full", "data/exports/takeaway/full/status.json"),
+        ("带走包 clone", "data/exports/takeaway/clone/status.json"),
+    ):
+        pid = _running(repo / rel)
+        if pid:
+            jobs.append("%s (pid=%s)" % (label, pid))
+    build_root = repo / "data" / "exports" / "_offline_build"
+    try:
+        names = sorted(p.name for p in build_root.iterdir() if p.is_dir())
+    except OSError:
+        names = []
+    for name in names:
+        pid = _running(build_root / name / "status.json")
+        if pid:
+            jobs.append("离线包 %s (pid=%s)" % (name, pid))
+    return jobs
+
+
 def watchdog_pid(lock: Path = WATCHDOG_LOCK) -> Optional[int]:
     """看护进程 PID（读锁文件 + 活体校验）；没有则 None。"""
     try:
@@ -767,6 +812,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--hard", action="store_true", help="回滚时用 git reset --hard（默认 --keep，更安全）")
     ap.add_argument("--ready-timeout", type=float, default=DEFAULT_READY_TIMEOUT,
                     help="重启后等 /api/health 就绪的上限秒（默认 180）")
+    ap.add_argument("--force-restart", action="store_true",
+                    help="即使有后台构建在跑也照常重启（默认拒绝，避免 taskkill /T 杀掉它们）")
     ap.add_argument("--python", default=sys.executable, help="拉起后端用的解释器（默认当前解释器）")
     ap.add_argument("--npm", default="npm", help="npm 可执行文件（默认 npm）")
     args = ap.parse_args(argv)
@@ -801,8 +848,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         log("警告：构建戳/源码提示前端需要重建，但指定了 --no-build，跳过")
 
     if args.check:
-        log("--check 干跑结束：未改代码、未重建、未重启")
+        busy = active_build_jobs(repo)
+        log("--check 干跑结束：未改代码、未重建、未重启"
+            + ("；注意：有后台构建在跑：%s" % "、".join(busy) if busy else ""))
         return 0
+
+    if not args.no_restart and not args.force_restart:
+        busy = active_build_jobs(repo)
+        if busy:
+            log("拒绝重启：有后台构建在跑（%s）。重启会 taskkill /F /T 杀后端进程树，连带杀掉"
+                "这些构建；请等它们结束或先取消，或加 --force-restart 坚持部署" % "、".join(busy))
+            return 8
 
     record: Dict[str, Any] = {
         "started_at": now_iso(),

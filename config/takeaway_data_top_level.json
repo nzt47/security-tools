@@ -1,7 +1,14 @@
 {
  "fold": "digits",
  "format": "yunshu.takeaway.data_top_level.v1",
- "generated_at": "2026-12-07T18:36:02+08:00",
- "names": [],
+ "generated_at": "2027-01-02T01:10:00+08:00",
+ "names": [
+  "agent_prompt_tasks.json",
+  "session_handoffs",
+  "session_inbox",
+  "tasks.db",
+  "trae_import_batches",
+  "workflow_runs"
+ ],
  "note": "这些 data/ 顶层名当前都交给 data_rest 兜底带走（已确认可接受）。新增顶层名默认告警：要么加目录条目（include），要么进 DATA_NEVER，确认就该兜底后再 --write 重生成并提交。"
 }

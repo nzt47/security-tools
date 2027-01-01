@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence } from 'framer-motion'
-import { Lightbulb, MessageSquare, RotateCcw, Share2, X } from 'lucide-react'
+import { Lightbulb, ListChecks, MessageSquare, RotateCcw, Share2, X } from 'lucide-react'
 import { Badge, Button } from '@/components/ui'
 import { ChatPanel } from '../components/workbench/panels/ChatPanel'
 import { ContextManagerBar } from '../components/workbench/panels/ContextManagerBar'
@@ -43,6 +43,7 @@ import {
 } from '../lib/sessionApi'
 import { ApiError } from '../lib/apiClient'
 import { useLayoutStore } from '../stores/useLayoutStore'
+import { useWorkbenchNav } from './navStore'
 import GenerateRequirementModal from '@/pages/hub/memory/generate-requirement-modal'
 
 /** 最近一次使用的会话（localStorage 记忆，重开页面恢复） */
@@ -643,6 +644,19 @@ export default function WorkbenchChatPage() {
             <SubagentMenu defaultTask={lastUserMsg} />
             {/* 后台任务：查看/管理系统后台运行的任务 */}
             <BackgroundTasksMenu />
+            {/* 【2027-01-02 Owner 问「会话任务管理重构没有前端 UI 吗」】任务台账在 操作（可改）→
+                任务台账；从会话页也留一个直达入口，免得在导航里找不着。 */}
+            <Button
+              type="button"
+              onClick={() => useWorkbenchNav.getState().setActiveKey('governance/session-tasks')}
+              data-testid="session-tasks-ledger-open"
+              variant="accent"
+              size="toolbar"
+              hint="任务台账：本会话与全部会话的排队 / 运行 / 阻塞 / 失败任务，可取消、恢复与人工裁决"
+            >
+              <ListChecks size={11} />
+              任务台账
+            </Button>
             {/* 低频入口收进「更多」（2026-11-30）：工作空间 / 技能要求 / 交接文档 */}
             <SessionMoreMenu
               sessionId={sessionId}

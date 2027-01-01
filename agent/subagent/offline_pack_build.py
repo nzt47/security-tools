@@ -123,14 +123,18 @@ def _read_json(path: str) -> Dict[str, Any]:
         return {}
 
 
-def _read_tail(path: str, limit: int = 4000) -> str:
+def _read_tail(path: str, limit: int = 4000, since: int = 0) -> str:
+    """读日志尾部（since = 本次构建开始时的日志字节偏移，避免把上一次的成功标记当成本次）"""
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        with open(path, "rb") as fh:
             fh.seek(0, os.SEEK_END)
             size = fh.tell()
-            fh.seek(max(0, size - limit))
-            return fh.read()
-    except OSError:
+            start = max(0, size - limit, int(since or 0))
+            if start > size:
+                start = max(0, size - limit)
+            fh.seek(start)
+            return fh.read().decode("utf-8", errors="replace")
+    except (OSError, ValueError):
         return ""
 
 
@@ -187,12 +191,16 @@ def read_status(name: Any) -> Dict[str, Any]:
         return {"status": "idle", "detail": "尚未构建", "dest": paths["dest"]}
     state = str(doc.get("status") or "unknown")
     pid = doc.get("pid")
+    try:
+        since = int(doc.get("log_offset") or 0)
+    except (TypeError, ValueError):
+        since = 0
     if state == "running" and pid_alive(pid):
         return {**doc, "status": "running",
-                "stage": infer_stage(_read_tail(paths["log"]))}
+                "stage": infer_stage(_read_tail(paths["log"], since=since))}
     if state == "running":
         # 进程没了：用日志给出**可判定**的结论，而不是沿用 running
-        tail = _read_tail(paths["log"])
+        tail = _read_tail(paths["log"], since=since)
         if DONE_MARKER in tail:
             return {**doc, "status": "done", "detail": "构建完成，产物已交付到下载目录"}
         for marker in FAIL_MARKERS:
@@ -232,12 +240,17 @@ def start(name: Any, bundle: Mapping[str, Any], *, pack_dir: str,
         json.dump(dict(bundle), fh, ensure_ascii=False, indent=1)
 
     env = dict(environ if environ is not None else os.environ)
+    env.setdefault("PYTHONUNBUFFERED", "1")   # 日志实时落盘（否则长构建期间 build.log 一直不更新）
     argv = [sys.executable, str(_REPO_ROOT / "scripts" / "build_offline_pack.py"),
             "--bundle", paths["bundle"], "--dest", paths["dest"],
             "--allow-sdist", "--pack-dir", str(pack_dir),
             "--pip-timeout", "60", "--pip-retries", "5"]
     if bundle_python:
         argv.append("--bundle-python")
+    try:
+        log_offset = os.path.getsize(paths["log"])
+    except OSError:
+        log_offset = 0
     log = open(paths["log"], "ab")
     # 【形态口径】守卫要求调用点出现 **_proc.hidden_kwargs()（变量名也必须叫 hidden_kwargs）：
     #   父进程没有控制台时，未加 CREATE_NO_WINDOW 的子进程会被 Windows 分配一个新控制台（弹黑窗）。
@@ -264,6 +277,7 @@ def start(name: Any, bundle: Mapping[str, Any], *, pack_dir: str,
         "dest": paths["dest"],
         "pack_dir": str(pack_dir),
         "log": paths["log"],
+        "log_offset": log_offset,
         "bundle_python": bool(bundle_python),
     }
     with open(paths["status"], "w", encoding="utf-8", newline="\n") as fh:

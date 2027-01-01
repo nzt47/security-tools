@@ -306,7 +306,7 @@ export default function SessionTasksPage() {
       <div className="shrink-0 px-5 pt-4">
         <PageHeader
           icon={<ListChecks size={14} className="text-primary" />}
-          title="会话任务"
+          title="会话任务台账"
           description="查看会话任务的排队、运行、阻塞与失败原因；可对卡住的任务取消、恢复或人工裁决不确定步骤。"
           actions={(
             <>

@@ -1,4 +1,4 @@
-# 会话任务（操作（可改） → 会话任务）
+# 会话任务台账（操作（可改） → 任务台账；会话任务页页头「任务台账」可直达）
 
 ## 一句话
 
@@ -48,7 +48,7 @@
 
 - 后端路由：`agent/server_routes/routes_tasks.py`（`/api/session-tasks/summary|列表|详情|events|cancel|resume|steps/<step_id>/reconcile`）。
 - 后端服务：`agent/tasks/service.py`、`agent/tasks/hooks.py`、`agent/tasks/recovery.py`、`agent/session_inbox.py`（排队可见化：先 start 后 pop）。
-- 前端页面：`yunshu-ui/src/pages/hub/governance/session-tasks.tsx`；导航 key `governance/session-tasks`（操作（可改） → 会话任务）；端点常量在 `yunshu-ui/src/api/endpoints.ts`。
+- 前端页面：`yunshu-ui/src/pages/hub/governance/session-tasks.tsx`；导航 key `governance/session-tasks`（操作（可改） → 任务台账）；会话任务页页头「任务台账」按钮直达本页；端点常量在 `yunshu-ui/src/api/endpoints.ts`。
 - 联机帮助：`yunshu-ui/src/components/SessionTasksHelp.tsx`（页头「帮助」按钮 → `ModalBase`，底部给出本文档位置）。
 - 设计稿：`docs/plan/2027-01-01-会话任务管理重构方案.md`（§2 状态机/收口判定、§4.4 验收、Phase 3）。
 - 交接记录：`docs/handoff/口径.md`；操作入口说明见 `docs/ui/封装规范.md`。

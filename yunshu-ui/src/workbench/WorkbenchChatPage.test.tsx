@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import WorkbenchChatPage from './WorkbenchChatPage';
 import { useLayoutStore } from '../stores/useLayoutStore';
+import { useWorkbenchNav } from './navStore';
 import type { Project, SessionGroup, SessionMeta } from '../lib/sessionApi';
 
 /**
@@ -353,6 +354,13 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
     await waitFor(() => {
       expect(useLayoutStore.getState().activeSessionId).toBe('sess-b');
     });
+  });
+
+  it('页头「任务台账」按钮直达会话任务台账页', async () => {
+    render(<WorkbenchChatPage />);
+    const btn = await screen.findByTestId('session-tasks-ledger-open');
+    fireEvent.click(btn);
+    expect(useWorkbenchNav.getState().activeKey).toBe('governance/session-tasks');
   });
 
   it('正在流式时挂载同一会话 ⇒ 不清空进行中的消息（切面板回来不断会话）', async () => {

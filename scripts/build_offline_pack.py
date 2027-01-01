@@ -25,8 +25,10 @@
     · --verify 默认开：本机跑 pip install --dry-run --no-index --find-links 证明
       「不出网也能解析齐」；失败只**如实记录**（verify.status=failed）并继续，
       要让构建直接失败用 --strict-verify。
-    · offline_ready 仍要求覆盖全部声明依赖（见 dependencies.offline_ready）：
-      只带几个 wheel 的包会如实保持 false，覆盖度写在 pack_manifest.coverage。
+    · offline_ready 仍要求覆盖全部声明依赖且 python 版本匹配（见
+      dependencies.offline_ready）：只带几个 wheel 的包会如实保持 false，覆盖度写在
+      pack_manifest.coverage。导出机本机缺包（missing）不再是闸门 —— 目标机离线安装
+      看的是 wheelhouse 是否带齐（与 satisfied_locally 是两回事）。
 
 用法：
     python scripts/build_offline_pack.py --bundle bundle.json --dest out/pack
@@ -165,11 +167,17 @@ def _download(specs: Sequence[str], wheelhouse: str, *, allow_sdist: bool,
       因此也能进包；需要 C 编译器的 sdist 仍会失败（如实报错，不假装成功）。
     · 跨平台/跨解释器只能取现成 wheel（本机无法为别的平台构建）⇒ 与 --allow-sdist 冲突即拒。
     """
-    os.makedirs(wheelhouse, exist_ok=True)
     cross = bool(target)
     if cross and allow_sdist:
         return {"returncode": 2, "stdout": "", "argv": [],
                 "stderr": "跨平台/跨解释器打包不能允许 sdist：本机无法为别的平台构建 wheel（去掉 --allow-sdist）"}
+    # 【2027-01-02】每次真下载都从**空 wheelhouse** 开始：旧 wheel/旧清单残留会让
+    # artifacts 与目录不一致（offline_ready 误判），多版本同名包还会让 lock 取错版本。
+    import shutil
+
+    if os.path.isdir(wheelhouse):
+        shutil.rmtree(wheelhouse, ignore_errors=True)
+    os.makedirs(wheelhouse, exist_ok=True)
     if allow_sdist:
         argv = [sys.executable, "-m", "pip", "wheel", "--wheel-dir", wheelhouse]
     else:
@@ -185,7 +193,8 @@ def _download(specs: Sequence[str], wheelhouse: str, *, allow_sdist: bool,
     argv += list(specs)
     run = runner or subprocess.run
     try:
-        proc = run(argv, capture_output=True, text=True)
+        proc = run(argv, capture_output=True, text=True,
+                   encoding="utf-8", errors="replace")
     except OSError as exc:
         return {"returncode": -1, "stdout": "", "stderr": str(exc), "argv": argv}
     return {"returncode": int(getattr(proc, "returncode", 1) or 0),
@@ -687,7 +696,7 @@ def main(argv=None) -> int:
              if verify.get("detail") else ""))
     if not env_out.get("offline_ready"):
         print("[offline-pack] 未达离线就绪：wheelhouse 未覆盖全部声明依赖，"
-              "或本机 missing/version_mismatch，或 python 版本不匹配", file=sys.stderr)
+              "或 python 版本不匹配", file=sys.stderr)
     if verify.get("status") == "failed":
         print("[offline-pack] 警告：自证未通过（包仍会生成；--strict-verify 可让它直接失败）",
               file=sys.stderr)

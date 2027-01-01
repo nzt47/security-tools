@@ -16,8 +16,9 @@
        没有 packaging 或版本区间解析失败 ⇒ `unknown`；pyproject 读不到 ⇒ `unreadable`。
     3. **`offline_ready` 只在包里真带了"覆盖全部声明依赖"的 wheelhouse 时才为 true**：
        `artifacts.mode="wheelhouse"` 且 count>0、逐文件覆盖 items（`covered_distributions`）、
-       本机无 missing/version_mismatch、python 版本匹配，缺一即 false。
-       `satisfied_locally`（导出机装了）与 `offline_ready`（包能自足）始终是两件事：
+       python 版本匹配，缺一即 false。`counts.missing/version_mismatch` 是**导出机本机**
+       实装状态（`satisfied_locally`），与目标机能否离线安装是两件事：wheelhouse 已经把
+       缺的 wheel 带齐时，目标机可离线装齐，不能因为导出机没装就判"不齐"。
        裸 JSON 导出（artifacts.mode=none）恒 false，只有离线包
        （`scripts/build_offline_pack.py` 产出自带 wheelhouse 的包）才可能为 true。
 
@@ -265,18 +266,33 @@ def write_wheelhouse_manifest(directory: str,
         return False
 
 
+def _wheelhouse_entries(directory: str) -> List[str]:
+    """目录里实际存在的 .whl 文件名（排序；读不了 ⇒ []）"""
+    try:
+        entries = sorted(os.listdir(directory))
+    except OSError:
+        return []
+    return [e for e in entries
+            if e.lower().endswith(".whl") and os.path.isfile(os.path.join(directory, e))]
+
+
 def scan_wheelhouse(directory: str, *, write_manifest: bool = False
                     ) -> Dict[str, Any]:
     """扫描 wheelhouse 目录 → ``environment.artifacts`` 段（只读 + 可选写清单）
 
-    优先读目录里的 ``wheelhouse_manifest.json``（构建脚本产出，含逐文件 sha256）；
-    缺失才现算 —— torch 这类数百 MB 的 wheel 每次导出重算 sha256 不现实。
+    优先读目录里的 ``wheelhouse_manifest.json``（构建脚本产出，含逐文件 sha256）
+    复用大 wheel 的摘要 —— 但**目录是权威**：清单之后新增/删除的 wheel 会补算/剔除，
+    不能沿用与目录不一致的旧清单。增量重建曾出现新 wheel 已下载、旧清单没记 ⇒
+    覆盖度被误判、offline_ready 恒 false。
     目录不存在 / 没有 ``.whl`` ⇒ ``mode="none"``（**不谎报**有打包物）。
     """
     root = str(directory or "").strip()
     if not root or not os.path.isdir(root):
         return _none_artifacts()
-    files: List[Dict[str, Any]] = []
+    entries = _wheelhouse_entries(root)
+    if not entries:
+        return _none_artifacts()
+    cached: Dict[str, Dict[str, Any]] = {}
     manifest_file = wheelhouse_manifest_path(root)
     if os.path.isfile(manifest_file):
         try:
@@ -284,17 +300,29 @@ def scan_wheelhouse(directory: str, *, write_manifest: bool = False
                 doc = json.load(fh)
             raw = doc.get("files") if isinstance(doc, Mapping) else None
             if isinstance(raw, list):
-                files = [dict(f) for f in raw if isinstance(f, Mapping)]
+                for item in raw:
+                    if isinstance(item, Mapping) and str(item.get("name") or ""):
+                        cached[str(item["name"])] = dict(item)
         except (OSError, ValueError):
-            files = []
-    if not files:
-        for entry in sorted(os.listdir(root)):
-            if not entry.lower().endswith(".whl"):
-                continue
-            full = os.path.join(root, entry)
-            if not os.path.isfile(full):
-                continue
-            files.append({"name": entry, "bytes": os.path.getsize(full),
+            cached = {}
+    files: List[Dict[str, Any]] = []
+    for entry in entries:
+        full = os.path.join(root, entry)
+        try:
+            size = os.path.getsize(full)
+        except OSError:
+            continue
+        hit = cached.get(entry)
+        same_size = False
+        if hit is not None:
+            try:
+                same_size = int(hit.get("bytes")) == int(size)
+            except (TypeError, ValueError):
+                same_size = False
+        if same_size and str((hit or {}).get("sha256") or ""):
+            files.append(dict(hit or {}))
+        else:
+            files.append({"name": entry, "bytes": size,
                           "sha256": _sha256_file(full),
                           "distribution": wheel_distribution(entry)})
     if not files:
@@ -361,8 +389,8 @@ def apply_artifacts_to_bundle(bundle: Mapping[str, Any], artifacts: Mapping[str,
     env["reason"] = (
         "离线包已含 wheelhouse（artifacts.mode=wheelhouse）且覆盖全部声明依赖：可离线安装"
         if env["offline_ready"] else
-        "环境未达离线就绪：需 wheelhouse 覆盖全部声明依赖、本机无 missing/version_mismatch"
-        "且 python 版本匹配（见 artifacts/counts/python）")
+        "环境未达离线就绪：需 wheelhouse 覆盖全部声明依赖且 python 版本匹配"
+        "（见 artifacts/items/python）")
     return out
 
 
@@ -453,8 +481,9 @@ def build_dependency_manifest(*, declared: Optional[List[Mapping[str, Any]]] = N
 def offline_ready(manifest: Mapping[str, Any]) -> bool:
     """离线就绪判定（**硬判**）：包里没有可安装物（artifacts.mode=none）即恒 false
 
-    只有"真带了 wheelhouse（mode!=none 且 count>0）且无 missing/version_mismatch
-    且 python 版本匹配"时才是 true。本增量 artifacts.mode 恒 none ⇒ 恒 false。
+    只有"真带了 wheelhouse（mode!=none 且 count>0）、覆盖全部声明依赖
+    且 python 版本匹配"时才是 true。counts.missing/version_mismatch 是导出机本机
+    实装状态（与 satisfied_locally 同源），不参与"包能否自足"的判定。
     """
     section = manifest if isinstance(manifest, Mapping) else {}
     artifacts = (section.get("artifacts")
@@ -466,13 +495,6 @@ def offline_ready(manifest: Mapping[str, Any]) -> bool:
             return False
     except (TypeError, ValueError):
         return False
-    counts = section.get("counts") if isinstance(section.get("counts"), Mapping) else {}
-    for key in (STATUS_MISSING, STATUS_VERSION_MISMATCH):
-        try:
-            if int(counts.get(key) or 0) > 0:
-                return False
-        except (TypeError, ValueError):
-            return False
     python = section.get("python") if isinstance(section.get("python"), Mapping) else {}
     if str(python.get("status") or "") != STATUS_OK:
         return False

@@ -103,6 +103,17 @@ class TestA1Scan:
         assert doc["files"][0]["name"] == "numpy-1.0.0-py3-none-any.whl"
         assert dep.scan_wheelhouse(str(root))["digest"] == art["digest"]
 
+    def test_清单与目录不一致时以目录为准(self, tmp_path):
+        root = _wheelhouse(tmp_path, ["numpy"])
+        dep.scan_wheelhouse(str(root), write_manifest=True)  # 旧清单只记 numpy
+        (root / "packaging-1.0.0-py3-none-any.whl").write_bytes(b"dummy-wheel")  # 之后新增
+        art = dep.scan_wheelhouse(str(root))
+        assert {f["distribution"] for f in art["files"]} == {"numpy", "packaging"}
+        assert art["count"] == 2
+        (root / "numpy-1.0.0-py3-none-any.whl").unlink()  # 清单里的包已不在目录
+        art2 = dep.scan_wheelhouse(str(root))
+        assert {f["distribution"] for f in art2["files"]} == {"packaging"}
+
     def test_分发名归一化(self):
         assert dep.wheel_distribution("numpy-1.0.0-py3-none-any.whl") == "numpy"
         assert dep.wheel_distribution("Memory_Optimized-2.0-py3-none-any.whl") == (
@@ -139,6 +150,15 @@ class TestA2Coverage:
         m = _env([{"name": "numpy", "specifier": ""}], {"numpy": "1.0.0"},
                  running="3.9.0", expected=">=3.11", artifacts=art)
         assert dep.offline_ready(m) is False
+
+    def test_导出机缺包不影响包自足(self, tmp_path):
+        art = dep.scan_wheelhouse(str(_wheelhouse(tmp_path, ["numpy", "packaging"])))
+        m = _env([{"name": "numpy", "specifier": ""},
+                  {"name": "packaging", "specifier": ""}], {},
+                 artifacts=art)
+        assert m["counts"][dep.STATUS_MISSING] == 2      # 导出机确实没装
+        assert m["satisfied_locally"] is False
+        assert dep.offline_ready(m) is True              # wheelhouse 带齐 ⇒ 包能自足
 
 
 class TestA4Contract:
