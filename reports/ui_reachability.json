@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-19T13:35:39",
+  "generated_at": "2027-01-01T15:50:54",
   "entry": "yunshu-ui/src/main.tsx",
   "scanned": {
-    "source_modules": 370,
-    "reachable_modules": 362,
-    "page_files": 113
+    "source_modules": 387,
+    "reachable_modules": 378,
+    "page_files": 114
   },
   "unreachable": [],
   "orphan_default": [],
-  "content_hash": "0944b2e90d7aa07d",
+  "content_hash": "3db38eaafa6c0b78",
   "page_files": [
     "yunshu-ui/src/pages/Export/index.tsx",
     "yunshu-ui/src/pages/Login/index.tsx",
@@ -42,6 +42,7 @@
     "yunshu-ui/src/pages/hub/governance/index.tsx",
     "yunshu-ui/src/pages/hub/governance/route-coverage.tsx",
     "yunshu-ui/src/pages/hub/governance/security.tsx",
+    "yunshu-ui/src/pages/hub/governance/session-tasks.tsx",
     "yunshu-ui/src/pages/hub/governance/settings.tsx",
     "yunshu-ui/src/pages/hub/governance/ui-guard.tsx",
     "yunshu-ui/src/pages/hub/ingestion/ConversionFlow.tsx",
