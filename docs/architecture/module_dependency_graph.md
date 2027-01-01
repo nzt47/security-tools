@@ -807,6 +807,9 @@ flowchart LR
         agent_task_planner_observability["agent.task_planner.observability"]
         agent_task_planner_planner["agent.task_planner.planner"]
     end
+    subgraph tasks [tasks]
+        agent_tasks_service["agent.tasks.service"]
+    end
     subgraph tools [tools]
         agent_tools["agent.tools"]:::crosslayer
         agent_tools_ask_tools["agent.tools.ask_tools"]:::crosslayer
@@ -3273,6 +3276,7 @@ flowchart LR
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
     agent_task_scheduler -.-> agent_monitoring_observability_config
+    agent_tasks_service -.-> agent_audit_facade
     agent_test_permission_system --> agent_permission_system
     agent_text_tools --> agent_logging_utils
     agent_tool_approval -.-> agent_skills_mgmt_approval
@@ -3712,9 +3716,9 @@ flowchart LR
 - `==>|违规|` : 跨层违规调用（红色粗线，目标节点红色背景，需修复）
 
 ## 统计信息
-- 扫描文件数: 927
-- 模块节点数: 795
-- 依赖边数: 2775
-- 跨层调用数: 1778
+- 扫描文件数: 932
+- 模块节点数: 796
+- 依赖边数: 2776
+- 跨层调用数: 1779
 - 违规调用数: 0
 - 动态 import 数: 1
