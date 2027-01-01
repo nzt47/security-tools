@@ -508,6 +508,7 @@
 | 2026-12-31 | `9dc100e` | 100.0% (10/10) | 0 | 0 | 76.34 | — | 0 | ↑ | test(router): code 类工具数 20→21（新增 worktree；CI Shard1 修复） |
 | 2026-12-31 | `2111a64` | 100.0% (10/10) | 0 | 0 | 62.73 | — | 0 | ↑ | feat(tools): P2 翻译封装 translate + 深度研究编排模板 deep_research |
 | 2027-01-01 | `58bbdd4` | 100.0% (10/10) | 0 | 0 | 63.67 | — | 0 | ↑ | chore(deps): 升级 ws 8.23.4 / js-yaml 4.3.3（Dependabot high×3 清零） |
+| 2027-01-01 | `5949952` | 100.0% (8/8) | 0 | 0 | 67.07 | — | 0 | ↑ | chore(tasks): 登记任务台账路由与开关的派生门禁（triage/route_ui/settings registry） |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
