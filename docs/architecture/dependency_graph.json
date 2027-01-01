@@ -37037,7 +37037,7 @@
       "source_layer": "tasks",
       "target_layer": "core",
       "import_type": "from_import",
-      "line": 808,
+      "line": 818,
       "source_file": "agent/tasks/service.py",
       "is_cross_layer": true,
       "is_violation": false,
