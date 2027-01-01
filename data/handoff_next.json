@@ -1,5 +1,5 @@
 {
- "updated_at": "2027-01-01T13:08:09+08:00",
+ "updated_at": "2027-01-01T13:50:38+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2834,7 +2834,7 @@
    "priority": "P1",
    "title": "会话任务管理机制重构（设计稿已出，待确认后按 Phase 0-4 实施）",
    "criteria": "针对题述五个问题（状态不透明/中断恢复缺失/依赖失败不传播/历史不可追溯/边界粗糙）输出四部分设计：状态模型（含取消与失败幂等）、执行引擎与依赖管理、可观测性与留痕、边界条件与验证方案。参考“确认AI生成的功能模块是否真正发挥作用”的分层验证思想；约束：不引入重型中间件、兼容现有结构、渐进迁移、每个机制可测试。",
-   "next": "2027-01-01 实施（当前代码 head 5949952ce）：Phase 0 基础库 dbe2b0774（agent/tasks model/store/service/recovery + scripts/task_query.py|task_rebuild.py + 65 单测；agent/tasks 覆盖率 92%）；Phase 1+2 7b375d536（工作台回合 create/start/complete/cancel/fail + 任务级 TraceContext；tools.call 步骤挂钩；chat_with_steps 与工作台 llm.chat_stream 的 LLM 步骤/abort；/api/session-tasks* 查询与 cancel/resume/reconcile 动作；步骤消息检查点、启动扫描+10s watchdog、显式 resume（续跑提示+runner）、uncertain reconcile）；Phase 3 委派结果→子任务 a932a1375（container._record_delegation / lifecycle._record_batch，失败子任务使父任务至多 partial）；派生面 54cab7f1e（capability_manifest/盘点表重派生）+ 5949952ce（config/route_unreferenced_triage.json、config/route_ui_intent.json、reports/route_ui_coverage.json、agent/settings/registry.py 登记 3 个开关）。测试：干净 worktree 任务台账 5 文件 101 passed（含子任务 347 passed/15 文件）；合并回归 291+99 passed；门禁 117 passed。开关 CP_TASK_LEDGER_ENABLED 默认关（置 0/未设时零任务库写入且 /api/session-tasks* 404）；CP_TASK_SESSION_SERIAL 默认关。CI：53089224177（head 5949952ce）代码质量/安全扫描/12 个单元分片全部 success；基线回归单进程全量 tests/unit 仍 in_progress（历史 57-94 分钟）；部署/真机核对待 CI 完成后执行。仍待（Phase 3 余项/Phase 4）：收件箱排队可见（先 start 后 pop）、同会话串行默认开启（需开关开启后真实冲突数据）、最小任务 UI（待真实使用与 ui:check 交付说明）、开关开启 1 周观察（误报成功恒 0、stale、DB 大小、延迟增量）后再决定默认开启。**当前部署后默认行为不变**。"
+   "next": "2027-01-01 实施收尾（最终 head 0d2abbb74）：Phase 0 基础库 dbe2b0774；Phase 1+2 7b375d536（工作台/工具/LLM 步骤+任务级 TraceContext、/api/session-tasks* 查询+cancel/resume/reconcile、检查点/启动扫描/watchdog/显式恢复）；Phase 3 委派结果→子任务 a932a1375；派生门禁 54cab7f1e/5949952ce/0d2abbb74（含路由从 /api/tasks* 改名 /api/session-tasks* 避开 mcp_scheduler 冲突）。最终 CI run 53093235533（head 0d2abbb74）success 30/30；部署 0d2abbb74 → pid 14028 / backend 0d2abbb74393 / bundle index-BjsLdnPY.js / built 13:48:42；真机核对：/api/session-tasks/* 全 404 disabled（开关默认关）、既有 /api/tasks 仍 200 不受影响、engineering preview 64、data/tasks.db 不存在、.env 无 CP_TASK_*（默认关）。**仍待（open）**：收件箱排队可见（先 start 后 pop）、CP_TASK_SESSION_SERIAL 默认开启（需真实冲突数据）、最小任务 UI（需 ui:check 说明/帮助）、开关开启 1 周观察（误报成功恒 0、stale、DB 大小、延迟增量<5%）后再决定默认开启。当前线上默认行为不变。"
   }
  ]
 }
