@@ -1,5 +1,5 @@
 {
- "updated_at": "2027-01-01T11:11:17+08:00",
+ "updated_at": "2027-01-01T11:19:07+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2827,6 +2827,14 @@
    "title": "Dependabot high×3 清零：ws 8.23.4 / js-yaml 4.3.3",
    "criteria": "design-audit Phase 0 安全依赖：2027-01-01 GitHub open dependabot alerts。",
    "next": "提交 58bbdd411：overrides ws@<8.23.4=8.23.4（原 <8.23.0=8.23.1）、新增 js-yaml@<4.3.3=4.3.3；yunshu-ui/package-lock.json 经 npm install --package-lock-only --ignore-scripts 重生成；npm ls 确认 ws@8.23.4（jsdom）/js-yaml@4.3.3（electron-builder/eslint）；#570/#569/#567 均 high，修复前 open 3。CI/部署：最终 head 58bbdd411 主 CI 53057479010 success（30/30，0 failed，2027-01-01 08:14:25）；部署 58bbdd411 → pid 16224 / backend 58bbdd4111ad / bundle index-Dh99pP5Z.js / built 2027-01-01T08:14:53+08:00；真机 GitHub 只读复核 dependabot open 3→0、code-scanning 58、secret 0；tools config 141 工具 / 137 启用，engineering preview 64。"
+  },
+  {
+   "id": "session-task-management-refactor-20270101",
+   "status": "open",
+   "priority": "P1",
+   "title": "会话任务管理机制重构（设计稿已出，待确认后按 Phase 0-4 实施）",
+   "criteria": "针对题述五个问题（状态不透明/中断恢复缺失/依赖失败不传播/历史不可追溯/边界粗糙）输出四部分设计：状态模型（含取消与失败幂等）、执行引擎与依赖管理、可观测性与留痕、边界条件与验证方案。参考“确认AI生成的功能模块是否真正发挥作用”的分层验证思想；约束：不引入重型中间件、兼容现有结构、渐进迁移、每个机制可测试。",
+   "next": "2027-01-01 设计稿已交付：docs/plan/2027-01-01-会话任务管理重构方案.md（代码实读 + 20 个边界场景 + 逐机制验证矩阵 + 业务指标 + Phase 0-4 迁移与验收 + 3 个高风险兜底）。方案要点：新增唯一事实源 agent/tasks（SQLite 事件表+同事务投影，开关 CP_TASK_LEDGER_ENABLED 默认关），Task 状态 queued/running/blocked/cancelling/succeeded/partial/failed/cancelled；命令 cmd_id 重放+expected_version CAS 保证取消/失败/完成幂等；succeeded 由步骤/子任务失败聚合判定（未解决失败->partial/failed，模型自报不算数）；写/执行类工具不自动重试，崩溃后步骤 uncertain，显式 resume/reconcile；复用现有 session_turns/goal/todo/team board/trace_v2/audit/checkpoint 并补工作台任务级 TraceContext。**当前仅设计，未改任何代码/开关**；待 Owner 审阅确认后从 Phase 0（agent/tasks 基础库、不接线）按验收标准实施。"
   }
  ]
 }
