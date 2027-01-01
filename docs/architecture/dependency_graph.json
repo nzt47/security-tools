@@ -3919,7 +3919,7 @@
       "layer": "subagent",
       "file_path": "",
       "in_degree": 4,
-      "out_degree": 10
+      "out_degree": 11
     },
     {
       "path": "agent.subagent",
@@ -4087,7 +4087,7 @@
       "layer": "subagent",
       "file_path": "",
       "in_degree": 10,
-      "out_degree": 16
+      "out_degree": 17
     },
     {
       "path": "agent.orchestrator.task_dispatcher",
@@ -5390,7 +5390,7 @@
       "name": "tasks",
       "layer": "tasks",
       "file_path": "",
-      "in_degree": 9,
+      "in_degree": 11,
       "out_degree": 0
     },
     {
@@ -34698,11 +34698,24 @@
     },
     {
       "source": "agent.subagent.container",
+      "target": "agent.tasks",
+      "source_layer": "subagent",
+      "target_layer": "tasks",
+      "import_type": "from_import",
+      "line": 543,
+      "source_file": "agent/subagent/container.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.subagent.container",
       "target": "agent.subagent.role_templates",
       "source_layer": "subagent",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 580,
+      "line": 588,
       "source_file": "agent/subagent/container.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -34715,7 +34728,7 @@
       "source_layer": "subagent",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 598,
+      "line": 606,
       "source_file": "agent/subagent/container.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -35261,7 +35274,7 @@
       "source_layer": "subagent",
       "target_layer": "subagent",
       "import_type": "from_import",
-      "line": 593,
+      "line": 601,
       "source_file": "agent/subagent/lifecycle.py",
       "is_cross_layer": false,
       "is_violation": false,
@@ -35355,6 +35368,19 @@
       "line": 521,
       "source_file": "agent/subagent/lifecycle.py",
       "is_cross_layer": false,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.subagent.lifecycle",
+      "target": "agent.tasks",
+      "source_layer": "subagent",
+      "target_layer": "tasks",
+      "import_type": "from_import",
+      "line": 529,
+      "source_file": "agent/subagent/lifecycle.py",
+      "is_cross_layer": true,
       "is_violation": false,
       "violation_desc": "",
       "is_dynamic": false
@@ -36938,7 +36964,7 @@
       "source_layer": "tasks",
       "target_layer": "audit",
       "import_type": "from_import",
-      "line": 19,
+      "line": 20,
       "source_file": "agent/tasks/hooks.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -36951,7 +36977,7 @@
       "source_layer": "tasks",
       "target_layer": "observability",
       "import_type": "from_import",
-      "line": 278,
+      "line": 279,
       "source_file": "agent/tasks/hooks.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -36964,7 +36990,7 @@
       "source_layer": "tasks",
       "target_layer": "observability",
       "import_type": "from_import",
-      "line": 379,
+      "line": 437,
       "source_file": "agent/tasks/hooks.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -42682,8 +42708,8 @@
   "stats": {
     "total_files": 934,
     "total_nodes": 799,
-    "total_edges": 2791,
-    "cross_layer_edges": 1792,
+    "total_edges": 2793,
+    "cross_layer_edges": 1794,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {

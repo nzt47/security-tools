@@ -3112,6 +3112,7 @@ flowchart LR
     agent_subagent_container --> agent_subagent_memory_broker
     agent_subagent_container --> agent_subagent_delegation_history
     agent_subagent_container --> agent_subagent_task_board
+    agent_subagent_container -.-> agent_tasks
     agent_subagent_container --> agent_subagent_role_templates
     agent_subagent_container --> agent_subagent_memory_broker
     agent_subagent_container --> agent_subagent_credentials
@@ -3163,6 +3164,7 @@ flowchart LR
     agent_subagent_lifecycle --> agent_subagent_executor
     agent_subagent_lifecycle --> agent_subagent_delegation_history
     agent_subagent_lifecycle --> agent_subagent_task_board
+    agent_subagent_lifecycle -.-> agent_tasks
     agent_subagent_lifecycle --> agent_subagent_sandbox
     agent_subagent_llm_factory --> agent_subagent_callback_channel
     agent_subagent_llm_factory --> agent_subagent_credentials
@@ -3736,7 +3738,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 934
 - 模块节点数: 799
-- 依赖边数: 2791
-- 跨层调用数: 1792
+- 依赖边数: 2793
+- 跨层调用数: 1794
 - 违规调用数: 0
 - 动态 import 数: 1
