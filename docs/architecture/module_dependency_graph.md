@@ -160,6 +160,7 @@ flowchart LR
         agent_server_auth["agent.server_auth"]:::crosslayer
         agent_server_port_guard["agent.server_port_guard"]
         agent_session_import["agent.session_import"]
+        agent_session_inbox["agent.session_inbox"]:::crosslayer
         agent_session_manager["agent.session_manager"]:::crosslayer
         agent_session_turns["agent.session_turns"]
         agent_session_usage["agent.session_usage"]
@@ -2873,6 +2874,7 @@ flowchart LR
     agent_server_routes_tracing_middleware -.-> agent_monitoring_tracing
     agent_session_import -.-> agent_memory_import_readers
     agent_session_import -.-> agent_memory_import_readers
+    agent_session_inbox -.-> agent_tasks
     agent_session_manager -.-> agent_context_plan_mode
     agent_session_manager -.-> agent_context_ask
     agent_session_manager -.-> agent_context_goal
@@ -3290,6 +3292,7 @@ flowchart LR
     agent_tasks_hooks -.-> agent_observability_trace_v2
     agent_tasks_hooks -.-> agent_observability_trace_v2
     agent_tasks_service -.-> agent_audit_facade
+    agent_tasks_service -.-> agent_session_inbox
     agent_test_permission_system --> agent_permission_system
     agent_text_tools --> agent_logging_utils
     agent_tool_approval -.-> agent_skills_mgmt_approval
@@ -3737,8 +3740,8 @@ flowchart LR
 
 ## 统计信息
 - 扫描文件数: 934
-- 模块节点数: 799
-- 依赖边数: 2793
-- 跨层调用数: 1794
+- 模块节点数: 800
+- 依赖边数: 2795
+- 跨层调用数: 1796
 - 违规调用数: 0
 - 动态 import 数: 1

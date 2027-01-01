@@ -5390,7 +5390,7 @@
       "name": "tasks",
       "layer": "tasks",
       "file_path": "",
-      "in_degree": 11,
+      "in_degree": 12,
       "out_degree": 0
     },
     {
@@ -5528,6 +5528,14 @@
       "file_path": "agent/session_import.py",
       "in_degree": 0,
       "out_degree": 2
+    },
+    {
+      "path": "agent.session_inbox",
+      "name": "session_inbox",
+      "layer": "core",
+      "file_path": "agent/session_inbox.py",
+      "in_degree": 1,
+      "out_degree": 1
     },
     {
       "path": "agent.context.ask",
@@ -6127,7 +6135,7 @@
       "layer": "tasks",
       "file_path": "agent/tasks/service.py",
       "in_degree": 0,
-      "out_degree": 1
+      "out_degree": 2
     },
     {
       "path": "agent.test_permission_system",
@@ -31590,6 +31598,19 @@
       "is_dynamic": false
     },
     {
+      "source": "agent.session_inbox",
+      "target": "agent.tasks",
+      "source_layer": "core",
+      "target_layer": "tasks",
+      "import_type": "from_import",
+      "line": 58,
+      "source_file": "agent/session_inbox.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
       "source": "agent.session_manager",
       "target": "agent.context.plan_mode",
       "source_layer": "core",
@@ -37004,6 +37025,19 @@
       "target_layer": "audit",
       "import_type": "from_import",
       "line": 182,
+      "source_file": "agent/tasks/service.py",
+      "is_cross_layer": true,
+      "is_violation": false,
+      "violation_desc": "",
+      "is_dynamic": false
+    },
+    {
+      "source": "agent.tasks.service",
+      "target": "agent.session_inbox",
+      "source_layer": "tasks",
+      "target_layer": "core",
+      "import_type": "from_import",
+      "line": 808,
       "source_file": "agent/tasks/service.py",
       "is_cross_layer": true,
       "is_violation": false,
@@ -42707,13 +42741,13 @@
   ],
   "stats": {
     "total_files": 934,
-    "total_nodes": 799,
-    "total_edges": 2793,
-    "cross_layer_edges": 1794,
+    "total_nodes": 800,
+    "total_edges": 2795,
+    "cross_layer_edges": 1796,
     "violation_edges": 0,
     "dynamic_edges": 1,
     "layers": {
-      "core": 98,
+      "core": 99,
       "utils": 13,
       "alarms": 10,
       "learning": 3,
