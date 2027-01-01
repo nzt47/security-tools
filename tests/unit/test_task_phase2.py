@@ -41,11 +41,12 @@ def _bind(svc, **kw):
 def test_checkpoint_roundtrip_and_sanitize(ledger, tmp_path):
     svc = ledger
     tid = "t-ckpt-1"
+    assert svc.create(session_id="s", prompt="checkpoint", turn_id="t1", task_id=tid)["ok"]
     assert svc.write_checkpoint(tid, {"round_idx": 2, "messages": [{"role": "user", "content": "hi"}]})
     ck = svc.read_checkpoint(tid)
     assert ck["round_idx"] == 2 and ck["messages"][0]["content"] == "hi"
     assert str(tmp_path) in svc.checkpoint_path(tid)
-    # 路径穿越类 task_id 被哈希成安全文件名，仍在 ckpt 目录内
+    # 路径穿越类 task_id 不进入路径：文件名取数据库 rowid，未知任务用固定占位名
     p = svc.checkpoint_path("../../evil")
     assert p.startswith(svc.checkpoint_dir()) and ".." not in p[len(svc.checkpoint_dir()):]
     svc.delete_checkpoint(tid)
@@ -55,6 +56,7 @@ def test_checkpoint_roundtrip_and_sanitize(ledger, tmp_path):
 def test_checkpoint_oversize_marker(ledger):
     svc = ledger
     tid = "t-ckpt-2"
+    assert svc.create(session_id="s", prompt="checkpoint oversize", turn_id="t1", task_id=tid)["ok"]
     assert svc.write_checkpoint(tid, {"round_idx": 1, "messages": ["x" * (5 * 1024 * 1024)]})
     ck = svc.read_checkpoint(tid)
     assert ck.get("oversize") is True and ck["round_idx"] == 1

@@ -1236,9 +1236,25 @@ class TaskService:
         return os.path.join(os.path.dirname(os.path.abspath(self.store.path)), "tasks", "ckpt")
 
     def checkpoint_path(self, task_id: str) -> str:
+        """检查点文件路径：文件名用任务行的整数 rowid，不让调用方传入的 task_id 进入路径。
+
+        对应 CodeQL py/path-injection #837（read_checkpoint 的 open）按「用户输入不进路径」口径处理：
+        任务 id 只用于参数化查询，文件名由数据库返回的 rowid 生成；未知任务用固定占位名
+        （读写都会落空/被忽略，所有调用方均为 fail-soft）。
+        """
         raw = str(task_id or "")
-        safe = raw if re.match(r"^[A-Za-z0-9_.-]{1,80}$", raw) else ("h_" + hash_text(raw)[:32])
-        return os.path.join(self.checkpoint_dir(), safe + ".json")
+        rid = 0
+        try:
+            with self.store.read() as conn:
+                row = conn.execute(
+                    "SELECT rowid AS rid FROM tasks WHERE task_id=?", (raw,),
+                ).fetchone()
+            if row is not None:
+                rid = int(row["rid"] or 0)
+        except Exception:  # noqa: BLE001
+            rid = 0
+        name = ("ckpt_%d.json" % rid) if rid > 0 else "ckpt_invalid.json"
+        return os.path.join(self.checkpoint_dir(), name)
 
     def write_checkpoint(self, task_id: str, payload: Dict[str, Any]) -> bool:
         try:
