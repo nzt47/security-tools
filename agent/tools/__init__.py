@@ -539,7 +539,7 @@ def _saga_begin_for_tool(name: str, params: dict, trace_id: str = ""):
         return None
 
 
-def call(*args, **params) -> Any:
+def _call_impl(*args, **params) -> Any:
     """调用指定工具
 
     支持两种调用方式:
@@ -920,6 +920,19 @@ def call(*args, **params) -> Any:
     finally:
         if _concurrency_gate_on:
             _rate_limiter.release()
+
+
+def call(*args, **params) -> Any:
+    """调用指定工具（任务台账 Phase 1 步骤挂钩；台账关闭/无任务上下文时直通）。
+
+    注意：只把「导入 hooks」包在 try 里；_call_impl 的任何异常原样向上抛，
+    绝不在异常路径重试一次 _call_impl（避免重复副作用）。
+    """
+    try:
+        from agent.tasks import hooks as _task_hooks
+    except Exception:  # noqa: BLE001
+        return _call_impl(*args, **params)
+    return _task_hooks.tool_step_wrapper(_call_impl, args, params)
 
 
 def list_tools() -> list[dict]:

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -31,6 +33,56 @@ def watchdog_tick() -> Dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": type(exc).__name__ + ": " + str(exc)[:200],
                 "blocked": [], "cancelled": [], "skipped": 0}
+
+
+_WATCHDOG_LOCK = threading.Lock()
+_WATCHDOG_STATE: Dict[str, Any] = {"thread": None, "interval": 10.0}
+_WATCHDOG_STOP = threading.Event()
+
+
+def start_watchdog(interval: float = 10.0) -> bool:
+    """启动单守护线程：每 interval 秒 watchdog_tick；每 6 次顺带 TTL sweep。
+
+    仅当 CP_TASK_LEDGER_ENABLED 打开时有意义（调用方保证）；重复调用不重复起线程。
+    守护线程只收敛中断/过期状态，不自动恢复任务。
+    """
+    try:
+        interval = max(1.0, float(interval))
+    except (TypeError, ValueError):
+        interval = 10.0
+    with _WATCHDOG_LOCK:
+        th = _WATCHDOG_STATE.get("thread")
+        if th is not None and getattr(th, "is_alive", lambda: False)():
+            return False
+        _WATCHDOG_STATE["interval"] = interval
+        _WATCHDOG_STOP.clear()
+
+        def _loop() -> None:
+            ticks = 0
+            while not _WATCHDOG_STOP.is_set():
+                if _WATCHDOG_STOP.wait(interval):
+                    break
+                ticks += 1
+                try:
+                    watchdog_tick()
+                except Exception:  # noqa: BLE001
+                    pass
+                if ticks % 6 == 0:
+                    try:
+                        get_service().sweep()
+                    except Exception:  # noqa: BLE001
+                        pass
+
+        th = threading.Thread(target=_loop, daemon=True, name="task-watchdog")
+        th.start()
+        _WATCHDOG_STATE["thread"] = th
+        return True
+
+
+def reset_watchdog_for_tests() -> None:
+    _WATCHDOG_STOP.set()
+    with _WATCHDOG_LOCK:
+        _WATCHDOG_STATE["thread"] = None
 
 
 def _payload(event: Dict[str, Any]) -> Dict[str, Any]:

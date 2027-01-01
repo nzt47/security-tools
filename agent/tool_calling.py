@@ -456,6 +456,13 @@ class ToolCallingService:
         _run_id = _ctl.run_id
         _abort_evt = _ctl.abort_event
         _timeout_evt = _ctl.timeout_event
+        # 【2027-01-01 任务台账 Phase 1】把本 run 的中止函数挂到当前任务（无任务/开关关时 no-op）
+        _task_abort_token = None
+        try:
+            from agent.tasks import hooks as _task_hooks
+            _task_abort_token = _task_hooks.register_run_abort(lambda: self.abort(_run_id))
+        except Exception:  # noqa: BLE001
+            _task_abort_token = None
 
         # ── 任务级重试预算（TASK-08 子工作流 D / E1e · E1e2）────────────────
         # 【为什么需要它】改动前重试在**三层**各自为政地放大：
@@ -562,6 +569,17 @@ class ToolCallingService:
                 for retry_attempt in range(3):
                     if _abort_evt.is_set():
                         break
+                    _llm_step = ""
+                    try:
+                        from agent.tasks import hooks as _task_hooks
+                        _llm_model = ""
+                        try:
+                            _llm_model = str(getattr(getattr(self, "_primary_llm", None), "model", "") or "")
+                        except Exception:  # noqa: BLE001
+                            _llm_model = ""
+                        _llm_step = _task_hooks.llm_step_begin(round_idx, retry_attempt + 1, _llm_model)
+                    except Exception:  # noqa: BLE001
+                        _llm_step = ""
                     try:
                         has_tools = need_tools is not None and len(need_tools) > 0
                         logger.info(log_dict({'module_name': 'tool_calling', 'action': 'log', 'msg': '[ToolCalling] 第 %d 轮 LLM 调用（尝试 %d/3），%s工具' % (round_idx, retry_attempt + 1, f'带 {len(need_tools)} 个' if has_tools else '无')}))
@@ -569,10 +587,24 @@ class ToolCallingService:
                             working_messages, system_prompt,
                             max_tokens, temperature, need_tools
                         )
+                        try:
+                            from agent.tasks import hooks as _task_hooks
+                            _task_hooks.llm_step_finish(_llm_step, ok=True)
+                        except Exception:  # noqa: BLE001
+                            pass
                         llm_last_exc = None  # 成功，清除异常
                         break
                     except Exception as e:
                         llm_last_exc = e
+                        try:
+                            from agent.tasks import hooks as _task_hooks
+                            from agent.tasks import model as _task_model
+                            _ti = _task_model.classify_exception(e)
+                            _task_hooks.llm_step_finish(
+                                _llm_step, ok=False, error_code=_ti["error_code"],
+                                error_message=str(e), error_class=_ti["error_class"])
+                        except Exception:  # noqa: BLE001
+                            pass
                         if retry_attempt < 2:  # 前两次失败才重试
                             # 【TASK-08 D / E1e2】预算闸门：跨层共享的重试额度耗尽
                             # 即**放弃本层剩余重试**，不再自行放大。
@@ -845,6 +877,11 @@ class ToolCallingService:
         finally:
             # 注销本 run 的控制块（否则 _runs 会随会话数无界增长）
             self._end_run(_run_id)
+            try:
+                from agent.tasks import hooks as _task_hooks
+                _task_hooks.unregister_run_abort(_task_abort_token)
+            except Exception:  # noqa: BLE001
+                pass
             # 释放 run deadline（否则会沿线程残留到下一次 run）
             if _deadline_token is not None:
                 try:

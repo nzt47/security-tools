@@ -1647,6 +1647,16 @@ except Exception as e:
     _record_route_failure("会话智能路由", e)
 
 # ════════════════════════════════════════════════════════════
+#  会话任务台账路由（/api/tasks*；CP_TASK_LEDGER_ENABLED 默认关）
+# ════════════════════════════════════════════════════════════
+try:
+    from agent.server_routes.routes_tasks import register_routes as reg_tasks
+    reg_tasks(app, lambda: None)
+    logger.info("会话任务台账路由已注册 (/api/tasks*)")
+except Exception as e:
+    _record_route_failure("会话任务台账路由", e)
+
+# ════════════════════════════════════════════════════════════
 #  E4-5 会话导入路由（POST /api/sessions/import；默认关）
 # ════════════════════════════════════════════════════════════
 try:
@@ -2954,6 +2964,23 @@ if __name__ == "__main__":
                         _turn_scan.get("interrupted"))
     except Exception as _turn_scan_e:  # noqa: BLE001 扫描失败不得阻断启动
         logger.warning("[启动] 会话回合台账扫描失败（不阻断启动）: %s", _turn_scan_e)
+
+    # 【2027-01-01 任务台账 Phase 2】启动扫描 + 看护（CP_TASK_LEDGER_ENABLED 默认关）：
+    # 只把上次 running 收敛为 blocked(process_lost/needs_reconcile) / cancelling->cancelled；
+    # 不自动恢复（resume 由显式端点触发）；看护线程每 10s 收敛心跳过期 + 每 6 次 TTL sweep。
+    try:
+        from agent.tasks import recovery as _task_recovery
+        from agent.tasks import service as _task_service
+        if _task_service.enabled():
+            _task_scan = _task_recovery.startup_scan(force=True)
+            logger.info(
+                "[启动] 任务台账启动扫描：blocked=%d cancelled=%d skipped=%d",
+                len(_task_scan.get("blocked") or []),
+                len(_task_scan.get("cancelled") or []),
+                int(_task_scan.get("skipped") or 0))
+            _task_recovery.start_watchdog(10.0)
+    except Exception as _task_scan_e:  # noqa: BLE001 任务台账扫描失败不得阻断启动
+        logger.warning("[启动] 任务台账扫描/看护启动失败（不阻断启动）: %s", _task_scan_e)
 
     # 启动增强型定时任务调度器
     try:

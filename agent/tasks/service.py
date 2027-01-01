@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextvars
 import json
 import os
+import re
 import sqlite3
 import threading
 import uuid
@@ -46,9 +47,112 @@ _TASK_UPDATE_COLUMNS = frozenset((
 
 _CURRENT_TASK: contextvars.ContextVar = contextvars.ContextVar("yunshu_task_id", default="")
 _CURRENT_TRACE: contextvars.ContextVar = contextvars.ContextVar("yunshu_task_trace", default="")
+_CURRENT_KIND: contextvars.ContextVar = contextvars.ContextVar("yunshu_task_kind", default="")
+
+
+def bind_kind(kind: str):
+    """绑定本线程接下来创建的任务类型（user/inbox/scheduled/goal_round/resume）。"""
+    return _CURRENT_KIND.set(str(kind or ""))
+
+
+def reset_kind(token) -> None:
+    try:
+        _CURRENT_KIND.reset(token)
+    except Exception:  # noqa: BLE001
+        try:
+            _CURRENT_KIND.set("")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def current_kind() -> str:
+    try:
+        return str(_CURRENT_KIND.get() or "")
+    except Exception:  # noqa: BLE001
+        return ""
 
 _DEFAULT_LOCK = threading.RLock()
 _DEFAULT_SERVICE: Optional["TaskService"] = None
+
+#: 任务 id -> 当前执行器的中止回调（ToolCallingService.abort 等）；cancel 提交后触发
+_ABORT_HOOKS: Dict[str, Any] = {}
+_ABORT_LOCK = threading.Lock()
+
+
+def register_abort(task_id: str, fn) -> bool:
+    """把一个中止回调挂到任务上（当前 run）；返回是否登记成功。"""
+    if not str(task_id or "").strip() or not callable(fn):
+        return False
+    with _ABORT_LOCK:
+        _ABORT_HOOKS[str(task_id)] = fn
+    return True
+
+
+def unregister_abort(task_id: str, fn=None) -> None:
+    """注销任务的中止回调（传 fn 时只在仍是同一回调时注销）。"""
+    with _ABORT_LOCK:
+        cur = _ABORT_HOOKS.get(str(task_id or ""))
+        if cur is not None and (fn is None or cur is fn):
+            _ABORT_HOOKS.pop(str(task_id or ""), None)
+
+
+def _trigger_abort(task_id: str) -> None:
+    try:
+        with _ABORT_LOCK:
+            fn = _ABORT_HOOKS.get(str(task_id or ""))
+        if callable(fn):
+            fn()
+    except Exception:  # noqa: BLE001 中止回调故障不得影响取消命令落账
+        pass
+
+
+#: resume 执行器（由 plugins/chat.py 启动期注入；agent 层不反向 import plugins）
+_RESUME_RUNNER = None
+_RESUME_LOCK = threading.Lock()
+
+
+def register_resume_runner(fn) -> bool:
+    """注入任务恢复执行器 fn(task_id, session_id, prompt, turn_id)。"""
+    global _RESUME_RUNNER
+    with _RESUME_LOCK:
+        if fn is not None and not callable(fn):
+            return False
+        _RESUME_RUNNER = fn
+        return True
+
+
+def resume_runner_available() -> bool:
+    with _RESUME_LOCK:
+        return callable(_RESUME_RUNNER)
+
+
+def launch_task_resume(task_id: str, session_id: str, prompt: str, turn_id: str = "") -> Dict[str, Any]:
+    """后台线程执行显式恢复（不阻塞 HTTP 请求）；恢复失败只写审计。"""
+    with _RESUME_LOCK:
+        runner = _RESUME_RUNNER
+    if not callable(runner):
+        return {"started": False, "code": "runner_unavailable"}
+    if not str(prompt or "").strip():
+        return {"started": False, "code": "no_prompt"}
+    tid = str(task_id or "")
+    sid = str(session_id or "")
+    tid_turn = str(turn_id or "")
+
+    def _run() -> None:
+        try:
+            runner(tid, sid, str(prompt), tid_turn)
+        except Exception as exc:  # noqa: BLE001 runner 崩溃不拖垮服务
+            _audit("task.resume.runner_failed", {
+                "task_id": tid, "error": type(exc).__name__ + ": " + str(exc)[:160],
+            }, "error")
+
+    try:
+        thread = threading.Thread(target=_run, daemon=True,
+                                  name="task-resume-%s" % (tid[:8] or "task"))
+        thread.start()
+    except Exception:  # noqa: BLE001
+        return {"started": False, "code": "thread_start_failed"}
+    return {"started": True, "task_id": tid}
 
 
 def truthy(value: Any) -> bool:
@@ -665,6 +769,8 @@ class TaskService:
                cascade: bool = True) -> Dict[str, Any]:
         res = self._task_command(task_id, "cancel", {"reason": reason}, cmd_id=cmd_id,
                                  expected_version=expected_version, actor=actor)
+        if res.get("ok") and res.get("status") == "cancelling":
+            _trigger_abort(task_id)
         if res.get("ok") and cascade and res.get("status") in ("cancelling", "cancelled"):
             self._cascade_cancel_children(task_id, reason)
         return res
@@ -1080,6 +1186,98 @@ class TaskService:
                     expired.append(task["task_id"])
         return {"ok": True, "expired": expired}
 
+    # ── 检查点（消息断点；单文件 <=4MB，原子写） ───────────────
+    def checkpoint_dir(self) -> str:
+        return os.path.join(os.path.dirname(os.path.abspath(self.store.path)), "tasks", "ckpt")
+
+    def checkpoint_path(self, task_id: str) -> str:
+        raw = str(task_id or "")
+        safe = raw if re.match(r"^[A-Za-z0-9_.-]{1,80}$", raw) else ("h_" + hash_text(raw)[:32])
+        return os.path.join(self.checkpoint_dir(), safe + ".json")
+
+    def write_checkpoint(self, task_id: str, payload: Dict[str, Any]) -> bool:
+        try:
+            path = self.checkpoint_path(task_id)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            body = {
+                "v": 1, "task_id": str(task_id),
+                "round_idx": int((payload or {}).get("round_idx") or 0),
+                "messages": (payload or {}).get("messages") or [],
+                "created_at": self._now(),
+            }
+            text = json.dumps(body, ensure_ascii=False, default=str)
+            if len(text.encode("utf-8")) > 4 * 1024 * 1024:
+                body = {"v": 1, "task_id": str(task_id), "oversize": True,
+                        "round_idx": body["round_idx"], "created_at": body["created_at"]}
+                text = json.dumps(body, ensure_ascii=False)
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(text)
+                fh.flush()
+                try:
+                    os.fsync(fh.fileno())
+                except Exception:  # noqa: BLE001
+                    pass
+            os.replace(tmp, path)
+            return True
+        except Exception:  # noqa: BLE001 检查点是旁路，失败不得影响主链路
+            return False
+
+    def read_checkpoint(self, task_id: str) -> Optional[Dict[str, Any]]:
+        try:
+            with open(self.checkpoint_path(task_id), "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            return data if isinstance(data, dict) else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def delete_checkpoint(self, task_id: str) -> None:
+        try:
+            os.remove(self.checkpoint_path(task_id))
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            os.remove(self.checkpoint_path(task_id) + ".tmp")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def resume_prompt(self, task_id: str) -> str:
+        """从步骤账本/检查点构造续跑提示（有界、只含摘要；供显式 resume 使用）。"""
+        detail = self.detail(str(task_id))
+        if not detail:
+            return ""
+        task = detail.get("task") or {}
+        lines = [
+            "[任务恢复] 上一轮任务中断（%s）。请从断点继续完成同一任务，不要重复已经成功的副作用。"
+            % (task.get("block_reason") or "process_lost"),
+            "原任务：" + (str(task.get("title") or "") or str(task.get("prompt_preview") or "")),
+        ]
+        if task.get("block_detail"):
+            lines.append("中断说明：" + str(task.get("block_detail"))[:300])
+        done = [s for s in (detail.get("steps") or []) if s.get("status") == "succeeded"]
+        if done:
+            lines.append("已成功步骤（不要重复）：")
+            for s in done[-12:]:
+                lines.append("- %s [%s] %s" % (
+                    s.get("name"), s.get("kind"), (s.get("output_preview") or "")[:120]))
+        bad = [s for s in (detail.get("steps") or [])
+               if s.get("status") in ("failed", "uncertain", "interrupted") and not s.get("resolved_by")]
+        if bad:
+            lines.append("未完成/失败步骤：")
+            for s in bad[-8:]:
+                lines.append("- %s [%s] %s %s" % (
+                    s.get("name"), s.get("status"), s.get("error_code") or "",
+                    (s.get("error_message") or "")[:120]))
+        try:
+            ck = self.read_checkpoint(str(task_id)) or {}
+        except Exception:  # noqa: BLE001
+            ck = {}
+        if ck.get("messages"):
+            lines.append("断点检查点存在（round=%s，%d 条消息）。" % (
+                ck.get("round_idx"), len(ck.get("messages") or [])))
+        lines.append("请先检查当前工作区/文件现状，再继续未完成的步骤；不要重复已成功的写操作。")
+        return "\n".join(lines)[:4000]
+
     # ── 查询 ─────────────────────────────────────────────────
     def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
         with self.store.read() as conn:
@@ -1254,5 +1452,6 @@ def reset_for_tests() -> None:
     try:
         _CURRENT_TASK.set("")
         _CURRENT_TRACE.set("")
+        _CURRENT_KIND.set("")
     except Exception:  # noqa: BLE001
         pass

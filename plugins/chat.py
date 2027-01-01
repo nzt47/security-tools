@@ -2414,6 +2414,21 @@ def _build_workbench_messages(question, hist, resume_user_message=False):
     return messages, echo
 
 
+def _task_cancel_requested() -> bool:
+    """当前任务是否已被取消（任务台账关闭/无任务时恒 False；失败不阻断对话）。"""
+    try:
+        from agent.tasks import service as _tasks_svc
+        if not _tasks_svc.enabled():
+            return False
+        tid = _tasks_svc.current_task_id()
+        if not tid:
+            return False
+        task = _tasks_svc.get_service().get_task(tid)
+        return str((task or {}).get("status") or "") in ("cancelling", "cancelled")
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _workbench_real_stream(question, session_id="", mode="plain", resume_user_message=False):
     """真实 LLM 流式 SSE 生成器：thinking 事件 + 真实模型 chunk + done
 
@@ -3215,6 +3230,10 @@ def _workbench_real_stream(question, session_id="", mode="plain", resume_user_me
         _in_turn_trigger = 0
     try:
         for round_idx in range(max_tool_rounds + 1):
+            if _task_cancel_requested():
+                yield _sse({"type": "thinking", "id": "task-cancel", "title": "任务已取消",
+                            "detail": "任务被取消，停止继续调用模型与工具", "status": "done"})
+                break
             # 墙钟预算到点：不再开新一轮工具，直接转入收束（_last_round_had_tools=True）
             if time.time() > _turn_deadline:
                 logger.warning(
@@ -3309,8 +3328,16 @@ def _workbench_real_stream(question, session_id="", mode="plain", resume_user_me
                             model=str(getattr(llm, "model", model) or ""))
                 except Exception as _pe:  # noqa: BLE001 登记失败不得影响对话主链路
                     logger.debug("[workbench][SSE] 对话前缀登记失败: %s", _pe)
-                _pieces = llm.chat_stream(**stream_kwargs)
+                try:
+                    from agent.tasks import hooks as _task_hooks
+                    _pieces = _task_hooks.trace_llm_stream(
+                        lambda: llm.chat_stream(**stream_kwargs), round_idx,
+                        str(getattr(llm, "model", model) or ""))
+                except Exception:  # noqa: BLE001
+                    _pieces = llm.chat_stream(**stream_kwargs)
             for text_piece in _pieces:
+                if _task_cancel_requested():
+                    break
                 if text_piece and _llm_first_piece_at is None:
                     _llm_first_piece_at = time.time()
                 # 先把新增的推理增量作为 thinking 事件推给前端（思考过程可见）
@@ -3381,6 +3408,11 @@ def _workbench_real_stream(question, session_id="", mode="plain", resume_user_me
             _tool_results: list = []
             _tool_reasoning = ""
             for _ti, (tname, targs_json, reasoning) in enumerate(collected_tools):
+                if _task_cancel_requested():
+                    yield _sse({"type": "thinking", "id": "task-cancel",
+                                "title": "任务已取消", "detail": "取消后不再执行剩余工具",
+                                "status": "done"})
+                    break
                 seq += 1
                 emitted = True
                 _used_tools.add(str(tname))
@@ -3462,6 +3494,12 @@ def _workbench_real_stream(question, session_id="", mode="plain", resume_user_me
                         "tool_call_id": _call_id,
                         "content": _res[:4000],
                     })
+                # 【2027-01-01 任务台账 Phase 2】每批工具结束写消息检查点（旁路；失败不影响对话）
+                try:
+                    from agent.tasks import hooks as _task_hooks
+                    _task_hooks.write_llm_checkpoint(round_idx, loop_messages)
+                except Exception:  # noqa: BLE001
+                    pass
                 # ── 轮内工具结果累计预算检查（默认关；shadow 只观测）──
                 if _in_turn_mode != "off" and _in_turn_threshold > 0:
                     try:
@@ -3521,7 +3559,8 @@ def _workbench_real_stream(question, session_id="", mode="plain", resume_user_me
     #   正文都用在第一轮（"明白，先做只读勘察"），之后每轮只发工具调用，用户看到的
     #   就只有那句开头、且没有任何"为什么停"的交代。这里补一次**不带 tools** 的收束，
     #   让最后一屏总有模型对当前进度的结论与下一步；收束仍为空则交给既有兜底文案。
-    if not _stream_error and not _ask_raised and (_last_round_had_tools or _last_round_text_chars == 0):
+    if (not _stream_error and not _ask_raised and not _task_cancel_requested()
+            and (_last_round_had_tools or _last_round_text_chars == 0)):
         if _last_round_had_tools:
             yield _sse({"type": "thinking", "id": "tool-round-cap",
                         "title": "工具轮次已达上限",
@@ -4056,7 +4095,7 @@ def _goal_reply_response(session_id: str, question: str, reply: str):
 
 
 def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", plan_prefix=None,
-                          turn_id="", resume_user_message=False):
+                          turn_id="", resume_user_message=False, task_kind="", resume_task_id=""):
     # -*- coding: utf-8 -*-
     """可复用的一轮工作台会话（B0 会话回合入口；SSE 事件生成器）
 
@@ -4145,6 +4184,21 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
         _todo_session_token = _plan_tools.bind_session(session_id)
     except Exception as _pte:  # noqa: BLE001 绑定失败退回默认键，不阻断对话
         _turn_log.debug("[workbench][SSE] todo 会话键绑定失败: %s", _pte)
+    # ── 【2027-01-01 任务台账 Phase 1】工作台回合 = 一个任务 ──────────────
+    # 默认关（CP_TASK_LEDGER_ENABLED）；开启后 create -> start -> 步骤挂钩（tools.call /
+    # chat_with_steps）-> finally 收口（complete/cancel/fail）。任何台账故障 fail-soft：
+    # 不中断流式输出、不改回答内容、不改变任何既有 SSE 事件。
+    _task_ctx = {}
+    try:
+        from agent.tasks import hooks as _task_hooks
+        if resume_task_id:
+            _task_ctx = _task_hooks.attach_workbench_task(str(resume_task_id), session_id) or {}
+        else:
+            _task_ctx = _task_hooks.begin_workbench_task(
+                session_id, _turn_id, question, kind=str(task_kind or "").strip()) or {}
+    except Exception as _tke:  # noqa: BLE001
+        _turn_log.debug("[workbench][SSE] 任务台账开始失败（不影响对话）: %s", _tke)
+        _task_ctx = {}
     # ── 2026-12-19 L3 换会话接线：本轮收尾持久化要在 done 之前做 ──
     _turn_finalized = False
 
@@ -4326,6 +4380,13 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
                 _plan_tools_reset.reset_session(_todo_session_token)
             except Exception:  # noqa: BLE001 复位失败不影响响应
                 pass
+        try:
+            from agent.tasks import hooks as _task_hooks
+            _task_hooks.end_workbench_task(
+                _task_ctx, completed=completed, error=_turn_journal_error,
+                answer="".join(acc_parts))
+        except Exception:  # noqa: BLE001
+            pass
         if _inbox_activity:
             try:
                 from agent.session_inbox import end_turn as _inbox_end
@@ -4335,7 +4396,7 @@ def workbench_turn_stream(question, session_id="", mode="plain", raw_perm="", pl
 
 
 def run_workbench_turn(question, session_id="", mode="auto", raw_perm="", max_seconds=None, title="",
-                       turn_id="", resume_user_message=False):
+                       turn_id="", resume_user_message=False, task_kind="", resume_task_id=""):
     """同步执行一轮工作台会话（B0）：消费工作台回合事件并返回结构化结果。
 
     HTTP 流式入口与后台调用方（agent_prompt 计划任务）共用 `workbench_turn_stream` 这一份
@@ -4384,6 +4445,10 @@ def run_workbench_turn(question, session_id="", mode="auto", raw_perm="", max_se
             _stream_kw["turn_id"] = turn_id
         if resume_user_message:
             _stream_kw["resume_user_message"] = True
+        if task_kind:
+            _stream_kw["task_kind"] = task_kind
+        if resume_task_id:
+            _stream_kw["resume_task_id"] = resume_task_id
         gen = workbench_turn_stream(question, session_id, **_stream_kw)
         for evt in gen:
             payload = evt[len("data:"):].strip() if isinstance(evt, str) and evt.startswith("data:") else ""
@@ -4500,10 +4565,15 @@ def run_agent_prompt_task(task, session_id):
     perm = str(task.get("permission_mode") or "").strip().lower()
     if perm not in ("read_only", "workspace", "auto", "full"):
         perm = ""
-    res = run_workbench_turn(
-        prompt, session_id=session_id, mode=mode, raw_perm=perm,
-        max_seconds=timeout_sec, title=str(task.get("name") or ""),
-    )
+    from agent.tasks import service as _task_service
+    _task_kind_token = _task_service.bind_kind("scheduled")
+    try:
+        res = run_workbench_turn(
+            prompt, session_id=session_id, mode=mode, raw_perm=perm,
+            max_seconds=timeout_sec, title=str(task.get("name") or ""),
+        )
+    finally:
+        _task_service.reset_kind(_task_kind_token)
     if res.get("ok"):
         return {"ok": True, "session_id": res.get("session_id") or session_id,
                 "answer": res.get("answer") or "",
@@ -4571,10 +4641,15 @@ def _run_session_inbox_item(item):
     perm = str(item.get("raw_perm") or "").strip().lower()
     if perm not in ("read_only", "workspace", "auto", "full"):
         perm = ""
-    res = run_workbench_turn(
-        prompt, session_id=sid, mode=mode, raw_perm=perm,
-        max_seconds=timeout_sec, title=str(item.get("task_name") or ""),
-    )
+    from agent.tasks import service as _task_service
+    _task_kind_token = _task_service.bind_kind("inbox")
+    try:
+        res = run_workbench_turn(
+            prompt, session_id=sid, mode=mode, raw_perm=perm,
+            max_seconds=timeout_sec, title=str(item.get("task_name") or ""),
+        )
+    finally:
+        _task_service.reset_kind(_task_kind_token)
     if res.get("ok"):
         return {"ok": True, "session_id": res.get("session_id") or sid,
                 "answer": res.get("answer") or "",
@@ -4592,9 +4667,26 @@ def _run_session_turn_resume(session_id, prompt, turn_id):
     **当前**环境重算（不接受调用方传权限档位）；新 turn_id 由 resume_turn 预分配，
     便于旧回合的 resumed_to / 幂等重放一一对应。
     """
-    return run_workbench_turn(
-        prompt, session_id=str(session_id or ""), mode="auto", raw_perm="",
-        turn_id=str(turn_id or ""), resume_user_message=True)
+    from agent.tasks import service as _task_service
+    _task_kind_token = _task_service.bind_kind("resume")
+    try:
+        return run_workbench_turn(
+            prompt, session_id=str(session_id or ""), mode="auto", raw_perm="",
+            turn_id=str(turn_id or ""), resume_user_message=True)
+    finally:
+        _task_service.reset_kind(_task_kind_token)
+
+
+def _run_task_resume(task_id, session_id, prompt, turn_id=""):
+    """任务台账显式恢复的 runner（agent 层注册；绑定既有任务，不新建任务）。"""
+    from agent.tasks import service as _task_service
+    token = _task_service.bind_kind("resume")
+    try:
+        return run_workbench_turn(
+            prompt, session_id=str(session_id or ""), mode="auto", raw_perm="",
+            turn_id=str(turn_id or ""), resume_task_id=str(task_id or ""))
+    finally:
+        _task_service.reset_kind(token)
 
 
 def register_agent_prompt_scheduler(scheduler):
@@ -4616,6 +4708,12 @@ def register_agent_prompt_scheduler(scheduler):
         _turns.register_resume_runner(_run_session_turn_resume)
     except Exception as _rre:  # noqa: BLE001 恢复 runner 注册失败不阻断调度器注册
         _log.warning("[workbench] session_turns resume runner 注册失败: %s", _rre)
+    # 【2027-01-01 任务台账 Phase 2】显式恢复 runner（同一工作台回合链路，绑定既有任务）
+    try:
+        from agent.tasks import service as _task_service
+        _task_service.register_resume_runner(_run_task_resume)
+    except Exception as _tre:  # noqa: BLE001 恢复 runner 注册失败不阻断调度器注册
+        _log.warning("[workbench] task resume runner 注册失败: %s", _tre)
     return n
 
 
