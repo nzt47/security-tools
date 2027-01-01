@@ -71,6 +71,30 @@ def test_session_serialization_rejects_second_start(tmp_path):
     assert svc.start(b)["ok"]
 
 
+def test_concurrent_conflict_observed_without_blocking(tmp_path, monkeypatch):
+    """默认不强制串行：同会话第二个 start 仍成功，但要审计 task.concurrent_conflict（只观测）。"""
+    seen = []
+    monkeypatch.setattr(
+        "agent.tasks.service._audit",
+        lambda action, payload, status="ok": seen.append((action, payload, status)),
+    )
+    svc = TaskService(str(tmp_path / "tasks-conflict.db"))
+    a = make(svc, task_id="t-a", turn_id="turn-a")
+    b = make(svc, task_id="t-b", turn_id="turn-b")
+    assert svc.start(a)["ok"]
+    res = svc.start(b)
+    assert res["ok"] is True, "serialize_sessions 默认关闭时不拦截"
+    assert res.get("concurrent_conflict") == "t-a"
+    assert svc.get_task(b)["status"] == "running"
+    conflicts = [p for act, p, _ in seen if act == "task.concurrent_conflict"]
+    assert len(conflicts) == 1
+    assert conflicts[0]["task_id"] == "t-b" and conflicts[0]["other_task_id"] == "t-a"
+    assert conflicts[0]["serialize_sessions"] is False
+    c = make(svc, task_id="t-c", turn_id="turn-c", session_id="sess-2")
+    assert svc.start(c)["ok"]
+    assert len([p for act, p, _ in seen if act == "task.concurrent_conflict"]) == 1, "不同会话不算冲突"
+
+
 def test_resume_dependency_blocked_is_rejected(svc):
     a = make(svc, task_id="t-a", turn_id="turn-a")
     b = make(svc, task_id="t-b", turn_id="turn-b", depends_on=[a])

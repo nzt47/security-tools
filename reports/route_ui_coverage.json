@@ -1,23 +1,23 @@
 {
-  "generated_at": "2027-01-01T13:14:10",
+  "generated_at": "2027-01-01T15:05:19",
   "totals": {
     "routes": 615,
     "live": 615,
     "dead_copy": 0,
     "dead_definitions": 0,
-    "ui": 545,
+    "ui": 552,
     "cli_script": 17,
     "runtime_only": 11,
-    "unreferenced": 42,
+    "unreferenced": 35,
     "live_by_category": {
-      "ui": 545,
+      "ui": 552,
       "cli_script": 17,
       "runtime_only": 11,
-      "unreferenced": 42
+      "unreferenced": 35
     },
     "by_intent": {
-      "should_be_in_ui": 483,
-      "should_not_be_in_ui": 91,
+      "should_be_in_ui": 490,
+      "should_not_be_in_ui": 84,
       "unclassified": 41
     },
     "by_domain": {
@@ -37,7 +37,7 @@
       "记忆与知识": 43
     }
   },
-  "frontend_endpoints": 549,
+  "frontend_endpoints": 556,
   "frontend_unmatched": [
     "/api/approval",
     "/api/approval/*/*",
@@ -61,6 +61,8 @@
       "ui_refs": [],
       "non_ui_refs": [
         "agent/ingestion/store_search.py",
+        "agent/tools/custom/api_multi_search_engine.py",
+        "agent/tools/custom/ingested/byted-bp-cdn-pagesdeploy/scripts/subscribe_cdn.py",
         "scripts/_check_page.py"
       ],
       "where": [
@@ -224,7 +226,10 @@
       "ui_refs": [
         "yunshu-ui/src/api/endpoints.ts"
       ],
-      "non_ui_refs": [],
+      "non_ui_refs": [
+        "agent/data/checkpoints/20261210T123923Z-5dd8bed8/files/tests/unit/test_line_skillpack.py",
+        "agent/data/checkpoints/20261210T125302Z-f39ea08b/files/tests/unit/test_line_skillpack.py"
+      ],
       "where": [
         "agent/server_routes/routes_agent_lines.py:746"
       ],
@@ -249,7 +254,10 @@
       "ui_refs": [
         "yunshu-ui/src/api/endpoints.ts"
       ],
-      "non_ui_refs": [],
+      "non_ui_refs": [
+        "agent/data/checkpoints/20261210T123923Z-5dd8bed8/files/tests/unit/test_line_skillpack.py",
+        "agent/data/checkpoints/20261210T125302Z-f39ea08b/files/tests/unit/test_line_skillpack.py"
+      ],
       "where": [
         "agent/server_routes/routes_agent_lines.py:910"
       ],
@@ -1698,7 +1706,7 @@
         "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
-        "plugins/chat.py:4720"
+        "plugins/chat.py:4755"
       ],
       "description": "云枢对话域插件（T1.2）：对话 / 会话 / 历史记录 / 语音 / 新闻 / 清空。",
       "description_source": "module",
@@ -4259,12 +4267,12 @@
         "agent/settings/registry.py",
         "agent/subagent/takeaway.py",
         "app_server.py",
+        "scripts/_t08_http_stress.py",
         "scripts/deploy_workbench.py",
         "scripts/deployment_drill.py",
         "scripts/dev/graceful_shutdown_persist_probe.py",
         "scripts/full_alert_verify.py",
-        "scripts/probe_prefix_cache_interaction.py",
-        "scripts/rollback.ps1"
+        "scripts/probe_prefix_cache_interaction.py"
       ],
       "where": [
         "plugins/status.py:237"
@@ -8907,20 +8915,22 @@
       "methods": [
         "GET"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_tasks.py:69"
       ],
       "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
       "description_source": "module",
-      "intent": "should_not_be_in_ui",
-      "intent_area": "会话任务台账（接口/运维）",
-      "intent_note": "任务列表接口（Phase 1 只读；require_token；默认关）；当前为接口/运维面，最小任务 UI 待开关开启并有真实使用数据后再做。",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话任务台账",
+      "intent_note": "任务列表接口（Phase 1 只读；require_token；默认关）；已接入会话任务页任务列表（状态/会话筛选，最多最近 50 条）。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -8930,20 +8940,22 @@
       "methods": [
         "GET"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/pages/hub/governance/session-tasks.tsx"
+      ],
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_tasks.py:100"
       ],
       "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
       "description_source": "module",
-      "intent": "should_not_be_in_ui",
-      "intent_area": "会话任务台账（接口/运维）",
-      "intent_note": "任务详情/动作族（Phase 1/2；require_token；默认关）；由运维/Owner/自动化客户端使用，当前不进 UI；更具体的 summary/events/resume/reconcile 规则优先。",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话任务台账",
+      "intent_note": "任务详情/动作族（Phase 1/2；require_token；默认关）；已接入会话任务页详情、取消任务（cancel）与恢复/裁决入口；更具体的 summary/events/resume/reconcile 规则优先。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -8953,20 +8965,22 @@
       "methods": [
         "POST"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/pages/hub/governance/session-tasks.tsx"
+      ],
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_tasks.py:142"
       ],
       "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
       "description_source": "module",
-      "intent": "should_not_be_in_ui",
-      "intent_area": "会话任务台账（接口/运维）",
-      "intent_note": "任务详情/动作族（Phase 1/2；require_token；默认关）；由运维/Owner/自动化客户端使用，当前不进 UI；更具体的 summary/events/resume/reconcile 规则优先。",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话任务台账",
+      "intent_note": "任务详情/动作族（Phase 1/2；require_token；默认关）；已接入会话任务页详情、取消任务（cancel）与恢复/裁决入口；更具体的 summary/events/resume/reconcile 规则优先。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -8976,20 +8990,22 @@
       "methods": [
         "GET"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/pages/hub/governance/session-tasks.tsx"
+      ],
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_tasks.py:117"
       ],
       "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
       "description_source": "module",
-      "intent": "should_not_be_in_ui",
-      "intent_area": "会话任务台账（接口/运维）",
-      "intent_note": "任务原始事件时间线（Phase 1 只读；require_token；默认关）；排障/运维读面，不进 UI。",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话任务台账",
+      "intent_note": "任务原始事件时间线（Phase 1 只读；require_token；默认关）；已接入会话任务页详情的事件时间线。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -8999,20 +9015,22 @@
       "methods": [
         "POST"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/pages/hub/governance/session-tasks.tsx"
+      ],
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_tasks.py:161"
       ],
       "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
       "description_source": "module",
-      "intent": "should_not_be_in_ui",
-      "intent_area": "会话任务台账（接口/运维）",
-      "intent_note": "任务显式恢复动作（Phase 2；require_token；默认关）；由运维/Owner 或后续任务面板发起，当前不进 UI。",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话任务台账",
+      "intent_note": "任务显式恢复动作（Phase 2；require_token；默认关）；已接入会话任务页详情的「恢复任务」按钮（仅 blocked 任务可用）。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -9022,20 +9040,22 @@
       "methods": [
         "POST"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/pages/hub/governance/session-tasks.tsx"
+      ],
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_tasks.py:203"
       ],
       "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
       "description_source": "module",
-      "intent": "should_not_be_in_ui",
-      "intent_area": "会话任务台账（接口/运维）",
-      "intent_note": "uncertain 步骤人工裁决（Phase 2；require_token；默认关）；仅 succeeded/failed 二选一，写审计；当前不进 UI。",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话任务台账",
+      "intent_note": "uncertain 步骤人工裁决（Phase 2；require_token；默认关）；仅 succeeded/failed 二选一，写审计；已接入会话任务页步骤表的「标记成功 / 标记失败」按钮。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -9045,20 +9065,22 @@
       "methods": [
         "GET"
       ],
-      "category": "unreferenced",
+      "category": "ui",
       "live": true,
       "dead_copy": false,
       "dead_defs": [],
-      "ui_refs": [],
+      "ui_refs": [
+        "yunshu-ui/src/api/endpoints.ts"
+      ],
       "non_ui_refs": [],
       "where": [
         "agent/server_routes/routes_tasks.py:56"
       ],
       "description": "会话任务台账路由（Phase 1 只读查询；Phase 2 动作后续加入）。",
       "description_source": "module",
-      "intent": "should_not_be_in_ui",
-      "intent_area": "会话任务台账（接口/运维）",
-      "intent_note": "任务台账只读摘要（Phase 1；require_token；CP_TASK_LEDGER_ENABLED 默认关）；当前为接口/运维读面，最小任务 UI 待开关开启并有真实使用数据后再做。",
+      "intent": "should_be_in_ui",
+      "intent_area": "会话任务台账",
+      "intent_note": "任务台账只读摘要（Phase 1；require_token；CP_TASK_LEDGER_ENABLED 默认关）；已接入「操作（可改）→ 会话任务」页顶部统计卡（Phase 3 最小任务 UI）。",
       "ui_pending": false,
       "domain": "对话与会话"
     },
@@ -15649,6 +15671,7 @@
       "non_ui_refs": [
         "agent/audit/ui_middleware.py",
         "agent/utils/perf_monitor.py",
+        "scripts/_t08_http_stress.py",
         "scripts/baseline_loadtest_py.py",
         "scripts/check_mcp_log_level.py",
         "scripts/deployment_drill.py",
@@ -15657,8 +15680,7 @@
         "scripts/mock_intent_layer_traffic.py",
         "scripts/mock_metrics_server.py",
         "scripts/mock_service_standalone.py",
-        "scripts/monitoring_longrun/c2_harness.py",
-        "scripts/monitoring_longrun/gen_derived_config.py"
+        "scripts/monitoring_longrun/c2_harness.py"
       ],
       "where": [
         "agent/server_routes/routes_logging.py:1268"
@@ -15748,5 +15770,5 @@
       "domain": "开发与内部"
     }
   ],
-  "content_hash": "55bd7894876737d6"
+  "content_hash": "135dd12adda80178"
 }

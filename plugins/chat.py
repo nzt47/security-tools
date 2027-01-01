@@ -4641,15 +4641,20 @@ def _run_session_inbox_item(item):
     perm = str(item.get("raw_perm") or "").strip().lower()
     if perm not in ("read_only", "workspace", "auto", "full"):
         perm = ""
+    # 【2027-01-01 任务台账 Phase 3】drainer 已在校验空闲后先 start 预建任务再 pop 条目；
+    # 这里绑定既有任务（不新建），收口仍由工作台端 end_workbench_task 完成。
+    ledger_tid = str(item.get("ledger_task_id") or "")
     from agent.tasks import service as _task_service
     _task_kind_token = _task_service.bind_kind("inbox")
     try:
         res = run_workbench_turn(
             prompt, session_id=sid, mode=mode, raw_perm=perm,
             max_seconds=timeout_sec, title=str(item.get("task_name") or ""),
+            resume_task_id=ledger_tid,
         )
     finally:
         _task_service.reset_kind(_task_kind_token)
+    _finalize_inbox_task_ledger(ledger_tid, res)
     if res.get("ok"):
         return {"ok": True, "session_id": res.get("session_id") or sid,
                 "answer": res.get("answer") or "",
@@ -4657,6 +4662,36 @@ def _run_session_inbox_item(item):
     return {"ok": False, "session_id": res.get("session_id") or sid,
             "answer": res.get("answer") or "",
             "error": res.get("error") or "turn_failed"}
+
+
+def _finalize_inbox_task_ledger(task_id: str, res: dict) -> None:
+    """收件箱预启动任务的兜底收口（正常路径已由工作台 end_workbench_task 收口）。
+
+    工作台入口的旧会话锁定 / LLM 禁用闸门在挂接任务前就会返回，此时收件箱预启动的
+    任务仍是 running；这里按本轮结果补一次 complete / fail / finish_cancel（fail-soft）。
+    """
+    if not task_id:
+        return
+    try:
+        from agent.tasks import service as _ts
+        if not _ts.enabled():
+            return
+        svc = _ts.get_service()
+        cur = svc.get_task(str(task_id)) or {}
+        status = str(cur.get("status") or "")
+        if status not in ("running", "cancelling"):
+            return
+        payload = res if isinstance(res, dict) else {}
+        answer = str(payload.get("answer") or "")
+        if status == "cancelling":
+            svc.finish_cancel(str(task_id), summary=answer[:500], actor="runner")
+        elif payload.get("ok"):
+            svc.complete(str(task_id), delivered=bool(answer.strip()), summary=answer[:500])
+        else:
+            err = str(payload.get("error") or "inbox_turn_failed")
+            svc.fail(str(task_id), code=err[:64], message=err[:300], actor="runner")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _run_session_turn_resume(session_id, prompt, turn_id):

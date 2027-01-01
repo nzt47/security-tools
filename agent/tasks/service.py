@@ -473,19 +473,24 @@ class TaskService:
             )
             for t, policy in dep_rows
         )
+        # 同会话并发：serialize_sessions 决定是否拦截；拦截关闭时仍要观测冲突
+        # （task.concurrent_conflict，见设计 §2.3「Phase 1 只观测不改行为」）。
+        other_row = conn.execute(
+            "SELECT task_id FROM tasks WHERE session_id=? AND status IN ('running','cancelling') "
+            "AND task_id<>? LIMIT 1",
+            (task["session_id"], task["task_id"]),
+        ).fetchone()
+        other_running_id = str(other_row["task_id"]) if other_row is not None else ""
         session_busy = False
-        if self.serialize_sessions and str(task.get("kind") or "") != "subagent":
-            row = conn.execute(
-                "SELECT task_id FROM tasks WHERE session_id=? AND status IN ('running','cancelling') "
-                "AND task_id<>? LIMIT 1",
-                (task["session_id"], task["task_id"]),
-            ).fetchone()
-            session_busy = row is not None
+        if (self.serialize_sessions and str(task.get("kind") or "") != "subagent"
+                and other_running_id):
+            session_busy = True
         return {
             "now": now,
             "deps_satisfied": bool(deps_satisfied),
             "deps_settled": bool(deps_settled),
             "session_busy": bool(session_busy),
+            "other_running_task_id": other_running_id,
             "chain": self._interrupted_chain(conn, task["task_id"]),
             "unresolved": counters["unresolved"],
             "warnings": counters["warnings"],
@@ -527,6 +532,10 @@ class TaskService:
         out = dict(decision["result"])
         out.setdefault("status", new_status)
         out["version"] = new_version
+        if cmd == "start":
+            other_id = str(ctx.get("other_running_task_id") or "")
+            if other_id:
+                out["concurrent_conflict"] = other_id
         return out
 
     def _evaluate_task_dependency(self, conn: sqlite3.Connection, task_id: str, now: str) -> bool:
@@ -747,8 +756,21 @@ class TaskService:
 
     def start(self, task_id: str, *, cmd_id: str = "", expected_version: Optional[int] = None,
               actor: str = "runner") -> Dict[str, Any]:
-        return self._task_command(task_id, "start", {}, cmd_id=cmd_id,
+        res = self._task_command(task_id, "start", {}, cmd_id=cmd_id,
                                   expected_version=expected_version, actor=actor)
+        other_id = str(res.get("concurrent_conflict") or "")
+        if res.get("ok") and other_id:
+            try:
+                cur = self.get_task(task_id) or {}
+                _audit("task.concurrent_conflict", {
+                    "task_id": str(task_id),
+                    "session_id": str(cur.get("session_id") or ""),
+                    "other_task_id": other_id,
+                    "serialize_sessions": bool(self.serialize_sessions),
+                }, "warning")
+            except Exception:  # noqa: BLE001 观测失败不影响 start
+                pass
+        return res
 
     def block(self, task_id: str, reason: str, *, detail: str = "",
               waiting_on: Optional[Sequence[str]] = None, cmd_id: str = "",
@@ -773,7 +795,20 @@ class TaskService:
             _trigger_abort(task_id)
         if res.get("ok") and cascade and res.get("status") in ("cancelling", "cancelled"):
             self._cascade_cancel_children(task_id, reason)
+        if res.get("ok"):
+            self._discard_inbox_item(task_id, reason)
         return res
+
+    def _discard_inbox_item(self, task_id: str, reason: str) -> None:
+        """取消 queued 收件箱任务时反向撤下对应条目（避免取消后仍被 drainer 投递）；fail-soft。"""
+        try:
+            task = self.get_task(str(task_id)) or {}
+            if str(task.get("kind") or "") != "inbox":
+                return
+            from agent.session_inbox import discard_by_task
+            discard_by_task(str(task.get("session_id") or ""), str(task_id), reason=reason)
+        except Exception:  # noqa: BLE001
+            pass
 
     def finish_cancel(self, task_id: str, *, summary: str = "", cmd_id: str = "",
                       actor: str = "runner") -> Dict[str, Any]:

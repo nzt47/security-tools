@@ -262,6 +262,18 @@ export const sessionLine = (id: string) => `/api/sessions/${encodeURIComponent(i
 export const sessionLlm = (id: string) => `/api/sessions/${encodeURIComponent(id)}/llm`;
 
 // ═══════════════════════════════════════════════════════════════
+//  会话任务台账（/api/session-tasks*；CP_TASK_LEDGER_ENABLED 默认关，关时 404 disabled）
+// ═══════════════════════════════════════════════════════════════
+export const SESSION_TASKS = '/api/session-tasks';
+export const SESSION_TASKS_SUMMARY = '/api/session-tasks/summary';
+export const sessionTaskDetail = (taskId: string) => `/api/session-tasks/${encodeURIComponent(taskId)}`;
+export const sessionTaskEvents = (taskId: string) => `/api/session-tasks/${encodeURIComponent(taskId)}/events`;
+export const sessionTaskCancel = (taskId: string) => `/api/session-tasks/${encodeURIComponent(taskId)}/cancel`;
+export const sessionTaskResume = (taskId: string) => `/api/session-tasks/${encodeURIComponent(taskId)}/resume`;
+export const sessionTaskStepReconcile = (taskId: string, stepId: string) =>
+  `/api/session-tasks/${encodeURIComponent(taskId)}/steps/${encodeURIComponent(stepId)}/reconcile`;
+
+// ═══════════════════════════════════════════════════════════════
 //  计划模式（/api/plan-mode/*，E1-1）
 //  【为什么不是 /api/plan】`/api/planning/*` 属于既有 planning 引擎；这里是
 //  DSH 对齐的会话工作方式开关（只调研、先出计划），语义不同。

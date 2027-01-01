@@ -79,6 +79,8 @@ const FeedbackCenter = lazy(() => import('@/pages/hub/governance/feedback'))
 const BusinessBoard = lazy(() => import('@/pages/hub/governance/business'))
 // 【2026-11-19】UI 规范守卫：检查/修复前端封装规范（治理与运营）
 const UiGuardPage = lazy(() => import('@/pages/hub/governance/ui-guard'))
+// 【2027-01-01】会话任务台账：排队/运行/阻塞/失败列表 + 详情 + 取消/恢复/人工裁决（CP_TASK_LEDGER_ENABLED 默认关）
+const SessionTasksPage = lazy(() => import('@/pages/hub/governance/session-tasks'))
 // 2026-10-18：实例管理 + 搜索性能 合并为一个导航叶子（两 Tab），
 // 避免"配完引擎不知道去哪看效果"。
 const InstancesPanel = lazy(() => import('@/pages/hub/admin/instances-hub'))
@@ -211,6 +213,8 @@ export const HUB_NAV: HubNavItem[] = [
       { key: 'admin/notifications', label: '消息与通道', icon: Bell, component: NotificationsPage },
       // 规范守卫：只读检查 + 受控自动修复（POST /api/ui-guard/fix，默认 dry_run）
       { key: 'governance/ui-guard', label: '规范守卫', icon: ShieldCheck, component: UiGuardPage },
+      // 会话任务台账：任务列表/详情/事件，取消/恢复/人工裁决；开关默认关时页面显示未启用
+      { key: 'governance/session-tasks', label: '会话任务', icon: ListChecks, component: SessionTasksPage },
       // 调度与开关 = 引擎（心跳/定时任务/执行历史/任务队列/语义与规划/开关中心）
       { key: 'engine', label: '调度与开关', icon: Activity, component: EngineHub },
     ],

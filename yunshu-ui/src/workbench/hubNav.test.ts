@@ -337,10 +337,10 @@ describe('hubNav 导航结构（2026-11-21 · 按「看/改」重组：观测 / 
     'panorama/health', 'panorama/runtime', 'observability/logs',
     'replay', 'governance/board', 'governance/business',
   ]
-  /** 可写叶子白名单（审批 / 反馈 / 消息 / 修复 / 调度 / 账号 / 实例 / 资源 / 安全） */
+  /** 可写叶子白名单（审批 / 反馈 / 消息 / 修复 / 会话任务 / 调度 / 账号 / 实例 / 资源 / 安全） */
   const WRITABLE = [
     'governance/approvals', 'governance/feedback', 'admin/notifications',
-    'governance/ui-guard', 'engine',
+    'governance/ui-guard', 'governance/session-tasks', 'engine',
     'admin/accounts', 'admin/instances', 'local', 'governance/security',
   ]
 
@@ -367,8 +367,8 @@ describe('hubNav 导航结构（2026-11-21 · 按「看/改」重组：观测 / 
       return flattenNav(bucket?.children ?? []).filter((n) => !n.children).map((n) => n.key)
     }
     expect(leavesOf('panorama').sort()).toEqual([...READ_ONLY].sort())
-    expect(leavesOf('governance').sort()).toEqual([...WRITABLE.slice(0, 5)].sort())
-    expect(leavesOf('admin').sort()).toEqual([...WRITABLE.slice(5)].sort())
+    expect(leavesOf('governance').sort()).toEqual([...WRITABLE.slice(0, 6)].sort())
+    expect(leavesOf('admin').sort()).toEqual([...WRITABLE.slice(6)].sort())
   })
 
   it('被合并的 17 个旧叶子 key 全部落到新叶子（深链不落空白页）', () => {

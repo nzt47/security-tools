@@ -1279,34 +1279,34 @@
       "note": "Phase 2 L2 人审批准（默认需显式 approve；仅存 draft/disabled；CLI scripts/workflow_compile_review.py accept）"
     },
     "/api/session-tasks/summary": {
-      "intent": "should_not_be_in_ui",
-      "area": "会话任务台账（接口/运维）",
-      "note": "任务台账只读摘要（Phase 1；require_token；CP_TASK_LEDGER_ENABLED 默认关）；当前为接口/运维读面，最小任务 UI 待开关开启并有真实使用数据后再做。"
+      "intent": "should_be_in_ui",
+      "area": "会话任务台账",
+      "note": "任务台账只读摘要（Phase 1；require_token；CP_TASK_LEDGER_ENABLED 默认关）；已接入「操作（可改）→ 会话任务」页顶部统计卡（Phase 3 最小任务 UI）。"
     },
     "/api/session-tasks/*/events": {
-      "intent": "should_not_be_in_ui",
-      "area": "会话任务台账（接口/运维）",
-      "note": "任务原始事件时间线（Phase 1 只读；require_token；默认关）；排障/运维读面，不进 UI。"
+      "intent": "should_be_in_ui",
+      "area": "会话任务台账",
+      "note": "任务原始事件时间线（Phase 1 只读；require_token；默认关）；已接入会话任务页详情的事件时间线。"
     },
     "/api/session-tasks/*/resume": {
-      "intent": "should_not_be_in_ui",
-      "area": "会话任务台账（接口/运维）",
-      "note": "任务显式恢复动作（Phase 2；require_token；默认关）；由运维/Owner 或后续任务面板发起，当前不进 UI。"
+      "intent": "should_be_in_ui",
+      "area": "会话任务台账",
+      "note": "任务显式恢复动作（Phase 2；require_token；默认关）；已接入会话任务页详情的「恢复任务」按钮（仅 blocked 任务可用）。"
     },
     "/api/session-tasks/*/steps/*/reconcile": {
-      "intent": "should_not_be_in_ui",
-      "area": "会话任务台账（接口/运维）",
-      "note": "uncertain 步骤人工裁决（Phase 2；require_token；默认关）；仅 succeeded/failed 二选一，写审计；当前不进 UI。"
+      "intent": "should_be_in_ui",
+      "area": "会话任务台账",
+      "note": "uncertain 步骤人工裁决（Phase 2；require_token；默认关）；仅 succeeded/failed 二选一，写审计；已接入会话任务页步骤表的「标记成功 / 标记失败」按钮。"
     },
     "/api/session-tasks": {
-      "intent": "should_not_be_in_ui",
-      "area": "会话任务台账（接口/运维）",
-      "note": "任务列表接口（Phase 1 只读；require_token；默认关）；当前为接口/运维面，最小任务 UI 待开关开启并有真实使用数据后再做。"
+      "intent": "should_be_in_ui",
+      "area": "会话任务台账",
+      "note": "任务列表接口（Phase 1 只读；require_token；默认关）；已接入会话任务页任务列表（状态/会话筛选，最多最近 50 条）。"
     },
     "/api/session-tasks/*": {
-      "intent": "should_not_be_in_ui",
-      "area": "会话任务台账（接口/运维）",
-      "note": "任务详情/动作族（Phase 1/2；require_token；默认关）；由运维/Owner/自动化客户端使用，当前不进 UI；更具体的 summary/events/resume/reconcile 规则优先。"
+      "intent": "should_be_in_ui",
+      "area": "会话任务台账",
+      "note": "任务详情/动作族（Phase 1/2；require_token；默认关）；已接入会话任务页详情、取消任务（cancel）与恢复/裁决入口；更具体的 summary/events/resume/reconcile 规则优先。"
     }
   }
 }

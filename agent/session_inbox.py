@@ -52,6 +52,17 @@ def valid_session_id(session_id: str) -> bool:
     return bool(_SESSION_ID_RE.match(sid)) and ".." not in sid
 
 
+def _task_ledger():
+    """任务台账服务模块（CP_TASK_LEDGER_ENABLED 关闭或导入失败时返回 None）；fail-soft。"""
+    try:
+        from agent.tasks import service as task_service
+        if not task_service.enabled():
+            return None
+        return task_service
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _path(session_id: str) -> Path:
     return Path(INBOX_DIR) / (session_id + ".json")
 
@@ -104,8 +115,34 @@ def enqueue(session_id: str, item: Dict[str, Any]) -> Dict[str, Any]:
             "sender_session_id": str(item.get("sender_session_id") or ""),
             "created_at": time.time(),
         }
+        # 【2027-01-01 任务台账 Phase 3】收件箱排队可见：入队即建 queued 任务（kind=inbox），
+        # 条目通过 ledger_task_id 关联；台账故障 fail-soft，不阻断入队。
+        ledger_task_id = ""
+        ledger_svc = None
+        try:
+            task_mod = _task_ledger()
+            if task_mod is not None:
+                ledger_svc = task_mod.get_service()
+                created = ledger_svc.create(
+                    session_id=sid, prompt=prompt, kind="inbox",
+                    title=entry["task_name"] or entry["prompt"],
+                    cmd_id="inbox-create:" + entry["id"], actor="system")
+                if created.get("ok"):
+                    ledger_task_id = str(created.get("task_id") or "")
+        except Exception:  # noqa: BLE001 台账故障不阻断入队
+            ledger_task_id = ""
+            ledger_svc = None
+        entry["ledger_task_id"] = ledger_task_id
         items.append(entry)
-        _save(sid, items)
+        try:
+            _save(sid, items)
+        except Exception:
+            if ledger_task_id and ledger_svc is not None:
+                try:
+                    ledger_svc.cancel(ledger_task_id, reason="inbox_enqueue_failed", actor="system")
+                except Exception:  # noqa: BLE001
+                    pass
+            raise
         _events[entry["id"]] = threading.Event()
     ensure_worker()
     return dict(entry)
@@ -149,17 +186,60 @@ def cancel(session_id: str, item_id: str) -> bool:
     """撤下仍在队列里的条目（已 pop 开始执行的不受影响）；给等待方一个确定失败。"""
     sid = str(session_id or "")
     iid = str(item_id or "")
+    removed: List[Dict[str, Any]] = []
     with _lock:
         items = _load(sid)
-        remain = [x for x in items if str(x.get("id") or "") != iid]
-        if len(remain) == len(items):
+        remain = []
+        for x in items:
+            if str(x.get("id") or "") == iid:
+                removed.append(x)
+            else:
+                remain.append(x)
+        if not removed:
             return False
         _save(sid, remain)
         _results[iid] = {"ok": False, "error": "inbox_cancelled", "session_id": sid}
         ev = _events.get(iid)
         if ev is not None:
             ev.set()
-        return True
+    # 【2027-01-01 任务台账 Phase 3】撤下条目时同步取消对应 queued 任务（fail-soft）。
+    for entry in removed:
+        tid = str(entry.get("ledger_task_id") or "")
+        if not tid:
+            continue
+        task_mod = _task_ledger()
+        if task_mod is None:
+            continue
+        try:
+            task_mod.get_service().cancel(tid, reason="inbox_cancelled", actor="user")
+        except Exception:  # noqa: BLE001
+            pass
+    return True
+
+
+def discard_by_task(session_id: str, ledger_task_id: str, reason: str = "task_cancelled") -> int:
+    """任务被取消时撤下仍对应的收件箱条目（反向同步：先 start 后 pop 的排队项不再被投递）。
+
+    只触碰该会话的收件箱文件；给等待方一个确定的 inbox_cancelled 结果。返回撤下条数。
+    """
+    sid = str(session_id or "")
+    tid = str(ledger_task_id or "")
+    if not tid or not valid_session_id(sid):
+        return 0
+    with _lock:
+        items = _load(sid)
+        removed = [x for x in items if str(x.get("ledger_task_id") or "") == tid]
+        if not removed:
+            return 0
+        keep = [x for x in items if str(x.get("ledger_task_id") or "") != tid]
+        _save(sid, keep)
+        for x in removed:
+            iid = str(x.get("id") or "")
+            _results[iid] = {"ok": False, "error": "inbox_cancelled", "session_id": sid}
+            ev = _events.get(iid)
+            if ev is not None:
+                ev.set()
+    return len(removed)
 
 
 def begin_turn(session_id: str) -> None:
@@ -262,14 +342,77 @@ def _loop() -> None:
         time.sleep(0.5)
 
 
+def _claim_next(session_id: str):
+    """drainer 取队首：台账开启且有预建任务时，先 start 任务再 pop 条目（设计 §2.1/§4.4）。
+
+    返回 (item, outcome)：outcome == "ok" 时 item 为已出队条目；"busy" 表示同会话已有
+    运行中任务（CP_TASK_SESSION_SERIAL 开启时），条目留在队列稍后重试；"skip"/"empty"
+    表示没有可执行条目（不可启动/已终态的任务条目被撤下并给等待方确定失败）。
+    """
+    sid = str(session_id or "")
+    with _lock:
+        items = _load(sid)
+        if not items:
+            return None, "empty"
+        head = dict(items[0])
+        iid = str(head.get("id") or "")
+        tid = str(head.get("ledger_task_id") or "")
+        svc = None
+        if tid:
+            task_mod = _task_ledger()
+            if task_mod is not None:
+                try:
+                    svc = task_mod.get_service()
+                except Exception:  # noqa: BLE001 台账故障 fail-soft：照常执行
+                    svc = None
+        if tid and svc is not None:
+            try:
+                res = svc.start(tid)
+            except Exception:  # noqa: BLE001
+                res = {"ok": False, "code": "ledger_error"}
+            if not res.get("ok"):
+                code = str(res.get("code") or "")
+                cur = str(res.get("current_status") or "")
+                if code == "session_busy":
+                    return None, "busy"
+                if cur == "running":
+                    pass  # 已启动（如上次 pop 落盘失败遗留）→ 绑定既有任务继续执行
+                elif cur in ("cancelled", "failed", "succeeded", "partial"):
+                    # 任务已被取消/终结（例如经由任务接口取消）：撤下条目并给等待方确定失败
+                    items.pop(0)
+                    _save(sid, items)
+                    _results[iid] = {"ok": False, "session_id": sid,
+                                     "error": "inbox_task_" + cur}
+                    ev = _events.get(iid)
+                    if ev is not None:
+                        ev.set()
+                    return None, "skip"
+                else:
+                    # 其它启动失败（如 blocked/not_found）：不自动执行，撤下条目并报确定失败
+                    items.pop(0)
+                    _save(sid, items)
+                    _results[iid] = {"ok": False, "session_id": sid,
+                                     "error": "inbox_task_unavailable"}
+                    ev = _events.get(iid)
+                    if ev is not None:
+                        ev.set()
+                    return None, "skip"
+        items.pop(0)
+        _save(sid, items)
+        return head, "ok"
+
+
 def _drain_session(session_id: str) -> None:
     try:
         while True:
             if is_active(session_id):
                 time.sleep(0.3)
                 continue
-            item = pop(session_id)
+            item, outcome = _claim_next(session_id)
             if item is None:
+                if outcome == "busy":
+                    time.sleep(0.3)
+                    continue
                 return
             begin_turn(session_id)
             _hop_token = _HOP.set(int(item.get("hop") or 0))

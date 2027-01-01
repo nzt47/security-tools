@@ -12,6 +12,7 @@ from agent import session_inbox as si
 
 @pytest.fixture
 def inbox(tmp_path, monkeypatch):
+    monkeypatch.delenv("CP_TASK_LEDGER_ENABLED", raising=False)
     monkeypatch.setattr(si, "INBOX_DIR", tmp_path / "inbox")
     monkeypatch.setattr(si, "_active", {})
     monkeypatch.setattr(si, "_draining", set())
