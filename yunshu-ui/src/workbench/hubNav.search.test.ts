@@ -125,7 +125,8 @@ describe('信息架构：「治理与运营」必须一屏可达', () => {
     // 【第四轮 IA】「系统组件」桶已取消，此刻的"桶底"是「系统管理」。
     // 判据不变：治理面板必须排在最后一个桶之前。
     expect(topKeys.indexOf('governance')).toBeLessThan(topKeys.indexOf('admin'))
-    expect(topKeys).toEqual(['workspace', 'panorama', 'governance', 'admin'])
+    // 【2027-01-02】取消「会话与能力」父桶 → 会话 / 能力 两个顶层分组 + 观测 / 操作 / 配置
+    expect(topKeys).toEqual(['chat', 'capability', 'panorama', 'governance', 'admin'])
   })
 
   it('「审批收件箱」是操作桶的第一项（入口没被搬走，仍是 P0 一屏可达）', () => {

@@ -7,10 +7,14 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_NAV_KEY, derivePanelParams, findNavItem, flattenNav, HUB_NAV, isNavLeaf, LEGACY_NAV_KEY_MAP, navKeyFromSearch, resolveNavKey, visibleHubNav } from './hubNav'
 
-/** 「会话与能力」桶下的叶子（两层：桶 → 小节 → 叶子，2027-01-01 起分「会话 / 能力」两节） */
-function workspaceLeaves() {
-  const workspace = HUB_NAV.find((i) => i.key === 'workspace')
-  return (workspace?.children ?? []).flatMap((section) => section.children ?? [section])
+/** 顶层分组「会话」/「能力」的直接叶子（2027-01-02 取消「会话与能力」父桶后的两节） */
+function bucketLeaves(bucketKey: string) {
+  return HUB_NAV.find((i) => i.key === bucketKey)?.children ?? []
+}
+
+/** 会话 + 能力 两个顶层分组的全部叶子（拼接顺序 = 侧栏显示顺序） */
+function chatAndCapabilityLeaves() {
+  return [...bucketLeaves('chat'), ...bucketLeaves('capability')]
 }
 
 describe('hubNav derivePanelParams（第二轮 IA：assets/memory 收敛为叶子）', () => {
@@ -45,9 +49,9 @@ describe('hubNav derivePanelParams（第二轮 IA：assets/memory 收敛为叶�
   })
 })
 
-describe('hubNav 导航结构（技能中心与提示词实验室同属「会话与能力」桶）', () => {
-  it('「技能中心」是「会话与能力」桶内的叶子项，且紧跟在「吞噬」之后（获取在前、管理在后）', () => {
-    const leaves = workspaceLeaves()
+describe('hubNav 导航结构（技能中心与提示词实验室同属「能力 / 会话」分组）', () => {
+  it('「技能中心」是「能力」分组内的叶子项，且紧跟在「吞噬」之后（获取在前、管理在后）', () => {
+    const leaves = bucketLeaves('capability')
     const childKeys = leaves.map((c) => c.key)
     expect(childKeys).toContain('skills-center')
     expect(childKeys).toContain('ingestion')
@@ -77,8 +81,8 @@ describe('hubNav 导航结构（技能中心与提示词实验室同属「会话
 })
 
 describe('hubNav 导航结构（2026-10-24：工作流从技能中心拆成独立叶子）', () => {
-  it('「工作流」是「会话与能力」桶内的叶子，且紧跟在「技能中心」之后', () => {
-    const keys = workspaceLeaves().map((c) => c.key)
+  it('「工作流」是「能力」分组内的叶子，且紧跟在「技能中心」之后', () => {
+    const keys = bucketLeaves('capability').map((c) => c.key)
     expect(keys).toContain('workflow')
     expect(keys.indexOf('workflow')).toBe(keys.indexOf('skills-center') + 1)
     const item = findNavItem('workflow')
@@ -101,22 +105,27 @@ describe('hubNav 导航结构（工具调用子项收敛为页面内 Tab）', ()
     expect(tools?.component).toBeDefined()
   })
 
-  it('「工具调用」随「会话与能力」桶整体排在「全景看板」之前（配置类在前）', () => {
+  it('「工具与接入」随「会话」「能力」分组排在「观测（只读）」之前（配置类在前）', () => {
     const topKeys = HUB_NAV.map((i) => i.key)
-    // 第三轮 IA 并为 6 桶；【第四轮 IA · 2026-10-14】再并为 4 桶
-    expect(topKeys).toEqual(['workspace', 'panorama', 'governance', 'admin'])
-    const workspace = HUB_NAV.find((i) => i.key === 'workspace')
+    // 第三轮 IA 并为 6 桶；第四轮 IA 再并为 4 桶；【2027-01-02】取消「会话与能力」父桶 → 5 个顶层分组
+    expect(topKeys).toEqual(['chat', 'capability', 'panorama', 'governance', 'admin'])
     // 【2026-10-17 IA】分身创建与组装紧跟「会话任务」（先对话、再配分身）
     // 【2026-10-27 IA · §11.12】local / replay 已迁出本桶（见下方「两个叶子的 IA 搬迁」用例）
     // 【2026-10-28 IA · 方案 A】components/plugins 已并入 tools（页内第 2 个 Tab）
     // 【2026-12-15】collab（协作交接：DSH ↔ 云枢 共享台账 + git/CI）紧跟 session
-    // 【2027-01-01】桶内分两节：会话 / 能力；节内叶子顺序与拆分前一致
-    expect((workspace?.children ?? []).map((c) => c.key)).toEqual(['workspace/chat', 'workspace/capability'])
-    expect(workspaceLeaves().map((c) => c.key)).toEqual([
+    // 【2027-01-02】取消父桶：会话（4 叶）与能力（6 叶）为两个顶层分组，叶子顺序与拆分前一致
+    expect(bucketLeaves('chat').map((c) => c.key)).toEqual([
+      'session', 'collab', 'workshop/agents', 'prompt-lab',
+    ])
+    expect(bucketLeaves('capability').map((c) => c.key)).toEqual([
+      'ingestion', 'skills-center', 'workflow', 'tools', 'memory', 'assets',
+    ])
+    expect(chatAndCapabilityLeaves().map((c) => c.key)).toEqual([
       'session', 'collab', 'workshop/agents', 'prompt-lab', 'ingestion', 'skills-center', 'workflow',
       'tools', 'memory', 'assets',
     ])
-    expect(topKeys.indexOf('workspace')).toBeLessThan(topKeys.indexOf('panorama'))
+    expect(topKeys.indexOf('chat')).toBeLessThan(topKeys.indexOf('panorama'))
+    expect(topKeys.indexOf('capability')).toBeLessThan(topKeys.indexOf('panorama'))
   })
 
   it('导航树里已不存在 tools/<子项> 键（避免与页面内 Tab 双份入口）', () => {
@@ -149,15 +158,15 @@ describe('hubNav 导航结构（人格配置并入提示词实验室 · 阶段 1
   })
 })
 
-describe('hubNav 顶层收敛（阶段 3 → 第三轮 IA 6 桶 → 第四轮 IA 4 桶）', () => {
-  it('顶层恰好 4 个桶，顺序固定', () => {
+describe('hubNav 顶层收敛（阶段 3 → 第三轮 IA 6 桶 → 第四轮 IA 4 桶 → 2027-01-02 5 个顶层分组）', () => {
+  it('顶层恰好 5 个分组，顺序固定', () => {
     expect(HUB_NAV.map((i) => i.key)).toEqual([
-      'workspace', 'panorama', 'governance', 'admin',
+      'chat', 'capability', 'panorama', 'governance', 'admin',
     ])
   })
 
-  it('【第四轮+第五轮 IA】记忆/资产/插件/网络 并入「会话与能力」；模块列表并入「系统监控」；「系统组件」桶取消', () => {
-    const childKeys = workspaceLeaves().map((c) => c.key)
+  it('【第四轮+第五轮 IA】记忆/资产/插件/网络 并入能力侧；模块列表并入「系统监控」；「系统组件」桶取消', () => {
+    const childKeys = chatAndCapabilityLeaves().map((c) => c.key)
     for (const k of ['memory', 'assets', 'tools']) {
       expect(childKeys).toContain(k)
     }
@@ -246,29 +255,34 @@ describe('hubNav 顶层收敛（阶段 3 → 第三轮 IA 6 桶 → 第四轮 IA
     expect(resolveNavKey('engine/scheduler')).toBe('engine')
   })
 
-  it('「会话与能力」桶内分成两节：会话（4 叶）与能力（6 叶）；叶子 key 不变、节 key 不可导航', () => {
-    const workspace = HUB_NAV.find((i) => i.key === 'workspace')
-    const sections = workspace?.children ?? []
-    expect(sections.map((s) => s.key)).toEqual(['workspace/chat', 'workspace/capability'])
-    expect(sections.map((s) => s.label)).toEqual(['会话', '能力'])
-    expect(sections.every((s) => Boolean(s.children) && !s.component)).toBe(true)
-    expect(sections[0].children?.map((c) => c.key)).toEqual([
+  it('取消「会话与能力」父桶：顶层直接是「会话」「能力」两个分组（叶子 key 不变）', () => {
+    const topKeys = HUB_NAV.map((i) => i.key)
+    expect(topKeys).not.toContain('workspace')
+    const chat = HUB_NAV.find((i) => i.key === 'chat')
+    const capability = HUB_NAV.find((i) => i.key === 'capability')
+    expect(chat?.label).toBe('会话')
+    expect(capability?.label).toBe('能力')
+    expect(chat?.component).toBeUndefined()
+    expect(capability?.component).toBeUndefined()
+    expect(chat?.children?.map((c) => c.key)).toEqual([
       'session', 'collab', 'workshop/agents', 'prompt-lab',
     ])
-    expect(sections[1].children?.map((c) => c.key)).toEqual([
+    expect(capability?.children?.map((c) => c.key)).toEqual([
       'ingestion', 'skills-center', 'workflow', 'tools', 'memory', 'assets',
     ])
-    // 节 key 不是可导航叶子（深链落默认页），叶子深链照旧
-    expect(isNavLeaf('workspace/chat')).toBe(false)
-    expect(isNavLeaf('workspace/capability')).toBe(false)
-    expect(resolveNavKey('workspace/chat')).toBe('')
-    expect(resolveNavKey('workspace/capability')).toBe('')
+    // 分组 key 不是可导航叶子（深链落默认页）；旧 ?panel=workspace 经 LEGACY 落到 session
+    expect(isNavLeaf('chat')).toBe(false)
+    expect(isNavLeaf('capability')).toBe(false)
+    expect(resolveNavKey('chat')).toBe('')
+    expect(resolveNavKey('capability')).toBe('')
+    expect(resolveNavKey('workspace')).toBe('session')
+    expect(navKeyFromSearch('?panel=workspace')).toBe('session')
     expect(resolveNavKey('session')).toBe('session')
     expect(resolveNavKey('tools')).toBe('tools')
   })
 
   it('DEFAULT_NAV_KEY 指向第一个叶子（分组无 component，不能作为默认选中）', () => {
-    // 回归：HUB_NAV[0] 是「会话与能力」分组；默认选中必须是可渲染的叶子「会话任务」
+    // 回归：HUB_NAV[0] 是「会话」分组；默认选中必须是可渲染的叶子「会话任务」
     expect(DEFAULT_NAV_KEY).toBe('session')
     expect(findNavItem(DEFAULT_NAV_KEY)?.component).toBeDefined()
   })
@@ -296,7 +310,7 @@ describe('hubNav 导航结构（2026-10-27 · §11.12 两个叶子的 IA 搬迁�
     expect(adminKeys.indexOf('local')).toBeLessThan(adminKeys.indexOf('governance/security'))
     expect(adminKeys).not.toContain('admin/export')
     // 原桶不再有它（禁止双入口）
-    expect(workspaceLeaves().map((c) => c.key)).not.toContain('local')
+    expect(chatAndCapabilityLeaves().map((c) => c.key)).not.toContain('local')
   })
 
   it('「回放中心」与日志/审计同属观测桶（2026-11-22 小节取消后直接挂桶下）', () => {
@@ -307,7 +321,7 @@ describe('hubNav 导航结构（2026-10-27 · §11.12 两个叶子的 IA 搬迁�
     expect(runKeys).toContain('replay')
     expect(runKeys).toContain('observability/logs')
     expect(runKeys.indexOf('replay')).toBeGreaterThan(runKeys.indexOf('observability/logs'))
-    expect(workspaceLeaves().map((c) => c.key)).not.toContain('replay')
+    expect(chatAndCapabilityLeaves().map((c) => c.key)).not.toContain('replay')
   })
 
   it('两处 key 不变 ⇒ 旧深链 ?panel=local|replay 仍解析到同一叶子（组件也还在）', () => {
@@ -331,12 +345,12 @@ describe('hubNav 导航结构（2026-10-27 · §11.12 两个叶子的 IA 搬迁�
 })
 
 describe('hubNav 导航结构（2026-10-28 · 方案 A：插件与扩展并入「工具与接入」）', () => {
-  it('「工具与接入」是会话与能力桶里的叶子，名称已从「工具调用」改名', () => {
+  it('「工具与接入」是能力分组里的叶子，名称已从「工具调用」改名', () => {
     const item = findNavItem('tools')
     expect(item?.label).toBe('工具与接入')
     expect(item?.children).toBeUndefined()
     expect(item?.component).toBeDefined()
-    expect(workspaceLeaves().map((c) => c.key)).toContain('tools')
+    expect(bucketLeaves('capability').map((c) => c.key)).toContain('tools')
   })
 
   it('「插件与扩展」不再是导航叶子（树里只剩一个入口，禁止双入口）', () => {
@@ -452,11 +466,12 @@ describe('visibleHubNav（分身包运行时隐藏观测/治理）', () => {
     expect(visibleHubNav(HUB_NAV, 'weird')).toBe(HUB_NAV)
   })
 
-  it('clone 隐藏 panorama 与 governance 两个桶，保留 workspace / admin', () => {
+  it('clone 隐藏 panorama 与 governance 两个桶，保留 chat / capability / admin', () => {
     const keys = visibleHubNav(HUB_NAV, 'clone').map((i) => i.key)
     expect(keys).not.toContain('panorama')
     expect(keys).not.toContain('governance')
-    expect(keys).toContain('workspace')
+    expect(keys).toContain('chat')
+    expect(keys).toContain('capability')
     expect(keys).toContain('admin')
   })
 

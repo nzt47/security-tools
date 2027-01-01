@@ -118,19 +118,13 @@ export const HUB_NAV: HubNavItem[] = [
   // 【阶段 3】顶层收敛（13 → 8 个语义桶）；【第三轮 IA】再并为 6 桶（记忆+资产合桶、
   // 装配车间并入会话与能力）。桶内子项 key 一律不变 ⇒ 旧深链仍有效；
   // 消失的「组 key」（engine / workshop）走 LEGACY_NAV_KEY_MAP 兼容映射。
+  // 【2027-01-02 Owner 纠正】取消「会话与能力」父桶，直接以两个顶层分组呈现：
+  // 「会话」（key chat：对话 / 协作 / 分身 / 提示词）与「能力」（key capability：获取 / 技能 /
+  // 工作流 / 工具 / 记忆 / 资产）。叶子 key 一个不动 ⇒ 旧深链照旧；
+  // 旧 ?panel=workspace 仍经 LEGACY_NAV_KEY_MAP 落到 session。
   {
-    // 【2026-11-21 Owner】桶名「会话与配置」→「会话与能力」：配置已成独立桶的语义
-    // （admin = 配置（低频·危险）），同名两处会让人以为这个桶也在"配置系统"；
-    // 桶内 9 叶实际是「会话 / 分身 / 提示词」+「能力获取 / 技能 / 工作流 / 工具」+「记忆 / 资产」。
-    // **key 不变（workspace）** ⇒ 顶层深链与 LEGACY 映射全部照旧。
-    key: 'workspace', label: '会话与能力', icon: MessageSquare,
+    key: 'chat', label: '会话', icon: MessageSquare,
     children: [
-      // 【2027-01-01 Owner】桶内分成两节：「会话」（对话 / 协作 / 分身 / 提示词）与
-      // 「能力」（获取 / 技能 / 工作流 / 工具 / 记忆 / 资产）。叶子 key 一个不动 ⇒ 旧深链照旧；
-      // 节 key 只用于展开/折叠（不带 component，不是可导航叶子）。
-      {
-        key: 'workspace/chat', label: '会话', icon: MessageSquare,
-        children: [
           { key: 'session', label: '会话任务', icon: MessageSquare, component: WorkbenchChatPage },
           // 协作交接：DSH 与云枢共享台账（data/collab/ledger.jsonl）+ git/CI 共同认知。
           // 放在会话任务之后：先对话、再看双方怎么交接；写操作（留言）只写运行期台账，不碰仓库。
@@ -149,11 +143,11 @@ export const HUB_NAV: HubNavItem[] = [
           // 页面内部三个 Tab（提示词影响因素 / 身份提示词 / LLM 通信监控）已经说明它是什么。
           // key 不变 ⇒ 深链 ?panel=prompt-lab 与 LEGACY_NAV_KEY_MAP 全部照旧。
           { key: 'prompt-lab', label: '提示词', icon: FlaskConical, component: PromptLab },
-        ],
-      },
-      {
-        key: 'workspace/capability', label: '能力', icon: Layers,
-        children: [
+    ],
+  },
+  {
+    key: 'capability', label: '能力', icon: Layers,
+    children: [
           // 2026-10-24：吞噬前移到技能中心之前 —— 获取（获取外来能力）在前、管理（技能中心/工作流）在后，
           // 与「单一获取入口」的口径一致：先拿到东西，再谈管理与编排。
           // 【2026-10-31 IA 改名】'吞噬' 是内部黑话，用户看不出是"获取外来能力" ⇒ 改「能力获取」；
@@ -173,13 +167,11 @@ export const HUB_NAV: HubNavItem[] = [
           // ⇒ 旧深链 ?panel=memory / ?panel=assets / ?panel=components/plugins / ?panel=network 仍有效。
           { key: 'memory', label: '记忆管理', icon: Brain, component: MemoryHub },
           { key: 'assets', label: '资产管理', icon: Database, component: AssetsPage },
-        ],
-      },
     ],
   },
   // ═══ 观测（只读）═══════════════════════════════════════════════════════
   // 【2026-11-22 Owner 要求】取消「运行 / 治理」两个小节，叶子直接挂在桶下
-  //   （与「会话与能力」同形：桶 → 叶子，少一层折叠）。
+  //   （与「会话」「能力」两个顶层分组同形：分组 → 叶子，少一层折叠）。
   //   · 小节 key（panorama/run、panorama/govern）**从来不是可导航叶子**（isNavLeaf 只认带
   //     component 的项）⇒ 删小节不影响任何深链；旧链接 ?panel=panorama/run 本来就落默认页，
   //     用例 test/hubNav.test.ts 继续锁着这条；
