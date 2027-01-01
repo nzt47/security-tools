@@ -1340,6 +1340,19 @@ class TaskService:
         return "\n".join(lines)[:4000]
 
     # ── 查询 ─────────────────────────────────────────────────
+    def active_task_id(self, session_id: str) -> str:
+        """同会话当前 running/cancelling 的非子代理任务 id（无则空串）；供 409 session_busy 预检。"""
+        try:
+            with self.store.read() as conn:
+                row = conn.execute(
+                    "SELECT task_id FROM tasks WHERE session_id=? AND status IN ('running','cancelling') "
+                    "AND kind<>'subagent' ORDER BY created_at ASC, task_id ASC LIMIT 1",
+                    (str(session_id or ""),),
+                ).fetchone()
+            return str(row["task_id"]) if row is not None else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
     def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
         with self.store.read() as conn:
             return self._view(fetch_task(conn, str(task_id)))

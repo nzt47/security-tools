@@ -583,17 +583,24 @@ export const useLayoutStore = create<LayoutStore>()(
         } catch (err) {
           // 主动停止（AbortError）不视为错误，保留已生成内容
           const isAbort = err instanceof DOMException && err.name === 'AbortError';
+          const errMsg = err instanceof Error ? err.message : String(err);
           emitStreamLog({
             kind: isAbort ? 'abort' : 'error',
             ts: Date.now(),
             streamId,
             accumulated,
-            detail: err instanceof Error ? err.message : String(err),
+            detail: errMsg,
           });
           set((state) => ({
             messages: state.messages.map((m) =>
               m.id === streamId
-                ? { ...m, status: (isAbort ? 'done' : 'error') }
+                ? (isAbort
+                  ? { ...m, status: 'done' as const }
+                  : {
+                      ...m,
+                      status: 'error' as const,
+                      content: `${m.content}${m.content ? '\n\n' : ''}> ⚠️ ${errMsg}`,
+                    })
                 : m,
             ),
             streaming: false,

@@ -272,3 +272,42 @@ def test_begin_workbench_task_disabled_noop(ledger, monkeypatch):
     monkeypatch.delenv("CP_TASK_LEDGER_ENABLED", raising=False)
     ctx = hooks.begin_workbench_task("sess-1", "turn-14", "hi")
     assert ctx["ok"] is False and ctx["task_id"] == ""
+
+
+def test_chat_stream_session_busy_precheck(tmp_path, monkeypatch):
+    """CP_TASK_SESSION_SERIAL 开启时直接输入预检返回 409 载荷；默认关不拦（设计 §4.4）。"""
+    from plugins import chat as C
+    monkeypatch.setenv("CP_TASK_LEDGER_ENABLED", "1")
+    monkeypatch.setenv("CP_TASKS_DB", str(tmp_path / "tasks-serial.db"))
+    tasks.reset_for_tests()
+    svc = TaskService(str(tmp_path / "tasks-serial.db"), serialize_sessions=True)
+    monkeypatch.setattr(tasks, "get_service", lambda: svc)
+    try:
+        a = svc.create(session_id="sess-busy", prompt="long task", turn_id="t1")
+        assert a["ok"]
+        assert svc.start(a["task_id"])["ok"]
+        assert svc.active_task_id("sess-busy") == a["task_id"]
+        payload = C._chat_session_busy_response("sess-busy")
+        assert payload and payload["code"] == "session_busy"
+        assert payload["task_id"] == a["task_id"] and payload["current_task_id"] == a["task_id"]
+        assert C._chat_session_busy_response("sess-idle") is None
+        svc.complete(a["task_id"], delivered=True, summary="done")
+        assert C._chat_session_busy_response("sess-busy") is None
+        # 子代理子任务不算同会话冲突
+        sub = svc.create(session_id="sess-sub", prompt="child", turn_id="t-sub", kind="subagent")
+        assert sub["ok"] and svc.start(sub["task_id"])["ok"]
+        assert C._chat_session_busy_response("sess-sub") is None
+        # serialize_sessions 默认关闭：即使有运行中任务也不拦
+        svc2 = TaskService(str(tmp_path / "tasks-serial2.db"))
+        monkeypatch.setattr(tasks, "get_service", lambda: svc2)
+        b = svc2.create(session_id="sess-off", prompt="x", turn_id="t2")
+        assert b["ok"] and svc2.start(b["task_id"])["ok"]
+        assert C._chat_session_busy_response("sess-off") is None
+        # 台账关闭：不拦
+        monkeypatch.setattr(tasks, "get_service", lambda: svc)
+        c = svc.create(session_id="sess-busy2", prompt="x", turn_id="t3")
+        assert c["ok"] and svc.start(c["task_id"])["ok"]
+        monkeypatch.setenv("CP_TASK_LEDGER_ENABLED", "0")
+        assert C._chat_session_busy_response("sess-busy2") is None
+    finally:
+        tasks.reset_for_tests()

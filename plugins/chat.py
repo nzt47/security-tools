@@ -4752,6 +4752,29 @@ def register_agent_prompt_scheduler(scheduler):
     return n
 
 
+def _chat_session_busy_response(session_id: str):
+    """同会话串行开关（CP_TASK_SESSION_SERIAL=1，默认关）开启时的直接输入预检。
+
+    同会话已有 running/cancelling 的非子代理任务 → 返回 409 session_busy 载荷（附当前 task_id）；
+    开关关闭 / 台账关闭 / 查询失败一律返回 None（不改变既有对话行为，fail-open）。
+    """
+    try:
+        from agent.tasks import service as _ts
+        if not _ts.enabled():
+            return None
+        svc = _ts.get_service()
+        if not bool(getattr(svc, "serialize_sessions", False)):
+            return None
+        busy = str(svc.active_task_id(str(session_id or "")) or "")
+        if not busy:
+            return None
+        return {"ok": False, "code": "session_busy",
+                "error": "同会话已有运行中的任务（%s），请等待完成或先取消后再发送" % busy,
+                "task_id": busy, "current_task_id": busy}
+    except Exception:  # noqa: BLE001 台账故障不阻断对话
+        return None
+
+
 @bp.route("/api/chat/stream", methods=["POST"])
 @_require_token
 def api_chat_stream():
@@ -4818,6 +4841,10 @@ def api_chat_stream():
             yield "data: " + json.dumps({"type": "done"}, ensure_ascii=False) + "\n\n"
         logger.info("[workbench][SSE] 旧会话已锁定，拒绝输入（会话 %s）", session_id)
         return Response(stream_with_context(_blocked_stream()), mimetype="text/event-stream")
+    _busy_payload = _chat_session_busy_response(session_id)
+    if _busy_payload:
+        logger.info("[workbench][SSE] 同会话已有运行中的任务（%s），拒绝新输入", _busy_payload.get("task_id"))
+        return jsonify(_busy_payload), 409
     logger.info("[workbench][SSE] 开始流式响应（会话 %s）: %s", session_id, question[:60])
     # 【2026-11-09】同上：让「当前会话」跟着真正在聊的会话走（摘要分家的读侧依赖它）。
     try:

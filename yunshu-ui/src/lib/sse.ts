@@ -244,7 +244,15 @@ export async function* createChatStream(
 
   if (!res.ok || !res.body) {
     const body = await res.text().catch(() => '');
-    const e = new Error(`SSE 请求失败: HTTP ${res.status} ${body.slice(0, 200)}`);
+    let message = `SSE 请求失败: HTTP ${res.status} ${body.slice(0, 200)}`;
+    try {
+      const parsed = JSON.parse(body) as { code?: string; task_id?: string; error?: string };
+      if (parsed?.code === 'session_busy') {
+        const tid = parsed.task_id ? `（任务 ${parsed.task_id}）` : '';
+        message = `同会话已有运行中的任务${tid}，请等待完成，或到「会话任务」页取消后再发送（HTTP ${res.status}）`;
+      }
+    } catch { /* 非 JSON 响应：保留原有的状态码 + 摘要文案 */ }
+    const e = new Error(message);
     options?.onError?.(e);
     throw e;
   }

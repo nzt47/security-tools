@@ -111,3 +111,24 @@ describe('createChatStream 错误语义（onError 回调）', () => {
     await expect(consume()).rejects.toThrow(/HTTP 500/);
   });
 });
+
+describe('createChatStream · 409 session_busy', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('错误带当前 task_id 与等待/取消指引，而不是裸 HTTP 409', async () => {
+    const onError = vi.fn();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: false, code: 'session_busy', task_id: 't_busy123', error: '同会话已有运行中的任务',
+    }), { status: 409 })));
+    const consume = async () => {
+      for await (const evt of createChatStream('忙', undefined, { onError })) void evt;
+    };
+    await expect(consume()).rejects.toThrow(/t_busy123/);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0].message).toContain('会话任务');
+    expect(onError.mock.calls[0][0].message).toContain('HTTP 409');
+  });
+});
