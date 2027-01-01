@@ -83,6 +83,21 @@ class TestActiveBuildJobs:
 
         assert dw.active_build_jobs(tmp_path) == []
 
+    def test_旧running状态即使pid撞上也不挡部署(self, tmp_path, monkeypatch):
+        import scripts.deploy_workbench as dw
+
+        monkeypatch.setattr(dw, "pid_alive", lambda pid: True)
+        path = tmp_path / "data/exports/takeaway/full/status.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"status": "running", "pid": 123,
+                                    "started_at": "2026-12-31T17:19:47+08:00"}),
+                        encoding="utf-8")
+        assert dw.active_build_jobs(tmp_path) == []
+        fresh = dw.datetime.now().astimezone().isoformat(timespec="seconds")
+        path.write_text(json.dumps({"status": "running", "pid": 123, "started_at": fresh}),
+                        encoding="utf-8")
+        assert any("带走包 full" in j for j in dw.active_build_jobs(tmp_path))
+
 
 class TestFrontendNeedsRebuild:
     def test_missing_index_needs_build(self, tmp_path):

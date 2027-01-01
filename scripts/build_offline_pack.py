@@ -388,10 +388,12 @@ def _verify_offline(wheelhouse: str, lock_path: str, *, runner=None,
 #: CPython embeddable 发行包（Windows，免安装运行时）：官方 + 两个国内镜像，按序尝试。
 #   【为什么要多个】2026-12-03 实测：某些网络下 python.org 的**正文**传输会被挂住
 #   （HEAD 200、GET 卡死），换镜像即可；也可用 --python-runtime-url / --python-runtime-zip 指定。
+#: 【2027-01-02 实测】本机 python.org 正文传输只有 ~1MB/min（11MB 跑了 14 分钟），
+#: npmmirror 快两个数量级 ⇒ 镜像放前面，python.org 留作最后兜底（仍可用 --python-runtime-url 覆盖）。
 DEFAULT_RUNTIME_URLS = (
-    "https://www.python.org/ftp/python/{version}/python-{version}-embed-amd64.zip",
     "https://registry.npmmirror.com/-/binary/python/{version}/python-{version}-embed-amd64.zip",
     "https://mirrors.huaweicloud.com/python/{version}/python-{version}-embed-amd64.zip",
+    "https://www.python.org/ftp/python/{version}/python-{version}-embed-amd64.zip",
 )
 
 

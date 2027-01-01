@@ -315,6 +315,10 @@ def kill_pid(pid: int) -> None:
     run(["taskkill", "/F", "/T", "/PID", str(int(pid))], timeout=15.0)
 
 
+#: 后台构建状态 running 的最长可信时长（超过 ⇒ pid 多半已被系统复用，不算在跑）
+ACTIVE_BUILD_MAX_AGE_SEC = 24 * 3600
+
+
 def active_build_jobs(repo_root: Optional[Path] = None) -> List[str]:
     """正在运行的后台构建（离线包 / 带走包 / 一键归类并重建）→ 可读描述列表。
 
@@ -338,7 +342,22 @@ def active_build_jobs(repo_root: Optional[Path] = None) -> List[str]:
             pid = int(doc.get("pid"))
         except (TypeError, ValueError):
             return None
-        return pid if pid > 0 and pid_alive(pid) else None
+        if pid <= 0 or not pid_alive(pid):
+            return None
+        # 【2027-01-02 实测】旧 status.json 的 pid 会被系统复用（full 的 18284 被一个短命计划
+        # 任务进程撞上）⇒ 只看 pid 存活会把几千小时前的旧构建误判成在跑。started_at 超过
+        # 24h 的一律不算；解析不了时间戳时保守地按 pid 判（宁可多拦一次）。
+        started = doc.get("started_at")
+        if started:
+            try:
+                when = datetime.fromisoformat(str(started))
+                if when.tzinfo is None:
+                    when = when.astimezone()
+                if (datetime.now().astimezone() - when).total_seconds() > ACTIVE_BUILD_MAX_AGE_SEC:
+                    return None
+            except (TypeError, ValueError):
+                pass
+        return pid
 
     for label, rel in (
         ("一键归类并重建", "data/exports/takeaway/autopilot/state.json"),
