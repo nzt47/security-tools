@@ -93,6 +93,11 @@ def test_concurrent_conflict_observed_without_blocking(tmp_path, monkeypatch):
     c = make(svc, task_id="t-c", turn_id="turn-c", session_id="sess-2")
     assert svc.start(c)["ok"]
     assert len([p for act, p, _ in seen if act == "task.concurrent_conflict"]) == 1, "不同会话不算冲突"
+    # 子代理子任务与父任务同 session 并发是常态：不计入冲突观测
+    sub = make(svc, task_id="t-sub", turn_id="turn-sub", session_id="sess-2", kind="subagent")
+    sub_res = svc.start(sub)
+    assert sub_res["ok"] and "concurrent_conflict" not in sub_res
+    assert len([p for act, p, _ in seen if act == "task.concurrent_conflict"]) == 1, "子代理并发不算同会话冲突"
 
 
 def test_resume_dependency_blocked_is_rejected(svc):
@@ -341,4 +346,3 @@ def test_store_write_tx_initializes_and_integrity_failure(tmp_path, monkeypatch)
         raise RuntimeError("boom")
     monkeypatch.setattr(store, "read", boom)
     assert store.integrity_ok() is False
-

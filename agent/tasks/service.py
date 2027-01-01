@@ -473,18 +473,28 @@ class TaskService:
             )
             for t, policy in dep_rows
         )
-        # 同会话并发：serialize_sessions 决定是否拦截；拦截关闭时仍要观测冲突
+        # 同会话并发：serialize_sessions 决定是否拦截（保持原有口径：仅当前任务不是 subagent
+        # 时才查其它 running/cancelling）；拦截关闭时仍观测非子代理任务之间的冲突
         # （task.concurrent_conflict，见设计 §2.3「Phase 1 只观测不改行为」）。
-        other_row = conn.execute(
-            "SELECT task_id FROM tasks WHERE session_id=? AND status IN ('running','cancelling') "
-            "AND task_id<>? LIMIT 1",
-            (task["session_id"], task["task_id"]),
-        ).fetchone()
-        other_running_id = str(other_row["task_id"]) if other_row is not None else ""
+        kind_value = str(task.get("kind") or "")
         session_busy = False
-        if (self.serialize_sessions and str(task.get("kind") or "") != "subagent"
-                and other_running_id):
-            session_busy = True
+        if self.serialize_sessions and kind_value != "subagent":
+            row = conn.execute(
+                "SELECT task_id FROM tasks WHERE session_id=? AND status IN ('running','cancelling') "
+                "AND task_id<>? LIMIT 1",
+                (task["session_id"], task["task_id"]),
+            ).fetchone()
+            session_busy = row is not None
+        other_running_id = ""
+        if kind_value != "subagent":
+            # 子代理子任务与父任务在同一 session 下并发是常态，不计入同会话冲突观测；
+            # 冲突只统计非子代理任务（手工回合 / 收件箱投递 / 计划 / goal / resume）。
+            other_row = conn.execute(
+                "SELECT task_id FROM tasks WHERE session_id=? AND status IN ('running','cancelling') "
+                "AND task_id<>? AND kind<>'subagent' LIMIT 1",
+                (task["session_id"], task["task_id"]),
+            ).fetchone()
+            other_running_id = str(other_row["task_id"]) if other_row is not None else ""
         return {
             "now": now,
             "deps_satisfied": bool(deps_satisfied),
