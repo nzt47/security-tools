@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -161,15 +162,35 @@ def test_同秒内容差异不放行(tmp_path):
 def test_白名单文件与配置值合并生效(tmp_path):
     sessions, events, override = _setup(tmp_path)
     _write_session(sessions, events, 'sess_gray_probe_002')
-    (events / '_read_whitelist.txt').write_text('sess_gray_probe_002\n', encoding='utf-8')
-    rep = G.build_report(now=datetime(2027, 1, 2, 18, 20, tzinfo=TZ),
+    wl = events / '_read_whitelist.txt'
+    wl.write_text('sess_gray_probe_002\n', encoding='utf-8')
+    expansion = datetime(2027, 1, 2, 19, 0, tzinfo=TZ).timestamp()
+    os.utime(wl, (expansion, expansion))
+    rep = G.build_report(now=datetime(2027, 1, 10, 19, 0, tzinfo=TZ),
                          sessions_dir=sessions, events_root=events, override_path=override)
     assert rep['whitelist_count'] == 2
     assert rep['whitelist_env_count'] == 1 and rep['whitelist_file_count'] == 1
     assert rep['whitelist_source'].endswith('+file')
     assert rep['whitelist_file'].endswith('_read_whitelist.txt')
     assert len(rep['sessions']) == 2 and rep['parity_ok'] is True
-    assert rep['ready_for_expansion'] is True
+    # 名单文件生效时刻晚于 READ 覆盖层 ⇒ 作为新一轮 7 天观察起点
+    assert rep['started_source'] == 'whitelist_file'
+    assert rep['started_at'] == '2027-01-02T19:00:00+08:00'
+    assert rep['due_at'] == '2027-01-09T19:00:00+08:00'
+    assert rep['window_ok'] is True and rep['ready_for_expansion'] is True
+
+
+def test_扩名单生效后重新计_7_天窗口(tmp_path):
+    sessions, events, override = _setup(tmp_path)
+    _write_session(sessions, events, 'sess_gray_probe_002')
+    wl = events / '_read_whitelist.txt'
+    wl.write_text('sess_gray_probe_002\n', encoding='utf-8')
+    expansion = datetime(2027, 1, 2, 19, 0, tzinfo=TZ).timestamp()
+    os.utime(wl, (expansion, expansion))
+    rep = G.build_report(now=datetime(2027, 1, 3, 19, 0, tzinfo=TZ),
+                         sessions_dir=sessions, events_root=events, override_path=override)
+    assert rep['started_source'] == 'whitelist_file' and rep['window_ok'] is False
+    assert rep['ready_for_expansion'] is False and '窗口未满' in rep['reason']
 
 
 def test_人读输出不崩(capsys):

@@ -175,8 +175,28 @@ def build_report(*, now: Optional[datetime] = None,
     if file_ids:
         source_text = (source_text + '+file') if source_text else 'file'
 
+    # 观察窗口起点：READ 覆盖层、名单覆盖层、白名单文件 mtime 三者中最晚的
+    # （名单生效即进入新一轮观察；单会话 env 灰度时退回 READ 覆盖层时间，保持旧口径）。
     read_rec = store.get('CP_SESSION_EVENTS_READ')
-    started = _parse_dt(getattr(read_rec, 'updated_at', '')) if read_rec is not None else None
+    read_started = _parse_dt(getattr(read_rec, 'updated_at', '')) if read_rec is not None else None
+    sessions_rec = store.get('CP_SESSION_EVENTS_READ_SESSIONS')
+    sessions_started = (_parse_dt(getattr(sessions_rec, 'updated_at', ''))
+                        if sessions_rec is not None else None)
+    file_started = None
+    if file_ids:
+        try:
+            file_started = datetime.fromtimestamp(wl_file.stat().st_mtime, _TZ)
+        except OSError:
+            file_started = None
+    candidates = [(dt, src) for dt, src in (
+        (read_started, 'read_override'),
+        (sessions_started, 'sessions_override'),
+        (file_started, 'whitelist_file'),
+    ) if dt is not None]
+    if candidates:
+        started, started_source = max(candidates, key=lambda item: item[0])
+    else:
+        started, started_source = None, ''
     due = (started + timedelta(days=int(window_days))) if started is not None else None
     elapsed_days = ((now - started).total_seconds() / 86400.0) if started is not None else None
     days_remaining = max(0.0, float(window_days) - elapsed_days) if elapsed_days is not None else None
@@ -208,6 +228,7 @@ def build_report(*, now: Optional[datetime] = None,
         'whitelist_file': str(wl_file) if file_ids else '',
         'whitelist_file_count': len(file_ids),
         'started_at': started.isoformat(timespec='seconds') if started else None,
+        'started_source': started_source,
         'window_days': int(window_days),
         'due_at': due.isoformat(timespec='seconds') if due else None,
         'elapsed_days': round(elapsed_days, 2) if elapsed_days is not None else None,
