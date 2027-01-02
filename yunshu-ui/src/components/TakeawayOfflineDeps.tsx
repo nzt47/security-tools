@@ -68,6 +68,9 @@ export default function TakeawayOfflineDeps({
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
+  // 【2027-01-02】下载取回期间显示进度并同步防重入（与父组件 TakeawayPacks 的下载按钮同一口径）
+  const [dl, setDl] = useState<{ loaded: number; total: number | null } | null>(null)
+  const downloadRef = useRef(false)
 
   useEffect(() => {
     if (!name && bundles.length) setName(bundles[0])
@@ -145,13 +148,21 @@ export default function TakeawayOfflineDeps({
 
   const download = async () => {
     if (!name) return
+    if (downloadRef.current) return
+    downloadRef.current = true
     setBusy('download'); setErr(''); setMsg('')
+    setDl({ loaded: 0, total: null })
     try {
-      await hubDownload(subagentOfflinePack(name), name + '-offline-pack.tar.gz')
-      setMsg('已开始下载：' + name + '-offline-pack.tar.gz')
+      await hubDownload(subagentOfflinePack(name), name + '-offline-pack.tar.gz',
+        (loaded, total) => { setDl({ loaded, total }) })
+      setMsg('已交给浏览器保存：' + name + '-offline-pack.tar.gz（可在浏览器下载栏查看）')
     } catch (e) {
       setErr('下载离线包失败：' + (e instanceof Error ? e.message : String(e)))
-    } finally { setBusy('') }
+    } finally {
+      downloadRef.current = false
+      setDl(null)
+      setBusy('')
+    }
   }
 
   return (
@@ -216,7 +227,8 @@ export default function TakeawayOfflineDeps({
         <Button type="button" variant="default" size="sm" onClick={() => void download()}
           disabled={busy !== '' || !name}
           data-testid="takeaway-offline-download"
-          hint="下载该分身最近一次构建的离线包（受保护路由，带令牌下载）">
+          hint={busy === 'download' ? undefined : '下载该分身最近一次构建的离线包（受保护路由，带令牌下载）；大包要先取回再交给浏览器保存'}
+          title={busy === 'download' ? '正在取回离线包，完成后自动交给浏览器保存（请勿重复点击）' : undefined}>
           {busy === 'download' ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} 离线包
         </Button>
         {name && (
@@ -228,6 +240,13 @@ export default function TakeawayOfflineDeps({
         )}
       </div>
 
+      {busy === 'download' && dl && (
+        <div className="mt-1 text-micro text-cyan-300" role="status" data-testid="takeaway-offline-downloading">
+          正在取回离线包，请勿重复点击；取完自动交给浏览器保存。
+          {dl.loaded > 0 ? ' 已取回 ' + (dl.loaded / 1048576).toFixed(1) + ' MB' : ''}
+          {dl.total ? ' / ' + (dl.total / 1048576).toFixed(1) + ' MB（' + Math.min(100, Math.round((dl.loaded / dl.total) * 100)) + '%）' : ''}
+        </div>
+      )}
       {msg && <div className="mt-1 text-micro text-emerald-300">{msg}</div>}
       {err && <Notice tone="danger" size="sm" className="mt-1 text-micro">{err}</Notice>}
     </div>

@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const api = vi.hoisted(() => ({ hubGet: vi.fn(), hubPost: vi.fn(), hubDownload: vi.fn() }))
 vi.mock('@/pages/hub/components/ui', async (importOriginal) => ({
@@ -94,7 +94,25 @@ describe('TakeawayOfflineDeps', () => {
     renderDeps()
     fireEvent.click(screen.getByTestId('takeaway-offline-download'))
     await waitFor(() => expect(api.hubDownload).toHaveBeenCalledWith(
-      '/api/subagent/alice/offline_pack', 'alice-offline-pack.tar.gz'))
+      '/api/subagent/alice/offline_pack', 'alice-offline-pack.tar.gz', expect.any(Function)))
+  })
+
+  it('取回期间连点只下载一次/显示进度/结束后才解锁并提示已交给浏览器', async () => {
+    api.hubGet.mockResolvedValue({ build: { status: 'idle' } })
+    let resolve!: () => void
+    api.hubDownload.mockImplementation(() => new Promise<void>((r) => { resolve = r }))
+    renderDeps()
+    const btn = screen.getByTestId('takeaway-offline-download')
+    fireEvent.click(btn)
+    fireEvent.click(btn)
+    expect(api.hubDownload).toHaveBeenCalledTimes(1)
+    expect(btn).toBeDisabled()
+    const onProgress = api.hubDownload.mock.calls[0][2] as (loaded: number, total: number | null) => void
+    act(() => { onProgress(6 * 1024 * 1024, 12 * 1024 * 1024) })
+    expect(await screen.findByTestId('takeaway-offline-downloading')).toHaveTextContent('50%')
+    await act(async () => { resolve() })
+    await waitFor(() => expect(screen.getByText(/已交给浏览器保存/)).toBeInTheDocument())
+    expect(btn).not.toBeDisabled()
   })
 
   it('构建中显示阶段；完成时通知父组件刷新离线包列表', async () => {

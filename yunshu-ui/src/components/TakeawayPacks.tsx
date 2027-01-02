@@ -246,6 +246,13 @@ export default function TakeawayPacks() {
   const [statuses, setStatuses] = useState<Record<string, TakeawayStatus>>({})
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+  // 【2027-01-02 实伤】下载要先把整包（full ~660 MB / clone ~470 MB）fetch 回内存再交浏览器保存，
+  // 取回期间过去毫无反馈，Owner 以为没点上、连点几次 ⇒ 下了好几个包。这里按 profile 记进行中的
+  // 下载与已取回字节：按钮立即转「下载中…」并禁用，卡片里显示「正在取回 a / b（N%）」。
+  const [downloading, setDownloading] = useState<Record<string, { loaded: number; total: number | null }>>({})
+  const [downloadMsg, setDownloadMsg] = useState('')
+  // 同步防重入：两次点击事件之间 state 尚未重渲染时也不能起第二个 fetch（disabled 只是视觉）
+  const downloadingRef = useRef<Record<string, boolean>>({})
   // 2026-12-06：离线依赖 + 分身身份都按 **profile** 存（full 与 clone 可选不同包/身份）
   const [offlinePack, setOfflinePack] = useState<Record<string, string>>({ full: '', clone: '' })
   const [bundleName, setBundleName] = useState<Record<string, string>>({ full: '', clone: '' })
@@ -520,11 +527,29 @@ export default function TakeawayPacks() {
   }
 
   const download = async (profile: string) => {
+    // 同一 profile 在取回期间再点：直接忽略，不再起第二个下载（Owner 实伤：连点下了几个）
+    if (downloadingRef.current[profile]) return
+    downloadingRef.current[profile] = true
     setErr('')
+    setDownloadMsg('')
+    setDownloading((prev) => ({ ...prev, [profile]: { loaded: 0, total: statuses[profile]?.size_bytes ?? null } }))
     try {
-      await hubDownload(TAKEAWAY_DOWNLOAD(profile), 'yunshu-' + profile + '-takeaway.tar.gz')
+      await hubDownload(TAKEAWAY_DOWNLOAD(profile), 'yunshu-' + profile + '-takeaway.tar.gz',
+        (loaded, total) => {
+          setDownloading((prev) => (prev[profile]
+            ? { ...prev, [profile]: { loaded, total: total ?? prev[profile].total } }
+            : prev))
+        })
+      setDownloadMsg('已交给浏览器保存：yunshu-' + profile + '-takeaway.tar.gz（可在浏览器下载栏查看；包大时保存也要一点时间）')
     } catch (e) {
       setErr('下载失败：' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      delete downloadingRef.current[profile]
+      setDownloading((prev) => {
+        const next = { ...prev }
+        delete next[profile]
+        return next
+      })
     }
   }
 
@@ -650,6 +675,11 @@ export default function TakeawayPacks() {
         （母体与分身、两个分身之间都不行）。启动脚本会先看端口，被占就报错退出、不会顶掉正在跑的那个。
       </p>
       {err && <ErrorBox message={err} />}
+      {downloadMsg && (
+        <div role="status" aria-live="polite" className="mb-2 text-micro text-emerald-300" data-testid="takeaway-download-msg">
+          {downloadMsg}
+        </div>
+      )}
 
       {/* 【2026-12-09 Owner】把「新开发之后新增的东西会怎么处理」写进界面，并在有新增时给提醒。
           说明是静态口径（与 docs/ui/带走与自复制说明.md 同源）；提醒只用**有数据可依**的两类：
@@ -898,6 +928,7 @@ export default function TakeawayPacks() {
         {(profiles.length ? profiles : []).map((p) => {
           const st = statuses[p.profile] || {}
           const running = st.status === 'running'
+          const dl = downloading[p.profile]
           const sel = selectedItems(p.profile)
           const { bytes, pending } = selectedBytes(p.profile)
           const hasEnv = Boolean(selectionOf(p.profile).env)
@@ -1038,9 +1069,11 @@ export default function TakeawayPacks() {
                 )}
                 {st.status === 'done' && (
                   <Button type="button" variant="accent" size="sm"
-                    onClick={() => void download(p.profile)} data-testid={'takeaway-download-' + p.profile}
-                    hint="下载 tar.gz（受保护路由，带令牌下载）">
-                    <Download size={13} /> 下载
+                    onClick={() => void download(p.profile)} disabled={Boolean(dl)}
+                    data-testid={'takeaway-download-' + p.profile}
+                    hint={dl ? undefined : '下载 tar.gz（受保护路由，带令牌下载）；大包要先取回再交给浏览器保存，期间按钮会锁定'}
+                    title={dl ? '正在取回整包，完成后会自动交给浏览器保存（请勿重复点击）' : undefined}>
+                    {dl ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} {dl ? '下载中…' : '下载'}
                   </Button>
                 )}
                 <Button type="button" variant="default" size="sm"
@@ -1055,6 +1088,16 @@ export default function TakeawayPacks() {
                   </Button>
                 )}
               </div>
+              {dl && (
+                <div className="mt-2 flex items-center gap-2 text-micro text-cyan-300" role="status" data-testid={'takeaway-downloading-' + p.profile}>
+                  <Loader2 size={12} className="animate-spin" />
+                  <span>
+                    正在取回整包，请勿重复点击；取完自动交给浏览器保存。
+                    {dl.loaded > 0 ? ' 已取回 ' + human(dl.loaded) : ''}
+                    {dl.total ? ' / ' + human(dl.total) + '（' + Math.min(100, Math.round((dl.loaded / dl.total) * 100)) + '%）' : ''}
+                  </span>
+                </div>
+              )}
               {p.profile === 'full' && running && (
                 <p className="mt-2 text-micro text-amber-300/90">
                   母体迁移按勾选复制并打 tar（本机全量约 250 MB / 7500 文件，约 45s；机器忙时更久）。

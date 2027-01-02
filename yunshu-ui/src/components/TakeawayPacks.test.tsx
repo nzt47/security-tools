@@ -11,7 +11,7 @@
  *   ⑥ 只有 done 才显示下载，且走 hubDownload（受保护路由，不能 <a href>）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const hub = vi.hoisted(() => ({
   hubGet: vi.fn(),
@@ -379,8 +379,39 @@ describe('TakeawayPacks 合并目录表', () => {
     expect(screen.getByTestId('takeaway-manifest-clone')).toHaveTextContent('含离线包')
     fireEvent.click(screen.getByTestId('takeaway-download-clone'))
     await waitFor(() => expect(hub.hubDownload).toHaveBeenCalledWith(
-      '/api/takeaway/clone/download', 'yunshu-clone-takeaway.tar.gz',
+      '/api/takeaway/clone/download', 'yunshu-clone-takeaway.tar.gz', expect.any(Function),
     ))
+  })
+
+  it('下载取回期间：按钮立即禁用并显示进度，连点只触发一次下载，完成后提示并解锁', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return CATALOG
+      if (url.includes('/clone/status')) {
+        return { status: 'done', artifact_name: 'clone-x.tar.gz', size_bytes: 16 * MB }
+      }
+      return { status: 'idle' }
+    })
+    let resolve!: () => void
+    hub.hubDownload.mockImplementation(() => new Promise<void>((r) => { resolve = r }))
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-status-clone')).toHaveTextContent('已生成'))
+    const btn = screen.getByTestId('takeaway-download-clone')
+    fireEvent.click(btn)
+    fireEvent.click(btn)
+    expect(hub.hubDownload).toHaveBeenCalledTimes(1)
+    expect(btn).toBeDisabled()
+    expect(btn).toHaveTextContent('下载中')
+    const onProgress = hub.hubDownload.mock.calls[0][2] as (loaded: number, total: number | null) => void
+    expect(screen.getByTestId('takeaway-downloading-clone')).toHaveTextContent('16.0 MB（0%）')
+    act(() => { onProgress(8 * MB, 16 * MB) })
+    expect(screen.getByTestId('takeaway-downloading-clone')).toHaveTextContent('8.0 MB / 16.0 MB（50%）')
+    await act(async () => { resolve() })
+    await waitFor(() => expect(screen.getByTestId('takeaway-download-msg')).toHaveTextContent('已交给浏览器保存'))
+    await waitFor(() => expect(btn).not.toBeDisabled())
+    fireEvent.click(btn)
+    await waitFor(() => expect(hub.hubDownload).toHaveBeenCalledTimes(2))
+    await act(async () => { resolve() })
   })
 
   it('后端不可用时如实报错', async () => {

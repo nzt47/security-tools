@@ -405,6 +405,9 @@ async function _hubError(res: Response): Promise<Error> {
   return err
 }
 
+/** 下载进度回调：loaded=已取回字节，total=Content-Length 给出的总字节（拿不到为 null） */
+export type HubDownloadProgress = (loaded: number, total: number | null) => void
+
 /**
  * 需要鉴权的**文件下载**（2026-12-04 实伤）
  *
@@ -412,18 +415,56 @@ async function _hubError(res: Response): Promise<Error> {
  * 点链接**不会**带这个头 ⇒ 接口回 401「未登录或登录已过期」，用户看到的是"需要权限"。
  * 这里用 fetch 带 token 取回二进制，再交给系统级 downloadFile 落盘（文件名优先取
  * Content-Disposition，取不到用调用方给的名字）。
+ *
+ * 【2027-01-02 实伤：Owner 报「反应很慢，多点了几下，下了几个」】大包（带走包 470~660 MB）
+ * 要等 `fetch` 把整包取回成 blob 后浏览器才开始保存；这段取回时间此前界面完全无反馈。
+ * 现在调用方可以传 `onProgress`：有回调且响应可流式读取时按 chunk 读（约每 150 ms 报一次，
+ * 立即先报 0），取完后同样交给 downloadFile；不传回调的调用方仍走原来的 `res.blob()`，行为不变。
+ * 「防连点重复下载」由调用方在下载期间锁定按钮（本函数不做全局去重：不同入口各自管理自己的进行中状态）。
  */
-export async function hubDownload(url: string, fallbackName: string): Promise<void> {
+export async function hubDownload(url: string, fallbackName: string, onProgress?: HubDownloadProgress): Promise<void> {
   const headers: Record<string, string> = {}
   const auth = getApiToken()
   if (auth) headers.Authorization = `Bearer ${auth}`
   const res = await fetch(url, { headers })
   if (!res.ok) throw await _hubError(res)
-  const blob = await res.blob()
   const disposition = res.headers.get('Content-Disposition') || ''
   const matched = /filename="?([^";]+)"?/i.exec(disposition)
-  downloadFile(matched ? matched[1] : fallbackName, [blob],
-    blob.type || 'application/octet-stream')
+  const name = matched ? matched[1] : fallbackName
+  if (onProgress && res.body && typeof res.body.getReader === 'function') {
+    const rawTotal = Number(res.headers.get('Content-Length') || '')
+    const total = Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : null
+    const mime = res.headers.get('Content-Type') || 'application/octet-stream'
+    const chunks: BlobPart[] = []
+    let loaded = 0
+    let lastAt = 0
+    onProgress(0, total)
+    const reader = res.body.getReader()
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) {
+          chunks.push(value as unknown as BlobPart)
+          loaded += value.byteLength
+        }
+        const now = Date.now()
+        if (now - lastAt >= 150) {
+          lastAt = now
+          onProgress(loaded, total)
+        }
+      }
+    } finally {
+      reader.releaseLock()
+    }
+    onProgress(loaded, total ?? loaded)
+    // 直接把 chunk 数组交给 downloadFile 拼 Blob，避免先建一份再被它复制一份
+    downloadFile(name, chunks, mime)
+    return
+  }
+  const blob = await res.blob()
+  onProgress?.(blob.size, blob.size)
+  downloadFile(name, [blob], blob.type || 'application/octet-stream')
 }
 
 /** 通用请求 hook：GET JSON，返回 {data, loading, error, reload} */
