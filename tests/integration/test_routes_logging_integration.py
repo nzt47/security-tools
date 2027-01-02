@@ -629,7 +629,7 @@ class TestGetConfigStatus:
         }
 
         with patch.object(routes_logging, "Config") as MockConfig:
-            MockConfig.get.return_value = mock_config
+            MockConfig.return_value.get.return_value = mock_config
             result = _get_config_status()
 
         assert result["version"] == "2.0.0"
@@ -644,7 +644,7 @@ class TestGetConfigStatus:
     def test_empty_config_uses_defaults(self):
         """空配置使用默认值"""
         with patch.object(routes_logging, "Config") as MockConfig:
-            MockConfig.get.return_value = {}
+            MockConfig.return_value.get.return_value = {}
             result = _get_config_status()
 
         assert result["version"] == "unknown"
@@ -660,7 +660,7 @@ class TestGetConfigStatus:
     def test_config_get_exception_returns_error(self):
         """Config.get 抛异常: 返回 error 字典"""
         with patch.object(routes_logging, "Config") as MockConfig:
-            MockConfig.get.side_effect = RuntimeError("config boom")
+            MockConfig.return_value.get.side_effect = RuntimeError("config boom")
             result = _get_config_status()
 
         assert "error" in result
@@ -674,7 +674,7 @@ class TestGetConfigStatus:
         }
 
         with patch.object(routes_logging, "Config") as MockConfig:
-            MockConfig.get.return_value = mock_config
+            MockConfig.return_value.get.return_value = mock_config
             result = _get_config_status()
 
         # filter_dict 会处理敏感数据
