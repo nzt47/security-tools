@@ -1,5 +1,5 @@
 {
- "updated_at": "2027-01-02T10:15:00+08:00",
+ "updated_at": "2027-01-02T14:28:26+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2851,6 +2851,14 @@
    "title": "云枢整页空白事故：会话页静态 import navStore 循环依赖（activeKey=undefined）——已修复上线",
    "criteria": "Owner 2027-01-02 10:06 报「怎么现在云枢打不开？」；后端 200 但页面 rootLen=0。",
    "next": "根因：a169704dc 给 WorkbenchChatPage 静态 import navStore；hubNav 静态 import WorkbenchChatPage、navStore import hubNav ⇒ 循环依赖，生产 bundle 的 DEFAULT_NAV_KEY 未初始化 ⇒ ContentPanel activeKey.startsWith TypeError。修复 e58119e2a：点击时动态 import navStore；新增守卫 e7ed323d0。测试 62 passed + 守卫 1 passed + ui:check 绿；部署 pid 18476 / bundle index-w6mZ-rzD.js / built_at 2027-01-02T10:10:58；headless Edge 真机渲染 rootLen=190977 无异常（仅无令牌 401）。详见口径 §238。"
+  },
+  {
+   "id": "takeaway-download-feedback-double-click-20270102",
+   "status": "done",
+   "priority": "P1",
+   "title": "带走包下载反应慢/连点下了几个：下载按钮无进行中状态与防重入，大包取回无进度",
+   "criteria": "Owner 2027-01-02 13:5x 报「可以下载了，反应很慢造成我以为下载不了，多点了几下，下了几个」。TakeawayPacks 下载按钮无 busy/disabled；hubDownload 全量 fetch 成 blob 后才交浏览器，470~692 MB 取回期间零反馈 ⇒ 连点 N 次起 N 个下载。",
+   "next": "已修（e366324b9，已部署 pid 1568 / index-CYt2Xgmv.js）：hubDownload 新增可选 onProgress 流式进度（150ms 节流，无回调保持 res.blob()）；TakeawayPacks 按 profile 下载中状态 + downloadingRef 同步防重入，按钮立即「下载中…」禁用并显示「已取回 a/b（N%）」，完成提示「已交给浏览器保存」；TakeawayOfflineDeps 同步接进度+防重入。测试：新 ui.hubDownload.test.ts 3 条、两组件连点/进度/解锁各 1 条，相关 4 文件 43 passed；ui:check 全绿；前端全量 2134 passed（literalBold 并发 5s 超时偶发，单跑 5 passed）。真机 headless Edge：同一 task 双击 clone 下载只 1 次网络请求、落盘 1 个文件 470,708,007 B，进度/禁用/完成提示均验证，无异常。顺带修 CI 陈旧断言 a27eca13f（session-tasks 标题改「会话任务台账」）；yunshu-ui 前端测试 run 53257077444 success。 CI（e366324b9）全部 push workflow success：前端测试 53257077444 4/4、云枢系统测试流程 53257077450 30/30、Push on master 53257076714 3/3，其余 push 工作流均 success、无 failure（失败通知类 skipped/cancelled 属正常）。"
   }
  ]
 }
