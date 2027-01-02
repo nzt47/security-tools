@@ -223,7 +223,7 @@ def _get_config_status():
         dict: 配置状态字典
     """
     try:
-        config = Config.get()
+        config = Config().get()
         
         # 获取配置的非敏感部分
         config_status = {

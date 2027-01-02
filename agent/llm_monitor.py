@@ -13,7 +13,8 @@ import os
 import atexit
 import uuid
 from dataclasses import dataclass, field, asdict, fields
-from typing import Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +213,83 @@ def _load_session_records(session_id: str) -> list:
     except Exception as e:  # noqa: BLE001
         logger.debug("LLM 监控会话记录读取失败 sid=%s: %s", session_id, e)
         return []
+
+
+#: 无会话过滤视图（「LLM 通信监控」总览）：合并最近 N 个会话的落盘记录 + usage 日志统计
+GLOBAL_VIEW_TTL_S = 15.0
+GLOBAL_VIEW_SESSIONS = 20
+_GLOBAL_VIEW_CACHE: Dict[str, Any] = {"key": None, "at": 0.0, "records": None, "stats": None}
+
+
+def _recent_session_sources(limit_sessions: int = GLOBAL_VIEW_SESSIONS):
+    """最近 N 个有 usage 日志的会话 → [(sid, usage_path, monitor_path)]（按 usage mtime 倒序）"""
+    try:
+        from agent import session_usage as su
+        base = Path(su.DEFAULT_SESSIONS_DIR)
+        if not base.is_dir():
+            return []
+        items = []
+        for d in base.iterdir():
+            if not d.is_dir():
+                continue
+            up = d / su.USAGE_FILE_NAME
+            try:
+                st = up.stat()
+            except OSError:
+                continue
+            items.append((int(st.st_mtime_ns), d.name, d))
+        items.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        return [(sid, d / su.USAGE_FILE_NAME, d / su.MONITOR_RECORDS_FILE_NAME)
+                for _, sid, d in items[:max(1, int(limit_sessions))]]
+    except Exception as e:  # noqa: BLE001 列目录失败按无会话处理
+        logger.debug("LLM 监控：列最近会话失败: %s", e)
+        return []
+
+
+def _global_view() -> Dict[str, Any]:
+    """无过滤总览视图：最近 20 会话的落盘完整记录（对象）+ usage 折叠统计。
+
+    按文件 (sid, mtime_ns, size) 缓存 15s；文件变化或 TTL 到期即重建。
+    只读，不写任何会话文件。
+    """
+    sources = _recent_session_sources()
+    key_parts = []
+    for sid, up, mp in sources:
+        for p in (up, mp):
+            try:
+                st = p.stat()
+                key_parts.append((str(p), int(st.st_mtime_ns), int(st.st_size)))
+            except OSError:
+                key_parts.append((str(p), -1, -1))
+    key = tuple(key_parts)
+    now = time.time()
+    cache = _GLOBAL_VIEW_CACHE
+    if cache.get("key") == key and (now - float(cache.get("at") or 0.0)) < GLOBAL_VIEW_TTL_S:
+        return cache
+    records = []
+    seen = set()
+    for sid, _up, _mp in sources:
+        for rec in _load_session_records(sid):
+            rid = str(getattr(rec, "id", "") or "")
+            if rid and rid in seen:
+                continue
+            if rid:
+                seen.add(rid)
+            records.append(rec)
+    records.sort(key=lambda r: float(getattr(r, "timestamp", 0.0) or 0.0))
+    try:
+        from agent import session_usage as su
+        events = []
+        for sid, _up, _mp in sources:
+            try:
+                events.extend(su.load_records(sid))
+            except Exception:
+                continue
+        stats = su.compute_usage_stats(events)
+    except Exception:  # noqa: BLE001 统计不可用按 None（调用方回落内存状态）
+        stats = None
+    cache.update({"key": key, "at": now, "records": records, "stats": stats})
+    return cache
 
 
 @dataclass
@@ -562,6 +640,19 @@ class LLMMonitor:
                 seen = {r.id for r in filtered}
                 filtered.extend(r for r in disk if r.id not in seen)
                 filtered.sort(key=lambda r: r.timestamp)
+        else:
+            # 【2027-01-02】无过滤总览：内存缓冲 + 最近 20 个会话的落盘记录（重启/换会话后
+            # 仍能看到最近调用；此前重启只回填上一次会话快照，最新会话的记录看起来“没有”）
+            try:
+                view = _global_view()
+                seen = {r.id for r in filtered if r.id}
+                for r in view.get("records") or []:
+                    if r.id and r.id not in seen:
+                        seen.add(r.id)
+                        filtered.append(r)
+                filtered.sort(key=lambda r: r.timestamp)
+            except Exception as e:  # noqa: BLE001 合并失败回落内存缓冲
+                logger.debug("LLM 监控：总览合并落盘记录失败: %s", e)
         if source:
             filtered = [r for r in filtered if r.source == source]
 
@@ -623,6 +714,14 @@ class LLMMonitor:
                     return projected
             except Exception as e:  # noqa: BLE001 投影失败回落内存环（不阻断面板）
                 logger.debug("会话 usage 日志投影失败，回落内存环: %s", e)
+        if not sid and _session_usage is not None and not since_ts:
+            # 【2027-01-02】无过滤总览统计：最近 20 个会话 usage 日志合并折叠（与记录列表同源）
+            try:
+                view = _global_view()
+                if view.get("stats") is not None:
+                    return dict(view["stats"])
+            except Exception as e:  # noqa: BLE001 投影失败回落内存环
+                logger.debug("LLM 监控总览投影失败，回落内存环: %s", e)
         with self._lock:
             records = list(self._records)
         if sid:
@@ -1013,6 +1112,7 @@ def reset_llm_monitor():
     if _SINGLETON_AVAILABLE:
         reset_singleton("llm_monitor")
     _monitor = None
+    _GLOBAL_VIEW_CACHE.update({"key": None, "at": 0.0, "records": None, "stats": None})
 
 
 def uninstall_hooks():

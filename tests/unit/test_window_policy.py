@@ -50,9 +50,19 @@ def test_按阈值决策():
 
 def test_污染与任务边界直接换会话():
     p = WP.derive_policy(65536, 16384)
-    d = WP.decide(1000, p, pollution=True)
+    # 2027-01-02 成本口径：污染也要窗口占用 ≥ pollution_min_ratio（默认 0.50）才换会话；
+    # 低占用（1000/65536=1.5%；19661/65536=30%）只标注 pollution_below_min_ratio，
+    # 不把热前缀缓存丢掉；今天两次自动换会话时占用 27.9%/34.9%，都会被这个闸门挡住。
+    d_low_pollution = WP.decide(1000, p, pollution=True)
+    assert d_low_pollution['action'] != 'l3_rollover'
+    assert 'pollution' not in d_low_pollution['reasons']
+    assert 'pollution_below_min_ratio' in d_low_pollution['reasons']
+    d_30pct = WP.decide(19661, p, pollution=True)
+    assert d_30pct['action'] != 'l3_rollover'
+    assert 'pollution_below_min_ratio' in d_30pct['reasons']
+    d = WP.decide(32768, p, pollution=True)
     assert d['action'] == 'l3_rollover' and 'pollution' in d['reasons']
-    # 2026-12-30：任务边界默认还要求窗口占用达到 task_boundary_min_ratio（0.30）
+    # 任务边界默认还要求窗口占用达到 task_boundary_min_ratio（0.30）
     d_low = WP.decide(19660, p, task_boundary=True)
     assert d_low['action'] != 'l3_rollover'
     assert 'task_boundary' not in d_low['reasons']
@@ -75,6 +85,21 @@ def test_任务边界最低上下文比例可配(monkeypatch):
     assert WP.task_boundary_min_ratio() == 1.0
     assert WP.decide(65535, p, task_boundary=True)['action'] != 'l3_rollover'
     assert WP.describe(65536, 16384)['task_boundary_min_ratio'] == 1.0
+
+
+def test_污染最低占比可配(monkeypatch):
+    p = WP.derive_policy(65536, 16384)
+    monkeypatch.delenv(WP.POLLUTION_MIN_RATIO_ENV, raising=False)
+    assert WP.pollution_min_ratio() == 0.50
+    monkeypatch.setenv(WP.POLLUTION_MIN_RATIO_ENV, '0')
+    assert WP.decide(1000, p, pollution=True)['action'] == 'l3_rollover'
+    monkeypatch.setenv(WP.POLLUTION_MIN_RATIO_ENV, 'oops')
+    assert WP.pollution_min_ratio() == 0.50
+    monkeypatch.setenv(WP.POLLUTION_MIN_RATIO_ENV, '2.5')
+    assert WP.pollution_min_ratio() == 1.0
+    assert WP.decide(65535, p, pollution=True)['action'] != 'l3_rollover'
+    assert WP.describe(65536, 16384)['pollution_min_ratio'] == 1.0
+    assert WP.describe(65536, 16384)['pollution_min_tokens'] == 65536
 
 
 def test_轮次与工具调用信号只抬到_l1():

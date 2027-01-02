@@ -230,6 +230,8 @@ def alarms_coverage():
             {"id": "health", "name": "健康五层探针", "detail": "L1/L2/L3/L4 低于阈值报警；L5 无数据不报警"},
             {"id": "units", "name": "功能单位看板", "detail": "全部单位，只报 warn/error（never/off 不报）"},
             {"id": "rules", "name": "告警规则（alerts.yml）", "detail": "16 条 PromQL 子集在本进程求值"},
+            {"id": "healthrules", "name": "健康度规则（AlertManager）",
+             "detail": "健康体检 7 条 health.* 规则（agent/monitoring/alerts.yml）；firing 才进消息中心"},
             {"id": "audit", "name": "审计链", "detail": "尾部 500 条重算不一致 = critical（每小时最多一次）"},
             {"id": "scheduler", "name": "计划任务",
              "detail": "近 6 小时执行历史里 status=failed 的任务（读 data/task_history.jsonl）"},

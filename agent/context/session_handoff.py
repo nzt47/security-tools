@@ -39,6 +39,30 @@ _PATH_PATTERNS = (
 )
 _ID_PATTERN = re.compile(r"\b[A-Z]{2,6}[-_]?\d{2,}\b")
 
+#: 系统注入的提示（不是用户真实发言）：不进 must_keep/实体/recent_window，避免交接文档
+#: 里出现「## 用户明确要求记住（必须保留）」这类由上一份交接文档回声出来的假条目。
+_INJECTED_PREFIXES = (
+    "【自动模式 · 续跑】",
+    "【自动模式 · 接续】",
+    "【自动模式 · 继续】",
+    "【交接文档 · 续接】",
+)
+_TRIM_CHARS = "\"'\u201c\u201d\u2018\u2019" + chr(96)
+
+
+def _is_injected_prompt(text: Any) -> bool:
+    s = str(text or "").lstrip()
+    return any(s.startswith(p) for p in _INJECTED_PREFIXES)
+
+
+def _clean_path(value: Any) -> str:
+    """路径实体归一：双反斜杠 → 单、去引号/尾随标点与多余尾部反斜杠（保留盘符根）。"""
+    s = str(value or "").strip().replace("\\\\", "\\")
+    s = s.strip(_TRIM_CHARS).rstrip(";；,，。")
+    if len(s) > 3:
+        s = s.rstrip("\\")
+    return s.strip()
+
 
 def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,9 +87,11 @@ def extract_must_keep(messages: Sequence[Dict[str, Any]]) -> List[str]:
         if not isinstance(msg, dict) or str(msg.get("role") or "") != "user":
             continue
         text = str(msg.get("content") or "")
+        if _is_injected_prompt(text):
+            continue
         for chunk in re.split(r"[\n。！？!?；;]", text):
             line = " ".join(chunk.split()).strip()
-            if not line:
+            if not line or line.startswith("#"):
                 continue
             low = line.lower()
             if any(k in low for k in _MUST_KEEP_KEYWORDS):
@@ -79,12 +105,15 @@ def extract_entities(texts: Iterable[str]) -> Dict[str, List[str]]:
     """从文本里确定性抽取路径/ID（best-effort；其余实体待 LLM/人工补）。"""
     paths: List[str] = []
     ids: List[str] = []
+    seen_paths = set()
     for text in texts or ():
         s = str(text or "")
         for pat in _PATH_PATTERNS:
             for m in pat.findall(s):
-                if m not in paths:
-                    paths.append(m)
+                p = _clean_path(m)
+                if p and p not in seen_paths:
+                    seen_paths.add(p)
+                    paths.append(p)
         for m in _ID_PATTERN.findall(s):
             if m not in ids:
                 ids.append(m)
@@ -182,10 +211,17 @@ def _open_items(todos: Any) -> List[Dict[str, str]]:
 
 def build_handoff(session_id: Any, messages: Sequence[Dict[str, Any]], *,
                   summary: str = "", goal_state: Any = None, todos: Any = None,
-                  now: Optional[float] = None, recent_window_rounds: int = 6) -> Dict[str, Any]:
-    """确定性构建一份会话交接（不调模型；提取不到 ⇒ 空 + unknowns 明示）。"""
+                  now: Optional[float] = None, recent_window_rounds: int = 6,
+                  title: str = "") -> Dict[str, Any]:
+    """确定性构建一份会话交接（不调模型；提取不到 ⇒ 空 + unknowns 明示）。
+
+    title 仅作为「目标未知」时的兜底（剥掉 rollover 叠出来的「续 · 」前缀）；
+    【自动模式 · 续跑】/【交接文档 · 续接】等系统注入消息会被过滤，避免污染保留项/实体/最近窗口。
+    """
     sid = str(session_id or "")
-    msgs = [m for m in (messages or ()) if isinstance(m, dict)]
+    all_msgs = [m for m in (messages or ()) if isinstance(m, dict)]
+    msgs = [m for m in all_msgs
+            if not _is_injected_prompt(m.get("content"))] or all_msgs
     must_keep = extract_must_keep(msgs)
     texts = [str(m.get("content") or "") for m in msgs[-40:]] + [str(summary or "")]
     entities = extract_entities(texts)
@@ -194,13 +230,21 @@ def build_handoff(session_id: Any, messages: Sequence[Dict[str, Any]], *,
         role = str(m.get("role") or "")
         if role not in ("user", "assistant"):
             continue
-        recent.append({"role": role, "content": str(m.get("content") or "")[:240]})
+        content = str(m.get("content") or "")
+        if _is_injected_prompt(content):
+            continue
+        recent.append({"role": role, "content": content[:240]})
+    goal_text = _goal_text(goal_state)
+    if goal_text == UNKNOWN_TEXT and title:
+        base_title = re.sub(r"^(续\s*·\s*)+", "", str(title or "")).strip()
+        if base_title and base_title not in ("新会话", "上一会话"):
+            goal_text = base_title[:200]
     doc: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "session_id": sid,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(now or time.time())),
         "source": "session_handoff.build",
-        "goal": _goal_text(goal_state),
+        "goal": goal_text,
         "acceptance": [],
         "forbidden": [],
         "facts": [],
@@ -366,35 +410,48 @@ def save_handoff(doc: Dict[str, Any], *, root: Optional[Path] = None,
 
 
 def render_handoff_text(doc: Dict[str, Any]) -> str:
-    """把交接渲染成新会话首条消息（人读 Markdown + 机器块）。"""
+    """把交接渲染成新会话首条消息（人读 Markdown；不再内嵌整份 JSON 机器块）。
+
+    【2027-01-02】旧版每段空也印「（无）」、未知项 9 个键全列、末尾还内嵌整份 JSON
+    （含 recent_window 全文）⇒ 首条消息又长又乱、反复换会话还会嵌套回声。现在只打印
+    有内容的段落；空的可选段不出现；未记录目标时给一句可执行的说明；机器数据以
+    data/session_handoffs 下的 vN.json 为准，不再从聊天正文解析。
+    """
     if validate_handoff(doc):
         raise ValueError("handoff 不合法: %s" % "; ".join(validate_handoff(doc)))
-    lines: List[str] = ["# 会话交接（Rollover Handoff）",
-                        "",
+    lines: List[str] = ["# 会话交接（Rollover Handoff）", "",
                         "- 来源会话：%s" % doc["session_id"],
-                        "- 生成时间：%s" % doc["created_at"],
-                        "",
-                        "## 原始目标", str(doc["goal"]), ""]
-    for title, key in (("验收标准", "acceptance"), ("禁止事项", "forbidden"),
-                       ("用户明确要求记住（必须保留）", "must_keep")):
-        lines.append("## %s" % title)
-        vals = doc.get(key) or []
-        lines.extend("- " + str(v) for v in vals)
-        if not vals:
-            lines.append("- （无）")
+                        "- 生成时间：%s" % doc["created_at"], ""]
+    goal = str(doc.get("goal") or "").strip()
+    lines.append("## 原始目标")
+    lines.append(goal if goal and goal != UNKNOWN_TEXT
+                 else "（未记录明确目标；请按「未完成与阻塞」与 todo 清单继续）")
+    lines.append("")
+    must_keep = [str(v) for v in (doc.get("must_keep") or []) if str(v).strip()]
+    if must_keep:
+        lines.append("## 用户明确要求记住（必须保留）")
+        lines.extend("- " + v for v in must_keep)
         lines.append("")
-    lines.append("## 已确认事实与来源")
+    for title, key in (("验收标准", "acceptance"), ("禁止事项", "forbidden")):
+        vals = doc.get(key) or []
+        if vals:
+            lines.append("## %s" % title)
+            lines.extend("- " + str(v) for v in vals)
+            lines.append("")
     if doc.get("facts"):
+        lines.append("## 已确认事实与来源")
         lines.extend("- %s（来源：%s）" % (f["claim"], f["source"]) for f in doc["facts"])
-    else:
-        lines.append("- （无）")
-    lines.append("")
+        lines.append("")
     pg = doc.get("progress") or {}
-    lines.append("## 进度")
-    lines.append("- 已完成：%s" % ("; ".join(pg.get("done") or []) or "（无）"))
-    lines.append("- 已修改：%s" % ("; ".join(pg.get("modified") or []) or "（无）"))
-    lines.append("- 测试结果：%s" % ("; ".join(pg.get("tests") or []) or "（无）"))
-    lines.append("")
+    prog = []
+    for label, key in (("已完成", "done"), ("已修改", "modified"), ("测试结果", "tests")):
+        vals = pg.get(key) or []
+        if vals:
+            prog.append("- %s：%s" % (label, "; ".join(str(v) for v in vals)))
+    if prog:
+        lines.append("## 进度")
+        lines.extend(prog)
+        lines.append("")
     lines.append("## 未完成与阻塞")
     if doc.get("open_items"):
         for it in doc["open_items"]:
@@ -403,43 +460,40 @@ def render_handoff_text(doc: Dict[str, Any]) -> str:
     else:
         lines.append("- （无）")
     lines.append("")
-    lines.append("## 已定决策")
     if doc.get("decisions"):
+        lines.append("## 已定决策")
         for d in doc["decisions"]:
-            lines.append("- %s（理由：%s；被否：%s）" % (d["decision"], d["why"], ", ".join(d.get("rejected") or []) or "无"))
-    else:
-        lines.append("- （无）")
-    lines.append("")
-    lines.append("## 硬约束")
+            lines.append("- %s（理由：%s；被否：%s）" % (
+                d["decision"], d["why"], ", ".join(d.get("rejected") or []) or "无"))
+        lines.append("")
     if doc.get("hard_constraints"):
-        lines.extend("- [%s] %s（来源：%s）" % (c["type"], c["value"], c["source"]) for c in doc["hard_constraints"])
-    else:
-        lines.append("- （无）")
-    lines.append("")
+        lines.append("## 硬约束")
+        lines.extend("- [%s] %s（来源：%s）" % (c["type"], c["value"], c["source"])
+                     for c in doc["hard_constraints"])
+        lines.append("")
     ent = doc.get("entities") or {}
-    lines.append("## 关键实体")
-    lines.append("- 路径：%s" % ("; ".join(ent.get("paths") or []) or "（无）"))
-    lines.append("- ID：%s" % ("; ".join(ent.get("ids") or []) or "（无）"))
-    lines.append("- 接口：%s" % ("; ".join(ent.get("interfaces") or []) or "（无）"))
-    lines.append("- 参数：%s" % ("; ".join(ent.get("params") or []) or "（无）"))
-    lines.append("- 错误码：%s" % ("; ".join(ent.get("error_codes") or []) or "（无）"))
-    lines.append("")
-    lines.append("## 坑")
-    lines.extend(("- " + str(p) for p in (doc.get("pitfalls") or [])) if doc.get("pitfalls") else ["- （无）"])
-    lines.append("")
+    ent_lines: List[str] = []
+    if ent.get("paths"):
+        ent_lines.append("- 路径：" + "; ".join(str(x) for x in ent["paths"]))
+    if ent.get("ids"):
+        ent_lines.append("- ID：" + "; ".join(str(x) for x in ent["ids"]))
+    for label, key in (("接口", "interfaces"), ("参数", "params"), ("错误码", "error_codes")):
+        if ent.get(key):
+            ent_lines.append("- %s：%s" % (label, "; ".join(str(x) for x in ent[key])))
+    if ent_lines:
+        lines.append("## 关键实体")
+        lines.extend(ent_lines)
+        lines.append("")
+    if doc.get("pitfalls"):
+        lines.append("## 坑")
+        lines.extend("- " + str(p) for p in doc["pitfalls"])
+        lines.append("")
     lines.append("## 下一步首动作")
     if doc.get("next_actions"):
         lines.extend("- " + str(a) for a in doc["next_actions"])
     else:
-        lines.append("- （未给出，接手先确认目标与约束）")
-    if doc.get("unknowns"):
-        lines.append("")
-        lines.append("## 未知（接手需确认）")
-        lines.append("- " + "、".join(doc["unknowns"]))
+        lines.append("- 未给出；接手先核对「未完成与阻塞」与 todo 清单，再继续。")
     lines.append("")
-    lines.append("<!-- handoff-json")
-    lines.append(json.dumps(doc, ensure_ascii=False))
-    lines.append("-->")
     return "\n".join(lines)
 
 

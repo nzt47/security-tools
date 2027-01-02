@@ -35,7 +35,7 @@ function healthGets() {
     if (url === '/api/health/summary') return { overall_score: 91.5, level: 'good' }
     if (url.startsWith('/api/health/trend')) return { data_points: 1, trend: { trend: 'stable', change: 0 } }
     if (url.startsWith('/api/health/history')) return { history: [{ overall_score: 90 }] }
-    if (url === '/api/health/alerts') return { alerts: [{ name: 'YunshuHealthScoreCritical', condition: 'health.overall_score < 30', severity: 'critical' }] }
+    if (url === '/api/health/alerts') return { alerts: [{ name: 'YunshuHealthScoreCritical', condition: 'health.overall_score < 30', severity: 'critical', state: 'inactive', value: 0, threshold: 30 }] }
     if (url === '/api/health/weights') return { dimensions: ['stability', 'quality'], weights: { stability: 0.2, quality: 0.2 } }
     if (url === '/api/health/quick-check') return { ok: true, level: 'good', score: 85, elapsed_ms: 103, metrics: { cpu_percent: 8 }, issues: [] }
     return { ok: true }
@@ -53,6 +53,31 @@ describe('HealthVitals', () => {
     await waitFor(() => expect(api.hubGet).toHaveBeenCalledWith('/api/health/history?limit=5'))
     expect(await screen.findByText('availability')).toBeTruthy()
     expect(screen.getByText(/YunshuHealthScoreCritical/)).toBeTruthy()
+    expect(screen.getByText(/健康度告警规则（1）/)).toBeTruthy()
+    expect(screen.getByText(/触发中 0/)).toBeTruthy()
+  })
+
+  it('规则数与触发数分开显示：firing 才进「触发中」', async () => {
+    healthGets()
+    const base = api.hubGet.getMockImplementation()
+    api.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/health/alerts') {
+        return {
+          alerts: [
+            { name: 'YunshuHealthScoreCritical', condition: 'health.overall_score < 30', severity: 'critical', state: 'firing', value: 12, threshold: 30 },
+            { name: 'YunshuStabilityDegraded', condition: 'health.stability < 70', severity: 'warning', state: 'inactive', value: 0, threshold: 70 },
+          ],
+          firing: [{ name: 'YunshuHealthScoreCritical' }],
+          pending: [],
+        }
+      }
+      return base ? base(url) : { ok: true }
+    })
+    render(<HealthVitals />)
+    await screen.findByText('availability')
+    expect(screen.getByText(/健康度告警规则（2）/)).toBeTruthy()
+    expect(screen.getAllByText('触发中').length).toBeGreaterThan(0)
+    expect(screen.getByText(/当前值 12/)).toBeTruthy()
   })
 
   it('导出报告走带令牌的 hubDownload（<a href download> 会 401）', async () => {

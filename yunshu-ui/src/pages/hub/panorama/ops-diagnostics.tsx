@@ -70,7 +70,7 @@ export default function OpsDiagnostics() {
   const loadDiag = useCallback(async () => {
     setBusy('diag'); setErr('')
     try {
-      // config 端点当前后端 500/错误体：单独取，失败只影响这一格
+      // config 端点历史上是 500/错误体（Config.get 少 self，2027-01-02 修复）：单独取，失败只影响这一格
       const [cfg, h, lg, corr, tl] = await Promise.allSettled([
         hubGet<Record<string, unknown>>(DIAGNOSTICS_CONFIG),
         hubGet<Record<string, unknown>>(DIAGNOSTICS_HEALTH),
@@ -185,7 +185,7 @@ export default function OpsDiagnostics() {
             <div className="mb-1 flex items-center gap-2 text-caption text-slate-400">
               <AlertTriangle size={11} className="text-amber-400" /> 配置摘要
               {diagConfig && 'error' in diagConfig && (
-                <span className="text-micro text-red-400">后端返回错误（已知缺陷，未在本轮修）</span>
+                <span className="text-micro text-red-400">后端返回错误（读取失败，详见服务日志）</span>
               )}
             </div>
             <CodeBlock maxH={160}>{JSON.stringify(diagConfig ?? {}, null, 2)}</CodeBlock>

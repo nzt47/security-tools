@@ -44,7 +44,20 @@ interface QuickCheck {
 }
 interface TrendResp { data_points?: number; trend?: { trend?: string; change?: number } }
 interface HistoryResp { history?: ScoreResp[]; count?: number }
-interface AlertsResp { alerts?: { name?: string; condition?: string; severity?: string; fired?: boolean; message?: string }[] }
+interface HealthAlert {
+  name?: string
+  condition?: string
+  severity?: string
+  state?: string
+  value?: number
+  threshold?: number
+  message?: string
+}
+interface AlertsResp {
+  alerts?: HealthAlert[]
+  firing?: HealthAlert[]
+  pending?: HealthAlert[]
+}
 interface WeightsResp { dimensions?: string[]; weights?: Record<string, number> }
 
 export default function HealthVitals() {
@@ -130,6 +143,8 @@ export default function HealthVitals() {
 
   const loading = busy !== ''
   const dims = Object.entries(score?.dimensions ?? {})
+  const firingAlerts = (alerts ?? []).filter((a) => a.state === 'firing')
+  const pendingAlerts = (alerts ?? []).filter((a) => a.state === 'pending')
 
   return (
     <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/40 p-3">
@@ -217,18 +232,45 @@ export default function HealthVitals() {
 
       {(alerts?.length ?? 0) > 0 && (
         <div className="mb-2">
-          <div className="mb-1 flex items-center gap-1 text-caption text-amber-300">
-            <AlertTriangle size={11} /> 健康度告警（{alerts?.length}）
+          <div className="mb-1 flex flex-wrap items-center gap-2 text-caption text-slate-300">
+            <AlertTriangle size={11} className={firingAlerts.length > 0 ? 'text-red-400' : 'text-slate-500'} />
+            <span>健康度告警规则（{alerts?.length}）</span>
+            <span className="text-micro text-slate-500">
+              触发中 {firingAlerts.length} · 待确认 {pendingAlerts.length} · 未激活 {(alerts?.length ?? 0) - firingAlerts.length - pendingAlerts.length}
+            </span>
           </div>
-          <div className="flex flex-col gap-1">
-            {alerts?.map((a, i) => (
-              <div key={(a.name ?? '') + i} className="flex flex-wrap items-center gap-2 rounded-sm border border-slate-800 bg-slate-950/60 px-2 py-1 text-caption">
-                <span className="font-mono text-micro text-cyan-300">{a.name ?? '?'}</span>
-                <span className="text-slate-400">{a.condition ?? ''}</span>
-                <span className="ml-auto text-micro text-slate-500">{a.severity ?? ''}</span>
-              </div>
-            ))}
-          </div>
+          {firingAlerts.length + pendingAlerts.length === 0 ? (
+            <div className="rounded-sm border border-slate-800 bg-slate-950/60 px-2 py-1 text-caption text-slate-400">
+              当前没有触发中的健康度告警；上方数字是已配置的规则数，不是告警条数（未触发不会进消息中心）。
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {[...firingAlerts, ...pendingAlerts].map((a, i) => (
+                <div key={'active-' + (a.name ?? '') + i} className="flex flex-wrap items-center gap-2 rounded-sm border border-slate-800 bg-slate-950/60 px-2 py-1 text-caption">
+                  <span className="font-mono text-micro text-cyan-300">{a.name ?? '?'}</span>
+                  <span className="text-slate-400">{a.condition ?? ''}</span>
+                  <span className={a.state === 'firing' ? 'text-micro text-red-400' : 'text-micro text-amber-300'}>
+                    {a.state === 'firing' ? '触发中' : '待确认'}
+                  </span>
+                  <span className="ml-auto text-micro text-slate-500">{a.severity ?? ''} · 当前值 {a.value ?? '—'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <details className="mt-1">
+            <summary className="cursor-pointer text-micro text-slate-500">查看全部 {alerts?.length} 条规则（含未激活）</summary>
+            <div className="mt-1 flex flex-col gap-1">
+              {alerts?.map((a, i) => (
+                <div key={'all-' + (a.name ?? '') + i} className="flex flex-wrap items-center gap-2 rounded-sm border border-slate-800/60 bg-slate-950/40 px-2 py-1 text-caption">
+                  <span className="font-mono text-micro text-slate-400">{a.name ?? '?'}</span>
+                  <span className="text-slate-500">{a.condition ?? ''}</span>
+                  <span className="ml-auto text-micro text-slate-500">
+                    {a.state === 'firing' ? '触发中' : a.state === 'pending' ? '待确认' : '未激活'} · {a.severity ?? ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </details>
         </div>
       )}
 

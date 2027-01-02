@@ -92,7 +92,7 @@ def test_工具调用60触发l1压缩(tmp_path, monkeypatch):
         token_meter.reset(sid)
 
 
-def test_连续失败污染触发换会话不压缩(tmp_path, monkeypatch):
+def test_连续失败污染在窗口占比达标时才换会话不压缩(tmp_path, monkeypatch):
     mgr = _mgr(tmp_path)
     monkeypatch.setattr(mgr, '_token_limit', 65536)
     monkeypatch.setenv('CP_CONTEXT_POLICY', 'on')
@@ -100,6 +100,8 @@ def test_连续失败污染触发换会话不压缩(tmp_path, monkeypatch):
     sid = 'sess-pollution-145'
     token_meter.reset(sid)
     try:
+        # 2027-01-02 成本口径：污染也要窗口占用 ≥ pollution_min_ratio（默认 30%）才换会话
+        token_meter.record(sid, prompt_tokens=40000, window_tokens=65536, source='probe')
         steps = [_tool_step('shell_execute', detail_obj={'ok': False, 'error_code': 'E_BOOM'})
                  for _ in range(3)]
         mgr.note_turn_signals(sid, steps=steps)
@@ -108,6 +110,26 @@ def test_连续失败污染触发换会话不压缩(tmp_path, monkeypatch):
         d = mgr.last_compression_trigger()
         assert d.get('action') == 'l3_rollover'
         assert 'pollution' in (d.get('reasons') or [])
+    finally:
+        token_meter.reset(sid)
+
+
+def test_低占用污染不触发换会话(tmp_path, monkeypatch):
+    mgr = _mgr(tmp_path)
+    monkeypatch.setattr(mgr, '_token_limit', 65536)
+    monkeypatch.setenv('CP_CONTEXT_POLICY', 'on')
+    monkeypatch.setenv('CP_CONTEXT_ROLLOVER', 'on')
+    sid = 'sess-pollution-low-145'
+    token_meter.reset(sid)
+    try:
+        steps = [_tool_step('shell_execute', detail_obj={'ok': False, 'error_code': 'E_BOOM'})
+                 for _ in range(3)]
+        mgr.note_turn_signals(sid, steps=steps)
+        mgr.add_message('user', 'hi', session_id=sid)
+        assert mgr._need_compress is False
+        d = mgr.last_compression_trigger()
+        assert d.get('action') != 'l3_rollover'
+        assert 'pollution_below_min_ratio' in (d.get('reasons') or [])
     finally:
         token_meter.reset(sid)
 

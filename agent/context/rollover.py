@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from datetime import datetime, timezone as _tz
 from typing import Any, Dict, Optional
@@ -199,8 +200,9 @@ def rollover_session(
         except Exception:  # noqa: BLE001 读待办失败不影响交接
             pass
 
+    old_title = str(old.get("title") or "上一会话")
     doc = H.build_handoff(sid, messages, summary=str(summary or ""),
-                          goal_state=goal_state, todos=todos)
+                          goal_state=goal_state, todos=todos, title=old_title)
     errs = H.validate_handoff(doc)
     if errs:
         raise RolloverError("交接校验失败: %s" % "; ".join(errs))
@@ -209,8 +211,8 @@ def rollover_session(
         raise RolloverError("交接写入失败: %s" % (saved.get("errors") or ""))
     text = H.render_handoff_text(doc)
 
-    old_title = str(old.get("title") or "上一会话")
-    new_title = ("续 · " + old_title)[:100]
+    base_title = re.sub(r"^(续\s*·\s*)+", "", old_title).strip() or old_title
+    new_title = ("续 · " + base_title)[:100]
     new_sess = mgr.create_session(
         title=new_title,
         timezone=meta.get("timezone"),

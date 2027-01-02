@@ -55,6 +55,7 @@ def _hermetic_optional_sources(monkeypatch):
     monkeypatch.setattr(collector, "read_ci_status", lambda: None)
     monkeypatch.setattr(collector, "read_scheduler_failures", lambda: None)
     monkeypatch.setattr(collector, "read_rule_states", lambda: None)
+    monkeypatch.setattr(collector, "read_health_alert_rules", lambda: None)
     monkeypatch.setattr(collector, "read_audit_verification", lambda: {"ok": True})
     monkeypatch.setattr(collector, "read_health_point", lambda: None)
     monkeypatch.setattr(collector, "read_units", lambda: None)
@@ -104,6 +105,29 @@ class TestHealthCandidates:
         assert health_candidates(None) == []
         assert health_candidates({}) == []
         assert health_candidates({"probe_details": {"l1": "not-a-dict"}}) == []
+
+
+class TestHealthRuleCandidates:
+    def test_只把_firing_的健康度规则投影为候选(self):
+        rows = collector.health_rule_candidates([
+            {"name": "YunshuHealthScoreCritical", "state": "firing", "severity": "critical",
+             "condition": "health.overall_score < 30", "value": 12.5, "threshold": 30,
+             "message": "系统健康度严重异常", "labels": {"severity": "critical"}},
+            {"name": "YunshuStabilityDegraded", "state": "inactive"},
+            {"name": "YunshuOther", "state": "firing"},
+        ])
+        assert len(rows) == 1
+        row = rows[0]
+        assert row["key"] == "healthrule.YunshuHealthScoreCritical"
+        assert row["severity"] == "critical"
+        assert "健康度告警触发" in row["title"] and "12.5" in row["detail"]
+        assert "系统健康度严重异常" in row["detail"]
+
+    def test_读取失败返回_None_不伪造恢复(self, monkeypatch):
+        import agent.utils.singleton_manager as sm
+        monkeypatch.setattr(sm, "is_initialized", lambda name: False)
+        assert collector.read_health_alert_rules() is None
+        assert collector.health_rule_candidates(None) == []
 
 
 class TestUnitCandidates:

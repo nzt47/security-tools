@@ -367,6 +367,59 @@ def rule_candidates(states: Optional[List[dict]]) -> List[dict]:
     return candidates(parsed)
 
 
+#: 健康体检 AlertManager 的 7 条健康度规则（agent/monitoring/alerts.yml）→ 消息中心 key 前缀
+HEALTH_RULE_KEY_PREFIX = "healthrule."
+_HEALTH_RULE_PREFIXES = ("YunshuHealth", "YunshuStability", "YunshuPerformance",
+                        "YunshuQuality", "YunshuAvailability", "YunshuSecurity")
+
+
+def read_health_alert_rules() -> Optional[List[dict]]:
+    """健康体检页的 AlertManager 健康度规则状态（只读；取不到 → None 保持旧告警）。
+
+    【为什么单列】这 7 条规则由 agent/monitoring/alert_manager.py 用
+    agent/monitoring/alerts.yml 独立求值（支持 health.* 指标），不在
+    monitoring/alerts.yml 的 16 条 PromQL 里 ⇒ 其 firing 此前只发邮件/webhook/扩展通道，
+    不进消息中心/铃铛。这里把 firing 投影成候选；未启动/读不到返回 None（不伪造恢复）。
+    """
+    try:
+        from agent.utils.singleton_manager import get_singleton, is_initialized
+        if not is_initialized("alert_manager"):
+            return None
+        manager = get_singleton("alert_manager")
+        if manager is None:
+            return None
+        return list(manager.get_alerts() or [])
+    except Exception as exc:  # noqa: BLE001 读不到不影响其它源
+        logger.warning("报警器：健康度规则读取失败（%s）", type(exc).__name__)
+        return None
+
+
+def health_rule_candidates(alerts: Optional[List[dict]]) -> List[dict]:
+    """AlertManager 规则 → 消息中心候选（只取 firing 的健康度 7 规则）"""
+    rows: List[dict] = []
+    for raw in alerts or ():
+        if not isinstance(raw, dict) or str(raw.get("state") or "") != "firing":
+            continue
+        name = str(raw.get("name") or "").strip()
+        if not name or not name.startswith(_HEALTH_RULE_PREFIXES):
+            continue
+        labels = raw.get("labels") if isinstance(raw.get("labels"), dict) else {}
+        sev = str(labels.get("severity") or raw.get("severity") or "warning")
+        detail = "条件 %s；当前值 %s；阈值 %s" % (
+            raw.get("condition") or "?", raw.get("value"), raw.get("threshold"))
+        msg = str(raw.get("message") or "").strip()
+        if msg:
+            detail += "；" + msg
+        rows.append({
+            "key": HEALTH_RULE_KEY_PREFIX + name,
+            "severity": sev if sev in ("info", "warning", "critical") else "warning",
+            "title": "健康度告警触发：" + name,
+            "detail": detail,
+            "source": "agent/monitoring/alert_manager.py",
+        })
+    return rows
+
+
 #: 调度失败的回看窗口（秒）与历史条数上限
 SCHEDULER_FAILURE_WINDOW_SEC = 6 * 3600
 SCHEDULER_HISTORY_LIMIT = 200
@@ -781,6 +834,8 @@ def collect_once(store: Optional[AlarmStore] = None, *,
         "units": read_units,
         "audit": read_audit_verification,
         "rules": read_rule_states,
+        # 2027-01-02：健康体检 7 条健康度规则（AlertManager 独立求值）进消息中心
+        "healthrules": read_health_alert_rules,
         # 2026-11-11（alarms-global-coverage ③）：调度失败与 CI 结果进事件源。
         # 两者都**只读本地状态**（执行历史文件 / gh 同步出的状态文件），采集线程不联网、不起子进程。
         "scheduler": read_scheduler_failures,
@@ -828,6 +883,8 @@ def collect_once(store: Optional[AlarmStore] = None, *,
             rows = rule_candidates(payload)  # type: ignore[arg-type]
             # 算不出/样本不足的规则：保留旧告警（见 rule_keep_keys 的注释）
             keep_keys.update(rule_keep_keys(payload))  # type: ignore[arg-type]
+        elif name == "healthrules":
+            rows = health_rule_candidates(payload)  # type: ignore[arg-type]
         elif name == "scheduler":
             rows = scheduler_candidates(payload)  # type: ignore[arg-type]
         elif name == "ci":
@@ -856,6 +913,7 @@ def collect_once(store: Optional[AlarmStore] = None, *,
     keep = set(keep_keys)
     for name, prefix in (("health", "health."), ("units", "unit."), ("audit", "audit."),
                          ("rules", "rule."), ("scheduler", "scheduler."), ("ci", "ci."),
+                         ("healthrules", HEALTH_RULE_KEY_PREFIX),
                          ("channel", "channel."), ("probe", PROBE_KEY_PREFIX),
                          ("ops", KEY_PREFIX)):
         if not checked.get(name):

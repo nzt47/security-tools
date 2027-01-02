@@ -18,10 +18,16 @@ POLICY_ENV = "CP_CONTEXT_POLICY"
 TURN_TRIGGER_ENV = "CP_CONTEXT_TURN_TRIGGER"
 TOOLCALL_TRIGGER_ENV = "CP_CONTEXT_TOOLCALL_TRIGGER"
 TASK_BOUNDARY_MIN_RATIO_ENV = "CP_CONTEXT_TASK_BOUNDARY_MIN_RATIO"
+#: 【2027-01-02 成本口径】"污染"信号（连续工具失败）单独触发换会话最低窗口占比。
+#: 低占用时换会话要重建 system+tools+交接种子的前缀缓存（命中价约为未命中价 1/50），
+#: 收益为负 ⇒ 默认要求窗口占用 ≥ 0.50（约等于 64K 窗口的 l1 52%）才换会话，
+#: 交回压缩/继续。0 = 恢复旧行为（污染即换）。
+POLLUTION_MIN_RATIO_ENV = "CP_CONTEXT_POLLUTION_MIN_RATIO"
 
 DEFAULT_TURN_TRIGGER = 30
 DEFAULT_TOOLCALL_TRIGGER = 60
 DEFAULT_TASK_BOUNDARY_MIN_RATIO = 0.30
+DEFAULT_POLLUTION_MIN_RATIO = 0.50
 HARD_RESERVE_TOKENS = 1024
 
 _TRUE = ("1", "true", "yes", "on", "enable", "enabled")
@@ -66,6 +72,16 @@ def task_boundary_min_ratio() -> float:
         value = float(raw) if raw else DEFAULT_TASK_BOUNDARY_MIN_RATIO
     except (TypeError, ValueError):
         value = DEFAULT_TASK_BOUNDARY_MIN_RATIO
+    return min(1.0, max(0.0, value))
+
+
+def pollution_min_ratio() -> float:
+    """污染信号单独换会话所需的最低窗口占比（默认 0.50；0 = 旧行为污染即换）。"""
+    raw = str(os.environ.get(POLLUTION_MIN_RATIO_ENV, "") or "").strip()
+    try:
+        value = float(raw) if raw else DEFAULT_POLLUTION_MIN_RATIO
+    except (TypeError, ValueError):
+        value = DEFAULT_POLLUTION_MIN_RATIO
     return min(1.0, max(0.0, value))
 
 
@@ -147,11 +163,15 @@ def decide(
     turn_line: Optional[int] = None,
     toolcall_line: Optional[int] = None,
     task_boundary_ratio: Optional[float] = None,
+    pollution_ratio: Optional[float] = None,
 ) -> Dict[str, Any]:
     """多信号决策：返回 {action, reasons}。
 
     action ∈ none | l1_light | l2_heavy | l3_rollover | hard_backstop | defer。
-    - hard / 污染 / 达到最低上下文比例的任务边界 ⇒ 不可推迟；
+    - hard / 污染达最低占比 / 达到最低上下文比例的任务边界 ⇒ 不可推迟；
+    - 污染（连续工具失败）也要窗口占用 ≥ pollution_min_ratio（默认 0.50）才换会话：
+      低占用时换会话会丢掉热前缀缓存（命中价约为未命中价 1/50），成本高于收益；
+      不达占比时只标注 pollution_below_min_ratio，让位于压缩/继续；
     - l1/l2 遇 defer_reasons（连续调试同一报错/刚拿到检索/缓存刚命中）⇒ defer（本轮到点不处置，下一轮再看）；
     - 轮次/工具调用信号只把动作抬到 l1_light（不直接 l2/l3）。
     """
@@ -177,15 +197,22 @@ def decide(
         boundary_ratio = DEFAULT_TASK_BOUNDARY_MIN_RATIO
     boundary_ratio = min(1.0, max(0.0, boundary_ratio))
     boundary_rollover = bool(task_boundary) and window > 0 and usage_ratio >= boundary_ratio
+    try:
+        p_ratio = (pollution_min_ratio() if pollution_ratio is None
+                   else float(pollution_ratio))
+    except (TypeError, ValueError):
+        p_ratio = DEFAULT_POLLUTION_MIN_RATIO
+    p_ratio = min(1.0, max(0.0, p_ratio))
+    pollution_rollover = bool(pollution) and window > 0 and usage_ratio >= p_ratio
     action = "none"
     if usage >= hard:
         action = "hard_backstop"
         reasons.append("usage>=hard")
-    elif usage >= l3 or pollution or boundary_rollover:
+    elif usage >= l3 or pollution_rollover or boundary_rollover:
         action = "l3_rollover"
         if usage >= l3:
             reasons.append("usage>=l3")
-        if pollution:
+        if pollution_rollover:
             reasons.append("pollution")
         if boundary_rollover:
             reasons.append("task_boundary")
@@ -201,6 +228,8 @@ def decide(
     elif int(tool_calls_since or 0) >= cl:
         action = "l1_light"
         reasons.append("tool_calls>=%d" % cl)
+    if pollution and not pollution_rollover:
+        reasons.append("pollution_below_min_ratio")
     defer = [str(x) for x in (defer_reasons or ()) if str(x or "").strip()]
     if action in ("l1_light", "l2_heavy") and defer:
         reasons.extend("defer:" + d for d in defer)
@@ -244,19 +273,23 @@ def describe(window_tokens: Any, max_output_tokens: Any = 0) -> Dict[str, Any]:
     """给 /api/context/status 的只读说明（含模式与是否按策略生效）。"""
     pol = derive_policy(window_tokens, max_output_tokens)
     boundary_ratio = task_boundary_min_ratio()
+    p_ratio = pollution_min_ratio()
     pol.update({"mode": policy_mode(), "turn_trigger": turn_trigger(),
                 "toolcall_trigger": toolcall_trigger(),
                 "task_boundary_min_ratio": boundary_ratio,
-                "task_boundary_min_tokens": int(int(pol.get("window") or 0) * boundary_ratio)})
+                "task_boundary_min_tokens": int(int(pol.get("window") or 0) * boundary_ratio),
+                "pollution_min_ratio": p_ratio,
+                "pollution_min_tokens": int(int(pol.get("window") or 0) * p_ratio)})
     return pol
 
 
 __all__ = [
     "POLICY_ENV", "TURN_TRIGGER_ENV", "TOOLCALL_TRIGGER_ENV",
-    "TASK_BOUNDARY_MIN_RATIO_ENV",
+    "TASK_BOUNDARY_MIN_RATIO_ENV", "POLLUTION_MIN_RATIO_ENV",
     "DEFAULT_TURN_TRIGGER", "DEFAULT_TOOLCALL_TRIGGER",
-    "DEFAULT_TASK_BOUNDARY_MIN_RATIO", "HARD_RESERVE_TOKENS",
+    "DEFAULT_TASK_BOUNDARY_MIN_RATIO", "DEFAULT_POLLUTION_MIN_RATIO", "HARD_RESERVE_TOKENS",
     "policy_mode", "turn_trigger", "toolcall_trigger", "task_boundary_min_ratio",
+    "pollution_min_ratio",
     "effective_output_reserve",
     "derive_policy", "decide", "validate_tool_pairs", "describe",
 ]

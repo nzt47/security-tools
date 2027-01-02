@@ -394,6 +394,9 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
         比「身份提示词」Tab 的配置节多出的是技能/主线注入内容，不是配置不一致（展开任一条记录，system 上方也有同样注明）。
         每条记录还显示 <b>Session ID</b> 与<b>提问</b>，行头时间含日期；Token 数优先取模型 API 上报的 <b>usage 真值</b>（未上报时退回本地估算，悬浮可见口径）。
         流式响应的正文 / 推理 / 工具调用自 2026-12-24 起按增量累计进记录；更早的流式记录只有 usage、正文显示「无响应内容」，属历史记录限制。
+        <br />
+        这里只记录<b>云枢工作台</b>发起的 LLM 调用（chat / tool_calling / summarize）；DSH 会话与零 token 定时作业不经过这里，不会出现在此。
+        不按会话过滤时，统计与列表合并<b>最近 20 个会话</b>的落盘记录（data/sessions/*/llm_monitor.jsonl 与 llm_usage.jsonl），重启或换会话后仍能看到最近的调用。
         {stats?.persisted?.persisted_at && (
           <> 服务关闭时会自动保存<b>会话最后一条通信</b>（快照 {stats.persisted.persisted_at}）。</>
         )}
@@ -448,7 +451,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
         )}
         <span className="pl-id-hint" style={{ marginLeft: 'auto' }}>
           内存最多 {stats?.max_records ?? 200} 条（{stats?.buffer_usage ?? '-'}）· 每页 {PAGE_SIZE} 条 ·
-          重启回填最近 {stats?.persisted?.count ?? '-'} 条 · 每 10s 自动刷新
+          无过滤时合并最近 20 个会话落盘 · 重启回填最近 {stats?.persisted?.count ?? '-'} 条 · 每 10s 自动刷新
         </span>
       </div>
 

@@ -122,3 +122,19 @@ class TestSessionRecordPersistence:
         recs, total = m2.get_records(session_id="sess_test_1")
         assert total == 1
         assert recs[0]["response_text"] == "ok 1"
+
+    def test_无会话过滤时合并最近会话落盘记录与统计(self, sessions_dir):
+        # 2027-01-02：重启/换会话后「LLM 通信监控」总览不再只显示上一次会话快照
+        m = lm.LLMMonitor(max_records=1)
+        m.record(_rec(sid="sess_test_2", i=2))
+        m.record(_rec(sid="sess_test_1", i=3))
+        # 新实例模拟重启：内存为空（不恢复全局快照），只应看到落盘合并结果
+        from pathlib import Path as _Path
+        _Path(lm.PERSIST_FILE).unlink(missing_ok=True)
+        m2 = lm.LLMMonitor(max_records=10)
+        recs, total = m2.get_records()
+        assert total == 2
+        assert {r["session_id"] for r in recs} == {"sess_test_1", "sess_test_2"}
+        stats = m2.get_stats()
+        assert stats["total"] == 2
+        assert stats["total_request_tokens"] == 20

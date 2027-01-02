@@ -3604,6 +3604,12 @@ _a("CP_TOOL_APPROVAL_LOCK_TIMEOUT_SEC", CAT_SELF_HEALING, 5.0,
        "达到后才按 L3 换会话；0 = 恢复旧的「任务边界即换会话」行为。"
        " [2026-12-30；agent/context/window_policy.py::task_boundary_min_ratio]",
        owner="agent/context/window_policy.py"),
+    _a("CP_CONTEXT_POLLUTION_MIN_RATIO", CAT_ORCHESTRATION, 0.5,
+       "污染信号（连续工具失败）单独换会话的最低窗口占用比例：默认 0.50；低于比例只标 "
+       "pollution_below_min_ratio、不换会话（低占用换会话会丢热前缀缓存，成本高于收益）；"
+       "0 = 恢复旧的「污染即换会话」行为。"
+       " [2027-01-02；agent/context/window_policy.py::pollution_min_ratio]",
+       owner="agent/context/window_policy.py"),
     _a("CP_CONTEXT_ROLLOVER", CAT_ORCHESTRATION, "off",
        "L3 换会话自动执行：off(默认，只判定不建会话) / on(策略 on 判 l3_rollover 时"
        "自动：session_handoff 结构化交接 → 建新会话 → 注入首条消息 → 旧会话标记 rollover_to)。"
