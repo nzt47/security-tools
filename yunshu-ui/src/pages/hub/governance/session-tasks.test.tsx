@@ -66,7 +66,8 @@ function gets() {
 
 async function openDetail() {
   render(<SessionTasksPage />)
-  expect(await screen.findByRole('heading', { level: 1, name: '会话任务' })).toBeTruthy()
+  // 【2027-01-02】页面标题在 a169704dc 已改为「会话任务台账」（导航叶子同名），断言跟上，别再拿旧名卡 CI。
+  expect(await screen.findByRole('heading', { level: 1, name: '会话任务台账' })).toBeTruthy()
   expect(await screen.findByText('日报')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '详情' }))
   expect(await screen.findByText(/任务详情 · t_abc123/)).toBeTruthy()
