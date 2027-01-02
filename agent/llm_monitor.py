@@ -218,7 +218,8 @@ def _load_session_records(session_id: str) -> list:
 #: 无会话过滤视图（「LLM 通信监控」总览）：合并最近 N 个会话的落盘记录 + usage 日志统计
 GLOBAL_VIEW_TTL_S = 15.0
 GLOBAL_VIEW_SESSIONS = 20
-_GLOBAL_VIEW_CACHE: Dict[str, Any] = {"key": None, "at": 0.0, "records": None, "stats": None}
+_GLOBAL_VIEW_CACHE: Dict[str, Any] = {"key": None, "at": 0.0, "records": None,
+                                       "stats": None, "usage_records": None}
 
 
 def _recent_session_sources(limit_sessions: int = GLOBAL_VIEW_SESSIONS):
@@ -277,9 +278,9 @@ def _global_view() -> Dict[str, Any]:
                 seen.add(rid)
             records.append(rec)
     records.sort(key=lambda r: float(getattr(r, "timestamp", 0.0) or 0.0))
+    events = []
     try:
         from agent import session_usage as su
-        events = []
         for sid, _up, _mp in sources:
             try:
                 events.extend(su.load_records(sid))
@@ -288,7 +289,8 @@ def _global_view() -> Dict[str, Any]:
         stats = su.compute_usage_stats(events)
     except Exception:  # noqa: BLE001 统计不可用按 None（调用方回落内存状态）
         stats = None
-    cache.update({"key": key, "at": now, "records": records, "stats": stats})
+    cache.update({"key": key, "at": now, "records": records, "stats": stats,
+                  "usage_records": events})
     return cache
 
 
@@ -714,12 +716,29 @@ class LLMMonitor:
                     return projected
             except Exception as e:  # noqa: BLE001 投影失败回落内存环（不阻断面板）
                 logger.debug("会话 usage 日志投影失败，回落内存环: %s", e)
-        if not sid and _session_usage is not None and not since_ts:
-            # 【2027-01-02】无过滤总览统计：最近 20 个会话 usage 日志合并折叠（与记录列表同源）
+        if not sid and _session_usage is not None:
+            # 【2027-01-02】无过滤总览统计：内存记录 + 最近 20 个会话 usage 日志合并折叠
+            # （与记录列表同源；内存里有、磁盘还没落/没目录的记录也要算进来）
             try:
                 view = _global_view()
-                if view.get("stats") is not None:
-                    return dict(view["stats"])
+                merged = []
+                seen = set()
+                for r in list(self._records):
+                    rid = str(getattr(r, "id", "") or "")
+                    if rid and rid in seen:
+                        continue
+                    if rid:
+                        seen.add(rid)
+                    merged.append(r)
+                for ev in view.get("usage_records") or []:
+                    rid = str(ev.get("interaction_id") or "")
+                    if rid and rid in seen:
+                        continue
+                    if rid:
+                        seen.add(rid)
+                    merged.append(ev)
+                if merged:
+                    return _session_usage.compute_usage_stats(merged, since_ts=since_ts)
             except Exception as e:  # noqa: BLE001 投影失败回落内存环
                 logger.debug("LLM 监控总览投影失败，回落内存环: %s", e)
         with self._lock:
@@ -1112,7 +1131,8 @@ def reset_llm_monitor():
     if _SINGLETON_AVAILABLE:
         reset_singleton("llm_monitor")
     _monitor = None
-    _GLOBAL_VIEW_CACHE.update({"key": None, "at": 0.0, "records": None, "stats": None})
+    _GLOBAL_VIEW_CACHE.update({"key": None, "at": 0.0, "records": None,
+                               "stats": None, "usage_records": None})
 
 
 def uninstall_hooks():
