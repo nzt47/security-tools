@@ -250,7 +250,7 @@ export default function TakeawayPacks() {
   // 取回期间过去毫无反馈，Owner 以为没点上、连点几次 ⇒ 下了好几个包。这里按 profile 记进行中的
   // 下载与已取回字节：按钮立即转「下载中…」并禁用，卡片里显示「正在取回 a / b（N%）」。
   const [downloading, setDownloading] = useState<Record<string, { loaded: number; total: number | null }>>({})
-  const [downloadMsg, setDownloadMsg] = useState('')
+  const [downloadNote, setDownloadNote] = useState<Record<string, { tone: 'ok' | 'err'; text: string }>>({})
   // 同步防重入：两次点击事件之间 state 尚未重渲染时也不能起第二个 fetch（disabled 只是视觉）
   const downloadingRef = useRef<Record<string, boolean>>({})
   // 2026-12-06：离线依赖 + 分身身份都按 **profile** 存（full 与 clone 可选不同包/身份）
@@ -531,7 +531,11 @@ export default function TakeawayPacks() {
     if (downloadingRef.current[profile]) return
     downloadingRef.current[profile] = true
     setErr('')
-    setDownloadMsg('')
+    setDownloadNote((prev) => {
+      const next = { ...prev }
+      delete next[profile]
+      return next
+    })
     setDownloading((prev) => ({ ...prev, [profile]: { loaded: 0, total: statuses[profile]?.size_bytes ?? null } }))
     try {
       await hubDownload(TAKEAWAY_DOWNLOAD(profile), 'yunshu-' + profile + '-takeaway.tar.gz',
@@ -540,9 +544,15 @@ export default function TakeawayPacks() {
             ? { ...prev, [profile]: { loaded, total: total ?? prev[profile].total } }
             : prev))
         })
-      setDownloadMsg('已交给浏览器保存：yunshu-' + profile + '-takeaway.tar.gz（可在浏览器下载栏查看；包大时保存也要一点时间）')
+      setDownloadNote((prev) => ({
+        ...prev,
+        [profile]: { tone: 'ok', text: '已交给浏览器保存：yunshu-' + profile + '-takeaway.tar.gz（可在浏览器下载栏查看；包大时保存也要一点时间）' },
+      }))
     } catch (e) {
-      setErr('下载失败：' + (e instanceof Error ? e.message : String(e)))
+      setDownloadNote((prev) => ({
+        ...prev,
+        [profile]: { tone: 'err', text: '下载失败：' + (e instanceof Error ? e.message : String(e)) },
+      }))
     } finally {
       delete downloadingRef.current[profile]
       setDownloading((prev) => {
@@ -675,11 +685,6 @@ export default function TakeawayPacks() {
         （母体与分身、两个分身之间都不行）。启动脚本会先看端口，被占就报错退出、不会顶掉正在跑的那个。
       </p>
       {err && <ErrorBox message={err} />}
-      {downloadMsg && (
-        <div role="status" aria-live="polite" className="mb-2 text-micro text-emerald-300" data-testid="takeaway-download-msg">
-          {downloadMsg}
-        </div>
-      )}
 
       {/* 【2026-12-09 Owner】把「新开发之后新增的东西会怎么处理」写进界面，并在有新增时给提醒。
           说明是静态口径（与 docs/ui/带走与自复制说明.md 同源）；提醒只用**有数据可依**的两类：
@@ -793,7 +798,7 @@ export default function TakeawayPacks() {
               </span>
               {autoDoc.status === 'running' && (
                 <Button type="button" variant="default" size="xs"
-                  onClick={() => void cancelAutopilot()}
+                  onClick={() => cancelAutopilot()}
                   data-testid="takeaway-autopilot-cancel"
                   hint="取消后台一键到底（已生成的部分保留）">
                   取消
@@ -819,14 +824,14 @@ export default function TakeawayPacks() {
                 <span className="text-slate-400">{r.files} 文件 / {human(r.bytes)}</span>
                 <Button type="button" variant="default" size="xs"
                   disabled={deciding !== ''}
-                  onClick={() => void decideOwner(r.name, 'baseline')}
+                  onClick={() => decideOwner(r.name, 'baseline')}
                   data-testid={'takeaway-decide-baseline-' + r.name}
                   hint="承认它是业务数据：并入顶层基线，由 data_rest 兜底带走">
                   纳入基线
                 </Button>
                 <Button type="button" variant="default" size="xs"
                   disabled={deciding !== ''}
-                  onClick={() => void decideOwner(r.name, 'data_never')}
+                  onClick={() => decideOwner(r.name, 'data_never')}
                   data-testid={'takeaway-decide-never-' + r.name}
                   hint="确认它是噪声/测试产物：写进 DATA_NEVER，永不带走">
                   永不带走
@@ -1052,7 +1057,7 @@ export default function TakeawayPacks() {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Button
                   type="button" variant="primary" size="sm"
-                  onClick={() => void build(p.profile)} disabled={running || busy === p.profile}
+                  onClick={() => build(p.profile)} disabled={running || busy === p.profile}
                   data-testid={'takeaway-build-' + p.profile}
                   hint={running ? '正在构建：等它结束或点取消' : '按左表勾选在后台构建这个包（不阻塞页面）'}
                 >
@@ -1062,14 +1067,14 @@ export default function TakeawayPacks() {
                 </Button>
                 {running && (
                   <Button type="button" variant="default" size="sm"
-                    onClick={() => void cancel(p.profile)} data-testid={'takeaway-cancel-' + p.profile}
+                    onClick={() => cancel(p.profile)} data-testid={'takeaway-cancel-' + p.profile}
                     hint="按进程树取消这次构建（已生成的部分会被丢弃）">
                     <Square size={12} /> 取消
                   </Button>
                 )}
                 {st.status === 'done' && (
                   <Button type="button" variant="accent" size="sm"
-                    onClick={() => void download(p.profile)} disabled={Boolean(dl)}
+                    onClick={() => download(p.profile)} disabled={Boolean(dl)}
                     data-testid={'takeaway-download-' + p.profile}
                     hint={dl ? undefined : '下载 tar.gz（受保护路由，带令牌下载）；大包要先取回再交给浏览器保存，期间按钮会锁定'}
                     title={dl ? '正在取回整包，完成后会自动交给浏览器保存（请勿重复点击）' : undefined}>
@@ -1077,7 +1082,7 @@ export default function TakeawayPacks() {
                   </Button>
                 )}
                 <Button type="button" variant="default" size="sm"
-                  onClick={() => void refresh(p.profile)} hint="刷新状态（不会重新构建）">
+                  onClick={() => refresh(p.profile)} hint="刷新状态（不会重新构建）">
                   <RefreshCw size={12} /> 刷新
                 </Button>
                 {(st.status === 'failed' || st.status === 'cancelled') && (
@@ -1096,6 +1101,16 @@ export default function TakeawayPacks() {
                     {dl.loaded > 0 ? ' 已取回 ' + human(dl.loaded) : ''}
                     {dl.total ? ' / ' + human(dl.total) + '（' + Math.min(100, Math.round((dl.loaded / dl.total) * 100)) + '%）' : ''}
                   </span>
+                </div>
+              )}
+              {downloadNote[p.profile] && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={'mt-2 text-micro ' + (downloadNote[p.profile].tone === 'ok' ? 'text-emerald-300' : 'text-rose-400')}
+                  data-testid={'takeaway-download-msg-' + p.profile}
+                >
+                  {downloadNote[p.profile].text}
                 </div>
               )}
               {p.profile === 'full' && running && (
@@ -1134,7 +1149,7 @@ export default function TakeawayPacks() {
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Button
                 type="button" variant="default" size="xs"
-                onClick={() => void runBackup()}
+                onClick={() => runBackup()}
                 disabled={Boolean(b.running) || backupBusy}
                 data-testid="takeaway-backup-run"
                 hint="立即在后台跑一次备份（服务端线程，约 2 分钟；结果会回到这条状态里）"

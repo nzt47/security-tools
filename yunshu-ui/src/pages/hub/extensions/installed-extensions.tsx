@@ -154,7 +154,7 @@ export default function InstalledExtensions({ types, title, hint, emptyText, exc
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h3 className="text-body font-semibold text-slate-200">{title}</h3>
         <span className="text-micro text-slate-500">{rows.length} 项</span>
-        <Button type="button" onClick={() => void load()} disabled={loading} aria-label="刷新已安装扩展" variant="default" size="xs" className="ml-auto">
+        <Button type="button" onClick={() => load()} disabled={loading} aria-label="刷新已安装扩展" variant="default" size="xs" className="ml-auto">
           <RefreshCw size={11} className={loading ? 'animate-spin' : ''} /> 刷新
         </Button>
       </div>
@@ -188,7 +188,7 @@ export default function InstalledExtensions({ types, title, hint, emptyText, exc
                   <Button
                     type="button"
                     variant="default" size="xs"
-                    onClick={() => void toggle(row)}
+                    onClick={() => toggle(row)}
                     disabled={loading}
                     aria-label={'切换 ' + id}
                   >
@@ -232,7 +232,7 @@ export default function InstalledExtensions({ types, title, hint, emptyText, exc
                     <Button
                       type="button"
                       variant="default" size="xs"
-                      onClick={() => void saveConfig(row)}
+                      onClick={() => saveConfig(row)}
                       disabled={busy === 'config:' + id}
                       aria-label={'保存配置 ' + id}
                     >
@@ -251,7 +251,7 @@ export default function InstalledExtensions({ types, title, hint, emptyText, exc
                   <Button
                     type="button"
                     variant="danger-outline" size="xs"
-                    onClick={() => void uninstall(row)}
+                    onClick={() => uninstall(row)}
                     disabled={loading}
                     aria-label={'确认卸载 ' + id}
                   >

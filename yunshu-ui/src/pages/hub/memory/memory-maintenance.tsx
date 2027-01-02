@@ -359,13 +359,13 @@ export default function MemoryMaintenance() {
           <h3 className="text-body font-semibold text-slate-200">记忆审查</h3>
           <span className="text-micro text-slate-500">只读体检；压缩会改写来源数据</span>
           <div className="ml-auto flex items-center gap-1.5">
-            <Button type="button" variant="default" size="xs" onClick={() => void loadReview()} disabled={loading} aria-label="刷新记忆审查">
+            <Button type="button" variant="default" size="xs" onClick={() => loadReview()} disabled={loading} aria-label="刷新记忆审查">
               {busy === 'review' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
             </Button>
-            <Button type="button" variant="default" size="xs" onClick={() => void triggerReview()} disabled={loading} aria-label="执行记忆审查">
+            <Button type="button" variant="default" size="xs" onClick={() => triggerReview()} disabled={loading} aria-label="执行记忆审查">
               {busy === 'review-run' ? <Loader2 size={11} className="animate-spin" /> : <ScanLine size={11} />} 执行审查
             </Button>
-            <Button type="button" variant="accent" size="xs" onClick={() => void compress()} disabled={loading} aria-label="触发记忆压缩">
+            <Button type="button" variant="accent" size="xs" onClick={() => compress()} disabled={loading} aria-label="触发记忆压缩">
               {busy === 'compress' ? <Loader2 size={11} className="animate-spin" /> : <Gauge size={11} />} 触发压缩
             </Button>
           </div>
@@ -459,14 +459,14 @@ export default function MemoryMaintenance() {
           <Button
             type="button"
             variant="accent" size="xs"
-            onClick={() => void saveSummary()}
+            onClick={() => saveSummary()}
             disabled={loading || !confirmSummary || summary.trim() === ''}
             aria-label="保存长期摘要"
           >
             {busy === 'summary' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 保存摘要
           </Button>
           <Checkbox checked={confirmClearSummary} onChange={(e) => setConfirmClearSummary(e.target.checked)} label="我确认清空摘要" />
-          <Button type="button" variant="danger-outline" size="xs" onClick={() => void clearSummary()} disabled={loading || !confirmClearSummary} aria-label="清空长期摘要">
+          <Button type="button" variant="danger-outline" size="xs" onClick={() => clearSummary()} disabled={loading || !confirmClearSummary} aria-label="清空长期摘要">
             清空摘要
           </Button>
         </div>
@@ -478,7 +478,7 @@ export default function MemoryMaintenance() {
           <Activity size={12} className="text-cyan-400" />
           <h3 className="text-body font-semibold text-slate-200">窗口监控</h3>
           <div className="ml-auto">
-            <Button type="button" variant="default" size="xs" onClick={() => void loadWindows()} disabled={loading} aria-label="刷新窗口监控">
+            <Button type="button" variant="default" size="xs" onClick={() => loadWindows()} disabled={loading} aria-label="刷新窗口监控">
               {busy === 'windows' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
             </Button>
           </div>
@@ -533,11 +533,11 @@ export default function MemoryMaintenance() {
           <Input size="sm" className="w-72" value={ignoreText} onChange={(e) => setIgnoreText(e.target.value)} placeholder="逗号分隔" aria-label="忽略进程列表" />
         </Row>
         <div className="mt-1 flex flex-wrap items-center gap-2">
-          <Button type="button" variant="accent" size="xs" onClick={() => void saveWindowConfig()} disabled={loading} aria-label="保存窗口配置">
+          <Button type="button" variant="accent" size="xs" onClick={() => saveWindowConfig()} disabled={loading} aria-label="保存窗口配置">
             {busy === 'win-config' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 保存配置
           </Button>
           <Checkbox checked={confirmClearWindows} onChange={(e) => setConfirmClearWindows(e.target.checked)} label="我确认清空事件" />
-          <Button type="button" variant="danger-outline" size="xs" onClick={() => void clearWindows()} disabled={loading || !confirmClearWindows} aria-label="清空窗口事件">
+          <Button type="button" variant="danger-outline" size="xs" onClick={() => clearWindows()} disabled={loading || !confirmClearWindows} aria-label="清空窗口事件">
             <Eraser size={11} /> 清空事件
           </Button>
         </div>
@@ -553,7 +553,7 @@ export default function MemoryMaintenance() {
           <Brain size={12} className="text-cyan-400" />
           <h3 className="text-body font-semibold text-slate-200">向量维护</h3>
           <div className="ml-auto">
-            <Button type="button" variant="default" size="xs" onClick={() => void loadRecent()} disabled={loading} aria-label="刷新最近向量记忆">
+            <Button type="button" variant="default" size="xs" onClick={() => loadRecent()} disabled={loading} aria-label="刷新最近向量记忆">
               {busy === 'recent' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
             </Button>
           </div>
@@ -575,7 +575,7 @@ export default function MemoryMaintenance() {
 
         <Row label="按 id 查看">
           <Input size="sm" className="w-64" value={itemId} onChange={(e) => setItemId(e.target.value)} placeholder="mem_2026..." aria-label="向量记忆 id" />
-          <Button type="button" variant="default" size="xs" onClick={() => void loadItem()} disabled={loading || itemId.trim() === ''} aria-label="按 id 读取向量记忆">
+          <Button type="button" variant="default" size="xs" onClick={() => loadItem()} disabled={loading || itemId.trim() === ''} aria-label="按 id 读取向量记忆">
             {busy === 'item' ? <Loader2 size={11} className="animate-spin" /> : null} 读取
           </Button>
         </Row>
@@ -583,7 +583,7 @@ export default function MemoryMaintenance() {
 
         <Row label="新增一条">
           <Input size="sm" className="w-80" value={addContent} onChange={(e) => setAddContent(e.target.value)} placeholder="要记住的内容" aria-label="新增向量记忆内容" />
-          <Button type="button" variant="accent" size="xs" onClick={() => void addVector()} disabled={loading || addContent.trim() === ''} aria-label="新增向量记忆">
+          <Button type="button" variant="accent" size="xs" onClick={() => addVector()} disabled={loading || addContent.trim() === ''} aria-label="新增向量记忆">
             {busy === 'vector-add' ? <Loader2 size={11} className="animate-spin" /> : null} 添加
           </Button>
         </Row>
@@ -599,7 +599,7 @@ export default function MemoryMaintenance() {
           />
         </Row>
         <div className="mb-2">
-          <Button type="button" variant="accent" size="xs" onClick={() => void batchAdd()} disabled={loading || batchText.trim() === ''} aria-label="批量添加向量记忆">
+          <Button type="button" variant="accent" size="xs" onClick={() => batchAdd()} disabled={loading || batchText.trim() === ''} aria-label="批量添加向量记忆">
             {busy === 'vector-batch' ? <Loader2 size={11} className="animate-spin" /> : null} 批量添加
           </Button>
         </div>
@@ -607,7 +607,7 @@ export default function MemoryMaintenance() {
         <div className="flex flex-wrap items-center gap-2 rounded-sm border border-red-900/40 bg-red-500/5 p-2">
           <span className="text-micro text-red-300">清空向量库不可撤销（整库删除）。</span>
           <Checkbox checked={confirmClearVector} onChange={(e) => setConfirmClearVector(e.target.checked)} label="我确认清空" />
-          <Button type="button" variant="danger-outline" size="xs" onClick={() => void clearVector()} disabled={loading || !confirmClearVector} aria-label="清空向量库">
+          <Button type="button" variant="danger-outline" size="xs" onClick={() => clearVector()} disabled={loading || !confirmClearVector} aria-label="清空向量库">
             <Trash2 size={11} /> 清空向量库
           </Button>
         </div>

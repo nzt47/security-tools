@@ -200,7 +200,7 @@ export default function MemoryWorkflowVisual() {
               >
                 <div className="flex items-center justify-between px-2 pb-1.5 pt-1">
                   <span className="text-caption uppercase tracking-wider text-slate-500">后端已保存草稿</span>
-                  <Button type="button" onClick={() => void refresh()} hint="刷新列表" variant="accent" size="xs">
+                  <Button type="button" onClick={() => refresh()} hint="刷新列表" variant="accent" size="xs">
                     刷新
                   </Button>
                 </div>
@@ -220,7 +220,7 @@ export default function MemoryWorkflowVisual() {
                         <Button variant="plain" size="bare"
                           type="button"
                           className="min-w-0 flex-1 justify-start text-left"
-                          onClick={() => void handleLoad(d.id)}
+                          onClick={() => handleLoad(d.id)}
                           title={`${d.description ?? ''} · 更新于 ${d.updated_at ?? ''}`}
                           data-testid={`ve-load-${d.id}`}
                         >
@@ -232,7 +232,7 @@ export default function MemoryWorkflowVisual() {
                             {d.node_count ?? 0} 节点 / {d.edge_count ?? 0} 连线 · {d.updated_at ?? d.id}
                           </span>
                         </Button>
-                        <Button aria-label="从后端删除" type="button" className="shrink-0" onClick={() => void handleDelete(d.id)} hint="从后端删除" data-testid={`ve-delete-${d.id}`} variant="ghost" size="icon-sm">
+                        <Button aria-label="从后端删除" type="button" className="shrink-0" onClick={() => handleDelete(d.id)} hint="从后端删除" data-testid={`ve-delete-${d.id}`} variant="ghost" size="icon-sm">
                           <Trash2 size={12} />
                         </Button>
                       </li>

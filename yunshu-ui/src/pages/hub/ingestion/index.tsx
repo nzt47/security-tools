@@ -471,13 +471,13 @@ export default function IngestionPage() {
                     URL 来源：每行一个（最多 {BATCH_MAX} 条）；只接受 https 白名单域名（默认 GitHub / ClawHub / skills.sh 等技能商店，可用 CP_INGEST_URL_ALLOWLIST 扩）；经 SSRF 守卫下载到本机缓存，再走本机路径同一管线，不执行来源脚本。
                   </p>
                   <Button type="button" variant="accent" size="xs"
-                    onClick={() => void doPreview(false)}
+                    onClick={() => doPreview(false)}
                     disabled={previewing !== '' || urlList.length === 0}>
                     {previewing === 'preview' ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
                     {urlList.length > 1 ? '预览第 1 条' : '预览计划'}
                   </Button>
                   <Button type="button" variant="default" size="xs"
-                    onClick={() => void runUrlBatch()}
+                    onClick={() => runUrlBatch()}
                     disabled={batchBusy !== '' || urlList.length < 2}
                     aria-label="批量生成 URL 草稿"
                     hint="逐条预览后各生成一份草稿：只落隔离区，不安装/不注册/不启用；L2 会自动重写">
@@ -505,7 +505,7 @@ export default function IngestionPage() {
                     placeholder="目录 / SKILL.md / zip / 文档路径"
                     onChange={(e) => { setPathInput(e.target.value); resetPlan() }} />
                   <Button type="button" variant="accent" size="xs"
-                    onClick={() => void doPreview(false)}
+                    onClick={() => doPreview(false)}
                     disabled={previewing !== '' || !pathInput.trim()}>
                     {previewing === 'preview' ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
                     预览计划
@@ -526,13 +526,13 @@ export default function IngestionPage() {
                     直通 = 一次调用直接出草稿（含 1 次 LLM 重写与引用校验）；失败不落草稿。
                   </span>
                   <Button type="button" variant="accent" size="xs"
-                    onClick={() => void doPreview(false)}
+                    onClick={() => doPreview(false)}
                     disabled={previewing !== '' || !textInput.trim()}>
                     {previewing === 'preview' ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
                     预览计划
                   </Button>
                   <Button type="button" variant="accent" size="xs"
-                    onClick={() => void doDirect()}
+                    onClick={() => doDirect()}
                     disabled={directBusy || !textInput.trim()}
                     aria-label="直通生成草稿"
                     title="跳过分级/确认两道闸：直接调用一次 LLM 重写 + 校验并落草稿（仍不安装/不注册/不启用）">
@@ -573,13 +573,13 @@ export default function IngestionPage() {
                 {sources ? sources.stats.candidates + ' 个候选 / ' + sources.stats.previewable + ' 个可预览' : '未探测'}
               </span>
               {/* 探测入口收在本卡片右侧：它只服务「本机可吞噬源」，放页头会让人以为是全局动作 */}
-              <Button type="button" variant="default" size="xs" onClick={() => void discover()} disabled={discovering}
+              <Button type="button" variant="default" size="xs" onClick={() => discover()} disabled={discovering}
                 aria-label="探测本机源">
                 {discovering ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
                 探测本机源
               </Button>
               <Button type="button" variant="default" size="xs" disabled={batchBusy !== '' || batchSel.length === 0}
-                onClick={() => void runBatch()}
+                onClick={() => runBatch()}
                 aria-label="批量生成草稿"
                 title="逐条预览后各生成一份草稿（不安装/不注册/不启用；L2 自动重写）">
                 {batchBusy !== '' ? <Loader2 size={12} className="animate-spin" /> : <PackagePlus size={12} />}
@@ -729,7 +729,7 @@ export default function IngestionPage() {
                     <div className="flex flex-wrap items-center gap-2 text-caption text-amber-200">
                       <AlertTriangle size={12} /> L2 来源不能直接生成草稿，需要 LLM 重写并人工预览。
                       <Button type="button" variant="accent" size="sm" className="ml-auto"
-                        onClick={() => void doPreview(true)}
+                        onClick={() => doPreview(true)}
                         disabled={previewing !== ''}>
                         {previewing === 'rewrite' ? <Loader2 size={12} className="animate-spin" /> : <GitBranch size={12} />}
                         LLM 重写并预览
@@ -875,7 +875,7 @@ export default function IngestionPage() {
                 </label>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" variant="accent" size="xs" onClick={() => void doCommit()}
+                  <Button type="button" variant="accent" size="xs" onClick={() => doCommit()}
                     hint={commitLabel + '：只在隔离区生成草稿，不安装、不注册、不启用；登记或启用请去转化评审'}
                     disabled={!confirmed || committing || !!previewing || plan.requires_rewrite || plan.conversion?.decision === 'blocked'}
                     aria-label={commitLabel}>
@@ -942,12 +942,12 @@ export default function IngestionPage() {
                     <span className="text-micro text-slate-400">
                       草稿已就绪 · 可直接登记（不用跳页）；启用后模型即可调用
                     </span>
-                    <Button type="button" variant="success-outline" size="xs" onClick={() => void doRegister(true)}
+                    <Button type="button" variant="success-outline" size="xs" onClick={() => doRegister(true)}
                       disabled={registering}>
                       {registering ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
                       登记并启用
                     </Button>
-                    <Button type="button" variant="default" size="xs" onClick={() => void doRegister(false)}
+                    <Button type="button" variant="default" size="xs" onClick={() => doRegister(false)}
                       disabled={registering}>
                       登记
                     </Button>

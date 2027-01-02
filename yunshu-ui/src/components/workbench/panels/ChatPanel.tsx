@@ -669,7 +669,7 @@ export function ChatPanel() {
                   与计划模式互斥（计划模式要求批准后才执行，自动模式要求无需等待确认）。 */}
               <Button
                 data-testid="work-mode-toggle"
-                onClick={() => void toggleWorkMode()}
+                onClick={() => toggleWorkMode()}
                 aria-pressed={workMode?.mode === 'auto'}
                 disabled={!activeSessionId || workModeBusy || (!!plan?.plan_mode && workMode?.mode !== 'auto')}
                 title={

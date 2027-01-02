@@ -590,7 +590,7 @@ function SubagentHistory({ onError }: { onError: (msg: string) => void }) {
                             variant="primary"
                             disabled={busy}
                             data-testid={`run-resume-confirm-${runId}`}
-                            onClick={() => void resume(runId)}
+                            onClick={() => resume(runId)}
                             hint="确认恢复：按当前调查边界工具子集新建一次委派"
                           >
                             确认恢复
@@ -981,7 +981,7 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
                                 '」重新派发一轮（记成第 2 轮，会消耗 token）。继续？',
                               )
                               if (!ok) return
-                              void act(SUBAGENT_DELEGATE, {
+                              return act(SUBAGENT_DELEGATE, {
                                 task: String(r.goal || ''),
                                 previous_delegation_id: String(r.delegation_id || ''),
                               }, r.task_id)
@@ -1041,7 +1041,7 @@ function TaskBoardPanel({ onError }: { onError: (msg: string) => void }) {
               data-testid={handoffFor ? 'board-handoff-confirm-' + handoffFor.task_id : 'board-handoff-confirm'}
               onClick={() => {
                 if (!handoffFor) return
-                void act(subagentBoardHandoff, {
+                return act(subagentBoardHandoff, {
                   task_id: handoffFor.task_id, to: handoffTo, owner: me,
                 }, handoffFor.task_id)
               }}

@@ -204,11 +204,11 @@ export default function TaskQueue() {
               </span>
               <span className="font-mono text-micro text-slate-600">{String(r.created_at ?? '')}</span>
               <span className="ml-auto flex flex-wrap items-center gap-1">
-                <Button type="button" variant="default" size="xs" onClick={() => void openDetail(kind, id)} disabled={loading} aria-label={'任务详情 ' + id}>
+                <Button type="button" variant="default" size="xs" onClick={() => openDetail(kind, id)} disabled={loading} aria-label={'任务详情 ' + id}>
                   <FileText size={11} /> 详情
                 </Button>
                 {kind === 'bg' && (
-                  <Button type="button" variant="default" size="xs" onClick={() => void openResult(id)} disabled={loading} aria-label={'任务结果 ' + id}>
+                  <Button type="button" variant="default" size="xs" onClick={() => openResult(id)} disabled={loading} aria-label={'任务结果 ' + id}>
                     结果
                   </Button>
                 )}
@@ -228,7 +228,7 @@ export default function TaskQueue() {
                 <span className="text-micro text-red-300">
                   取消 {id}（当前 {status || '未知'}）可能留下半成品。确定？
                 </span>
-                <Button type="button" variant="danger-outline" size="xs" onClick={() => void cancel(kind, id)} disabled={loading} aria-label={'确认取消 ' + id}>
+                <Button type="button" variant="danger-outline" size="xs" onClick={() => cancel(kind, id)} disabled={loading} aria-label={'确认取消 ' + id}>
                   {busy === 'cancel:' + id ? <Loader2 size={11} className="animate-spin" /> : null} 确认取消
                 </Button>
                 <Button type="button" variant="default" size="xs" onClick={() => setConfirmCancel('')}>返回</Button>
@@ -250,7 +250,7 @@ export default function TaskQueue() {
         actions={(
           <>
             <Select value={statusFilter} onChange={(v) => { setStatusFilter(v); void load(v)}} aria-label="后台任务状态过滤" size="sm" placeholder="全部状态" placeholderOptionDisabled={false} options={[{ label: 'pending', value: 'pending' }, { label: 'running', value: 'running' }, { label: 'completed', value: 'completed' }, { label: 'failed', value: 'failed' }]} />
-            <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新任务队列">
+            <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={loading} aria-label="刷新任务队列">
               {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
             </Button>
           </>
@@ -341,7 +341,7 @@ export default function TaskQueue() {
                       type="button"
                       variant="default"
                       size="xs"
-                      onClick={() => void openOrcDetail(id)}
+                      onClick={() => openOrcDetail(id)}
                       disabled={loading || !id}
                       aria-label={'run 详情 ' + id}
                     >

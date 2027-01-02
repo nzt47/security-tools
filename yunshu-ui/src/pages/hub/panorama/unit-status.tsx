@@ -143,7 +143,7 @@ export default function UnitStatus() {
           </span>
         ))}
         <span className="ml-auto">
-          <Button type="button" onClick={() => void load(true)} disabled={busy} variant="default" size="xs">
+          <Button type="button" onClick={() => load(true)} disabled={busy} variant="default" size="xs">
             <RefreshCw size={11} className={busy ? 'animate-spin' : ''} /> 重新探测</Button>
         </span>
       </div>

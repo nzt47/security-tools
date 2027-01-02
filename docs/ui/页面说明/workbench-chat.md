@@ -35,6 +35,7 @@
 - 只重做最近一条用户提问；历史消息照常作为上下文。
 - 台账 `data/session_turns.jsonl` 是运行期留痕（已 gitignore，不提交）；每会话只保留最近 8 轮用于展示/崩溃循环判定。
 - 无候选时不渲染；卡片只显示前 3 条，其余以数量提示。
+- **语音输入（STT）需要外接识别服务**：聊天输入区麦克风录音结束后会 `POST /api/voice/transcribe`；后端默认关，且只有 `CP_STT_ENABLED=1` + `CP_STT_BASE_URL`（OpenAI 兼容 `/audio/transcriptions` 端点）+ `CP_STT_API_KEY` 都配置才可用。未配置时会提示「语音识别未配置（需要 CP_STT_BASE_URL 与 CP_STT_API_KEY）」；处理：在 `.env` 配好 `CP_STT_BASE_URL` 与 `CP_STT_API_KEY`（可选 `CP_STT_MODEL`，缺省 `whisper-1`；`CP_STT_LANGUAGE`，缺省 `zh`）后重启服务；其中 `CP_STT_API_KEY` 是设置中心只读的密钥（只能写 `.env`/环境变量）。不用语音可在设置中心关闭 `CP_STT_ENABLED`。音频只在内存中转发到配置的上游，不落盘、不进日志。
 
 ## 工作模式：自动（2026-12-27 Owner #149）
 

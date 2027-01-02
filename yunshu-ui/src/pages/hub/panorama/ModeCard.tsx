@@ -51,7 +51,7 @@ export default function ModeCard() {
         {data?.can_accept_tasks === true && (
           <span className="rounded-sm bg-emerald-500/15 px-1.5 py-0.5 text-micro text-emerald-300">可接新任务</span>
         )}
-        <Button type="button" className="ml-auto" onClick={() => void load()} disabled={busy} aria-label="刷新运行模式" variant="default" size="xs">
+        <Button type="button" className="ml-auto" onClick={() => load()} disabled={busy} aria-label="刷新运行模式" variant="default" size="xs">
           {busy ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
         </Button>
       </div>

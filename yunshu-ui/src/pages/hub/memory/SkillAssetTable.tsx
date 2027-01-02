@@ -768,7 +768,7 @@ export default function SkillAssessManager() {
                 <Button type="button" variant="default" size="xs" onClick={() => setDetailTarget(it)} disabled={busy !== ''} title="详情：使用说明 / 脚本与沙箱执行 / 参数统计 / 反馈 / 重复技能">
                   <ScrollText size={11} /> 详情
                 </Button>
-                <Button type="button" variant="accent" size="xs" onClick={() => void assessOne(it.id)} disabled={busy !== ''} title="执行完整评审-评估（三审+扩展评估）">
+                <Button type="button" variant="accent" size="xs" onClick={() => assessOne(it.id)} disabled={busy !== ''} title="执行完整评审-评估（三审+扩展评估）">
                   <Zap size={11} /> 评审-评估
                 </Button>
                 {/* 低频动作收进「更多」：一排 10 个按钮会把行撑到 160px，且窄列换行后更难扫 */}
@@ -795,7 +795,7 @@ export default function SkillAssessManager() {
                     {/* 2026-11-06：已有文件轨的行不再显示这个按钮（47/47 都有文件轨 ⇒ 永远是个灰按钮）。
                         只有「只在主轨」的运行时行才可能出现，那才是它唯一能动手的场景。 */}
                     {it.has_file_track !== true && (
-                      <Button type="button" variant="default" size="xs" onClick={(e) => { closeRowMenu(e); void materializeFileTrack(it) }}
+                      <Button type="button" variant="default" size="xs" onClick={(e) => { closeRowMenu(e); return materializeFileTrack(it) }}
                         disabled={busy !== ''}
                         title="只在主轨的技能（没有 skill.md）：新建文件轨后才能写中文说明/展示名；已有文件轨会拒绝覆盖（409）">
                         <FilePlus size={11} /> 生成文件轨
@@ -810,7 +810,7 @@ export default function SkillAssessManager() {
                     : '发布 = 过评审闸门并置为已发布终态（未通过评审需填原因强制发布并写审计）'}>  
                   <Rocket size={11} /> {it.status === 'published' ? '已发布' : '发布'}
                 </Button>
-                <Button type="button" variant="danger-outline" size="xs" onClick={() => void remove(it)} disabled={busy !== ''} title="从资产库删除">
+                <Button type="button" variant="danger-outline" size="xs" onClick={() => remove(it)} disabled={busy !== ''} title="从资产库删除">
                   <Trash2 size={11} />
                 </Button>
               </>
@@ -919,7 +919,7 @@ export default function SkillAssessManager() {
             </Button>
           )}
           <Button type="button" size="xs" variant={uncCount > 0 ? 'accent' : 'default'}
-            onClick={() => void rerunAutoClassify()} disabled={busy !== ''}
+            onClick={() => rerunAutoClassify()} disabled={busy !== ''}
             title="为尚未归类的技能自动判定（含自动新建类；人工移动过的保留）。同时驱动运行时与资产两个命名空间">
             {busy === '自动分类' ? <Loader2 size={12} className="animate-spin" /> : <Folder size={12} />}
             {uncCount > 0 ? `一键归类未分类(${uncCount})` : '重新自动分类'}
@@ -933,7 +933,7 @@ export default function SkillAssessManager() {
             </summary>
             <div className="absolute right-0 z-20 mt-1 flex w-60 flex-col gap-1 rounded-md border border-slate-700 bg-slate-950/95 p-1 shadow-lg">
               <Button type="button" variant="default" size="xs" className="justify-start"
-                onClick={(e) => { closeRowMenu(e); void runAll() }} disabled={busy !== ''}>
+                onClick={(e) => { closeRowMenu(e); return runAll() }} disabled={busy !== ''}>
                 {busy === '全量自动评审-评估' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
                 全量自动评审-评估
               </Button>
@@ -943,12 +943,12 @@ export default function SkillAssessManager() {
                 <ShieldCheck size={12} /> 自动处置冲突
               </Button>
               <Button type="button" variant="default" size="xs" className="justify-start"
-                onClick={(e) => { closeRowMenu(e); void batchReview() }} disabled={busy !== ''}>
+                onClick={(e) => { closeRowMenu(e); return batchReview() }} disabled={busy !== ''}>
                 批量审核
               </Button>
               {runtimeOnlyCount > 0 && (
                 <Button type="button" variant="accent" size="xs" className="justify-start"
-                  onClick={(e) => { closeRowMenu(e); void openBackfill() }} disabled={busy !== ''}
+                  onClick={(e) => { closeRowMenu(e); return openBackfill() }} disabled={busy !== ''}
                   title="把只存在于文件轨（data/skills_repo/<id>/skill.md）的技能补登记为资产行：只补主轨登记、不写文件、不发布；登记后自动做咨询性评估">
                   <Layers size={12} /> 登记仅运行时技能({runtimeOnlyCount})
                 </Button>
@@ -965,7 +965,7 @@ export default function SkillAssessManager() {
           <Button type="button" variant="default" size="xs" onClick={() => setFeedOpen(true)} hint="动态中心：评估事件 + 人工复核/发布审计（按数据源分 TAB，不再有第二个同名入口）">
             动态中心
           </Button>
-          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={busy !== ''}>
+          <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={busy !== ''}>
             <RefreshCw size={12} /> 刷新
           </Button>
         </div>
@@ -1071,7 +1071,7 @@ export default function SkillAssessManager() {
           <p className="mb-2 font-mono text-micro text-slate-500">技能 id：{descTarget.id} · {descTarget.text.length} 字</p>
           <div className="max-h-96 overflow-y-auto whitespace-pre-wrap wrap-break-word rounded-md border border-slate-800 bg-slate-950 p-2.5 text-body leading-relaxed text-slate-300">{descTarget.text}</div>
           <div className="mt-3 flex justify-end gap-2">
-            <Button type="button" variant="default" size="xs" onClick={() => { void navigator.clipboard?.writeText(descTarget.text) }}>复制说明</Button>
+            <Button type="button" variant="default" size="xs" onClick={() => navigator.clipboard?.writeText(descTarget.text)}>复制说明</Button>
             <Button type="button" variant="default" size="xs" onClick={() => setDescTarget(null)}>关闭</Button>
           </div>
         </ModalShell>
@@ -1117,10 +1117,10 @@ export default function SkillAssessManager() {
             <Button type="button" variant="default" size="xs" onClick={() => setFeedOpen(true)} hint="打开完整时间线（评估 / 人工复核 TAB + 分页 + 按技能过滤）">
               打开动态中心
             </Button>
-            <Button type="button" variant="default" size="xs" onClick={() => void exportOverview()} hint="导出审计(人工复核)+评估事件 合并 CSV">
+            <Button type="button" variant="default" size="xs" onClick={() => exportOverview()} hint="导出审计(人工复核)+评估事件 合并 CSV">
               <Download size={11} /> 导出总览(审计+动态)
             </Button>
-            <Button type="button" variant="default" size="xs" onClick={() => void loadEvents()} hint="刷新 评估事件">
+            <Button type="button" variant="default" size="xs" onClick={() => loadEvents()} hint="刷新 评估事件">
               <RefreshCw size={11} /> 刷新
             </Button>
           </div>
@@ -1398,10 +1398,10 @@ function ConflictModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
       {msg && <p className="mt-2 text-caption text-cyan-300">{msg}</p>}
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="default" size="xs" onClick={onClose} disabled={busy !== ''}>关闭</Button>
-        <Button type="button" variant="default" size="xs" onClick={() => void undoLast()} disabled={busy !== ''}
+        <Button type="button" variant="default" size="xs" onClick={() => undoLast()} disabled={busy !== ''}
           title="撤回最近一次自动处置（恢复启用状态与原标签；写审计）">撤销最近一次</Button>
-        <Button type="button" variant="default" size="xs" onClick={() => void loadPlan()} disabled={busy !== ''}>重新生成计划</Button>
-        <Button type="button" variant="accent" size="xs" onClick={() => void apply()}
+        <Button type="button" variant="default" size="xs" onClick={() => loadPlan()} disabled={busy !== ''}>重新生成计划</Button>
+        <Button type="button" variant="accent" size="xs" onClick={() => apply()}
           disabled={busy !== '' || chosen.length === 0}
           title="只执行勾选项：停用或按增量吸收打标（写审计 + 决策台账，可撤销）；不会删除任何技能">
           {busy === 'apply' ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
@@ -1583,7 +1583,7 @@ function AdviceModal({ item, onClose, onDone }: { item: SkillItem; onClose: () =
             <span className="text-micro text-emerald-500/80">
               {autoCodes.map((c) => c === 'QUAL_NO_SCHEMA' ? '补 config_schema' : c === 'QUAL_NO_TAGS' ? '补检索标签' : '标记敏感隔离').join(' · ')}
             </span>
-            <Button type="button" variant="accent" size="xs" className="ml-auto" onClick={() => void runAutoFix()} disabled={fixBusy}
+            <Button type="button" variant="accent" size="xs" className="ml-auto" onClick={() => runAutoFix()} disabled={fixBusy}
               title="一键让云枢自动补 config_schema / 标签 / is_sensitive，并重新评审">
               {fixBusy ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} 一键自动修复并重新评审
             </Button>
@@ -1647,8 +1647,8 @@ function VersionsModal({ item, onClose, onDone }: { item: SkillItem; onClose: ()
       {err && <p className="mb-2 text-caption text-red-400">{err}</p>}
       {msg && <p className="mb-2 rounded-md border border-emerald-800/60 bg-emerald-950/30 px-2 py-1 text-caption text-emerald-300">{msg}</p>}
       <div className="mb-2 flex flex-wrap gap-1.5">
-        <Button type="button" variant="accent" size="xs" onClick={() => void bump('patch')} disabled={busy !== ''} title="语义化 PATCH（修复级）">升级 PATCH</Button>
-        <Button type="button" variant="accent" size="xs" onClick={() => void bump('minor')} disabled={busy !== ''} title="语义化 MINOR（特性级）">升级 MINOR</Button>
+        <Button type="button" variant="accent" size="xs" onClick={() => bump('patch')} disabled={busy !== ''} title="语义化 PATCH（修复级）">升级 PATCH</Button>
+        <Button type="button" variant="accent" size="xs" onClick={() => bump('minor')} disabled={busy !== ''} title="语义化 MINOR（特性级）">升级 MINOR</Button>
       </div>
       {busy !== '' && <div className="flex items-center gap-2 py-2 text-caption text-slate-500"><Loader2 size={12} className="animate-spin" /> 处理中…</div>}
       {versions.length === 0 ? (
@@ -1664,7 +1664,7 @@ function VersionsModal({ item, onClose, onDone }: { item: SkillItem; onClose: ()
               {v.changelog && <span className="min-w-0 flex-1 truncate text-slate-400">{v.changelog}</span>}
               <span className="text-micro text-slate-600">{v.content ? `${v.content.length} 字符` : ''}</span>
               <Button type="button" variant="default" size="xs" disabled={busy !== '' || v.version === item.version}
-                onClick={() => void roll(v.version ?? '')} title={`回滚到 ${v.version}`}>回滚到此版</Button>
+                onClick={() => roll(v.version ?? '')} title={`回滚到 ${v.version}`}>回滚到此版</Button>
             </li>
           ))}
         </ul>
@@ -1735,8 +1735,8 @@ function RedraftModal({ item, onClose, onDone }: { item: SkillItem; onClose: () 
         起草新的中文说明/展示名（LLM 不可用自动回退规则草稿），右侧可编辑；应用后自动重新评审-评估。
       </p>
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        <Button type="button" variant="default" size="xs" onClick={() => void gen(false)} disabled={busy} title="规则起草（快、确定）">规则起草</Button>
-        <Button type="button" variant="accent" size="xs" onClick={() => void gen(true)} disabled={busy} title="尝试用 LLM 起草（失败回退规则）">LLM 起草</Button>
+        <Button type="button" variant="default" size="xs" onClick={() => gen(false)} disabled={busy} title="规则起草（快、确定）">规则起草</Button>
+        <Button type="button" variant="accent" size="xs" onClick={() => gen(true)} disabled={busy} title="尝试用 LLM 起草（失败回退规则）">LLM 起草</Button>
         {source && <span className="text-micro text-slate-600">来源：{source === 'llm' ? 'LLM' : '规则'}</span>}
         {genAt && <span className="text-micro text-slate-600">· 最近生成 {genAt}</span>}
         <span className="ml-auto text-micro text-slate-600">LLM 不可用会自动回退规则草稿</span>
@@ -1765,7 +1765,7 @@ function RedraftModal({ item, onClose, onDone }: { item: SkillItem; onClose: () 
       </div>
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="default" size="xs" onClick={onClose}>取消</Button>
-        <Button type="button" variant="accent" size="xs" onClick={() => void apply()} disabled={busy || !draftDesc.trim()}>
+        <Button type="button" variant="accent" size="xs" onClick={() => apply()} disabled={busy || !draftDesc.trim()}>
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Lightbulb size={12} />} 应用草稿并评审
         </Button>
       </div>
@@ -1846,7 +1846,7 @@ function FeedModal({ onClose, onPick }: { onClose: () => void; onPick?: (skillId
             <X size={11} /> 清除
           </Button>
         )}
-        <Button type="button" variant="default" size="xs" onClick={() => void load(0, false)}>
+        <Button type="button" variant="default" size="xs" onClick={() => load(0, false)}>
           <RefreshCw size={11} /> 刷新
         </Button>
       </div>
@@ -1877,7 +1877,7 @@ function FeedModal({ onClose, onPick }: { onClose: () => void; onPick?: (skillId
       )}
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {hasMore && (
-          <Button type="button" variant="default" size="xs" onClick={() => void load(baseRef.current.length, true)} disabled={busy}>
+          <Button type="button" variant="default" size="xs" onClick={() => load(baseRef.current.length, true)} disabled={busy}>
             {busy ? <Loader2 size={11} className="animate-spin" /> : <ChevronDown size={11} />} 加载更多
           </Button>
         )}
@@ -1937,7 +1937,7 @@ function CommandModal({ item, onClose, onDone }: { item: SkillItem; onClose: () 
       {out && <pre className="mb-2 max-h-56 overflow-auto rounded-md border border-slate-800 bg-slate-950/60 p-2 font-mono text-micro text-cyan-200">{out}</pre>}
       <div className="mt-3 flex justify-end gap-2">
         <Button type="button" variant="default" size="xs" onClick={onClose}>关闭</Button>
-        <Button type="button" variant="accent" size="xs" onClick={() => void run()} disabled={busy}>
+        <Button type="button" variant="accent" size="xs" onClick={() => run()} disabled={busy}>
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} 执行
         </Button>
       </div>

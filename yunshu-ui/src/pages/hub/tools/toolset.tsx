@@ -432,7 +432,7 @@ export default function ToolsToolset() {
               重派生五处（口径 §3.1）⇒ 页面不给按钮，避免"点了就删了"的错觉。 */}
           {r.removable && (
             <Button
-              onClick={() => void openRemove(String(r.name))}
+              onClick={() => openRemove(String(r.name))}
               variant="danger-outline" size="xs"
               hint="移除这个运行时登记的工具：台账 + YAML + 实现 + 单测 + UI 开关（先预览再确认；内建工具需走 PR）"
             >

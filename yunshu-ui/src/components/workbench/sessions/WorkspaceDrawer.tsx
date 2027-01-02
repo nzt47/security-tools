@@ -257,7 +257,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
               type="button"
               variant="ghost"
               size="icon"
-              onClick={() => void load()}
+              onClick={() => load()}
               title="刷新"
               aria-label="刷新"
               disabled={loading || !session}
@@ -285,7 +285,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
                 <code className="min-w-0 flex-1 truncate rounded-md border border-slate-800 bg-slate-950/80 px-2 py-1.5 font-mono text-caption text-slate-400">
                   {data.root}
                 </code>
-                <Button type="button" onClick={() => void handleCopyPath()} hint= {copied ? '已复制' : '复制完整路径'} className="shrink-0" variant="accent" size="xs">
+                <Button type="button" onClick={() => handleCopyPath()} hint= {copied ? '已复制' : '复制完整路径'} className="shrink-0" variant="accent" size="xs">
                   {copied ? <Check size={12} className="text-cyan-400" /> : <Copy size={12} />}
                   {copied ? '已复制' : '复制路径'}
                 </Button>
@@ -296,7 +296,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
                     ? '目录当前不可用'
                     : `${fileCount} 个文件 · ${dirCount} 个目录${data.truncated ? '（已达上限截断）' : ''}`}
                 </span>
-                <Button type="button" onClick={() => void handleReveal()} disabled={rootMissing} title="在系统文件管理器中打开该目录（桌面场景）" variant="accent" size="xs">
+                <Button type="button" onClick={() => handleReveal()} disabled={rootMissing} title="在系统文件管理器中打开该目录（桌面场景）" variant="accent" size="xs">
                   <ExternalLink size={11} />
                   在文件夹中打开
                 </Button>
@@ -312,7 +312,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
                   {customBound ? '切换工作区' : '添加工作区'}
                 </Button>
                 {customBound && (
-                  <Button type="button" onClick={() => void resetDefault()} hint="解除绑定，恢复为会话默认工作空间" variant="default" size="xs">
+                  <Button type="button" onClick={() => resetDefault()} hint="解除绑定，恢复为会话默认工作空间" variant="default" size="xs">
                     <RotateCcw size={11} />
                     恢复默认工作空间
                   </Button>
@@ -348,7 +348,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
                         }
                       }} placeholder="输入工作区绝对路径，如 C:\Users\you\myproject" size="xs" inputClassName="font-mono" />
                     {isElectron() && window.electronAPI && (
-                      <Button type="button" onClick={() => void browseDirectory()} disabled={binding} title="打开系统文件夹选择器（Electron 桌面版）" className="shrink-0" variant="accent" size="xs">
+                      <Button type="button" onClick={() => browseDirectory()} disabled={binding} title="打开系统文件夹选择器（Electron 桌面版）" className="shrink-0" variant="accent" size="xs">
                         <FolderOpen size={11} />
                         浏览…
                       </Button>
@@ -359,7 +359,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
                     <Button type="button" onClick={() => { setBindOpen(false); setBindPath(''); setBindCreate(false); }} variant="default" size="xs">
                       取消
                     </Button>
-                    <Button type="button" onClick={() => void doBind(bindPath, bindCreate)} disabled={binding || !bindPath.trim()} variant="accent" size="xs">
+                    <Button type="button" onClick={() => doBind(bindPath, bindCreate)} disabled={binding || !bindPath.trim()} variant="accent" size="xs">
                       {binding && <Loader2 size={11} className="animate-spin" />}
                       绑定工作区
                     </Button>
@@ -371,7 +371,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
                       </div>
                       <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto">
                         {known.map((w) => (
-                          <Button key={w.path} type="button" title={w.path} onClick={() => void doBind(w.path, false)} disabled={binding} variant="default" size="xs">
+                          <Button key={w.path} type="button" title={w.path} onClick={() => doBind(w.path, false)} disabled={binding} variant="default" size="xs">
                             {w.name}
                           </Button>
                         ))}
@@ -391,7 +391,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
               <span className="font-mono text-micro uppercase tracking-[0.14em] text-slate-600">
                 会话工作空间
               </span>
-              <Button type="button" onClick={() => void handleReveal()} hint="在系统文件管理器中打开该目录" variant="accent" size="xs">
+              <Button type="button" onClick={() => handleReveal()} hint="在系统文件管理器中打开该目录" variant="accent" size="xs">
                 <ExternalLink size={11} />
                 在文件夹中打开
               </Button>
@@ -409,7 +409,7 @@ export function WorkspaceDrawer({ session, onClose }: WorkspaceDrawerProps) {
           ) : error ? (
             <div className="flex flex-col items-center gap-2 pt-14 text-slate-500">
               <p className="text-body text-rose-400/80">{error}</p>
-              <Button type="button" onClick={() => void load()} variant="default" size="xs">
+              <Button type="button" onClick={() => load()} variant="default" size="xs">
                 <RefreshCw size={11} /> 重试
               </Button>
             </div>

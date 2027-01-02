@@ -193,7 +193,7 @@ export default function SkillIntakeDialog({ open, onClose }: Props) {
               {items.some((i) => i.llm_available) ? (
                 <Checkbox checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} label="LLM 补两节（带引用校验）" />
               ) : null}
-              <Button type="button" onClick={() => void load()} variant="default" size="xs">
+              <Button type="button" onClick={() => load()} variant="default" size="xs">
                 刷新
               </Button>
             </div>
@@ -232,10 +232,10 @@ export default function SkillIntakeDialog({ open, onClose }: Props) {
                     ) : null}
                   </div>
                   <div className="flex shrink-0 flex-col gap-1">
-                    <Button type="button" disabled={busy !== null || it.errors.length > 0} onClick={() => void runIntake(it.skill_id, 'workspace')} variant="accent" size="xs">
+                    <Button type="button" disabled={busy !== null || it.errors.length > 0} onClick={() => runIntake(it.skill_id, 'workspace')} variant="accent" size="xs">
                       {busy === it.skill_id ? '入轨中…' : '一键入轨'}
                     </Button>
-                    <Button type="button" disabled={busy !== null || it.errors.length > 0} onClick={() => void runIntake(it.skill_id, 'pr')} title="commit → push 分支 → 开 PR（要求当前在 master，且改动全在白名单内）" variant="success-outline" size="xs">
+                    <Button type="button" disabled={busy !== null || it.errors.length > 0} onClick={() => runIntake(it.skill_id, 'pr')} title="commit → push 分支 → 开 PR（要求当前在 master，且改动全在白名单内）" variant="success-outline" size="xs">
                       {busy === it.skill_id ? '处理中…' : '入轨并建 PR'}
                     </Button>
                   </div>

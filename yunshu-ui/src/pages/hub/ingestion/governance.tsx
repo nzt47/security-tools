@@ -85,7 +85,7 @@ export default function GovernancePanel() {
   return (
     <div className="flex flex-col gap-4">
       <Card title="存量资产治理" actions={(
-        <Button type="button" variant="accent" size="xs" onClick={() => void load()} disabled={busy !== ''}>
+        <Button type="button" variant="accent" size="xs" onClick={() => load()} disabled={busy !== ''}>
           {busy === 'scan' ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
           盘点并生成计划
         </Button>
@@ -133,7 +133,7 @@ export default function GovernancePanel() {
                   disabled={!picked || !confirmed || busy !== ''}
                   onClick={() => {
                     const a = plan.actions.find((x) => x.action + ':' + x.target === picked)
-                    if (a) void run(a, false)
+                    if (a) return run(a, false)
                   }}>
                   <CheckCircle2 size={12} /> 执行所选
                 </Button>
@@ -156,7 +156,7 @@ export default function GovernancePanel() {
                       <span className="ml-auto flex items-center gap-1.5">
                         <Button type="button" variant="default" size="xs"
                           aria-label={'dry-run ' + a.title}
-                          onClick={() => void run(a, true)} disabled={busy !== ''}>
+                          onClick={() => run(a, true)} disabled={busy !== ''}>
                           {busy === key ? <Loader2 size={11} className="animate-spin" /> : null} dry-run
                         </Button>
                         {a.destructive && <Badge color="red"><AlertTriangle size={10} /> 破坏性</Badge>}

@@ -113,7 +113,7 @@ export default function InsightHistoryButton({ hours = 24 }: { hours?: number })
         width="max-w-2xl"
         footer={
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => load()} disabled={loading}>
               刷新
             </Button>
             <Button type="button" variant="primary" size="sm" onClick={() => setOpen(false)}>

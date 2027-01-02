@@ -141,14 +141,14 @@ export default function HealthVitals() {
         </span>
         <div className="ml-auto flex items-center gap-1.5">
           {/* 导出走 hubDownload：受保护路由要令牌，浏览器直连 <a href> 会 401 */}
-          <Button type="button" variant="default" size="xs" onClick={() => void exportReport()}
+          <Button type="button" variant="default" size="xs" onClick={() => exportReport()}
             disabled={loading} loading={busy === 'export'} aria-label="导出健康度报告">
             {busy === 'export' ? null : <Download size={11} />} 导出报告
           </Button>
-          <Button type="button" variant="accent" size="xs" onClick={() => void runQuick()} disabled={loading} aria-label="快速体检">
+          <Button type="button" variant="accent" size="xs" onClick={() => runQuick()} disabled={loading} aria-label="快速体检">
             {busy === 'quick' ? <Loader2 size={11} className="animate-spin" /> : <Zap size={11} />} 快速体检
           </Button>
-          <Button type="button" variant="default" size="xs" onClick={() => void loadAll()} disabled={loading} aria-label="刷新健康体检">
+          <Button type="button" variant="default" size="xs" onClick={() => loadAll()} disabled={loading} aria-label="刷新健康体检">
             {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
         </div>
@@ -245,7 +245,7 @@ export default function HealthVitals() {
         />
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <Checkbox checked={confirmWeights} onChange={(e) => setConfirmWeights(e.target.checked)} label="我确认修改权重" aria-label="确认修改权重" />
-          <Button type="button" variant="accent" size="xs" onClick={() => void saveWeights()} disabled={loading || !confirmWeights} aria-label="保存权重">
+          <Button type="button" variant="accent" size="xs" onClick={() => saveWeights()} disabled={loading || !confirmWeights} aria-label="保存权重">
             {busy === 'weights' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 保存权重
           </Button>
           <span className="text-micro text-slate-600">

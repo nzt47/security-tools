@@ -344,7 +344,7 @@ export default function FeedbackCenter() {
             variant="default" size="xs"
             aria-label="刷新反馈"
             disabled={loading}
-            onClick={() => { void loadSummary(); void loadList(page); if (tab === 'report') { void loadReport(); void loadCases() } }}
+            onClick={() => { const jobs = [loadSummary(), loadList(page)]; if (tab === 'report') jobs.push(loadReport(), loadCases()); return Promise.all(jobs) }}
           >
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
@@ -400,7 +400,7 @@ export default function FeedbackCenter() {
               // 双字问题的根因在**编辑弹窗**（受控回写），已用非受控修掉；这里不需要保护，还原成直通。
               onChange={(e) => setNoteText(e.target.value)}
             />
-            <Button type="button" onClick={() => void saveNote()} disabled={loading || !noteText.trim()} aria-label="记下来" variant="accent" size="xs" className="shrink-0">
+            <Button type="button" onClick={() => saveNote()} disabled={loading || !noteText.trim()} aria-label="记下来" variant="accent" size="xs" className="shrink-0">
               {busy === 'note' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 记下来
             </Button>
             {/* 【2026-12-24】手动提交反馈并入本页（原「提交反馈」Tab）：需要 trace_id 的补录
@@ -421,7 +421,7 @@ export default function FeedbackCenter() {
             <div className="w-28 shrink-0"><Select value={statusFilter} onChange={(v) => setStatusFilter(v)} aria-label="反馈状态" size="sm" placeholder="全部状态" placeholderOptionDisabled={false} options={[{ label: '待处理', value: 'pending' }, { label: '已分析', value: 'analyzed' }, { label: '已解决', value: 'resolved' }]} /></div>
             <div className="w-28 shrink-0"><Select value={typeFilter} onChange={(v) => setTypeFilter(v)} aria-label="反馈类型" size="sm" placeholder="全部类型" placeholderOptionDisabled={false} options={FEEDBACK_TYPE_OPTIONS} /></div>
             <div className="w-28 shrink-0"><Select value={categoryFilter} onChange={(v) => setCategoryFilter(v)} aria-label="反馈分类" size="sm" placeholder="全部分类" placeholderOptionDisabled={false} options={FEEDBACK_CATEGORY_OPTIONS} /></div>
-            <Button type="button" variant="accent" size="xs" className="shrink-0" onClick={() => void loadList()} disabled={loading} aria-label="按条件查询反馈">
+            <Button type="button" variant="accent" size="xs" className="shrink-0" onClick={() => loadList()} disabled={loading} aria-label="按条件查询反馈">
               {busy === 'list' ? <Loader2 size={11} className="animate-spin" /> : null} 查询
             </Button>
             {/* Owner #56：云枢没启动时也能看 —— 就地告诉入口，别让人去翻文档 */}
@@ -444,16 +444,16 @@ export default function FeedbackCenter() {
                     <span className={'text-micro ' + (r.status === 'resolved' ? 'text-emerald-400' : 'text-amber-400')}>{statusLabel}</span>
                     <span className="font-mono text-micro text-slate-600">{r.created_at_iso ?? ''}</span>
                     <span className="ml-auto flex items-center gap-1">
-                      <Button type="button" variant="default" size="xs" onClick={() => void copyRow(r)} disabled={loading} aria-label={'复制反馈 ' + id}>
+                      <Button type="button" variant="default" size="xs" onClick={() => copyRow(r)} disabled={loading} aria-label={'复制反馈 ' + id}>
                         <Copy size={11} /> 复制
                       </Button>
-                      <Button type="button" variant="default" size="xs" onClick={() => void openDetail(id)} disabled={loading} aria-label={'查看反馈 ' + id}>详情</Button>
+                      <Button type="button" variant="default" size="xs" onClick={() => openDetail(id)} disabled={loading} aria-label={'查看反馈 ' + id}>详情</Button>
                       {r.status !== 'resolved' && (
                         <Button type="button" variant="default" size="xs" onClick={() => startEdit(r)} disabled={loading} aria-label={'编辑反馈 ' + id}>
                           <Pencil size={11} /> 编辑
                         </Button>
                       )}
-                      <Button type="button" variant="accent" size="xs" onClick={() => void resolve(id)} disabled={loading || r.status === 'resolved'} aria-label={'解决反馈 ' + id}>
+                      <Button type="button" variant="accent" size="xs" onClick={() => resolve(id)} disabled={loading || r.status === 'resolved'} aria-label={'解决反馈 ' + id}>
                         {busy === 'resolve:' + id ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle2 size={11} />} 标记已解决
                       </Button>
                     </span>
@@ -503,7 +503,7 @@ export default function FeedbackCenter() {
               footer={(
                 <>
                   <Button type="button" variant="default" size="sm" onClick={() => setEditing(null)}>取消</Button>
-                  <Button type="button" variant="primary" size="sm" onClick={() => void saveEdit()} disabled={loading}>
+                  <Button type="button" variant="primary" size="sm" onClick={() => saveEdit()} disabled={loading}>
                     {busy === 'edit:' + editing.id ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 保存
                   </Button>
                 </>
@@ -598,7 +598,7 @@ export default function FeedbackCenter() {
               <Button
                 type="button"
                 variant="primary" size="sm"
-                onClick={() => void submit()}
+                onClick={() => submit()}
                 disabled={loading || subTrace.trim() === ''}
                 title={subTrace.trim() === '' ? '先填 trace_id' : '提交'}
                 aria-label="提交新反馈"

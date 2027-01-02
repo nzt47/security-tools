@@ -140,7 +140,7 @@ export default function ApprovalBell({ onOpenAll }: ApprovalBellProps) {
             <span className="text-xs font-medium text-slate-200">审批收件箱</span>
             <span className="flex items-center gap-1">
               <span className="text-micro text-slate-500" data-testid="approval-pending-count">待审 {pending}</span>
-              <Button type="button" data-testid="approval-refresh" onClick={() => void load()} variant="default" size="xs" hint="立即刷新待审列表">
+              <Button type="button" data-testid="approval-refresh" onClick={() => load()} variant="default" size="xs" hint="立即刷新待审列表">
                 <RefreshCw size={10} /> 刷新
               </Button>
             </span>
@@ -186,10 +186,10 @@ export default function ApprovalBell({ onOpenAll }: ApprovalBellProps) {
                   </span>
                   <ApprovalZone inline>
                     <div className="flex items-center gap-1">
-                      <Button type="button" variant="primary" size="xs" disabled={busy !== "" || !sec} data-primary="true" onClick={() => void decide(item, "approve")}>
+                      <Button type="button" variant="primary" size="xs" disabled={busy !== "" || !sec} data-primary="true" onClick={() => decide(item, "approve")}>
                         批准
                       </Button>
-                      <Button type="button" variant="default" size="xs" disabled={busy !== "" || !sec} onClick={() => void decide(item, "reject")}>
+                      <Button type="button" variant="default" size="xs" disabled={busy !== "" || !sec} onClick={() => decide(item, "reject")}>
                         驳回
                       </Button>
                     </div>

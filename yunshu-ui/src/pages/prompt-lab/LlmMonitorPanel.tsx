@@ -425,10 +425,10 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
       </div>
 
       <div className="pl-monitor-toolbar">
-        <Button type="button" variant="default" size="sm" onClick={() => void load()} hint="立即刷新">
+        <Button type="button" variant="default" size="sm" onClick={() => load()} hint="立即刷新">
           <RefreshCw size={12} /> 刷新
         </Button>
-        <Button type="button" variant="default" size="sm" onClick={() => void clear()} disabled={busy} title="清空全部记录（含已落盘的会话快照）">
+        <Button type="button" variant="default" size="sm" onClick={() => clear()} disabled={busy} title="清空全部记录（含已落盘的会话快照）">
           {busy ? <Loader2 size={12} className="spin" /> : <Trash2 size={12} />} 清空
         </Button>
         <Select value={source} onChange={(v) => { setSource(v); setExpanded({}) }} title="按来源筛选" size="sm" placeholder="全部来源" placeholderOptionDisabled={false} options={[{ label: 'chat（对话）', value: 'chat' }, { label: 'summarize（摘要）', value: 'summarize' }, { label: 'tool_calling（工具调用）', value: 'tool_calling' }]} />
@@ -670,7 +670,7 @@ export default function LlmMonitorPanel({ focusSession = '' }: LlmMonitorPanelPr
 
       {records.length < total && (
         <div className="pl-monitor-more">
-          <Button type="button" variant="default" size="sm" onClick={() => void load({ append: true })} disabled={loading} hint="加载更早的 LLM 调用记录；不会删除已有记录">
+          <Button type="button" variant="default" size="sm" onClick={() => load({ append: true })} disabled={loading} hint="加载更早的 LLM 调用记录；不会删除已有记录">
             <Radio size={12} /> 加载更多（已显示 {records.length}/{total}）
           </Button>
         </div>

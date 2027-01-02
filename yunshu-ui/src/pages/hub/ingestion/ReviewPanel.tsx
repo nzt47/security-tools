@@ -389,7 +389,7 @@ export default function ReviewPanel() {
         <span className="text-micro text-slate-500">显示 {visibleJobs.length} / {jobs.length} 条</span>
         <div className="ml-auto flex items-center gap-2">
           <Checkbox checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} label="显示已归档" />
-          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新转化评审">
+          <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={loading} aria-label="刷新转化评审">
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
         </div>
@@ -451,14 +451,14 @@ export default function ReviewPanel() {
                     {rowCanRegister && (
                       <>
                         <Button type="button" variant="accent" size="xs" disabled={busy !== '' || regReason !== ''}
-                          onClick={() => void registerDraft(d, false)}
+                          onClick={() => registerDraft(d, false)}
                           title={regReason || '登记进仓库/台账，不启用'
                             + (d.form === 'tool' ? '；写实现 → 治理 YAML → 单测' : '') + regHint(d)}
                           aria-label={'登记 ' + name}>
                           {busy === 'reg:' + d.draft_id ? <Loader2 size={11} className="animate-spin" /> : null} 登记
                         </Button>
                         <Button type="button" variant="default" size="xs" disabled={busy !== '' || regReason !== ''}
-                          onClick={() => void registerDraft(d, true)}
+                          onClick={() => registerDraft(d, true)}
                           title={regReason || '登记并直接启用（会再确认；工具仍受审批边界约束）' + regHint(d)}
                           aria-label={'登记并启用 ' + name}>
                           {busy === 'reg-on:' + d.draft_id ? <Loader2 size={11} className="animate-spin" /> : null} 登记并启用
@@ -470,7 +470,7 @@ export default function ReviewPanel() {
                         title="该技能在两轨都不存在（演示数据或已被删除）：启用不适用，请重新登记或把作业归档">启用（目标已不存在）</Button>
                     ) : (
                       <Button type="button" variant="accent" size="xs" disabled={busy !== ''}
-                        onClick={() => void enableJob(j)} hint="启用这条已登记的技能（文件轨 + 主轨双写）">
+                        onClick={() => enableJob(j)} hint="启用这条已登记的技能（文件轨 + 主轨双写）">
                         {busy === 'job:' + j.job_id + ':enable' ? <Loader2 size={11} className="animate-spin" /> : null} 启用
                       </Button>
                     ))}
@@ -483,18 +483,18 @@ export default function ReviewPanel() {
                     )}
                     {j.status !== 'archived' && (
                       <Button type="button" variant="default" size="xs" disabled={busy !== ''}
-                        onClick={() => void archiveJob(j)} title="归档：从队列隐藏、台账保留证据（不删任何文件）">
+                        onClick={() => archiveJob(j)} title="归档：从队列隐藏、台账保留证据（不删任何文件）">
                         {busy === 'archive:' + j.job_id ? '归档中…' : '归档'}
                       </Button>
                     )}
                     {j.status === 'archived' && (
                       <>
                         <Button type="button" variant="success-outline" size="xs" disabled={busy !== ''}
-                          onClick={() => void unarchiveJob(j)} title="取消归档：退回归档前状态，队列重新可见">
+                          onClick={() => unarchiveJob(j)} title="取消归档：退回归档前状态，队列重新可见">
                           {busy === 'unarchive:' + j.job_id ? '取消归档中…' : '取消归档'}
                         </Button>
                         <Button type="button" variant="danger-outline" size="xs" disabled={busy !== ''}
-                          onClick={() => void openDelete(j)} title="彻底删除：台账行 + 该作业工件目录（先预览再确认）">
+                          onClick={() => openDelete(j)} title="彻底删除：台账行 + 该作业工件目录（先预览再确认）">
                           {busy === 'preview:' + j.job_id ? '准备中…' : '彻底删除'}
                         </Button>
                       </>
@@ -597,7 +597,7 @@ export default function ReviewPanel() {
                       <span className="text-body font-medium text-slate-200">步骤绑定</span>
                       <span className="text-micro text-slate-400">绑定 {detailDraft.bound_steps ?? 0}/{detailDraft.total_steps ?? 0}</span>
                       <Button type="button" variant="accent" size="xs" disabled={busy !== ''}
-                        onClick={() => void bindDraft(detailDraft)} aria-label={'AI 绑定 ' + detailDraft.draft_id}
+                        onClick={() => bindDraft(detailDraft)} aria-label={'AI 绑定 ' + detailDraft.draft_id}
                         title="用 LLM 把步骤映射到真实工具与参数；判断/评审/写作类步骤会标成「LLM 步骤」。先预览，不写盘">
                         {busy === 'bind:' + detailDraft.draft_id ? <Loader2 size={11} className="animate-spin" /> : null} AI 绑定
                       </Button>
@@ -611,7 +611,7 @@ export default function ReviewPanel() {
                           <div className="text-amber-300">未绑定：{(bind.report.unbound ?? []).slice(0, 12).map((u) => (u.step_id || '?') + (u.reason ? '（' + u.reason + '）' : '')).join('、')}</div>
                         )}
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Button type="button" variant="accent" size="xs" disabled={busy !== ''} onClick={() => void applyBind(detailDraft)} aria-label={'应用绑定 ' + detailDraft.draft_id}>
+                          <Button type="button" variant="accent" size="xs" disabled={busy !== ''} onClick={() => applyBind(detailDraft)} aria-label={'应用绑定 ' + detailDraft.draft_id}>
                             {busy === 'apply:' + detailDraft.draft_id ? <Loader2 size={11} className="animate-spin" /> : null}
                             {bind.report.total > 0 && bind.report.bound >= bind.report.total ? '应用并登记' : '仅写回'}
                           </Button>
@@ -628,7 +628,7 @@ export default function ReviewPanel() {
                       <span className="text-body font-medium text-slate-200">AI 实现</span>
                       <span className="text-micro text-slate-500">{detailDraft.implemented ? '已写回实现' : '尚未写回实现'}</span>
                       <Button type="button" variant="accent" size="xs" disabled={busy !== ''}
-                        onClick={() => void implementDraft(detailDraft)} aria-label={'AI 实现 ' + detailDraft.draft_id}
+                        onClick={() => implementDraft(detailDraft)} aria-label={'AI 实现 ' + detailDraft.draft_id}
                         title="用 LLM 读取来源 SKILL.md/脚本并生成实现（先校验，不写盘）">
                         {busy === 'impl:' + detailDraft.draft_id ? <Loader2 size={11} className="animate-spin" /> : null} AI 实现
                       </Button>
@@ -640,7 +640,7 @@ export default function ReviewPanel() {
                         {(impl.validation.warnings ?? []).length > 0 && <div className="text-amber-300">{(impl.validation.warnings ?? []).slice(0, 3).join('；')}</div>}
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Button type="button" variant="accent" size="xs" disabled={busy !== '' || !impl.validation.ok}
-                            onClick={() => void applyImpl(detailDraft)} aria-label={'应用实现 ' + detailDraft.draft_id}>
+                            onClick={() => applyImpl(detailDraft)} aria-label={'应用实现 ' + detailDraft.draft_id}>
                             {busy === 'impl-apply:' + detailDraft.draft_id ? <Loader2 size={11} className="animate-spin" /> : null} 应用实现
                           </Button>
                           <Button type="button" variant="default" size="xs" disabled={busy !== ''} onClick={() => setImpl(null)}>取消</Button>
@@ -681,18 +681,18 @@ export default function ReviewPanel() {
                   {canRegister && (
                     <>
                       <Button type="button" variant="accent" size="xs" disabled={busy !== '' || regBlocked(detailDraft) !== ''}
-                        onClick={() => void registerDraft(detailDraft, false)}
+                        onClick={() => registerDraft(detailDraft, false)}
                         title={regBlocked(detailDraft) || '登记进仓库/台账，不启用' + regHint(detailDraft)}
                         aria-label={'登记草稿 ' + detailDraft.draft_id}>登记</Button>
                       <Button type="button" variant="default" size="xs" disabled={busy !== '' || regBlocked(detailDraft) !== ''}
-                        onClick={() => void registerDraft(detailDraft, true)}
+                        onClick={() => registerDraft(detailDraft, true)}
                         title={regBlocked(detailDraft) || '登记并直接启用（会再确认）' + regHint(detailDraft)}
                         aria-label={'登记并启用草稿 ' + detailDraft.draft_id}>登记并启用</Button>
                     </>
                   )}
                   {detailDraft.form === 'skill' && detailDraft.conversion?.decision === 'merge_candidate' && detailDraft.conversion?.target_id && (
                     <Button type="button" variant="default" size="xs" disabled={busy !== ''}
-                      onClick={() => void mergeDraft(detailDraft)}
+                      onClick={() => mergeDraft(detailDraft)}
                       title={'按 preview 的合并建议：并入 ' + detailDraft.conversion.target_id + '（先登记→合并→删除被并方，保留目标）'}
                       aria-label={'合并草稿 ' + detailDraft.draft_id}>
                       {busy === 'merge:' + detailDraft.draft_id ? <Loader2 size={11} className="animate-spin" /> : null} 合并到建议目标
@@ -702,7 +702,7 @@ export default function ReviewPanel() {
                     <Button type="button" disabled variant="default" size="xs" title="目标技能在两轨都不存在：启用不适用">启用（目标已不存在）</Button>
                   ) : (
                     <Button type="button" variant="accent" size="xs" disabled={busy !== ''}
-                      onClick={() => void enableJob(detailJob)} hint="启用这条已登记的技能（文件轨 + 主轨双写）">启用</Button>
+                      onClick={() => enableJob(detailJob)} hint="启用这条已登记的技能（文件轨 + 主轨双写）">启用</Button>
                   ))}
                   {detailJob.status === 'registered' && detailJob.form !== 'skill' && (
                     <a href={detailJob.form === 'tool' ? hubHref('tools', { tab: 'toolset', tool: String(detailJob.target?.id ?? '') }) : hubHref('workflow', { workflow: String(detailJob.target?.id ?? '') })}
@@ -713,18 +713,18 @@ export default function ReviewPanel() {
                   )}
                   {detailDraft.status !== 'merged' && (
                     <Button type="button" variant="danger-outline" size="xs" disabled={busy !== ''}
-                      onClick={() => void removeDraft(detailDraft)} aria-label={'删除骨架草稿 ' + detailDraft.draft_id}>
+                      onClick={() => removeDraft(detailDraft)} aria-label={'删除骨架草稿 ' + detailDraft.draft_id}>
                       {busy === 'draft-del:' + detailDraft.draft_id ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />} 删除草稿
                     </Button>
                   )}
                   {detailJob.status !== 'archived' && (
                     <Button type="button" variant="default" size="xs" disabled={busy !== ''}
-                      onClick={() => void archiveJob(detailJob)} title="归档：从队列隐藏、台账保留证据（不删任何文件）">归档</Button>
+                      onClick={() => archiveJob(detailJob)} title="归档：从队列隐藏、台账保留证据（不删任何文件）">归档</Button>
                   )}
                   {detailJob.status === 'archived' && (
                     <>
-                      <Button type="button" variant="success-outline" size="xs" disabled={busy !== ''} onClick={() => void unarchiveJob(detailJob)}>取消归档</Button>
-                      <Button type="button" variant="danger-outline" size="xs" disabled={busy !== ''} onClick={() => void openDelete(detailJob)}>彻底删除</Button>
+                      <Button type="button" variant="success-outline" size="xs" disabled={busy !== ''} onClick={() => unarchiveJob(detailJob)}>取消归档</Button>
+                      <Button type="button" variant="danger-outline" size="xs" disabled={busy !== ''} onClick={() => openDelete(detailJob)}>彻底删除</Button>
                     </>
                   )}
                 </div>

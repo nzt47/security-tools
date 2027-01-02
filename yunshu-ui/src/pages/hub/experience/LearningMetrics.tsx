@@ -47,7 +47,7 @@ export default function LearningMetrics() {
         <BarChart3 size={13} className="text-cyan-400" />
         <h3 className="text-body font-semibold text-slate-200">学习有效性度量</h3>
         {data?.days != null && <span className="text-micro text-slate-500">窗口 {data.days} 天</span>}
-        <Button type="button" onClick={() => void load()} disabled={busy} aria-label="刷新学习度量" variant="default" size="xs" className="ml-auto">
+        <Button type="button" onClick={() => load()} disabled={busy} aria-label="刷新学习度量" variant="default" size="xs" className="ml-auto">
           {busy ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
         </Button>
       </div>

@@ -300,7 +300,7 @@ export function SessionImportDialog({
             size="sm"
             data-testid="session-import-apply"
             disabled={!canApply}
-            onClick={() => void apply()}
+            onClick={() => apply()}
           >
             {busy && !result ? '导入中…' : '确认导入'}
           </Button>
@@ -404,7 +404,7 @@ export function SessionImportDialog({
                 size="sm"
                 data-testid="session-import-local-preview"
                 disabled={busy || !source || !currentSource?.available}
-                onClick={() => void previewLocal()}
+                onClick={() => previewLocal()}
               >
                 {busy && !preview && !result ? '扫描中…' : '扫描并预览'}
               </Button>

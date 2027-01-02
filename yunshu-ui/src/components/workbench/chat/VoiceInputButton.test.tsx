@@ -72,4 +72,24 @@ describe('VoiceInputButton', () => {
     await waitFor(() => expect(screen.getByTestId('voice-error')).toBeTruthy());
     expect(screen.getByTestId('voice-error').textContent).toContain('未启用');
   });
+
+  it('后端开了开关但上游未配置：提示带处理办法（.env 两个键 + 重启；或关闭开关）', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }) },
+    });
+    vi.stubGlobal('MediaRecorder', FakeRecorder);
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(
+      { ok: false, code: 'stt_unavailable', error: '语音识别未配置（需要 CP_STT_BASE_URL 与 CP_STT_API_KEY）' }, false, 503)));
+    render(<VoiceInputButton onText={() => {}} />);
+    fireEvent.click(screen.getByTestId('voice-input'));
+    await waitFor(() => expect(screen.getByTestId('voice-input').getAttribute('aria-label')).toBe('停止录音'));
+    fireEvent.click(screen.getByTestId('voice-input'));
+    await waitFor(() => expect(screen.getByTestId('voice-error')).toBeTruthy());
+    const text = screen.getByTestId('voice-error').textContent || '';
+    expect(text).toContain('CP_STT_BASE_URL');
+    expect(text).toContain('CP_STT_API_KEY');
+    expect(text).toContain('重启服务');
+    expect(text).toContain('关闭 CP_STT_ENABLED');
+  });
 });

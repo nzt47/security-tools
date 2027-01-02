@@ -128,7 +128,7 @@ export default function ToolsGovernance() {
         <h2 className="text-ui font-semibold text-slate-100">工具治理</h2>
         <span className="text-caption text-slate-500">分类 / 健康 / 关键词（决定路由选中哪类工具）/ 启用总览</span>
         <div className="ml-auto">
-          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新工具治理">
+          <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={loading} aria-label="刷新工具治理">
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
         </div>
@@ -190,7 +190,7 @@ export default function ToolsGovernance() {
 
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <Input size="sm" className="w-40" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="新关键词" aria-label="新关键词" />
-          <Button type="button" variant="default" size="xs" onClick={() => void addKeyword()} disabled={loading || kw.trim() === '' || cat === ''} aria-label="添加关键词">
+          <Button type="button" variant="default" size="xs" onClick={() => addKeyword()} disabled={loading || kw.trim() === '' || cat === ''} aria-label="添加关键词">
             {busy === 'kw-add' ? <Loader2 size={11} className="animate-spin" /> : null} 添加
           </Button>
         </div>
@@ -201,14 +201,14 @@ export default function ToolsGovernance() {
           <Button
             type="button"
             variant="accent" size="xs"
-            onClick={() => void updateKeyword()}
+            onClick={() => updateKeyword()}
             disabled={loading || oldKw.trim() === '' || newKw.trim() === '' || cat === ''}
             aria-label="修改关键词"
           >
             {busy === 'kw-upd' ? <Loader2 size={11} className="animate-spin" /> : null} 改名
           </Button>
           <Checkbox checked={confirmReset} onChange={(e) => setConfirmReset(e.target.checked)} label="我确认重置为默认" aria-label="确认重置关键词" />
-          <Button type="button" variant="danger-outline" size="xs" onClick={() => void resetKeywords()} disabled={loading || !confirmReset} aria-label="重置关键词">
+          <Button type="button" variant="danger-outline" size="xs" onClick={() => resetKeywords()} disabled={loading || !confirmReset} aria-label="重置关键词">
             <RotateCcw size={11} /> 重置
           </Button>
         </div>
@@ -227,7 +227,7 @@ export default function ToolsGovernance() {
                       size="icon-xs"
                       className="text-danger hover:text-danger"
                       hint="删除该关键词"
-                      onClick={() => void removeKeyword(k, w)}
+                      onClick={() => removeKeyword(k, w)}
                       aria-label={'删除关键词 ' + w}
                     >
                       ×

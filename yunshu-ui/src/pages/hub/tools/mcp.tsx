@@ -169,7 +169,7 @@ export default function ToolsMcp() {
                   const armed = confirmUninstall === id
                   return (
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button onClick={() => void toggle(r)} aria-label={'启停 ' + id} variant="default" size="xs">
+                      <Button onClick={() => toggle(r)} aria-label={'启停 ' + id} variant="default" size="xs">
                         <Power size={11} /> {r.enabled ? '停用' : '启用'}
                       </Button>
                       <Button onClick={() => setConfirmUninstall(armed ? '' : id)} aria-label={'卸载 ' + id} variant="danger-outline" size="xs">
@@ -178,7 +178,7 @@ export default function ToolsMcp() {
                       {armed && (
                         <span className="flex items-center gap-1 text-micro text-red-300">
                           不可逆（服务配置 + 扩展登记一并删除）
-                          <Button onClick={() => void uninstall(id)} aria-label={'确认卸载 MCP ' + id} variant="danger-outline" size="xs">
+                          <Button onClick={() => uninstall(id)} aria-label={'确认卸载 MCP ' + id} variant="danger-outline" size="xs">
                             确定
                           </Button>
                           <Button onClick={() => setConfirmUninstall('')} variant="default" size="xs">取消</Button>
@@ -213,7 +213,7 @@ export default function ToolsMcp() {
                     : b.installed
                       ? <span className="text-micro text-slate-400">已装（未启用）</span>
                       : (
-                        <Button type="button" onClick={() => void installBuiltin(id)} disabled={installing !== ''} aria-label={'安装内置 MCP ' + id} variant="default" size="xs">
+                        <Button type="button" onClick={() => installBuiltin(id)} disabled={installing !== ''} aria-label={'安装内置 MCP ' + id} variant="default" size="xs">
                           {installing === id ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />} 安装
                         </Button>
                       )}

@@ -265,7 +265,7 @@ export default function ReplayCenter() {
               options={RANGE_ITEMS.map((r) => ({ label: r.label, value: r.value }))}
             />
             <Select value={limit} onChange={(v) => { setLimit(v); void load(v) }} aria-label="回放条数" size="sm" hidePlaceholder options={[{ label: '20 条', value: '20' }, { label: '50 条', value: '50' }, { label: '100 条', value: '100' }]} />
-            <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新回放列表">
+            <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={loading} aria-label="刷新回放列表">
               {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
             </Button>
           </>
@@ -352,7 +352,7 @@ export default function ReplayCenter() {
               <>
                 <div className="mb-1 flex items-center gap-2 text-caption text-slate-500">
                   <span>元数据（文件大小、事件数、关联 id —— 不含事件正文）</span>
-                  <Button type="button" variant="default" size="xs" className="ml-auto" onClick={() => void copyText(JSON.stringify(meta, null, 2))}>
+                  <Button type="button" variant="default" size="xs" className="ml-auto" onClick={() => copyText(JSON.stringify(meta, null, 2))}>
                     <Copy size={11} /> 复制
                   </Button>
                 </div>
@@ -377,7 +377,7 @@ export default function ReplayCenter() {
                     </span>
                   )}
                   <span className="ml-auto flex items-center gap-1">
-                    <Button type="button" variant="default" size="xs" onClick={() => void copyText(dataText)}> <Copy size={11} /> 复制全文</Button>
+                    <Button type="button" variant="default" size="xs" onClick={() => copyText(dataText)}> <Copy size={11} /> 复制全文</Button>
                     <Button type="button" variant="default" size="xs" onClick={() => downloadText(dataText, drawerId)}> <Download size={11} /> 下载 JSON</Button>
                   </span>
                 </div>
@@ -406,7 +406,7 @@ export default function ReplayCenter() {
               size="sm"
               variant="danger-outline"
               disabled={!preview || !confirmCleanup || cleanupBusy !== ''}
-              onClick={() => void runCleanup()}
+              onClick={() => runCleanup()}
               data-testid="replay-cleanup-execute"
             >
               {cleanupBusy === 'cleanup' ? <Loader2 size={11} className="animate-spin" /> : null} 执行清理
@@ -434,7 +434,7 @@ export default function ReplayCenter() {
             onChange={(e) => { setCleanupDays(e.target.value); setPreview(null); setConfirmCleanup(false) }}
           />
           <span className="text-caption text-slate-500">天（1~365）</span>
-          <Button type="button" variant="default" size="xs" onClick={() => void runPreview()} disabled={cleanupBusy !== ''} aria-label="预览清理回放" data-testid="replay-cleanup-preview">
+          <Button type="button" variant="default" size="xs" onClick={() => runPreview()} disabled={cleanupBusy !== ''} aria-label="预览清理回放" data-testid="replay-cleanup-preview">
             {cleanupBusy === 'preview' ? <Loader2 size={11} className="animate-spin" /> : null} 预览（dry_run，不删除）
           </Button>
         </div>

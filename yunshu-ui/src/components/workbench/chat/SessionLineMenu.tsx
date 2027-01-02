@@ -129,7 +129,7 @@ export function SessionLineMenu({ sessionId, line, messageCount = 0, onChanged }
             <span className="text-micro text-slate-400">
               全局激活主线 <span className="font-mono text-slate-300">{active || '—'}</span>
             </span>
-            <Button type="button" size="xs" variant="ghost" onClick={() => void load()} hint="重新读取主线列表">
+            <Button type="button" size="xs" variant="ghost" onClick={() => load()} hint="重新读取主线列表">
               {loading ? <Loader2 size={11} className="spin" /> : <RefreshCw size={11} />}
             </Button>
           </div>
@@ -149,7 +149,7 @@ export function SessionLineMenu({ sessionId, line, messageCount = 0, onChanged }
               size="sm"
               selected={!current}
               disabled={locked || saving}
-              onClick={() => void choose(null)}
+              onClick={() => choose(null)}
               leading={!current ? <Check size={12} className="text-emerald-400" /> : <span className="w-3" />}
             >
               跟随全局
@@ -161,7 +161,7 @@ export function SessionLineMenu({ sessionId, line, messageCount = 0, onChanged }
                 size="sm"
                 selected={current === row.id}
                 disabled={locked || saving}
-                onClick={() => void choose(row.id)}
+                onClick={() => choose(row.id)}
                 leading={current === row.id ? <Check size={12} className="text-emerald-400" /> : <span className="w-3" />}
               >
                 <span className="font-mono text-slate-200">{row.id}</span>

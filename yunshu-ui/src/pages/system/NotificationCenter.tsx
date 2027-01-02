@@ -161,7 +161,7 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
       title="消息中心"
       description="系统运行期报警与恢复记录（与顶栏报警器同一张台账；审批单据请去「审批收件箱」）"
       actions={
-        <Button variant="default" onClick={() => void handleMarkAllRead()} disabled={unread === 0 || loading}>
+        <Button variant="default" onClick={() => handleMarkAllRead()} disabled={unread === 0 || loading}>
           <CheckCheck className="h-4 w-4" />
           全部已读
         </Button>
@@ -280,7 +280,7 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
                     <Button
                       variant="default"
                       size="sm"
-                      onClick={() => void handleAck(item)}
+                      onClick={() => handleAck(item)}
                       hint="确认 = 人已知悉这一条；不改执行结果，也不等于已修复"
                     >
                       确认
@@ -290,7 +290,7 @@ export default function NotificationCenter({ level = 'page' }: { level?: 'page' 
                     <Button
                       variant="default"
                       size="sm"
-                      onClick={() => void handleMarkRead(item)}
+                      onClick={() => handleMarkRead(item)}
                     >
                       标记已读
                     </Button>

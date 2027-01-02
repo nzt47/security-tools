@@ -255,11 +255,11 @@ export default function LogCenterPanel() {
             aria-label="刷新日志中心"
             disabled={loading}
             onClick={() => {
-              if (tab === 'overview') void loadOverview()
-              else if (tab === 'errors') void loadErrors()
-              else if (tab === 'insights') void loadInsights()
-              else if (tab === 'query') void runQuery()
-              else void loadIntrospection()
+              if (tab === 'overview') return loadOverview()
+              else if (tab === 'errors') return loadErrors()
+              else if (tab === 'insights') return loadInsights()
+              else if (tab === 'query') return runQuery()
+              else return loadIntrospection()
             }}
           >
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
@@ -403,7 +403,7 @@ export default function LogCenterPanel() {
               onKeyDown={(e) => { if (e.key === 'Enter') void runQuery() }} aria-label="操作日志关键字" />
             <Select value={level} onChange={(v) => setLevel(v)} aria-label="操作日志级别" size="sm" placeholder="全部级别" placeholderOptionDisabled={false} options={[{ label: 'debug', value: 'debug' }, { label: 'info', value: 'info' }, { label: 'warning', value: 'warning' }, { label: 'error', value: 'error' }]} />
             <Select value={limit} onChange={(v) => setLimit(v)} aria-label="操作日志条数" size="sm" hidePlaceholder options={[{ label: '20 条', value: '20' }, { label: '50 条', value: '50' }, { label: '100 条', value: '100' }]} />
-            <Button type="button" variant="accent" size="xs" onClick={() => void runQuery()} disabled={loading} aria-label="查询操作日志">
+            <Button type="button" variant="accent" size="xs" onClick={() => runQuery()} disabled={loading} aria-label="查询操作日志">
               {busy === 'query' ? <Loader2 size={11} className="animate-spin" /> : <Search size={11} />} 查询
             </Button>
             {/* 服务端分页的「共 N 条」必须用后端 total，不能拿本页条数冒充（口径 §21） */}
@@ -469,7 +469,7 @@ export default function LogCenterPanel() {
               ))}
             </div>
           ) : <div className="text-caption text-slate-500">未取到内省状态。</div>}
-          <Button type="button" variant="accent" size="xs" onClick={() => void triggerIntrospection()} disabled={loading || insight?.running === true} aria-label="手动触发内省">
+          <Button type="button" variant="accent" size="xs" onClick={() => triggerIntrospection()} disabled={loading || insight?.running === true} aria-label="手动触发内省">
             {busy === 'run-introspection' ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />} 手动触发一次内省
           </Button>
         </div>

@@ -332,7 +332,7 @@ export default function SkillCardsDialog({ open, onClose, initialTab = 'skill' }
                             <div className="mt-2 text-micro text-slate-500">目录：{c.sections.join(' · ')}</div>
                           ) : null}
                           {/* 分层加载：L1 是卡，L2 全文按需拉 —— 不在列表里一次性拉 46 份全文 */}
-                          <Button type="button" onClick={() => void loadFullText(c.skill_id)} variant="default" size="xs">
+                          <Button type="button" onClick={() => loadFullText(c.skill_id)} variant="default" size="xs">
                             {fullText?.id === c.skill_id ? '收起全文（L2）' : '按需展开全文（L2）'}
                           </Button>
                           {fullText?.id === c.skill_id ? (

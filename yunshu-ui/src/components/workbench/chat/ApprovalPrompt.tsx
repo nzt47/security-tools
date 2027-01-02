@@ -81,10 +81,10 @@ export function ApprovalPrompt() {
         {err && <Notice tone="danger" size="sm" className="mt-2">{err}</Notice>}
 
         <div className="mt-3 flex items-center justify-end gap-2">
-          <Button type="button" disabled={busy} onClick={() => void decide(false)} data-testid="approval-reject" variant="danger-outline" size="xs">
+          <Button type="button" disabled={busy} onClick={() => decide(false)} data-testid="approval-reject" variant="danger-outline" size="xs">
             <ShieldX size={12} /> 拒绝
           </Button>
-          <Button type="button" disabled={busy} onClick={() => void decide(true)} data-testid="approval-approve" variant="primary" size="xs">
+          <Button type="button" disabled={busy} onClick={() => decide(true)} data-testid="approval-approve" variant="primary" size="xs">
             <ShieldCheck size={12} /> {busy ? '提交中…' : '批准并继续'}
           </Button>
         </div>

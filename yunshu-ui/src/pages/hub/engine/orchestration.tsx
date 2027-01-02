@@ -77,7 +77,7 @@ export default function EngineOrchestration() {
         title="语义与规划"
         description="改系统运行行为：检索参数热更 / 规划引擎运行期开关（过程蒸馏已移到「能力获取」）"
         actions={(
-          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新语义层配置">
+          <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={loading} aria-label="刷新语义层配置">
             {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
         )}
@@ -170,7 +170,7 @@ export default function EngineOrchestration() {
             aria-label="语义层覆盖层 JSON"
           />
           <div className="mt-1.5 flex items-center gap-2">
-            <Button type="button" variant="accent" size="xs" onClick={() => void saveSemantic()} disabled={loading} aria-label="提交语义层配置">
+            <Button type="button" variant="accent" size="xs" onClick={() => saveSemantic()} disabled={loading} aria-label="提交语义层配置">
               {busy === 'sem' ? <Loader2 size={11} className="animate-spin" /> : null} 提交热更
             </Button>
             <span className="text-micro text-slate-500">已知键：enabled / min_score / top_k / use_vector / use_bm25 / use_reranker / fusion_mode</span>
@@ -189,10 +189,10 @@ export default function EngineOrchestration() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Checkbox checked={confirmPlan} onChange={(e) => setConfirmPlan(e.target.checked)} label="我确认切换" aria-label="确认切换规划引擎" />
-            <Button type="button" variant="accent" size="xs" onClick={() => void togglePlanning(true)} disabled={loading || !confirmPlan} aria-label="启用规划引擎">
+            <Button type="button" variant="accent" size="xs" onClick={() => togglePlanning(true)} disabled={loading || !confirmPlan} aria-label="启用规划引擎">
               启用
             </Button>
-            <Button type="button" variant="default" size="xs" onClick={() => void togglePlanning(false)} disabled={loading || !confirmPlan} aria-label="停用规划引擎">
+            <Button type="button" variant="default" size="xs" onClick={() => togglePlanning(false)} disabled={loading || !confirmPlan} aria-label="停用规划引擎">
               停用
             </Button>
             {planning !== null && <span className="text-micro text-slate-400">上次结果：{planning ? '已启用' : '已停用'}</span>}

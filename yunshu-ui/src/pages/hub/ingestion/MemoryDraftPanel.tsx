@@ -68,7 +68,7 @@ export default function MemoryDraftPanel() {
           最多草稿
           <Input size="sm" className="w-20" value={maxSkills} onChange={(e) => setMaxSkills(e.target.value)} aria-label="最多草稿数" />
         </label>
-        <Button type="button" variant="default" size="xs" onClick={() => void run()} disabled={busy} aria-label="从记忆抽象技能">
+        <Button type="button" variant="default" size="xs" onClick={() => run()} disabled={busy} aria-label="从记忆抽象技能">
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} 生成草稿
         </Button>
       </div>

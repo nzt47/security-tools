@@ -191,7 +191,7 @@ export default function ExperiencePanel() {
             <Button onClick={() => setImportOpen((v) => !v)} variant="default" size="xs" aria-expanded={importOpen} hint="其他智能体的经验样本（samples.ndjson / JSON）手工导入；只收元数据+diff">
               <Archive size={13} /> {importOpen ? '收起导入' : '导入经验样本'}
             </Button>
-            <Button onClick={() => void load()} variant="accent" size="xs">
+            <Button onClick={() => load()} variant="accent" size="xs">
               <RefreshCw size={13} /> 刷新
             </Button>
           </>
@@ -224,7 +224,7 @@ export default function ExperiencePanel() {
             placeholder='粘贴经验样本 JSON，如：{"id":"…","task":"…","task_type":"bugfix","verified":"unverified"}'
             aria-label="经验样本 JSON" />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Button type="button" variant="default" size="sm" onClick={() => void previewImport()} disabled={!importText.trim()}>解析预览</Button>
+            <Button type="button" variant="default" size="sm" onClick={() => previewImport()} disabled={!importText.trim()}>解析预览</Button>
             {importPreview && (
               <span className="text-xs text-slate-400">
                 解析到 {importPreview.count} 条，其中带 id {importPreview.withId} 条（无 id 的会被后端拒收）
@@ -237,7 +237,7 @@ export default function ExperiencePanel() {
               label="我确认导入：写入经验库并记录批次（可按 batch_id 回滚整批，不可恢复）" />
           </div>
           <div className="mt-2 flex items-center gap-2">
-            <Button type="button" variant="primary" size="sm" onClick={() => void doImport()} disabled={importing || !importText.trim() || !importConfirm}>
+            <Button type="button" variant="primary" size="sm" onClick={() => doImport()} disabled={importing || !importText.trim() || !importConfirm}>
               {importing ? '导入中…' : '确认导入'}
             </Button>
             <span className="text-micro text-slate-600">导入成功后返回 batch_id；用上方「按 batch_id 回滚」可整批撤回。</span>
@@ -260,7 +260,7 @@ export default function ExperiencePanel() {
         <div className="mb-2 text-sm font-medium text-slate-300">检索预览</div>
         <div className="flex gap-2">
           <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void onSearch()} placeholder="输入一个真实问题，看能否命中…" aria-label="检索预览输入" size="md" className="flex-1" />
-          <Button variant="primary" size="md" onClick={() => void onSearch()} hint="按当前问题跑一次本地 BM25 检索预览；只读，不入库">
+          <Button variant="primary" size="md" onClick={() => onSearch()} hint="按当前问题跑一次本地 BM25 检索预览；只读，不入库">
             <Search size={14} /> 预览
           </Button>
         </div>
@@ -284,7 +284,7 @@ export default function ExperiencePanel() {
         <div className="mb-2 text-sm font-medium text-slate-300">按 batch_id 回滚</div>
         <div className="flex gap-2">
           <Input value={batchId} onChange={(e) => setBatchId(e.target.value)} placeholder="batch_id" aria-label="批次 ID" size="md" className="flex-1" inputClassName="font-mono" />
-          <Button onClick={() => void onRollback()} disabled={!batchId.trim()} variant="danger-outline" size="sm" hint="按 batch_id 回滚该批入库；会写审计留痕，确认后再执行">
+          <Button onClick={() => onRollback()} disabled={!batchId.trim()} variant="danger-outline" size="sm" hint="按 batch_id 回滚该批入库；会写审计留痕，确认后再执行">
             <Undo2 size={14} /> 回滚
           </Button>
         </div>
@@ -302,7 +302,7 @@ export default function ExperiencePanel() {
           {loading && <Loading />}
           <div className="max-h-[460px] space-y-1.5 overflow-y-auto">
             {items.map((it) => (
-              <RowButton key={it.id} selected={selected?.id === it.id} onClick={() => void onOpen(it.id)}
+              <RowButton key={it.id} selected={selected?.id === it.id} onClick={() => onOpen(it.id)}
                 className="rounded-lg border border-border px-3 py-2">
                 <div className="flex items-center gap-2">
                   <span className="flex-1 truncate text-xs text-slate-300">{it.task || it.id}</span>
@@ -335,13 +335,13 @@ export default function ExperiencePanel() {
               </div>
 
               <div className="flex gap-2">
-                <Button onClick={() => void onReview('accept')} variant="success-outline" size="xs" hint="把选中的样本标记为已入库；会改变其审核状态并写入台账">
+                <Button onClick={() => onReview('accept')} variant="success-outline" size="xs" hint="把选中的样本标记为已入库；会改变其审核状态并写入台账">
                   <CheckCircle2 size={13} /> 入库
                 </Button>
-                <Button onClick={() => void onReview('reject')} variant="danger-outline" size="xs">
+                <Button onClick={() => onReview('reject')} variant="danger-outline" size="xs">
                   <XCircle size={13} /> 拒收
                 </Button>
-                <Button onClick={() => void onReview('deprecate')} variant="default" size="xs">
+                <Button onClick={() => onReview('deprecate')} variant="default" size="xs">
                   <Archive size={13} /> 废弃
                 </Button>
               </div>

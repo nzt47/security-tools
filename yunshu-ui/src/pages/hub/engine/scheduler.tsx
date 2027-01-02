@@ -528,18 +528,18 @@ export default function EngineScheduler() {
                       {r.enabled ? <Pause size={11} /> : <Play size={11} />} {r.enabled ? '暂停' : '恢复'}
                     </Button>
                     {/* id 基的两条（agent.task_scheduler 同族）：立即执行 / 启停 */}
-                    <Button onClick={() => void runNow(r)} disabled={!r.task_id || busyRun !== ''} aria-label={'立即执行 ' + r.name} variant="accent" size="xs">
+                    <Button onClick={() => runNow(r)} disabled={!r.task_id || busyRun !== ''} aria-label={'立即执行 ' + r.name} variant="accent" size="xs">
                       {busyRun === r.task_id ? <Loader2 size={11} className="animate-spin" /> : <Zap size={11} />} 立即执行
                     </Button>
                     {r.type === 'agent_prompt' && (
                       <>
-                        <Button type="button" onClick={() => void openRecords(r)} variant="default" size="xs">
+                        <Button type="button" onClick={() => openRecords(r)} variant="default" size="xs">
                           <HistoryIcon size={11} /> 记录
                         </Button>
-                        <Button type="button" onClick={() => void openPromptEdit(r)} variant="default" size="xs">
+                        <Button type="button" onClick={() => openPromptEdit(r)} variant="default" size="xs">
                           <Pencil size={11} /> 编辑
                         </Button>
-                        <Button type="button" onClick={() => void removePromptTask(r)} variant="danger-outline" size="xs">
+                        <Button type="button" onClick={() => removePromptTask(r)} variant="danger-outline" size="xs">
                           <Trash2 size={11} /> 删除
                         </Button>
                       </>
@@ -613,7 +613,7 @@ export default function EngineScheduler() {
           footer={(
             <>
               <Button type="button" variant="default" size="sm" onClick={() => setPromptOpen(false)} disabled={promptBusy}>取消</Button>
-              <Button type="button" variant="primary" size="sm" onClick={() => void savePromptTask()} disabled={promptBusy}>
+              <Button type="button" variant="primary" size="sm" onClick={() => savePromptTask()} disabled={promptBusy}>
                 {promptBusy ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />} {promptEditingId ? '保存' : '创建'}
               </Button>
             </>

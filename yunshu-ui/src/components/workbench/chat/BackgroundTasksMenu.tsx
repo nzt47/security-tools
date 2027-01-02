@@ -175,7 +175,7 @@ export function BackgroundTasksMenu() {
             <div className="flex items-center gap-1">
               <Button variant="ghost" size="icon-xs"
                 type="button"
-                onClick={() => void load()}
+                onClick={() => load()}
                 disabled={loading}
                 title="立即刷新"
               >
@@ -254,7 +254,7 @@ export function BackgroundTasksMenu() {
                         </span>
                       </Button>
                       {isActive(t) && (
-                        <Button type="button" onClick={() => void cancel(t.id)} hint="取消该后台任务（仅排队/运行中可取消）" className="shrink-0" variant="default" size="xs">
+                        <Button type="button" onClick={() => cancel(t.id)} hint="取消该后台任务（仅排队/运行中可取消）" className="shrink-0" variant="default" size="xs">
                           <Ban size={10} /> 取消
                         </Button>
                       )}

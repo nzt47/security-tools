@@ -274,7 +274,7 @@ export default function InstancesPanel() {
         <h2 className="text-ui font-semibold text-slate-100">实例管理</h2>
         <span className="text-caption text-slate-500">LLM 实例与搜索实例：新建 / 设为默认 / 连通性测试 / 删除</span>
         <div className="ml-auto">
-          <Button type="button" variant="default" size="xs" onClick={() => { void loadLlm(); void loadSearch() }} disabled={loading} aria-label="刷新实例列表">
+          <Button type="button" variant="default" size="xs" onClick={() => Promise.all([loadLlm(), loadSearch()])} disabled={loading} aria-label="刷新实例列表">
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
         </div>
@@ -329,14 +329,14 @@ export default function InstancesPanel() {
                     >
                       <Pencil size={11} /> 编辑
                     </Button>
-                    <Button type="button" variant="default" size="xs" onClick={() => void setDefault(tab, id)} disabled={loading || it.is_default === true} aria-label={'设为默认 ' + id}>
+                    <Button type="button" variant="default" size="xs" onClick={() => setDefault(tab, id)} disabled={loading || it.is_default === true} aria-label={'设为默认 ' + id}>
                       <Star size={11} /> 设为默认
                     </Button>
-                    <Button type="button" variant="default" size="xs" onClick={() => void testOne(tab, id)} disabled={loading} aria-label={'测试连通 ' + id}>
+                    <Button type="button" variant="default" size="xs" onClick={() => testOne(tab, id)} disabled={loading} aria-label={'测试连通 ' + id}>
                       {busy === 'test:' + id ? <Loader2 size={11} className="animate-spin" /> : <Wifi size={11} />} 测试
                     </Button>
                     {tab === 'llm' && (
-                      <Button type="button" variant="default" size="xs" onClick={() => void openDetail(id)} disabled={loading} aria-label={'实例详情 ' + id}>
+                      <Button type="button" variant="default" size="xs" onClick={() => openDetail(id)} disabled={loading} aria-label={'实例详情 ' + id}>
                         详情
                       </Button>
                     )}
@@ -350,7 +350,7 @@ export default function InstancesPanel() {
                     <span className="text-micro text-red-300">
                       删除后该实例立即不可用{it.is_default ? '，且它当前是默认实例' : ''}。确定？
                     </span>
-                    <Button type="button" variant="danger-outline" size="xs" onClick={() => void remove(tab, id)} disabled={loading} aria-label={'确认删除 ' + id}>
+                    <Button type="button" variant="danger-outline" size="xs" onClick={() => remove(tab, id)} disabled={loading} aria-label={'确认删除 ' + id}>
                       {busy === 'del:' + id ? <Loader2 size={11} className="animate-spin" /> : null} 确认删除
                     </Button>
                     <Button type="button" variant="default" size="xs" onClick={() => setConfirmDelete('')}>取消</Button>
@@ -428,7 +428,7 @@ export default function InstancesPanel() {
           <Button
             type="button"
             variant="accent" size="xs"
-            onClick={() => void (editingId ? saveEdit() : (tab === 'llm' ? createLlm() : createSearch()))}
+            onClick={() => (editingId ? saveEdit() : (tab === 'llm' ? createLlm() : createSearch()))}
             disabled={loading || fName.trim() === '' || fKind.trim() === ''
               || (tab === 'llm' && fBaseUrl.trim() === '')
               || (tab === 'search' && fKind.trim() === 'custom' && fBaseUrl.trim() === '')}
@@ -461,7 +461,7 @@ export default function InstancesPanel() {
               <Button
                 type="button"
                 variant="accent" size="xs"
-                onClick={() => { const id = (detail.id as string) ?? ''; if (id) void saveDetail(id) }}
+                onClick={() => { const id = (detail.id as string) ?? ''; if (id) return saveDetail(id) }}
                 disabled={loading}
                 aria-label="保存实例详情"
               >

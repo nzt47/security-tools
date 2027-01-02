@@ -207,24 +207,24 @@ export default function TakeawayOfflineDeps({
           label="随包带运行时（目标机免装 Python）"
           hint={'勾上会把 CPython 3.12 + pip 一起打进离线包：目标机没装 Python 也能装（包大约多 40 MB）。只在 Windows x64 目标上有意义。'}
         />
-        <Button type="button" variant="default" size="sm" onClick={() => void submit()}
+        <Button type="button" variant="default" size="sm" onClick={() => submit()}
           disabled={busy !== '' || running || !name}
           data-testid="takeaway-offline-build"
           hint="在服务后台构建该分身的离线包（联网下载依赖，几分钟）">
           {busy === 'build' ? <Loader2 size={12} className="animate-spin" /> : <PackagePlus size={12} />} 构建离线包
         </Button>
         {running && (
-          <Button type="button" variant="default" size="sm" onClick={() => void cancel()}
+          <Button type="button" variant="default" size="sm" onClick={() => cancel()}
             disabled={busy !== ''} data-testid="takeaway-offline-cancel"
             hint="按进程树取消这次构建（已生成的部分会被丢弃）">
             <Square size={11} /> 取消
           </Button>
         )}
-        <Button type="button" variant="default" size="sm" onClick={() => void refresh(name)}
+        <Button type="button" variant="default" size="sm" onClick={() => refresh(name)}
           disabled={!name} hint="刷新构建状态（不会重新构建）">
           <RefreshCw size={11} /> 刷新
         </Button>
-        <Button type="button" variant="default" size="sm" onClick={() => void download()}
+        <Button type="button" variant="default" size="sm" onClick={() => download()}
           disabled={busy !== '' || !name}
           data-testid="takeaway-offline-download"
           hint={busy === 'download' ? undefined : '下载该分身最近一次构建的离线包（受保护路由，带令牌下载）；大包要先取回再交给浏览器保存'}

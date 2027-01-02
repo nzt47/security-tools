@@ -664,7 +664,7 @@ export default function PluginManagePage() {
             </div>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Input placeholder="关键词（留空 = 全部插件包）" value={marketQ} onChange={(e) => setMarketQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void searchMarketPlugins(marketQ) }} aria-label="插件市场搜索关键词" size="xs" className="w-64" />
-              <Button type="button" onClick={() => void searchMarketPlugins(marketQ)} disabled={marketBusy !== ''} aria-label="搜索插件包" variant="accent" size="xs">
+              <Button type="button" onClick={() => searchMarketPlugins(marketQ)} disabled={marketBusy !== ''} aria-label="搜索插件包" variant="accent" size="xs">
                 {marketBusy === 'search' ? <Loader2 size={11} className="animate-spin" /> : <Search size={11} />} 搜索
               </Button>
             </div>
@@ -690,7 +690,7 @@ export default function PluginManagePage() {
                       <span className="font-mono text-micro text-cyan-300">{id}</span>
                       <span className="text-slate-200">{m.name ?? ''}</span>
                       <span className="truncate text-micro text-slate-500">{m.description ?? ''}</span>
-                      <Button type="button" onClick={() => void installMarketPlugin(String(m.source && /^(github|url|local|path):/.test(String(m.source)) ? m.source : id))} disabled={marketBusy !== ''} aria-label={'安装推荐插件 ' + id} variant="default" size="xs" className="ml-auto">
+                      <Button type="button" onClick={() => installMarketPlugin(String(m.source && /^(github|url|local|path):/.test(String(m.source)) ? m.source : id))} disabled={marketBusy !== ''} aria-label={'安装推荐插件 ' + id} variant="default" size="xs" className="ml-auto">
                         {marketBusy === 'install:' + id ? <Loader2 size={11} className="animate-spin" /> : <PackagePlus size={11} />} 安装
                       </Button>
                     </div>
@@ -704,7 +704,7 @@ export default function PluginManagePage() {
                       <span className="font-mono text-micro text-cyan-300">{id}</span>
                       <span className="text-slate-200">{b.name ?? ''}</span>
                       <span className="truncate text-micro text-slate-500">{b.description ?? ''}（{count} 项）</span>
-                      <Button type="button" onClick={() => void installBundle(b)} disabled={marketBusy !== ''} aria-label={'一键安装 ' + id} variant="accent" size="xs" className="ml-auto">
+                      <Button type="button" onClick={() => installBundle(b)} disabled={marketBusy !== ''} aria-label={'一键安装 ' + id} variant="accent" size="xs" className="ml-auto">
                         {marketBusy === 'bundle:' + id ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />} 一键安装
                       </Button>
                     </div>
@@ -727,7 +727,7 @@ export default function PluginManagePage() {
                       <span className="rounded-sm bg-slate-800 px-1.5 py-0.5 text-micro text-slate-400">
                         {m.market_type ?? m.source ?? 'plugin'}
                       </span>
-                      <Button type="button" onClick={() => void installMarketPlugin(String(m.source && /^(github|url|local|path):/.test(String(m.source)) ? m.source : id))} disabled={marketBusy !== ''} aria-label={'安装插件包 ' + id} variant="default" size="xs">
+                      <Button type="button" onClick={() => installMarketPlugin(String(m.source && /^(github|url|local|path):/.test(String(m.source)) ? m.source : id))} disabled={marketBusy !== ''} aria-label={'安装插件包 ' + id} variant="default" size="xs">
                         {marketBusy === 'install:' + id ? <Loader2 size={11} className="animate-spin" /> : <PackagePlus size={11} />} 安装
                       </Button>
                     </span>

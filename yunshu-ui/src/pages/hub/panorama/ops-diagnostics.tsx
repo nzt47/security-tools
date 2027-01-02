@@ -159,7 +159,7 @@ export default function OpsDiagnostics() {
             variant="default" size="xs"
             aria-label="刷新诊断与可观测"
             disabled={loading}
-            onClick={() => { if (tab === 'diag') void loadDiag(); else void loadObserve() }}
+            onClick={() => { if (tab === 'diag') return loadDiag(); else return loadObserve() }}
           >
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
@@ -292,7 +292,7 @@ export default function OpsDiagnostics() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Input size="sm" className="w-64" value={traceId} onChange={(e) => setTraceId(e.target.value)} placeholder="trace_id" aria-label="追踪 id" />
-              <Button type="button" variant="default" size="xs" onClick={() => void loadTrace()} disabled={loading || traceId.trim() === ''} aria-label="读取追踪详情">
+              <Button type="button" variant="default" size="xs" onClick={() => loadTrace()} disabled={loading || traceId.trim() === ''} aria-label="读取追踪详情">
                 {busy === 'trace' ? <Loader2 size={11} className="animate-spin" /> : null} 查看详情
               </Button>
             </div>
@@ -325,11 +325,11 @@ export default function OpsDiagnostics() {
               aria-label="告警规则 JSON"
             />
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <Button type="button" variant="accent" size="xs" onClick={() => void saveAlert()} disabled={loading || alertName.trim() === ''} aria-label="保存告警规则">
+              <Button type="button" variant="accent" size="xs" onClick={() => saveAlert()} disabled={loading || alertName.trim() === ''} aria-label="保存告警规则">
                 {busy === 'alert' ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />} 保存规则
               </Button>
               <Checkbox checked={confirmDeleteAlert} onChange={(e) => setConfirmDeleteAlert(e.target.checked)} label="我确认删除该规则" aria-label="确认删除告警规则" />
-              <Button type="button" variant="danger-outline" size="xs" onClick={() => void deleteAlert()} disabled={loading || !confirmDeleteAlert || alertName.trim() === ''} aria-label="删除告警规则">
+              <Button type="button" variant="danger-outline" size="xs" onClick={() => deleteAlert()} disabled={loading || !confirmDeleteAlert || alertName.trim() === ''} aria-label="删除告警规则">
                 <Trash2 size={11} /> 删除规则
               </Button>
             </div>

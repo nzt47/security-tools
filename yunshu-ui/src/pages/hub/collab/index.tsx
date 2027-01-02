@@ -97,7 +97,7 @@ export default function CollabPage() {
         actions={(
           <Button
             type="button" variant="default" size="xs"
-            onClick={() => void load()} disabled={loading}
+            onClick={() => load()} disabled={loading}
             aria-label="刷新协作台账" hint="重新读取 git/CI 状态与共享台账"
           >
             <RefreshCw size={11} /> 刷新
@@ -155,7 +155,7 @@ export default function CollabPage() {
         <div className="mt-3 flex justify-end">
           <Button
             type="button" variant="accent" size="sm"
-            onClick={() => void onSend()} disabled={!body.trim()}
+            onClick={() => onSend()} disabled={!body.trim()}
             aria-label="发送协作留言" hint="把这条留言写入共享台账（data/collab/ledger.jsonl）"
           >
             <Send size={12} /> 发送

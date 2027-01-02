@@ -159,7 +159,7 @@ export function ChangeCard({
             loading={restoring}
             disabled={!restorable}
             hint="把该检查点捕获过的文件还原为检查点内容；当前内容先备份，未捕获/二进制文件跳过，不删除之后新建的文件"
-            onClick={() => void handleRestore()}
+            onClick={() => handleRestore()}
           >
             回退到此检查点
           </Button>

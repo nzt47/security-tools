@@ -68,7 +68,7 @@ export default function AssetsMigration() {
         <h3 className="text-body font-semibold text-slate-200">备份与迁移</h3>
         <span className="text-micro text-slate-500">导出全部资产 / 从备份恢复 / 删除指定备份</span>
         <div className="ml-auto">
-          <Button type="button" variant="default" size="xs" onClick={() => void exportAssets()}
+          <Button type="button" variant="default" size="xs" onClick={() => exportAssets()}
             disabled={loading} loading={busy === 'export'} aria-label="导出全部资产">
             {busy === 'export' ? null : <Download size={11} />} 导出 JSON
           </Button>
@@ -90,11 +90,11 @@ export default function AssetsMigration() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Checkbox checked={confirmRestore} onChange={(e) => setConfirmRestore(e.target.checked)} label="我确认用该备份覆盖当前资产" aria-label="确认恢复资产" />
-        <Button type="button" variant="accent" size="xs" onClick={() => void restore()} disabled={loading || !confirmRestore || backupId.trim() === ''} aria-label="恢复资产">
+        <Button type="button" variant="accent" size="xs" onClick={() => restore()} disabled={loading || !confirmRestore || backupId.trim() === ''} aria-label="恢复资产">
           {busy === 'restore' ? <Loader2 size={11} className="animate-spin" /> : <RotateCcw size={11} />} 恢复
         </Button>
         <Checkbox checked={confirmDelete} onChange={(e) => setConfirmDelete(e.target.checked)} label="我确认删除该备份" aria-label="确认删除备份" />
-        <Button type="button" variant="danger-outline" size="xs" onClick={() => void removeBackup()} disabled={loading || !confirmDelete || backupId.trim() === ''} aria-label="删除备份">
+        <Button type="button" variant="danger-outline" size="xs" onClick={() => removeBackup()} disabled={loading || !confirmDelete || backupId.trim() === ''} aria-label="删除备份">
           {busy === 'delete' ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />} 删除备份
         </Button>
       </div>

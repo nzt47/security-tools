@@ -93,18 +93,18 @@ export default function SearchPerformance() {
           {running ? '正在运行（' + (status?.interval ?? '?') + ' 秒间隔）' : '未运行'}
         </span>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label="刷新搜索性能">
+          <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={loading} aria-label="刷新搜索性能">
             {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
-          <Button type="button" variant="accent" size="xs" onClick={() => void act('check')} disabled={loading} aria-label="立刻检测一次">
+          <Button type="button" variant="accent" size="xs" onClick={() => act('check')} disabled={loading} aria-label="立刻检测一次">
             {busy === 'check' ? <Loader2 size={11} className="animate-spin" /> : <Zap size={11} />} 立刻检测
           </Button>
           {running ? (
-            <Button type="button" variant="danger-outline" size="xs" onClick={() => void act('stop')} disabled={loading} aria-label="停止性能监控">
+            <Button type="button" variant="danger-outline" size="xs" onClick={() => act('stop')} disabled={loading} aria-label="停止性能监控">
               {busy === 'stop' ? <Loader2 size={11} className="animate-spin" /> : <Square size={11} />} 停止
             </Button>
           ) : (
-            <Button type="button" variant="accent" size="xs" onClick={() => void act('start')} disabled={loading} aria-label="启动性能监控">
+            <Button type="button" variant="accent" size="xs" onClick={() => act('start')} disabled={loading} aria-label="启动性能监控">
               {busy === 'start' ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} />} 启动
             </Button>
           )}

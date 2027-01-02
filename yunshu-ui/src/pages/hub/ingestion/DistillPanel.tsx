@@ -76,7 +76,7 @@ export default function DistillPanel() {
         <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
           <div className="mb-1 flex items-center gap-2 text-caption text-slate-400">
             <FileStack size={11} className="text-cyan-400" /> 过程蒸馏可用性
-            <Button type="button" variant="default" size="xs" onClick={() => void load()}
+            <Button type="button" variant="default" size="xs" onClick={() => load()}
               disabled={loading} aria-label="刷新蒸馏可用性" className="ml-auto">
               {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
             </Button>
@@ -105,7 +105,7 @@ export default function DistillPanel() {
             />
           </div>
           <div className="mt-2 flex items-center gap-2">
-            <Button type="button" variant="accent" size="xs" onClick={() => void runDistill()}
+            <Button type="button" variant="accent" size="xs" onClick={() => runDistill()}
               disabled={loading} aria-label="执行蒸馏">
               {busy === 'distill' ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />} 开始蒸馏
             </Button>

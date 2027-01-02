@@ -304,7 +304,7 @@ export default function LocalResources() {
         title="本地资源"
         hint="文件浏览 / 工作区 / 进程管控 —— 写与删都需二次确认"
         actions={(
-          <Button type="button" variant="default" size="xs" onClick={() => { void loadDir(); void loadWs(); void loadProcess() }} disabled={loading} aria-label="刷新本地资源">
+          <Button type="button" variant="default" size="xs" onClick={() => Promise.all([loadDir(), loadWs(), loadProcess()])} disabled={loading} aria-label="刷新本地资源">
             {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
           </Button>
         )}
@@ -334,7 +334,7 @@ export default function LocalResources() {
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <FolderOpen size={12} className="text-cyan-400" />
               <Input size="sm" className="w-72" value={path} onChange={(e) => setPath(e.target.value)} aria-label="目录路径" />
-              <Button type="button" variant="default" size="xs" onClick={() => void loadDir()} disabled={loading} aria-label="打开目录">打开</Button>
+              <Button type="button" variant="default" size="xs" onClick={() => loadDir()} disabled={loading} aria-label="打开目录">打开</Button>
               <span className="font-mono text-micro text-slate-500">{absPath}</span>
             </div>
             <div className="flex flex-col gap-1">
@@ -343,11 +343,11 @@ export default function LocalResources() {
                   <span className="text-slate-300">{it.name ?? ''}</span>
                   <span className="text-micro text-slate-600">{it.type ?? ''} · {it.size ?? 0}B</span>
                   <span className="ml-auto flex items-center gap-1">
-                    <Button type="button" variant="default" size="xs" onClick={() => void info((path || '.') + '/' + (it.name ?? ''))} disabled={loading} aria-label={'查看 ' + (it.name ?? '')}>
+                    <Button type="button" variant="default" size="xs" onClick={() => info((path || '.') + '/' + (it.name ?? ''))} disabled={loading} aria-label={'查看 ' + (it.name ?? '')}>
                       信息
                     </Button>
                     {it.type === 'dir' ? (
-                      <Button type="button" variant="default" size="xs" onClick={() => { const next = (path || '.') + '/' + (it.name ?? ''); setPath(next); void loadDir(next) }} aria-label={'进入 ' + (it.name ?? '')}>
+                      <Button type="button" variant="default" size="xs" onClick={() => { const next = (path || '.') + '/' + (it.name ?? ''); setPath(next); return loadDir(next) }} aria-label={'进入 ' + (it.name ?? '')}>
                         进入
                       </Button>
                     ) : (
@@ -370,7 +370,7 @@ export default function LocalResources() {
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Search size={12} className="text-cyan-400" />
               <Input size="sm" className="w-56" value={searchPattern} onChange={(e) => setSearchPattern(e.target.value)} placeholder="文件名/通配" aria-label="搜索模式" />
-              <Button type="button" variant="default" size="xs" onClick={() => void search()} disabled={loading || searchPattern.trim() === ''} aria-label="搜索文件">搜索</Button>
+              <Button type="button" variant="default" size="xs" onClick={() => search()} disabled={loading || searchPattern.trim() === ''} aria-label="搜索文件">搜索</Button>
             </div>
             {searchResults && <CodeBlock maxH={256}>{JSON.stringify(searchResults, null, 2)}</CodeBlock>}
           </div>
@@ -379,7 +379,7 @@ export default function LocalResources() {
             <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-slate-400">
               <FileText size={11} className="text-cyan-400" /> 读取
               <Input size="sm" className="w-80" value={readPath} onChange={(e) => setReadPath(e.target.value)} placeholder="文件绝对/相对路径" aria-label="读取文件路径" />
-              <Button type="button" variant="accent" size="xs" onClick={() => void readFile()} disabled={loading || readPath.trim() === ''} aria-label="读取文件">读取</Button>
+              <Button type="button" variant="accent" size="xs" onClick={() => readFile()} disabled={loading || readPath.trim() === ''} aria-label="读取文件">读取</Button>
             </div>
             {readResult && <CodeBlock maxH={256}>{JSON.stringify(readResult, null, 2)}</CodeBlock>}
           </div>
@@ -392,7 +392,7 @@ export default function LocalResources() {
             <Textarea size="sm" className="h-28 w-full font-mono" value={writeText} onChange={(e) => setWriteText(e.target.value)} placeholder="文件内容" aria-label="写入文件内容" />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Checkbox checked={confirmWrite} onChange={(e) => setConfirmWrite(e.target.checked)} label="我确认覆盖写入" aria-label="确认写入文件" />
-              <Button type="button" variant="danger-outline" size="xs" onClick={() => void writeFile()} disabled={loading || !confirmWrite || writePath.trim() === ''} aria-label="写入文件">
+              <Button type="button" variant="danger-outline" size="xs" onClick={() => writeFile()} disabled={loading || !confirmWrite || writePath.trim() === ''} aria-label="写入文件">
                 {busy === 'write' ? <Loader2 size={11} className="animate-spin" /> : null} 写入
               </Button>
             </div>
@@ -406,7 +406,7 @@ export default function LocalResources() {
           <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
             <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-slate-400">
               <GitBranch size={11} className="text-cyan-400" /> Git 工作树（只读，{(wtDoc?.worktrees ?? []).length} 个）
-              <Button type="button" variant="default" size="xs" onClick={() => void loadWorktrees()} disabled={loading} aria-label="刷新工作树">
+              <Button type="button" variant="default" size="xs" onClick={() => loadWorktrees()} disabled={loading} aria-label="刷新工作树">
                 <RefreshCw size={11} className={busy === 'worktrees' ? 'animate-spin' : ''} /> 刷新
               </Button>
               {wtDoc?.truncated && <span className="text-micro text-amber-400/80">只显示前 20 个</span>}
@@ -429,7 +429,7 @@ export default function LocalResources() {
                     variant="primary"
                     size="xs"
                     disabled={wtBusy || !wtName.trim()}
-                    onClick={() => void createWorktree()}
+                    onClick={() => createWorktree()}
                     data-testid="worktree-create"
                   >
                     建 worktree
@@ -509,11 +509,11 @@ export default function LocalResources() {
             <Textarea size="sm" className="h-24 w-full font-mono" value={wsText} onChange={(e) => setWsText(e.target.value)} placeholder="内容" aria-label="工作区文件内容" />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Checkbox checked={confirmWsWrite} onChange={(e) => setConfirmWsWrite(e.target.checked)} label="我确认写入" aria-label="确认写入工作区" />
-              <Button type="button" variant="accent" size="xs" onClick={() => void wsWrite()} disabled={loading || !confirmWsWrite || wsPath.trim() === ''} aria-label="写入工作区">
+              <Button type="button" variant="accent" size="xs" onClick={() => wsWrite()} disabled={loading || !confirmWsWrite || wsPath.trim() === ''} aria-label="写入工作区">
                 {busy === 'ws-write' ? <Loader2 size={11} className="animate-spin" /> : null} 写入
               </Button>
               <Checkbox checked={confirmWsDelete} onChange={(e) => setConfirmWsDelete(e.target.checked)} label="我确认删除" aria-label="确认删除工作区文件" />
-              <Button type="button" variant="danger-outline" size="xs" onClick={() => void wsDelete()} disabled={loading || !confirmWsDelete || wsPath.trim() === ''} aria-label="删除工作区文件">
+              <Button type="button" variant="danger-outline" size="xs" onClick={() => wsDelete()} disabled={loading || !confirmWsDelete || wsPath.trim() === ''} aria-label="删除工作区文件">
                 <Trash2 size={11} /> 删除
               </Button>
             </div>
@@ -539,7 +539,7 @@ export default function LocalResources() {
                 options={all.map((p) => ({ label: p, value: p }))}
               />
               <Input size="sm" className="w-56" value={startArgs} onChange={(e) => setStartArgs(e.target.value)} placeholder="参数（空格分隔，可空）" aria-label="启动参数" />
-              <Button type="button" variant="accent" size="xs" onClick={() => void startProcess()} disabled={loading || startProgram.trim() === ''} aria-label="启动进程">
+              <Button type="button" variant="accent" size="xs" onClick={() => startProcess()} disabled={loading || startProgram.trim() === ''} aria-label="启动进程">
                 {busy === 'start' ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} />} 启动
               </Button>
             </div>
@@ -552,7 +552,7 @@ export default function LocalResources() {
             <div className="flex flex-wrap items-center gap-2">
               <Input size="sm" className="w-40" value={stopPid} onChange={(e) => setStopPid(e.target.value)} placeholder="pid" aria-label="进程 pid" />
               <Checkbox checked={confirmStop} onChange={(e) => setConfirmStop(e.target.checked)} label="我确认终止" aria-label="确认终止进程" />
-              <Button type="button" variant="danger-outline" size="xs" onClick={() => void stopProcess()} disabled={loading || !confirmStop || stopPid.trim() === ''} aria-label="终止进程">
+              <Button type="button" variant="danger-outline" size="xs" onClick={() => stopProcess()} disabled={loading || !confirmStop || stopPid.trim() === ''} aria-label="终止进程">
                 {busy === 'stop' ? <Loader2 size={11} className="animate-spin" /> : <XOctagon size={11} />} 终止
               </Button>
             </div>
@@ -564,13 +564,13 @@ export default function LocalResources() {
             </div>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Input size="sm" className="w-56" value={newProgram} onChange={(e) => setNewProgram(e.target.value)} placeholder="program（如 git.exe）" aria-label="新增白名单程序" />
-              <Button type="button" variant="default" size="xs" onClick={() => void addWl()} disabled={loading || newProgram.trim() === ''} aria-label="添加白名单">加入</Button>
+              <Button type="button" variant="default" size="xs" onClick={() => addWl()} disabled={loading || newProgram.trim() === ''} aria-label="添加白名单">加入</Button>
             </div>
             <div className="flex flex-wrap gap-1">
               {custom.map((p) => (
                 <span key={p} className="flex items-center gap-1 rounded-sm bg-slate-800/70 px-1.5 py-0.5 font-mono text-micro text-slate-300">
                   {p}
-                  <Button type="button" variant="ghost" size="icon-xs" className="text-danger hover:text-danger" onClick={() => void removeWl(p)} aria-label={'移除白名单 ' + p} hint={'从自定义白名单移除 ' + p + '；立即生效'}>×</Button>
+                  <Button type="button" variant="ghost" size="icon-xs" className="text-danger hover:text-danger" onClick={() => removeWl(p)} aria-label={'移除白名单 ' + p} hint={'从自定义白名单移除 ' + p + '；立即生效'}>×</Button>
                 </span>
               ))}
               {custom.length === 0 && <span className="text-micro text-slate-600">还没有自定义条目（默认白名单不可移除）</span>}
@@ -614,7 +614,7 @@ export default function LocalResources() {
               size="xs"
               data-testid="worktree-commit"
               disabled={wtBusy || !commitMsg.trim()}
-              onClick={() => void commitWorktree()}
+              onClick={() => commitWorktree()}
             >
               提交（仅本地）
             </Button>

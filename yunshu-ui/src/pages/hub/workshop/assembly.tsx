@@ -597,7 +597,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                   <Input size="sm" value={tplTitle} onChange={(e) => setTplTitle(e.target.value)}
                     data-testid="assembly-tpl-title" placeholder="我的审查" />
                 </div>
-                <Button type="button" variant="accent" size="xs" onClick={() => void saveTemplate()}
+                <Button type="button" variant="accent" size="xs" onClick={() => saveTemplate()}
                   disabled={tplBusy || !tplId.trim() || !tplTitle.trim()}
                   data-testid="assembly-tpl-save"
                   hint="把当前这套配置存成模板（只存有消费者的字段）。同 id 会覆盖你自己的模板；内置模板只读。">
@@ -614,7 +614,7 @@ export default function AssemblyConsole({ onShowAgents }: AssemblyConsoleProps) 
                       {t.title}
                       <Button type="button" variant="ghost" size="icon-sm"
                         aria-label={'删除模板 ' + t.id}
-                        onClick={() => void removeTemplate(t.id)}
+                        onClick={() => removeTemplate(t.id)}
                         hint={'删除用户模板「' + t.title + '」（内置模板只读，不能删）'}>
                         ×
                       </Button>

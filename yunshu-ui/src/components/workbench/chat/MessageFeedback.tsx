@@ -102,7 +102,7 @@ export function MessageFeedback({
         aria-label="这条回复有帮助"
         aria-pressed={vote === 'like'}
         disabled={pending}
-        onClick={() => void submit('like')}
+        onClick={() => submit('like')}
       >
         <ThumbsUp size={12} />
       </Button>
@@ -115,7 +115,7 @@ export function MessageFeedback({
         aria-label="这条回复不对"
         aria-pressed={vote === 'dislike'}
         disabled={pending}
-        onClick={() => void submit('dislike')}
+        onClick={() => submit('dislike')}
       >
         <ThumbsDown size={12} />
       </Button>

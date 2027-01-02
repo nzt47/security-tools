@@ -238,7 +238,7 @@ export default function MemoryImportPanel() {
           用 LLM 摘要（会话批次）
           {!llmAvailable && <span className="text-micro text-slate-500">（未配置）</span>}
         </label>
-        <Button type="button" variant="default" size="xs" onClick={() => void doPreview()} disabled={busy !== ''} aria-label="生成预览">
+        <Button type="button" variant="default" size="xs" onClick={() => doPreview()} disabled={busy !== ''} aria-label="生成预览">
           {busy === 'preview' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 生成预览
         </Button>
       </div>
@@ -322,13 +322,13 @@ export default function MemoryImportPanel() {
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} label="我确认已核对预览内容" />
-            <Button type="button" variant="default" size="xs" onClick={() => void doCommit(true)} disabled={busy !== '' || !pickedBatches.length} aria-label="只回放">
+            <Button type="button" variant="default" size="xs" onClick={() => doCommit(true)} disabled={busy !== '' || !pickedBatches.length} aria-label="只回放">
               {busy === 'dry' ? <Loader2 size={11} className="animate-spin" /> : <ShieldCheck size={11} />} 只回放（dry-run）
             </Button>
             <Button
               type="button"
               variant="primary" size="xs"
-              onClick={() => void doCommit(false)}
+              onClick={() => doCommit(false)}
               disabled={busy !== '' || !pickedBatches.length || !confirmed}
               aria-label="写入云枢"
             >
@@ -452,7 +452,7 @@ export default function MemoryImportPanel() {
                         {b.rollback === 'manual' ? (
                           <span className="text-micro text-slate-500" title="该批次没有 vector_ids / msg_id 可删（老批次），无法按 id 自动删除">需人工</span>
                         ) : (
-                          <Button type="button" variant="default" size="xs" onClick={() => void beginRollback(b.batch_id)} disabled={batchBusy !== '' || previewBusy !== ''} aria-label={'回滚 ' + b.batch_id} title="先看将删除的内容，再确认（物理删除、不可恢复）">
+                          <Button type="button" variant="default" size="xs" onClick={() => beginRollback(b.batch_id)} disabled={batchBusy !== '' || previewBusy !== ''} aria-label={'回滚 ' + b.batch_id} title="先看将删除的内容，再确认（物理删除、不可恢复）">
                             <Undo2 size={11} /> 回滚（先看内容）
                           </Button>
                         )}
@@ -513,7 +513,7 @@ export default function MemoryImportPanel() {
                   type="button"
                   variant="danger"
                   size="xs"
-                  onClick={() => void doRollback(pendingRollback)}
+                  onClick={() => doRollback(pendingRollback)}
                   disabled={batchBusy !== ''}
                   aria-label={'确认回滚 ' + pendingRollback}
                 >

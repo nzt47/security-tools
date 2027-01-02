@@ -439,7 +439,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
             <Section
               title={instruction?.source === 'main_track' ? '使用说明（主轨正文 · 该技能没有 skill.md）' : '使用说明（skill.md 正文）'}
               extra={
-                <Button type="button" variant="default" size="xs" onClick={() => void loadInstruction()} disabled={loading} aria-label="刷新使用说明">
+                <Button type="button" variant="default" size="xs" onClick={() => loadInstruction()} disabled={loading} aria-label="刷新使用说明">
                   {busy === 'instruction' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
                 </Button>
               }
@@ -467,7 +467,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
               <Section
                 title={'脚本清单（' + (scripts?.total ?? scripts?.scripts?.length ?? 0) + '）'}
                 extra={
-                  <Button type="button" variant="default" size="xs" onClick={() => void loadScripts()} disabled={loading} aria-label="刷新脚本清单">
+                  <Button type="button" variant="default" size="xs" onClick={() => loadScripts()} disabled={loading} aria-label="刷新脚本清单">
                     {busy === 'scripts' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
                   </Button>
                 }
@@ -521,7 +521,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                   <span className="mb-1 block text-caption text-slate-400">超时（秒，可留空 = 后端默认）</span>
                   <Input size="sm" value={timeoutSec} onChange={(e) => setTimeoutSec(e.target.value)} aria-label="执行超时秒" />
                 </label>
-                <Button type="button" variant="accent" size="xs" onClick={() => void runScript()} disabled={loading} aria-label="执行脚本">
+                <Button type="button" variant="accent" size="xs" onClick={() => runScript()} disabled={loading} aria-label="执行脚本">
                   {busy === 'execute' ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} />} 在沙箱里执行
                 </Button>
                 {execResult && (
@@ -549,7 +549,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
               <Section
                 title={'Node 脚本试运行（' + (nodeAssets?.total ?? nodeAssets?.assets?.length ?? 0) + '）'}
                 extra={
-                  <Button type="button" variant="default" size="xs" onClick={() => void loadNodeAssets()} disabled={nodeBusy !== ''} aria-label="刷新 Node 脚本清单">
+                  <Button type="button" variant="default" size="xs" onClick={() => loadNodeAssets()} disabled={nodeBusy !== ''} aria-label="刷新 Node 脚本清单">
                     {nodeBusy === 'assets' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
                   </Button>
                 }
@@ -609,7 +609,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                       onChange={(e) => setNodeConfirm(e.target.checked)}
                       label="我确认在 Node 权限沙箱里试运行（只读写临时目录，不联网）"
                     />
-                    <Button type="button" variant="accent" size="xs" onClick={() => void runNode()} disabled={nodeBusy !== '' || !nodeConfirm} aria-label="试运行 Node 脚本">
+                    <Button type="button" variant="accent" size="xs" onClick={() => runNode()} disabled={nodeBusy !== '' || !nodeConfirm} aria-label="试运行 Node 脚本">
                       {nodeBusy === 'run' ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} />} 试运行 Node 脚本
                     </Button>
                   </div>
@@ -643,7 +643,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
               <Section
                 title="参数级执行统计"
                 extra={
-                  <Button type="button" variant="default" size="xs" onClick={() => void loadParams()} disabled={loading} aria-label="刷新参数统计">
+                  <Button type="button" variant="default" size="xs" onClick={() => loadParams()} disabled={loading} aria-label="刷新参数统计">
                     {busy === 'params' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
                   </Button>
                 }
@@ -688,7 +688,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                     统计窗口（天）
                     <Input size="sm" className="w-16" value={fbDays} onChange={(e) => setFbDays(e.target.value)} aria-label="调参统计窗口天数" />
                   </label>
-                  <Button type="button" variant="accent" size="xs" onClick={() => void optimizeWithFeedback()} disabled={loading} aria-label="按反馈调参">
+                  <Button type="button" variant="accent" size="xs" onClick={() => optimizeWithFeedback()} disabled={loading} aria-label="按反馈调参">
                     {busy === 'optimize' ? <Loader2 size={11} className="animate-spin" /> : <Gauge size={11} />} 拉反馈 + 调参
                   </Button>
                 </div>
@@ -717,7 +717,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
               <Section
                 title="满意度聚合"
                 extra={
-                  <Button type="button" variant="default" size="xs" onClick={() => void loadFeedback()} disabled={loading} aria-label="刷新反馈统计">
+                  <Button type="button" variant="default" size="xs" onClick={() => loadFeedback()} disabled={loading} aria-label="刷新反馈统计">
                     {busy === 'feedback' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
                   </Button>
                 }
@@ -778,7 +778,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                 <Button
                   type="button"
                   variant="accent" size="xs"
-                  onClick={() => void submitFeedback()}
+                  onClick={() => submitFeedback()}
                   disabled={loading || fbTrace.trim() === ''}
                   title={fbTrace.trim() === '' ? '先填 trace_id' : '提交'}
                   aria-label="提交反馈"
@@ -798,7 +798,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                     Jaccard ≥
                     <Input size="sm" className="w-16" value={minJaccard} onChange={(e) => setMinJaccard(e.target.value)} aria-label="重复阈值" />
                   </label>
-                  <Button type="button" variant="default" size="xs" onClick={() => void loadDups()} disabled={loading} aria-label="刷新重复技能">
+                  <Button type="button" variant="default" size="xs" onClick={() => loadDups()} disabled={loading} aria-label="刷新重复技能">
                     {busy === 'duplicates' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 查重
                   </Button>
                 </div>
@@ -823,7 +823,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                         {mergePending === key ? (
                           <span className="flex flex-wrap items-center gap-1">
                             <span className="text-micro text-amber-300">确认合并？会删除它并写备份</span>
-                            <Button type="button" variant="default" size="xs" onClick={() => void mergeInto(key)} disabled={busy === 'merge'}>确认合并</Button>
+                            <Button type="button" variant="default" size="xs" onClick={() => mergeInto(key)} disabled={busy === 'merge'}>确认合并</Button>
                             <Button type="button" variant="default" size="xs" onClick={() => setMergePending('')}>取消</Button>
                           </span>
                         ) : (
@@ -841,7 +841,7 @@ export default function SkillDetailDrawer({ skill, onClose }: { skill: DrawerSki
                 <p className="mt-2 rounded-md border border-emerald-800/60 bg-emerald-950/20 px-2 py-1 text-caption text-emerald-300">{mergeMsg}</p>
               )}
               {mergeId && (
-                <Button type="button" onClick={() => void undoMerge()} disabled={busy === 'merge'} variant="default" size="xs" className="mt-2" hint="撤销这次合并；仅恢复最近一次合并前快照">
+                <Button type="button" onClick={() => undoMerge()} disabled={busy === 'merge'} variant="default" size="xs" className="mt-2" hint="撤销这次合并；仅恢复最近一次合并前快照">
                   撤销合并（{mergeId}）
                 </Button>
               )}

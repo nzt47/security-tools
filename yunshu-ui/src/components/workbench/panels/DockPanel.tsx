@@ -206,13 +206,13 @@ function DocsPane() {
         只读浏览 <code className="text-slate-400">docs/zh</code>；从上下文监视器等处打开的文档也在这里显示（Markdown 渲染）。点目录进入、点 .md 查看正文。
       </Hint>
       <div className="flex shrink-0 items-center gap-1 border-b border-slate-800/60 px-2 py-1">
-        <Button variant="default" size="xs" onClick={() => void loadDir(DOC_ROOT)} hint="回到 docs/zh">
+        <Button variant="default" size="xs" onClick={() => loadDir(DOC_ROOT)} hint="回到 docs/zh">
           根目录
         </Button>
         <Button
           variant="default"
           size="xs"
-          onClick={() => void loadDir(path.replace(/\/[^/]+$/, '') || DOC_ROOT)}
+          onClick={() => loadDir(path.replace(/\/[^/]+$/, '') || DOC_ROOT)}
         >
           上一级
         </Button>
@@ -236,7 +236,7 @@ function DocsPane() {
           <p className="px-2 py-3 text-center text-caption text-slate-500">目录为空</p>
         ) : (
           items.map((it) => (
-            <Button key={it.name} type="button" onClick={() => (it.type === 'dir' ? void loadDir(`${path}/${it.name}`) : void open(it.name))} className="w-full justify-start text-left" variant="default" size="xs" hint={it.type === 'dir' ? '进入该目录浏览文档（只读）' : '打开这份文档查看正文（只读）'}>
+            <Button key={it.name} type="button" onClick={() => (it.type === 'dir' ? loadDir(`${path}/${it.name}`) : open(it.name))} className="w-full justify-start text-left" variant="default" size="xs" hint={it.type === 'dir' ? '进入该目录浏览文档（只读）' : '打开这份文档查看正文（只读）'}>
               <span className="shrink-0 text-muted-foreground">{it.type === 'dir' ? '📁' : '📄'}</span>
               <span className="truncate">{it.name}</span>
             </Button>
@@ -282,7 +282,7 @@ function SubagentPane() {
     <Pane>
       <Hint>活跃分身 = 当前可委派对象（跑完即回收）；下方是最近的委派记录。</Hint>
       <div className="flex shrink-0 items-center gap-1 border-b border-slate-800/60 px-2 py-1">
-        <Button variant="default" size="xs" onClick={() => void load()}>
+        <Button variant="default" size="xs" onClick={() => load()}>
           {loading ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />}
           刷新
         </Button>
@@ -538,9 +538,9 @@ function BrowserPane() {
         </Button>
         {mode === 'remote' && (
           <>
-            <Button variant="default" size="xs" className="px-1" onClick={() => void send({ kind: 'back' })} aria-label="后退">←</Button>
-            <Button variant="default" size="xs" className="px-1" onClick={() => void send({ kind: 'forward' })} aria-label="前进">→</Button>
-            <Button variant="default" size="xs" className="px-1" onClick={() => void send({ kind: 'reload' })} aria-label="刷新画面">⟳</Button>
+            <Button variant="default" size="xs" className="px-1" onClick={() => send({ kind: 'back' })} aria-label="后退">←</Button>
+            <Button variant="default" size="xs" className="px-1" onClick={() => send({ kind: 'forward' })} aria-label="前进">→</Button>
+            <Button variant="default" size="xs" className="px-1" onClick={() => send({ kind: 'reload' })} aria-label="刷新画面">⟳</Button>
           </>
         )}
       </form>
@@ -568,7 +568,7 @@ function BrowserPane() {
               size="xs"
               className="px-1 font-mono"
               hint={'向受控浏览器当前焦点发送 ' + k + ' 键'}
-              onClick={() => void send({ kind: 'key', key: k })}
+              onClick={() => send({ kind: 'key', key: k })}
             >
               {k}
             </Button>
@@ -577,7 +577,7 @@ function BrowserPane() {
             variant="default"
             size="xs"
             className="border-danger/60 text-danger hover:bg-danger/10"
-            onClick={() => void closeRemote()}
+            onClick={() => closeRemote()}
           >
             关闭会话
           </Button>
@@ -762,7 +762,7 @@ function CommandView() {
               aria-label="命令参数"
             />
           )}
-          <Button variant="primary" size="xs" onClick={() => void run()} disabled={!picked || loading}>
+          <Button variant="primary" size="xs" onClick={() => run()} disabled={!picked || loading}>
             {loading ? <Loader2 size={10} className="animate-spin" /> : <Play size={10} />} 执行
           </Button>
           <span className="ml-auto truncate font-mono text-micro text-slate-600">
@@ -1034,7 +1034,7 @@ function PtyView() {
           : '终端未启用：需要 CP_TERMINAL_ENABLED=1（设置中心 A 级开关）；受限档一律拒绝。'}
       </Hint>
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-slate-800/60 px-2 py-1">
-        <Button variant="default" size="xs" onClick={() => void refresh()}>
+        <Button variant="default" size="xs" onClick={() => refresh()}>
           {busy ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />} 刷新
         </Button>
         {sessions.map((s) => (
@@ -1113,7 +1113,7 @@ function PtyView() {
         <Button type="submit" variant="primary" size="xs" disabled={!sid}>
           <Send size={10} /> 发送
         </Button>
-        <Button type="button" variant="default" size="xs" disabled={!sid} onClick={() => void signal('interrupt')}>
+        <Button type="button" variant="default" size="xs" disabled={!sid} onClick={() => signal('interrupt')}>
           Ctrl-C
         </Button>
         <Button
@@ -1122,7 +1122,7 @@ function PtyView() {
           size="xs"
           className="border-danger/60 text-danger hover:bg-danger/10"
           disabled={!sid}
-          onClick={() => void close()}
+          onClick={() => close()}
         >
           关闭
         </Button>

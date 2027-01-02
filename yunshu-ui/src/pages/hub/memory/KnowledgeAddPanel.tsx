@@ -72,7 +72,7 @@ export default function KnowledgeAddPanel() {
           placeholder="标签（逗号分隔，可空）"
           aria-label="知识标签"
         />
-        <Button type="button" variant="default" size="xs" onClick={() => void submit()} disabled={busy} aria-label="提交知识文档">
+        <Button type="button" variant="default" size="xs" onClick={() => submit()} disabled={busy} aria-label="提交知识文档">
           {busy ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />} 写入知识库
         </Button>
       </div>

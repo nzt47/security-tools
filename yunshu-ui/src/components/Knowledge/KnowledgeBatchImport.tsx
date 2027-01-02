@@ -121,7 +121,7 @@ export default function KnowledgeBatchImport({ onImported }: { onImported?: () =
         <Input size="sm" className="w-48" value={source} onChange={(e) => setSource(e.target.value)}
           placeholder="来源（缺省 batch_import:<文件名>）" aria-label="批量导入来源" />
         <Checkbox size="sm" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} label="仅预览（不写入）" />
-        <Button type="button" variant="primary" size="xs" onClick={() => void submit()} disabled={busy || !files.length}>
+        <Button type="button" variant="primary" size="xs" onClick={() => submit()} disabled={busy || !files.length}>
           {busy ? <Loader2 size={11} className="animate-spin" /> : <FileUp size={11} />}
           {busy ? '处理中…' : dryRun ? '预览校验' : '开始导入'}
         </Button>

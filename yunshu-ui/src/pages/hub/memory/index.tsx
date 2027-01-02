@@ -271,7 +271,7 @@ export default function MemoryPage() {
                   size="md"
                   className="flex-1"
                 />
-                <Button onClick={() => void doSearch()} variant="default" size="sm" disabled={searching || !searchQ.trim()} data-testid="vector-search-submit">
+                <Button onClick={() => doSearch()} variant="default" size="sm" disabled={searching || !searchQ.trim()} data-testid="vector-search-submit">
                   <Search size={14} /> {searching ? '检索中…' : '检索'}
                 </Button>
               </div>
@@ -296,7 +296,7 @@ export default function MemoryPage() {
                   <p className="text-caption leading-5 text-slate-500">
                     最近 20 条向量文档（按写入时间倒序）；可展开看全文或删除单条。
                   </p>
-                  <Button variant="ghost" size="xs" onClick={() => void refreshVectors()} disabled={loading} aria-label="刷新最近写入">
+                  <Button variant="ghost" size="xs" onClick={() => refreshVectors()} disabled={loading} aria-label="刷新最近写入">
                     <RefreshCw size={12} /> 刷新
                   </Button>
                 </div>
@@ -319,7 +319,7 @@ export default function MemoryPage() {
                   aria-label="要写入向量库的内容"
                   className="mt-2 text-ui"
                 />
-                <Button variant="primary" size="md" className="mt-3" onClick={() => void saveManual()} disabled={saving || !manualText.trim()}>
+                <Button variant="primary" size="md" className="mt-3" onClick={() => saveManual()} disabled={saving || !manualText.trim()}>
                   <Plus size={14} /> {saving ? '写入中…' : '写入向量库'}
                 </Button>
               </Card>

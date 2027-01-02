@@ -99,7 +99,7 @@ export default function ModuleDetail({ moduleId, onClose }: { moduleId: string; 
         <span className="font-mono text-micro text-slate-500">{moduleId}</span>
         {data?.status && <span className="text-micro text-slate-400">状态 {data.status}</span>}
         <div className="ml-auto flex items-center gap-1">
-          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={loading} aria-label={'刷新模块详情 ' + moduleId}
+          <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={loading} aria-label={'刷新模块详情 ' + moduleId}
             hint="只重新拉取本模块的状态 / 指标 / 动作清单（只读）；不会执行任何动作。">
             {busy === 'load' ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />} 刷新
           </Button>
@@ -159,7 +159,7 @@ export default function ModuleDetail({ moduleId, onClose }: { moduleId: string; 
             placeholder="原因（写入审计）"
             aria-label="动作原因"
           />
-          <Button type="button" variant="danger-outline" size="xs" onClick={() => void run(pending)} disabled={loading} aria-label={'确认执行动作 ' + pending}
+          <Button type="button" variant="danger-outline" size="xs" onClick={() => run(pending)} disabled={loading} aria-label={'确认执行动作 ' + pending}
             hint="立即执行刚才选中的动作并写入审计；点击后不再二次确认，结果会显示在下方。">
             {busy === 'action:' + pending ? <Loader2 size={10} className="animate-spin" /> : null} 确认执行
           </Button>

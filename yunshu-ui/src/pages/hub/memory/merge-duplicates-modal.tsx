@@ -111,7 +111,7 @@ export default function MergeDuplicatesModal({ skillId, skillName, onClose, onDo
             Jaccard ≥
             <Input value={minJaccard} onChange={(e) => setMinJaccard(e.target.value)} aria-label="重复阈值" size="xs" className="w-16" />
           </label>
-          <Button type="button" variant="default" size="xs" onClick={() => void load()} disabled={busy !== ''} aria-label="重新查重">
+          <Button type="button" variant="default" size="xs" onClick={() => load()} disabled={busy !== ''} aria-label="重新查重">
             {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 重新查重
           </Button>
           {dups?.total !== undefined && <span className="text-micro text-slate-500">共 {dups.total} 条候选</span>}
@@ -156,7 +156,7 @@ export default function MergeDuplicatesModal({ skillId, skillName, onClose, onDo
                   ) : pending === key ? (
                     <span className="ml-auto flex flex-wrap items-center gap-1">
                       <span className="text-micro text-amber-300">确认合并「{label || key}」？会删除它并写备份</span>
-                      <Button type="button" variant="default" size="xs" onClick={() => void mergeInto(key)} disabled={busy !== ''}>确认合并</Button>
+                      <Button type="button" variant="default" size="xs" onClick={() => mergeInto(key)} disabled={busy !== ''}>确认合并</Button>
                       <Button type="button" variant="default" size="xs" onClick={() => setPending('')}>取消</Button>
                     </span>
                   ) : (
@@ -173,7 +173,7 @@ export default function MergeDuplicatesModal({ skillId, skillName, onClose, onDo
       {msg && <p className="mt-2 text-caption text-emerald-300">{msg}</p>}
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {mergeId && (
-          <Button type="button" variant="default" size="xs" onClick={() => void undo()} disabled={busy !== ''} hint="撤销这次合并；仅恢复最近一次合并前快照">
+          <Button type="button" variant="default" size="xs" onClick={() => undo()} disabled={busy !== ''} hint="撤销这次合并；仅恢复最近一次合并前快照">
             撤销合并（{mergeId}）
           </Button>
         )}

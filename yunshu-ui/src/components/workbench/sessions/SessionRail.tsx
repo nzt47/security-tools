@@ -986,7 +986,7 @@ export function SessionRail({
               <Button
                 variant="primary"
                 size="xs"
-                onClick={() => void submitCreateProject()}
+                onClick={() => submitCreateProject()}
                 disabled={projectBusy || !projectName.trim() || !projectPath.trim()}
               >
                 {projectBusy && <Loader2 size={11} className="animate-spin" />}

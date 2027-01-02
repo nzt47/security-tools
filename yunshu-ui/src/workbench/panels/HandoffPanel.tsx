@@ -74,7 +74,7 @@ export default function HandoffPanel({ sessionId }: { sessionId: string }) {
           placeholder="下一段会话要做什么（可选，用于技能推荐）"
           aria-label="交接意图"
         />
-        <Button type="button" variant="default" size="xs" onClick={() => void run()} disabled={busy || !sessionId} aria-label="生成交接文档">
+        <Button type="button" variant="default" size="xs" onClick={() => run()} disabled={busy || !sessionId} aria-label="生成交接文档">
           {busy ? <Loader2 size={11} className="animate-spin" /> : <FileText size={11} />} 生成交接文档
         </Button>
         <span className="text-micro text-slate-600">会话：{sessionId || '未选中'}</span>
@@ -86,7 +86,7 @@ export default function HandoffPanel({ sessionId }: { sessionId: string }) {
       )}
       {markdown && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button type="button" variant="default" size="xs" onClick={() => void createSession()}
+          <Button type="button" variant="default" size="xs" onClick={() => createSession()}
             disabled={creating} aria-label="用交接文档开新会话"
             title="新建一个会话，并把这份交接文档作为它的第一条消息，直接接着干">
             {creating ? <Loader2 size={11} className="animate-spin" /> : <FileText size={11} />} 用这份文档开新会话

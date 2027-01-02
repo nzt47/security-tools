@@ -75,7 +75,7 @@ export default function StoreSearchDialog({ open, onClose, onPick, onPickMany }:
               { value: 'github', label: 'GitHub' },
             ]} />
           <Button type="button" variant="accent" size="sm" disabled={loading || !q.trim()}
-            onClick={() => void runSearch()} aria-label="搜索商店">
+            onClick={() => runSearch()} aria-label="搜索商店">
             {loading ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />} 搜索
           </Button>
         </div>

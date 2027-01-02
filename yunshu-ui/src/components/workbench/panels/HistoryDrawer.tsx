@@ -345,7 +345,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
               type="button"
               variant="ghost"
               size="icon"
-              onClick={() => void loadItems()}
+              onClick={() => loadItems()}
               title="刷新"
               aria-label="刷新"
               disabled={loading}
@@ -371,7 +371,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             type="button" variant="ghost" size="xs"
             aria-pressed={insight === 'outline'}
             data-testid="session-outline-toggle"
-            onClick={() => void toggleInsight('outline')}
+            onClick={() => toggleInsight('outline')}
             hint="按轮查看：用户说了什么 / 调了哪些工具 / 结论一句"
           >
             大纲
@@ -380,7 +380,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             type="button" variant="ghost" size="xs"
             aria-pressed={insight === 'stats'}
             data-testid="session-stats-toggle"
-            onClick={() => void toggleInsight('stats')}
+            onClick={() => toggleInsight('stats')}
             hint="每轮 tokens / 工具数 / 汇总"
           >
             统计
@@ -389,7 +389,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             type="button" variant="ghost" size="xs"
             aria-pressed={insight === 'trajectory'}
             data-testid="session-trajectory-toggle"
-            onClick={() => void toggleInsight('trajectory')}
+            onClick={() => toggleInsight('trajectory')}
             hint="消息与步骤的只读轨迹（E4-5 Inspector，默认关）"
           >
             轨迹
@@ -399,7 +399,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             type="button" variant="ghost" size="xs"
             data-testid="session-export-md"
             disabled={!sessionId || exportBusy}
-            onClick={() => void handleExport('md')}
+            onClick={() => handleExport('md')}
             title="导出为 Markdown（文件名由服务端按 sha256 派生）"
           >
             导出 MD
@@ -408,7 +408,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
             type="button" variant="ghost" size="xs"
             data-testid="session-export-zip"
             disabled={!sessionId || exportBusy}
-            onClick={() => void handleExport('zip')}
+            onClick={() => handleExport('zip')}
             title="导出为 ZIP（manifest.json + transcript.md + messages.jsonl）"
           >
             导出 ZIP
@@ -514,7 +514,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
                                   disabled={stepBusyKey === key}
                                   aria-label="翻译这一步"
                                   title="把这一步的原文译成中文（只读，不改对话）"
-                                  onClick={() => void toggleStepTranslate(key, step.detail)}
+                                  onClick={() => toggleStepTranslate(key, step.detail)}
                                 >
                                   {stepBusyKey === key ? <Loader2 size={10} className="animate-spin" /> : <Languages size={10} />}
                                 </Button>
@@ -593,7 +593,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
           ) : error ? (
             <div className="flex flex-col items-center gap-2 pt-14 text-slate-500">
               <p className="text-body text-rose-400/80">加载失败，请重试</p>
-              <Button type="button" onClick={() => void loadItems()} variant="default" size="xs">
+              <Button type="button" onClick={() => loadItems()} variant="default" size="xs">
                 <RefreshCw size={11} /> 重试
               </Button>
             </div>
@@ -614,7 +614,7 @@ export function HistoryDrawer({ sessionId, onClose }: HistoryDrawerProps) {
                       role="button"
                       tabIndex={0}
                       title="点击定位到该条问话"
-                      onClick={() => void jumpTo(ordinal)}
+                      onClick={() => jumpTo(ordinal)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();

@@ -64,7 +64,7 @@ export default function SubagentRowActions({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center justify-end gap-1">
-        <Button type="button" variant="default" size="xs" onClick={() => void openDetail()} disabled={loading} aria-label={'分身详情 ' + name}>
+        <Button type="button" variant="default" size="xs" onClick={() => openDetail()} disabled={loading} aria-label={'分身详情 ' + name}>
           {busy === 'detail' ? <Loader2 size={10} className="animate-spin" /> : <Info size={10} />} 详情
         </Button>
         <Button
@@ -91,7 +91,7 @@ export default function SubagentRowActions({
       {confirmReload && (
         <div className="flex flex-wrap items-center justify-end gap-1 rounded-sm border border-amber-900/50 bg-amber-500/5 px-1.5 py-1">
           <span className="text-micro text-amber-300">热更新会重载该分身的配置（进行中的任务不受影响）。确定？</span>
-          <Button type="button" variant="default" size="xs" onClick={() => void reload()} disabled={loading} aria-label={'确认热更新 ' + name}>
+          <Button type="button" variant="default" size="xs" onClick={() => reload()} disabled={loading} aria-label={'确认热更新 ' + name}>
             {busy === 'reload' ? <Loader2 size={10} className="animate-spin" /> : null} 确认
           </Button>
           <Button type="button" variant="default" size="xs" onClick={() => setConfirmReload(false)}>取消</Button>

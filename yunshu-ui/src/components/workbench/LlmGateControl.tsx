@@ -171,7 +171,7 @@ export default function LlmGateControl() {
         footer={(
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>取消</Button>
-            <Button type="button" variant="primary" onClick={() => { void save() }} loading={saving}>
+            <Button type="button" variant="primary" onClick={() => save()} loading={saving}>
               保存
             </Button>
           </div>

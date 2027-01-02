@@ -84,7 +84,7 @@ export default function GenerateRequirementModal({ initialIntent = '', onClose, 
           ) : (
             <>
               <Button type="button" onClick={onClose} variant="default" size="xs">取消</Button>
-              <Button type="button" disabled={busy || !intent.trim()} onClick={() => void submit()} variant="accent" size="xs">
+              <Button type="button" disabled={busy || !intent.trim()} onClick={() => submit()} variant="accent" size="xs">
                 {busy ? <Loader2 size={12} className="animate-spin" /> : <Lightbulb size={12} />} 生成并评审
               </Button>
             </>

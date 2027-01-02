@@ -124,7 +124,7 @@ export default function AboutSection() {
         <span className="text-caption text-muted-foreground">
           版本读数只读，来自 GET /api/version；刷新页面用 Ctrl+F5。
         </span>
-        <Button type="button" variant="ghost" size="sm" onClick={() => { void load() }} loading={loading}>
+        <Button type="button" variant="ghost" size="sm" onClick={() => load()} loading={loading}>
           <RefreshCw size={13} />
           检查更新
         </Button>
@@ -134,7 +134,7 @@ export default function AboutSection() {
         <span className="text-caption text-muted-foreground">
           用系统默认程序打开 .env（只打开、不回读内容；审计只记路径与时间，且只允许本机调用）。
         </span>
-        <Button type="button" variant="ghost" size="sm" onClick={() => { void openConfigFile() }} loading={opening}>
+        <Button type="button" variant="ghost" size="sm" onClick={() => openConfigFile()} loading={opening}>
           <FileCog size={13} />
           打开配置文件
         </Button>

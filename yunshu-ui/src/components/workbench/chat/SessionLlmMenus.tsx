@@ -169,7 +169,7 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
               aria-checked={currentInstance === null}
               selected={currentInstance === null}
               disabled={saving !== ''}
-              onClick={() => void chooseInstance(null)}
+              onClick={() => chooseInstance(null)}
               leading={currentInstance === null ? <Check size={12} className="text-emerald-400" /> : <span className="w-3" />}
               className="mb-1 rounded-lg border border-slate-800 px-2 py-1.5"
             >
@@ -194,7 +194,7 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
                       aria-checked={checked}
                       selected={checked}
                       disabled={saving !== ''}
-                      onClick={() => void chooseInstance(inst.id)}
+                      onClick={() => chooseInstance(inst.id)}
                       leading={checked ? <Check size={12} className="text-emerald-400" /> : <span className="w-3" />}
                       className="mb-1 rounded-lg border border-slate-800 px-2 py-1.5"
                     >
@@ -257,7 +257,7 @@ export function SessionLlmMenus({ sessionId }: SessionLlmMenusProps) {
                   aria-checked={checked}
                   selected={checked}
                   disabled={saving !== ''}
-                  onClick={() => void chooseEffort(opt.id)}
+                  onClick={() => chooseEffort(opt.id)}
                   leading={checked ? <Check size={12} className="text-emerald-400" /> : <span className="w-3" />}
                   className="mb-1 rounded-lg border border-slate-800 px-2 py-1.5"
                 >

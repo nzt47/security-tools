@@ -304,7 +304,7 @@ export default function QuickNotes() {
             <span className="text-body font-medium text-foreground">随手记</span>
             <span className="text-micro text-muted-foreground">待处理 {rows.length}</span>
             <span className="ml-auto flex items-center gap-1">
-              <Button variant="plain" size="icon-xs" onClick={() => void load()} aria-label="刷新随记" hint="刷新待处理清单">
+              <Button variant="plain" size="icon-xs" onClick={() => load()} aria-label="刷新随记" hint="刷新待处理清单">
                 {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
               </Button>
               <Button variant="plain" size="icon-xs" onClick={() => setOpen(false)} aria-label="关闭随手记" hint="关闭随手记">
@@ -325,7 +325,7 @@ export default function QuickNotes() {
             />
             <div className="flex items-center gap-2">
               <span className="text-micro text-muted-foreground">Ctrl/⌘+Enter 记下 · 与反馈中心「开发随记」同源</span>
-              <Button variant="accent" size="xs" className="ml-auto shrink-0" onClick={() => void save()} disabled={!text.trim() || busy !== ''}>
+              <Button variant="accent" size="xs" className="ml-auto shrink-0" onClick={() => save()} disabled={!text.trim() || busy !== ''}>
                 {busy === 'save' ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />} 记下
               </Button>
             </div>
@@ -337,7 +337,7 @@ export default function QuickNotes() {
           <div className="flex items-center gap-2 px-3 pt-2">
             <span className="text-micro font-medium text-foreground">待处理</span>
             <span className="text-micro text-muted-foreground">{rows.length} 条</span>
-            <Button variant="default" size="xs" className="ml-auto" onClick={() => void copyAll()} disabled={rows.length === 0}>
+            <Button variant="default" size="xs" className="ml-auto" onClick={() => copyAll()} disabled={rows.length === 0}>
               <ClipboardCopy size={11} /> 复制全部
             </Button>
           </div>
@@ -349,10 +349,10 @@ export default function QuickNotes() {
                 <div className="mt-1 flex items-center gap-2">
                   <span className="font-mono text-micro text-muted-foreground">{String(r.created_at_iso ?? '').replace('T', ' ').slice(0, 16)}</span>
                   <span className="ml-auto flex items-center gap-1">
-                    <Button variant="default" size="xs" onClick={() => void copyOne(r)} aria-label={'复制随记 ' + rowId(r)}>
+                    <Button variant="default" size="xs" onClick={() => copyOne(r)} aria-label={'复制随记 ' + rowId(r)}>
                       <ClipboardCopy size={11} /> 复制
                     </Button>
-                    <Button variant="success-outline" size="xs" onClick={() => void resolve(r)} disabled={busy !== ''} aria-label={'标记已解决 ' + rowId(r)}>
+                    <Button variant="success-outline" size="xs" onClick={() => resolve(r)} disabled={busy !== ''} aria-label={'标记已解决 ' + rowId(r)}>
                       {busy === 'resolve:' + rowId(r) ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />} 已解决
                     </Button>
                   </span>

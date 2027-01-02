@@ -160,7 +160,7 @@ export function SessionAgentMenu({ sessionId, agent, onChanged }: SessionAgentMe
             <div className="flex items-center gap-1">
               <Button variant="ghost" size="icon-xs"
                 type="button"
-                onClick={() => void load()}
+                onClick={() => load()}
                 disabled={loading}
                 title="刷新分身列表"
               >
@@ -186,7 +186,7 @@ export function SessionAgentMenu({ sessionId, agent, onChanged }: SessionAgentMe
           <div className="max-h-56 overflow-y-auto">
             <RowButton
               selected={!current}
-              onClick={() => void pick('')}
+              onClick={() => pick('')}
               disabled={saving}
               className="mb-1 items-start rounded-lg border border-slate-800 px-2 py-1.5"
               leading={<span className="mt-px w-3 shrink-0">{!current ? <Check size={12} /> : null}</span>}
@@ -205,7 +205,7 @@ export function SessionAgentMenu({ sessionId, agent, onChanged }: SessionAgentMe
             {currentMissing && (
               <RowButton
                 selected
-                onClick={() => void pick(current)}
+                onClick={() => pick(current)}
                 disabled={saving}
                 className="mb-1 items-start rounded-lg border border-primary/60 px-2 py-1.5"
                 leading={<span className="mt-px w-3 shrink-0"><Check size={12} /></span>}
@@ -237,7 +237,7 @@ export function SessionAgentMenu({ sessionId, agent, onChanged }: SessionAgentMe
                   <RowButton
                     key={sa.name}
                     selected={active}
-                    onClick={() => void pick(sa.name)}
+                    onClick={() => pick(sa.name)}
                     disabled={saving}
                     className="mb-1 items-start rounded-lg border border-slate-800 px-2 py-1.5"
                     leading={<span className="mt-px w-3 shrink-0">{active ? <Check size={12} /> : null}</span>}

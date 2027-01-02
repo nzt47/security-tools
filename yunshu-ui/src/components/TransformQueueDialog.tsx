@@ -561,7 +561,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                     )}
                     {j.status !== 'archived' && (
                       <Button type="button"
-                        onClick={(e) => { e.stopPropagation(); void doArchive(j) }}
+                        onClick={(e) => { e.stopPropagation(); return doArchive(j) }}
                         disabled={busy === j.job_id + ':archive'}
                         title="归档：从队列隐藏、台账保留证据（不删任何文件；已入库的技能/工具不受影响）" variant="default" size="xs">
                         {busy === j.job_id + ':archive' ? '归档中…' : '归档'}
@@ -569,7 +569,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                     )}
                     {j.status === 'archived' && (
                       <Button type="button"
-                        onClick={(e) => { e.stopPropagation(); void doUnarchive(j) }}
+                        onClick={(e) => { e.stopPropagation(); return doUnarchive(j) }}
                         disabled={busy === j.job_id + ':unarchive'}
                         title="取消归档：退回归档前的状态、队列里重新可见（不删文件、不动已入库的技能/工具）" variant="success-outline" size="xs">
                         {busy === j.job_id + ':unarchive' ? '取消归档中…' : '取消归档'}
@@ -577,7 +577,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                     )}
                     {j.status === 'archived' && (
                       <Button type="button"
-                        onClick={(e) => { e.stopPropagation(); void openDelete(j) }}
+                        onClick={(e) => { e.stopPropagation(); return openDelete(j) }}
                         disabled={busy === j.job_id + ':preview'}
                         title="彻底删除：删台账行 + 该作业的工件目录（仓库内/系统临时目录）；先预览再确认" variant="danger-outline" size="xs">
                         {busy === j.job_id + ':preview' ? '准备中…' : '彻底删除'}
@@ -641,12 +641,12 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                           : '写文件轨并跑入轨校验，不启用；目标已存在会被拒绝。'}
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <Button type="button" disabled={!!busy} onClick={() => void doRegister(true)}
+                      <Button type="button" disabled={!!busy} onClick={() => doRegister(true)}
                          variant="success-outline" size="xs">
                         {busy === registerJob.job_id ? <Loader2 size={10} className="animate-spin" /> : <CheckCircle2 size={10} />}
                         登记并开 PR
                       </Button>
-                      <Button type="button" disabled={!!busy} onClick={() => void doRegister(false)}
+                      <Button type="button" disabled={!!busy} onClick={() => doRegister(false)}
                          variant="default" size="xs">
                         只登记到工作区
                       </Button>
@@ -672,7 +672,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                       </Notice>
                     )}
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <Button type="button" disabled={!!busy || !!enableJob.target_missing} onClick={() => void doEnable()}
+                      <Button type="button" disabled={!!busy || !!enableJob.target_missing} onClick={() => doEnable()}
                          variant="accent" size="xs">
                         {busy === enableJob.job_id + ':enable' ? <Loader2 size={10} className="animate-spin" /> : <CheckCircle2 size={10} />}
                         确认启用
@@ -740,7 +740,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                   <Button
                     type="button"
                     hint={expanded ? '收起该条转化记录的详情' : '展开该条转化记录的详情；只读'}
-                    onClick={() => void toggle(it.transform_id)}
+                    onClick={() => toggle(it.transform_id)}
                     className="w-full justify-start"
                    variant="default" size="xs">
                     {expanded ? <ChevronDown size={12} className="mt-0.5 text-slate-500" /> : <ChevronRight size={12} className="mt-0.5 text-slate-500" />}
@@ -826,7 +826,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                             <Button
                               type="button"
                               disabled={!it.revertible || !!busy}
-                              onClick={() => void postRollback(it.transform_id, true)}
+                              onClick={() => postRollback(it.transform_id, true)}
                               
                              variant="default" size="xs">
                               {busy === it.transform_id + ':preview' ? <Loader2 size={10} className="animate-spin" /> : <RotateCcw size={10} />}
@@ -836,7 +836,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                             <Button
                               type="button"
                               disabled={!!busy}
-                              onClick={() => void postRedraft(it.transform_id, true)}
+                              onClick={() => postRedraft(it.transform_id, true)}
                               title="让 LLM 只从原文摘录分节；每条必须能逐字指回原文，验不过的整条丢弃。只写 card_llm.md，不动正文与 card.md。"
                               
                              variant="accent" size="xs">
@@ -859,7 +859,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                                     <Button
                                       type="button"
                                       disabled={!!busy}
-                                      onClick={() => void postRedraft(it.transform_id, false)}
+                                      onClick={() => postRedraft(it.transform_id, false)}
                                       
                                      variant="accent" size="xs">
                                       写入 card_llm.md
@@ -897,7 +897,7 @@ export default function TransformQueueDialog({ open, onClose, embedded = false, 
                                 <Button
                                   type="button"
                                   disabled={!!busy}
-                                  onClick={() => void postRollback(it.transform_id, false)}
+                                  onClick={() => postRollback(it.transform_id, false)}
                                   
                                  variant="danger-outline" size="xs">
                                   {busy === it.transform_id + ':apply' ? <Loader2 size={10} className="animate-spin" /> : <RotateCcw size={10} />}

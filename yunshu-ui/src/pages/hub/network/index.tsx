@@ -166,7 +166,7 @@ export default function NetworkPage() {
             <Button onClick={() => setConfirmReset(true)} variant="default" size="sm" data-testid="network-reset">
               <RotateCcw size={12} /> 重置
             </Button>
-            <Button variant="primary" size="sm" onClick={() => void save()} disabled={saving} data-testid="network-save">
+            <Button variant="primary" size="sm" onClick={() => save()} disabled={saving} data-testid="network-save">
               <Save size={12} /> {saving ? '保存中…' : '保存并应用'}
             </Button>
           </div>

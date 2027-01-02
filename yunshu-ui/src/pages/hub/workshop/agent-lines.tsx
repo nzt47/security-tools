@@ -1124,13 +1124,13 @@ export default function ToolsAgentLines() {
               variant="default" size="sm">
               <Copy size={12} /> 复制
             </Button>
-            <Button onClick={() => void doActivate(draft?.id ?? null)} disabled={!draft || isNew || busy} variant="success-outline" size="xs">
+            <Button onClick={() => doActivate(draft?.id ?? null)} disabled={!draft || isNew || busy} variant="success-outline" size="xs">
               <Target size={12} /> 设为当前
             </Button>
-            <Button onClick={() => void doActivate(null)} disabled={busy} variant="default" size="xs">
+            <Button onClick={() => doActivate(null)} disabled={busy} variant="default" size="xs">
               不装线
             </Button>
-            <Button onClick={() => void doDelete()} disabled={!draft || isNew || busy} variant="danger-outline" size="xs">
+            <Button onClick={() => doDelete()} disabled={!draft || isNew || busy} variant="danger-outline" size="xs">
               <Trash2 size={12} /> 删除
             </Button>
           </div>
@@ -1288,10 +1288,10 @@ export default function ToolsAgentLines() {
                   <div className="flex items-center gap-2">
                     {dirty && <Badge color="amber">未保存</Badge>}
                     {!isNew && <Badge color="cyan">上限 {num(draft.max_tools)}</Badge>}
-                    <Button onClick={() => void doValidate()} disabled={busy} variant="default" size="xs">
+                    <Button onClick={() => doValidate()} disabled={busy} variant="default" size="xs">
                       校验
                     </Button>
-                    <Button onClick={() => void doSave()} disabled={busy} variant="primary" size="xs">
+                    <Button onClick={() => doSave()} disabled={busy} variant="primary" size="xs">
                       <Save size={12} /> 保存
                     </Button>
                   </div>

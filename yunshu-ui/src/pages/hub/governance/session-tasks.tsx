@@ -410,14 +410,14 @@ export default function SessionTasksPage() {
                         <Button
                           type="button" variant="default" size="sm"
                           disabled={busy !== '' || ['cancelled', 'succeeded', 'partial', 'failed'].includes(task.status)}
-                          onClick={() => void doCancel(task.task_id)}
+                          onClick={() => doCancel(task.task_id)}
                         >
                           取消任务
                         </Button>
                         <Button
                           type="button" variant="primary" size="sm"
                           disabled={busy !== '' || task.status !== 'blocked'}
-                          onClick={() => void doResume(task.task_id)}
+                          onClick={() => doResume(task.task_id)}
                         >
                           <RotateCcw size={12} /> 恢复任务
                         </Button>
@@ -563,7 +563,7 @@ export default function SessionTasksPage() {
               disabled={busy.startsWith('reconcile:')}
               onClick={() => { setReconcileTarget(null); setReconcileNote('') }}>取消</Button>
             <Button type="button" variant="primary" size="xs"
-              disabled={busy.startsWith('reconcile:')} onClick={() => void doReconcile()}>确认裁决</Button>
+              disabled={busy.startsWith('reconcile:')} onClick={() => doReconcile()}>确认裁决</Button>
           </>
         )}
       >

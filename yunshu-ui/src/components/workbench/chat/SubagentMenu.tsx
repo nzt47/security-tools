@@ -344,7 +344,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
             <div className="flex items-center gap-1">
               <Button variant="ghost" size="icon-xs"
                 type="button"
-                onClick={() => void load()}
+                onClick={() => load()}
                 disabled={loading}
                 title="刷新子代理列表"
               >
@@ -482,7 +482,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
               type="button"
               variant="plain"
               size="bare"
-              onClick={() => void runDelegate()}
+              onClick={() => runDelegate()}
               disabled={running || !hasTaskText}
               title={
                 !hasTaskText
@@ -548,7 +548,7 @@ export function SubagentMenu({ defaultTask = '' }: { defaultTask?: string }) {
                   ? `（显示最近 ${records.length} 条）`
                   : ''}
               </span>
-              <Button aria-label="刷新委派记录" type="button" onClick={() => void loadHistory()} hint="刷新委派记录" variant="ghost" size="icon-xs">
+              <Button aria-label="刷新委派记录" type="button" onClick={() => loadHistory()} hint="刷新委派记录" variant="ghost" size="icon-xs">
                 <RefreshCw size={10} />
               </Button>
             </div>

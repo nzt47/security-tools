@@ -182,7 +182,7 @@ export default function DataExport({ embedded = false }: { embedded?: boolean } 
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button type="button" onClick={() => void loadData()} disabled={loading} variant="default" size="sm">
+          <Button type="button" onClick={() => loadData()} disabled={loading} variant="default" size="sm">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             刷新
           </Button>

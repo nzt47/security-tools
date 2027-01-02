@@ -493,7 +493,7 @@ export default function HubChannelsPanel() {
             {'通道（' + merged.length + ' 个 · 已装 ' + installed.length + ' · 启用 ' + installed.filter((c) => c.enabled).length + '）'}
           </h3>
           <span className="text-micro text-slate-500">未装的点「安装」；装了的在这里配置 / 启停 / 卸载 / 就地发一条测试消息</span>
-          <Button type="button" onClick={() => void load()} disabled={loading} aria-label="刷新通道" variant="default" size="xs" className="ml-auto">
+          <Button type="button" onClick={() => load()} disabled={loading} aria-label="刷新通道" variant="default" size="xs" className="ml-auto">
             {busy === 'load' ? <Loader2 size={11} className="animate-spin" /> : null} 刷新
           </Button>
         </div>
@@ -543,7 +543,7 @@ export default function HubChannelsPanel() {
                       <Button
                         type="button"
                         variant="primary" size="xs"
-                        onClick={() => void install(id)}
+                        onClick={() => install(id)}
                         disabled={loading}
                         aria-label={'安装通道 ' + id}
                       >
@@ -581,7 +581,7 @@ export default function HubChannelsPanel() {
                     <Button
                       type="button"
                       variant="accent" size="xs"
-                      onClick={() => void sendTo(id)}
+                      onClick={() => sendTo(id)}
                       disabled={loading || !row.enabled || !(drafts[id] ?? '').trim()}
                       aria-label={'发送测试消息 ' + id}
                     >
@@ -595,7 +595,7 @@ export default function HubChannelsPanel() {
                     <span className="text-micro text-red-300">
                       卸载对「文件轨独占」的扩展是不可逆删除（force=true 才允许）。确定？
                     </span>
-                    <Button type="button" onClick={() => void uninstallInstalled(row)} disabled={loading} aria-label={'确认卸载通道 ' + id} variant="default" size="xs" className="border-red-800/70 text-red-300 hover:bg-red-500/10">
+                    <Button type="button" onClick={() => uninstallInstalled(row)} disabled={loading} aria-label={'确认卸载通道 ' + id} variant="default" size="xs" className="border-red-800/70 text-red-300 hover:bg-red-500/10">
                       {busy === 'uninstall:' + id ? <Loader2 size={11} className="animate-spin" /> : null} 确认卸载
                     </Button>
                     <Button type="button" variant="default" size="xs" onClick={() => setConfirmUninstall('')}>取消</Button>
@@ -616,7 +616,7 @@ export default function HubChannelsPanel() {
                           <Button
                             type="button"
                             variant="default" size="xs"
-                            onClick={() => void copyExample(id, view.example)}
+                            onClick={() => copyExample(id, view.example)}
                             aria-label={'复制范例 ' + id}
                           >
                             <Copy size={11} /> {copiedId === id ? '已复制' : '复制范例'}
@@ -680,7 +680,7 @@ export default function HubChannelsPanel() {
                       aria-label={'通道配置 ' + id}
                     />
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Button type="button" variant="accent" size="xs" onClick={() => void saveConfig()} disabled={loading} aria-label={'保存通道配置 ' + id}>
+                      <Button type="button" variant="accent" size="xs" onClick={() => saveConfig()} disabled={loading} aria-label={'保存通道配置 ' + id}>
                         {busy === 'configure' ? <Loader2 size={11} className="animate-spin" /> : null} 保存配置
                       </Button>
                       <Button type="button" variant="default" size="xs" onClick={() => setConfigTarget(null)} disabled={loading}>取消</Button>
@@ -723,7 +723,7 @@ export default function HubChannelsPanel() {
           <Button
             type="button"
             variant="primary" size="xs"
-            onClick={() => void addChannel()}
+            onClick={() => addChannel()}
             disabled={loading || !newId.trim()}
             aria-label="新增通道"
           >

@@ -80,11 +80,11 @@ export default function NetworkTransfer() {
         <h3 className="text-body font-semibold text-slate-200">配置迁移</h3>
         <span className="text-micro text-amber-400">导出是脱敏的（api_key 只剩尾号）；导入是整体替换</span>
         <div className="ml-auto flex items-center gap-1.5">
-          <Button type="button" variant="default" size="xs" onClick={() => void downloadConfig()}
+          <Button type="button" variant="default" size="xs" onClick={() => downloadConfig()}
             disabled={loading} loading={busy === 'download'} aria-label="下载网络配置">
             {busy === 'download' ? null : <Download size={11} />} 下载
           </Button>
-          <Button type="button" variant="default" size="xs" onClick={() => void pullExport()} disabled={loading} aria-label="载入当前配置">
+          <Button type="button" variant="default" size="xs" onClick={() => pullExport()} disabled={loading} aria-label="载入当前配置">
             {busy === 'export' ? <Loader2 size={11} className="animate-spin" /> : null} 载入当前配置
           </Button>
         </div>
@@ -103,7 +103,7 @@ export default function NetworkTransfer() {
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Checkbox checked={confirmImport} onChange={(e) => setConfirmImport(e.target.checked)} label="我确认用该配置整体替换现有网络配置" aria-label="确认导入配置" />
-        <Button type="button" variant="accent" size="xs" onClick={() => void doImport()} disabled={loading || !confirmImport || text.trim() === ''} aria-label="导入网络配置">
+        <Button type="button" variant="accent" size="xs" onClick={() => doImport()} disabled={loading || !confirmImport || text.trim() === ''} aria-label="导入网络配置">
           {busy === 'import' ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />} 导入
         </Button>
       </div>

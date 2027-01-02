@@ -8,7 +8,7 @@
  * 3. loading 时禁用 + 出 spinner（防重复提交）。
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, act, waitFor } from '@testing-library/react'
 import Button from './Button'
 
 afterEach(cleanup)
@@ -148,5 +148,54 @@ describe('ui/Button', () => {
     render(<Button disabled>删除</Button>)
     fireEvent.focus(screen.getByRole('button', { name: '删除' }))
     expect(screen.getByRole('tooltip').textContent).toContain('不可撤销')
+  })
+
+  // 【2027-01-02】Owner：云枢其他按钮也要有进行中状态和防连点锁。
+  // 原语统一接管「onClick 返回 Promise」：立即禁用 + spinner + aria-busy；同步 ref 锁挡同 tick 连点。
+  it('onClick 返回 Promise：立即进入进行中状态，连点只触发一次，完成后恢复', async () => {
+    let resolve!: () => void
+    const onClick = vi.fn(() => new Promise<void>((r) => { resolve = r }))
+    const { container } = render(<Button onClick={onClick}>提交</Button>)
+    const b = screen.getByRole('button', { name: '提交' })
+    fireEvent.click(b)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(b).toBeDisabled()
+    expect(b).toHaveAttribute('aria-busy', 'true')
+    expect(b).toHaveAttribute('data-busy', 'true')
+    expect(container.querySelector('svg')).not.toBeNull()
+    fireEvent.click(b)
+    fireEvent.click(b)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    await act(async () => { resolve() })
+    await waitFor(() => expect(b).not.toBeDisabled())
+    expect(b).not.toHaveAttribute('data-busy')
+    fireEvent.click(b)
+    expect(onClick).toHaveBeenCalledTimes(2)
+  })
+
+  it('同步 onClick 不产生进行中状态（不改变原行为）', () => {
+    const onClick = vi.fn()
+    render(<Button onClick={onClick}>切换</Button>)
+    const b = screen.getByRole('button', { name: '切换' })
+    fireEvent.click(b)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(b).not.toBeDisabled()
+    expect(b).not.toHaveAttribute('aria-busy')
+  })
+
+  it('返回的 Promise 被拒绝：记录错误并解锁，不永久卡在 busy', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let reject!: (err: unknown) => void
+    const onClick = vi.fn(() => new Promise<void>((_, rej) => { reject = rej }))
+    render(<Button onClick={onClick}>保存</Button>)
+    const b = screen.getByRole('button', { name: '保存' })
+    fireEvent.click(b)
+    expect(b).toBeDisabled()
+    await act(async () => { reject(new Error('boom')) })
+    expect(b).not.toBeDisabled()
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+    fireEvent.click(b)
+    expect(onClick).toHaveBeenCalledTimes(2)
   })
 })

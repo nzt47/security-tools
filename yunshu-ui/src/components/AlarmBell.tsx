@@ -160,7 +160,7 @@ export default function AlarmBell({ onOpenAll }: AlarmBellProps) {
         >
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-medium text-slate-200">报警器</span>
-            <Button type="button" data-testid="alarm-mark-all" onClick={() => void handleMarkAll()} disabled={unread === 0} variant="default" size="xs">
+            <Button type="button" data-testid="alarm-mark-all" onClick={() => handleMarkAll()} disabled={unread === 0} variant="default" size="xs">
               <CheckCheck size={11} /> 全部已读
             </Button>
           </div>
@@ -210,14 +210,14 @@ export default function AlarmBell({ onOpenAll }: AlarmBellProps) {
                       )}
                       {item.acked && <span className="text-sky-400" title={item.acked_by ? '确认人：' + item.acked_by : '已确认'}>· 已确认</span>}
                       {(item.count ?? 1) > 1 && <span>×{item.count}</span>}
-                      <Button type="button" onClick={() => void handleSilence(item)} className="ml-auto" title={'静默 1 小时（不删除、到期自动恢复提醒）'} variant="default" size="xs">
+                      <Button type="button" onClick={() => handleSilence(item)} className="ml-auto" title={'静默 1 小时（不删除、到期自动恢复提醒）'} variant="default" size="xs">
                         <Clock size={9} /> 静默
                       </Button>
-                      <Button type="button" onClick={() => void handleAck(item)} hint="确认已知悉（记谁在何时确认）" variant="default" size="xs">
+                      <Button type="button" onClick={() => handleAck(item)} hint="确认已知悉（记谁在何时确认）" variant="default" size="xs">
                         确认
                       </Button>
                       {!item.read && (
-                        <Button type="button" onClick={() => void markAlarmRead(item.id).then(load).catch(() => undefined)} variant="default" size="xs">
+                        <Button type="button" onClick={() => markAlarmRead(item.id).then(load).catch(() => undefined)} variant="default" size="xs">
                           已读
                         </Button>
                       )}

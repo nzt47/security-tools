@@ -407,11 +407,30 @@ describe('TakeawayPacks 合并目录表', () => {
     act(() => { onProgress(8 * MB, 16 * MB) })
     expect(screen.getByTestId('takeaway-downloading-clone')).toHaveTextContent('8.0 MB / 16.0 MB（50%）')
     await act(async () => { resolve() })
-    await waitFor(() => expect(screen.getByTestId('takeaway-download-msg')).toHaveTextContent('已交给浏览器保存'))
+    await waitFor(() => expect(screen.getByTestId('takeaway-download-msg-clone')).toHaveTextContent('已交给浏览器保存'))
     await waitFor(() => expect(btn).not.toBeDisabled())
     fireEvent.click(btn)
     await waitFor(() => expect(hub.hubDownload).toHaveBeenCalledTimes(2))
     await act(async () => { resolve() })
+  })
+
+  it('下载失败：错误提示就在该卡片按钮下方（不只放页面顶部），并恢复按钮', async () => {
+    hub.hubGet.mockImplementation(async (url: string) => {
+      if (url === '/api/takeaway/profiles') return PROFILES
+      if (url === '/api/takeaway/catalog') return CATALOG
+      if (url.includes('/clone/status')) {
+        return { status: 'done', artifact_name: 'clone-x.tar.gz', size_bytes: 16 * MB }
+      }
+      return { status: 'idle' }
+    })
+    hub.hubDownload.mockRejectedValue(new Error('HTTP 500'))
+    render(<TakeawayPacks />)
+    await waitFor(() => expect(screen.getByTestId('takeaway-status-clone')).toHaveTextContent('已生成'))
+    const btn = screen.getByTestId('takeaway-download-clone')
+    fireEvent.click(btn)
+    await waitFor(() => expect(screen.getByTestId('takeaway-download-msg-clone')).toHaveTextContent('下载失败'))
+    expect(screen.getByTestId('takeaway-download-msg-clone').textContent).toContain('HTTP 500')
+    await waitFor(() => expect(btn).not.toBeDisabled())
   })
 
   it('后端不可用时如实报错', async () => {

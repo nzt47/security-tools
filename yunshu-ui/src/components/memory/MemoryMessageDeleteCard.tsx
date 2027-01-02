@@ -62,7 +62,7 @@ export default function MemoryMessageDeleteCard() {
       </p>
       <div className="flex gap-2">
         <Input value={delId} onChange={(e) => { setDelId(e.target.value); setDelCheck(null); setDelMsg('') }} onKeyDown={(e) => e.key === 'Enter' && void checkDel()} placeholder="msg_id（消息写入时间戳）" aria-label="对话缓冲消息 msg_id" size="xs" className="flex-1" inputClassName="font-mono" />
-        <Button onClick={() => void checkDel()} disabled={delBusy !== '' || !delId.trim()} variant="default" size="sm">
+        <Button onClick={() => checkDel()} disabled={delBusy !== '' || !delId.trim()} variant="default" size="sm">
           查一下
         </Button>
       </div>
@@ -72,7 +72,7 @@ export default function MemoryMessageDeleteCard() {
           <div className="font-mono text-caption text-amber-300">{delCheck.msg_id}</div>
           <div className="mt-1 text-slate-300">{delCheck.preview}</div>
           <div className="mt-1 text-caption leading-5 text-slate-500">{delCheck.note}</div>
-          <Button onClick={() => void doDelete()} disabled={delBusy !== ''} variant="danger" size="xs">
+          <Button onClick={() => doDelete()} disabled={delBusy !== ''} variant="danger" size="xs">
             {delBusy === 'delete' ? '删除中…' : '确认删除（不可恢复）'}
           </Button>
         </div>

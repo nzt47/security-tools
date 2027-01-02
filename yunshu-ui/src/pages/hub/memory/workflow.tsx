@@ -248,7 +248,7 @@ export function MemoryWorkflowTable() {
                     <Button onClick={() => exec(r.id, String(r.source_user_input ?? r.name ?? r.id ?? ''))} variant="primary" size="xs" hint="立即执行该工作流">
                       <Play size={11} /> 执行
                     </Button>
-                    <Button onClick={() => void remove(r)}
+                    <Button onClick={() => remove(r)}
                       variant="danger-outline" size="xs"
                       hint="删除该工作流（不可恢复）；自动学习产生的同名重复项可用它清理">
                       <Trash2 size={11} /> 删除

@@ -153,7 +153,7 @@ export default function BusinessBoard() {
             <a href={BUSINESS_PROMETHEUS} target="_blank" rel="noreferrer" className={BTN} aria-label="导出 Prometheus 指标">
               <ExternalLink size={11} /> Prometheus
             </a>
-            <Button type="button" variant="default" size="xs" onClick={() => { void loadBusiness(); void loadDashboard() }} disabled={loading} aria-label="刷新业务看板">
+            <Button type="button" variant="default" size="xs" onClick={() => Promise.all([loadBusiness(), loadDashboard()])} disabled={loading} aria-label="刷新业务看板">
               {loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} 刷新
             </Button>
           </>
@@ -247,7 +247,7 @@ export default function BusinessBoard() {
             <div className="mb-2 flex flex-wrap items-center gap-2 text-caption text-slate-400">
               <Search size={11} className="text-cyan-400" /> 单个指标详情
               <Input size="sm" className="w-72" value={metricName} onChange={(e) => setMetricName(e.target.value)} placeholder="指标名，如 yunshu_interaction_total" aria-label="指标名" />
-              <Button type="button" variant="default" size="xs" onClick={() => void loadMetric()} disabled={loading || metricName.trim() === ''} aria-label="查询指标详情">
+              <Button type="button" variant="default" size="xs" onClick={() => loadMetric()} disabled={loading || metricName.trim() === ''} aria-label="查询指标详情">
                 {busy === 'metric' ? <Loader2 size={11} className="animate-spin" /> : null} 查询
               </Button>
             </div>
@@ -309,7 +309,7 @@ export default function BusinessBoard() {
             </div>
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <Input size="sm" className="w-72" value={traceId} onChange={(e) => setTraceId(e.target.value)} placeholder="trace_id" aria-label="仪表盘追踪 id" />
-              <Button type="button" variant="default" size="xs" onClick={() => void loadTrace()} disabled={loading || traceId.trim() === ''} aria-label="查询仪表盘追踪详情">
+              <Button type="button" variant="default" size="xs" onClick={() => loadTrace()} disabled={loading || traceId.trim() === ''} aria-label="查询仪表盘追踪详情">
                 {busy === 'trace' ? <Loader2 size={11} className="animate-spin" /> : null} 详情
               </Button>
             </div>

@@ -25,6 +25,18 @@ export function voiceSupported(): boolean {
     && typeof MediaRecorder !== 'undefined';
 }
 
+/** 把后端稳定错误码翻成可操作的处理办法（不能只给一句「未配置」让用户猜） */
+export function voiceErrorText(code: string | undefined, raw: string | undefined): string {
+  const base = raw || '语音识别失败';
+  if (code === 'stt_unavailable') {
+    return base + '。处理：在 .env 配置 CP_STT_BASE_URL（OpenAI 兼容 /audio/transcriptions 端点）与 CP_STT_API_KEY 后重启服务；不使用语音可在设置中心关闭 CP_STT_ENABLED。';
+  }
+  if (code === 'disabled') {
+    return base + '。如需使用：在设置中心打开 CP_STT_ENABLED，并配好 CP_STT_BASE_URL / CP_STT_API_KEY；不用可忽略。';
+  }
+  return base;
+}
+
 export function VoiceInputButton({
   onText,
   disabled,
@@ -61,7 +73,7 @@ export function VoiceInputButton({
       });
       const body = (await res.json().catch(() => null)) as VoiceTranscribeBody | null;
       if (!res.ok || !body || body.ok === false) {
-        setError(body?.error || '语音识别失败');
+        setError(voiceErrorText(body?.code, body?.error));
         return;
       }
       if (body.text) onText(body.text);

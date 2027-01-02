@@ -397,7 +397,7 @@ function RolePromptSetSection({ roleSets }: { roleSets: RolePromptSetGroup[] }) 
               aria-label={s.title + ' 角色提示词正文'}
             />
             <div className="mt-2 flex items-center gap-2">
-              <Button type="button" size="sm" variant="default" onClick={() => void copy(s)}>
+              <Button type="button" size="sm" variant="default" onClick={() => copy(s)}>
                 {copied === s.id ? <Check size={12} /> : <Copy size={12} />}
                 {copied === s.id ? '已复制' : '复制'}
               </Button>
@@ -431,7 +431,7 @@ function RolePromptSetSection({ roleSets }: { roleSets: RolePromptSetGroup[] }) 
             spellCheck={false} placeholder="身份提示词正文（必填，≤2000 字，不含 {} 占位符）"
             aria-label="自定义模板正文" />
           <div className="mt-2 flex items-center gap-2">
-            <Button type="button" size="sm" variant="primary" disabled={tplSaving} onClick={() => void saveTpl()}>
+            <Button type="button" size="sm" variant="primary" disabled={tplSaving} onClick={() => saveTpl()}>
               {tplSaving ? '保存中…' : tplId ? '保存修改' : '创建模板'}
             </Button>
             {tplId && <Button type="button" size="sm" variant="default" disabled={tplSaving} onClick={resetTpl}>取消编辑</Button>}
@@ -445,7 +445,7 @@ function RolePromptSetSection({ roleSets }: { roleSets: RolePromptSetGroup[] }) 
                   <span className="pl-id-hint">{s.scene || '（未填场景）'}</span>
                   <span className="pl-token-chip">{s.chars ?? s.body.length} 字</span>
                   <Button type="button" size="xs" variant="default" onClick={() => editTpl(s)}>编辑</Button>
-                  <Button type="button" size="xs" variant="danger-outline" onClick={() => void removeTpl(s)}>删除</Button>
+                  <Button type="button" size="xs" variant="danger-outline" onClick={() => removeTpl(s)}>删除</Button>
                 </div>
               ))}
             </div>

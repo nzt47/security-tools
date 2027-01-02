@@ -6,7 +6,7 @@
  * - loading：加载态（禁用 + 旋转图标，防重复提交）
  * - 颜色一律取自语义 Token（tailwind.config.js / index.css），禁止硬编码
  */
-import { forwardRef } from 'react'
+import { Children, forwardRef, isValidElement, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { buttonLabel, resolveButtonHint } from '@/lib/buttonHints'
@@ -121,18 +121,56 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 }
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { className, variant = 'default', size = 'md', surface = 'dark', active = false, loading = false, disabled, children, hint, title, ...props },
+  { className, variant = 'default', size = 'md', surface = 'dark', active = false, loading = false, disabled, children, hint, title, onClick, ...props },
   ref,
 ) {
   // 每个按钮都有提示：hint ⇒ 自定义气泡；只有 title ⇒ 原生气泡（不叠）；都没有 ⇒ 词典兜底
   const tip = useTooltip(
     hint ? hint : title ? undefined : resolveButtonHint(buttonLabel(children), props['aria-label']),
   )
+  // 【2027-01-02 QuickNote 172 之后 Owner 要求：云枢其他按钮也要有进行中状态和防连点锁】
+  // 【为什么下沉到原语】全站约 915 个 Button、300+ 个 onClick 是 async（`void xxx()` / `async`）。
+  // 逐个给按钮补 busy/disabled 防不住回潮；原语统一接管：
+  //   · onClick 返回 Promise ⇒ 立即 pending：禁用 + 旋转图标 + aria-busy（不需要调用方再写 loading）；
+  //   · 同步 ref 锁挡同 tick/连点（state 在两次点击事件间未必已重渲染，disabled 只是视觉）；
+  //   · 不返回 Promise 的同步 onClick 不受影响（原行为）。
+  // 调用方只需让 onClick **返回**那个 Promise（不要 `() => void fn()` 把返回值吞掉）。
+  const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
+  // 已有调用方自己在 children 里放了 Loader2/旋转图标（旧写法）：自动 pending 不再叠第二个 spinner。
+  // 「进行中」仍由 disabled + aria-busy 表达；没有自备 spinner 的按钮由原语补一个。
+  const ownSpinner = (() => {
+    let found = false
+    const scan = (node: React.ReactNode) => {
+      Children.forEach(node, (child) => {
+        if (found || !isValidElement(child)) return
+        if (child.type === Loader2) { found = true; return }
+        const p = child.props as { className?: string; children?: React.ReactNode }
+        if (typeof p?.className === 'string' && p.className.includes('animate-spin')) { found = true; return }
+        if (p?.children) scan(p.children)
+      })
+    }
+    scan(children)
+    return found
+  })()
+  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (disabled || loading || pendingRef.current) return
+    if (!onClick) return
+    const ret = (onClick as unknown as (e: React.MouseEvent<HTMLButtonElement>) => unknown)(event)
+    if (ret && typeof (ret as PromiseLike<unknown>).then === 'function') {
+      pendingRef.current = true
+      setPending(true)
+      Promise.resolve(ret as PromiseLike<unknown>).then(
+        () => { pendingRef.current = false; setPending(false) },
+        (err) => { pendingRef.current = false; setPending(false); console.error('[Button] 异步动作失败：', err) },
+      )
+    }
+  }
   return (
     <button
       ref={ref}
       type="button"
-      disabled={disabled || loading}
+      disabled={disabled || loading || pending}
       className={cn(
         // whitespace-nowrap：按钮标签不允许折行。固定高度（h-6/h-8/h-9）下折行会溢出到相邻元素上，
         // 而 flex 项的 min-width:auto = min-content（整段标签），所以 nowrap 同时也让按钮不被挤窄（2026-11-16 实测：
@@ -148,6 +186,9 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         className,
       )}
       {...props}
+      onClick={handleClick}
+      aria-busy={loading || pending ? true : props['aria-busy']}
+      data-busy={pending ? 'true' : props['data-busy']}
       title={hint ? undefined : title}
       // 气泡与调用方自己的事件处理器合并：先跑调用方的，再跑气泡的
       onMouseEnter={(event) => { props.onMouseEnter?.(event); tip.handlers.onMouseEnter(event) }}
@@ -157,7 +198,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
       onKeyDown={(event) => { props.onKeyDown?.(event); tip.handlers.onKeyDown(event) }}
       aria-describedby={tip.open ? tip.describedBy : props['aria-describedby']}
     >
-      {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+      {(loading || (pending && !ownSpinner)) && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
       {children}
       {tip.node}
     </button>

@@ -208,7 +208,7 @@ export function InterruptedTurnsCard({
           variant="ghost"
           size="xs"
           className="ml-auto"
-          onClick={() => void load()}
+          onClick={() => load()}
           hint="重新读取中断候选列表"
         >
           刷新
@@ -278,7 +278,7 @@ export function InterruptedTurnsCard({
                         variant="danger"
                         data-testid={`interrupted-confirm-resume-${it.turn_id}`}
                         disabled={busy}
-                        onClick={() => void handleResume(it, true)}
+                        onClick={() => handleResume(it, true)}
                         hint="确认再次恢复：按当前权限/主线重新跑最近一条用户提问"
                       >
                         确认恢复
@@ -305,7 +305,7 @@ export function InterruptedTurnsCard({
                         variant="danger"
                         data-testid={`interrupted-confirm-dismiss-${it.turn_id}`}
                         disabled={busy}
-                        onClick={() => void handleDismiss(it)}
+                        onClick={() => handleDismiss(it)}
                         hint="确认丢弃该中断回合"
                       >
                         确认丢弃
@@ -330,7 +330,7 @@ export function InterruptedTurnsCard({
                         data-testid={`interrupted-resume-${it.turn_id}`}
                         disabled={busy || gone}
                         title={gone ? '会话已删除，不能恢复（只能丢弃）' : undefined}
-                        onClick={() => void handleResume(it, false)}
+                        onClick={() => handleResume(it, false)}
                         hint="恢复：按当前权限/主线重新跑最近一条用户提问（后台执行）"
                       >
                         <RotateCcw size={11} /> 恢复

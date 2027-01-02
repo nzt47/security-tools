@@ -197,7 +197,7 @@ export function ShareSessionDialog({
               size="xs"
               data-testid="session-share-create"
               disabled={busy || !sessionId}
-              onClick={() => void create()}
+              onClick={() => create()}
             >
               <Link2 size={11} className="mr-1" />
               生成分享链接
@@ -228,7 +228,7 @@ export function ShareSessionDialog({
                 variant="default"
                 size="xs"
                 data-testid="session-share-copy"
-                onClick={() => void copy()}
+                onClick={() => copy()}
               >
                 <Copy size={11} className="mr-1" />
                 {copied ? '已复制' : '复制'}
@@ -258,7 +258,7 @@ export function ShareSessionDialog({
                       size="xs"
                       data-testid="session-share-revoke"
                       disabled={busy}
-                      onClick={() => void revoke()}
+                      onClick={() => revoke()}
                     >
                       <Trash2 size={11} className="mr-1" />
                       全部撤销
