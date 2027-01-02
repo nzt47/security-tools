@@ -974,6 +974,7 @@ flowchart LR
     agent_alarms_collector --> agent_alarms
     agent_alarms_collector --> agent_alarms_samples
     agent_alarms_collector --> agent_alarms_rules
+    agent_alarms_collector -.-> agent_utils_singleton_manager
     agent_alarms_collector -.-> agent_task_scheduler
     agent_alarms_collector -.-> agent_extensions_channel_health
     agent_alarms_collector -.-> agent_extensions_channels_installer
@@ -1643,6 +1644,8 @@ flowchart LR
     agent_llm_monitor -.-> agent_monitoring_prometheus
     agent_llm_monitor --> agent_logging_utils
     agent_llm_monitor -.-> agent_utils_singleton_manager
+    agent_llm_monitor --> agent
+    agent_llm_monitor --> agent
     agent_llm_monitor --> agent
     agent_llm_monitor -.-> agent_observability_events
     agent_llm_monitor -.-> agent_context
@@ -3741,7 +3744,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 934
 - 模块节点数: 800
-- 依赖边数: 2795
-- 跨层调用数: 1796
+- 依赖边数: 2798
+- 跨层调用数: 1797
 - 违规调用数: 0
 - 动态 import 数: 1
