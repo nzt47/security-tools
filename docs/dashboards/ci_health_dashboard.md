@@ -523,6 +523,7 @@
 | 2027-01-02 | `25d11b3` | 100.0% (8/8) | 0 | 0 | 93.91 | — | 0 | ↑ | Merge remote-tracking branch 'origin/master' |
 | 2027-01-02 | `10fa462` | 100.0% (8/8) | 0 | 0 | 73.20 | — | 0 | ↑ | fix(audit): P5 灰度报告成功分支的 ⇒ 改为 →，修复 Windows GBK 控制台 UnicodeEncodeError |
 | 2027-01-02 | `3610415` | 100.0% (9/9) | 0 | 0 | 51.65 | — | 0 | ↑ | chore(p5): 重派生 capability_manifest 与能力盘点表（白名单文件化后 session_trace 静态 unresolved 74 |
+| 2027-01-02 | `3293abc` | 100.0% (11/11) | 0 | 0 | 73.56 | — | 0 | ↑ | fix(llm-monitor): 无会话过滤统计合并内存记录 + 最近 20 会话 usage（修 test_llm_stats_session_scope: |
 | YYYY-MM-DD | `<sha7>` | — | — | — | — | — | — | — | 模板占位行，请替换 |
 
 ---
