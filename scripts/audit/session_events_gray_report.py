@@ -9,7 +9,7 @@
   - 白名单每个会话 messages.jsonl 与事件文件做语义三要素（role/content/timestamp）对拍。
 
 判据（与 handoff_next `dsh-parity-p5-longterm` 一致）：
-  读档=events + 白名单非空 + 7 天窗口已满 + 白名单会话对拍一致 ⇒ ready_for_expansion。
+  读档=events + 白名单非空 + 7 天窗口已满 + 白名单会话对拍一致 → ready_for_expansion。
 只读报告不替代放行决定，也不自动扩名单 / 不触发 Phase D。
 
 用法::
@@ -154,7 +154,7 @@ def build_report(*, now: Optional[datetime] = None,
     elif not parity_ok:
         reason = '白名单会话 messages/events 对拍不一致'
     else:
-        reason = '7 天窗口已满且白名单会话对拍一致 ⇒ 可进入扩名单复核（不自动放行 Phase D）'
+        reason = '7 天窗口已满且白名单会话对拍一致 → 可进入扩名单复核（不自动放行 Phase D）'
     ready = bool(mode == 'events' and whitelist and window_ok and parity_ok)
     return {
         'generated_at': now.isoformat(timespec='seconds'),
