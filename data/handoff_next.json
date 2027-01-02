@@ -1,5 +1,5 @@
 {
- "updated_at": "2027-01-02T02:05:00+08:00",
+ "updated_at": "2027-01-02T10:15:00+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2843,6 +2843,14 @@
    "title": "离线包/一键归类并重建失败根因修复 + 部署不截杀后台构建 + 任务台账入口（Owner 四条 QuickNote）",
    "criteria": "Owner 2027-01-01 QuickNotes：3c22211a（会话与能力分两节）、37b6902f（几次构建离线包和一键归类并重建都没成功，是什么原因？）、5937b945（会话任务管理重构做完没有在前端 UI 呈现吗？）。同时全面梳理 handoff_next / todos.json / feedback.db / 调度排程。 另 2027-01-02 01:06:47 新到 QuickNote e8253bfd「云枢能够产出图像和视频吗？」：已核查并结单（当前不能直接产出 AIGC 图像/视频：byted_seedream_image_generate 无实现模块、byted_seedance_video_generate 为 NotImplementedError 骨架且不在 engineering 主线；真实 Seedance 实现仅在草稿 ing_c97eb320946cee67；无 ARK_API_KEY 等凭据）。",
    "next": "2027-01-02 01:0x–02:0x 处理完毕。根因：① scan_wheelhouse 盲信旧 wheelhouse_manifest.json（repo 漏记 six、demo-verify 漏记 64 wheel）且不清空 wheelhouse ⇒ 覆盖度/offline_ready 恒 false；② offline_ready 把导出机本机 counts.missing/version_mismatch 当闸（demo-verify wheelhouse 51/51 + dry-run ok 仍 false）；③ build_offline_pack._download 的 text=True 按 GBK 解 pip 输出（UnicodeDecodeError）；④ takeaway full 构建复制失败于工作树被删的 tracked 文件 knowledge/wiki/concepts/claude-偏好与规则-外部记忆导入.md（已从 HEAD 恢复），read_status 读整份追加日志把旧次「已交付」当本次 done、clone GBK 日志误判 failed；构建子进程未设 PYTHONIOENCODING（Windows 重定向默认 GBK）；⑤ 15:22:26 一键到底在 repo 离线包重建中被 16:21:46 部署 taskkill /F /T 杀进程树（_repo_bundle.json 残留/autopilot 未收尾），故部署加 active_build_jobs 守卫（started_at>24h 或 pid 不在 ⇒ 不算在跑；--force-restart 可覆盖）；⑥ data/tasks.db 未归类 → 已进兜底基线；之前一键归类的 5 个 baseline 名 + role_prompt_templates.json DATA_NEVER 入库，用例改为显式确认名单。提交 a169704dc（主 CI run 53171398996 success 30/30）+ c73a55f7c（UTF-8 日志/GBK 回退）+ 7f99ddcd5（部署守卫 pid 复用 + CPython 运行时镜像优先）。核心 7 文件 pytest 183 passed、数据闸 15 passed、其余 5 文件 81 passed、编码补充 55 passed（有重叠文件，不求和）；前端 3 文件 93 passed；ui:check 全绿。真机重跑：repo 离线包 exit 0 / wheels=161 / 430,859,039 B / 声明 160 覆盖 160 缺 0 / verify ok / offline_ready=True / tar 451,733,779 B；takeaway_autopilot --yes exit 0，full-20270102-014043.tar.gz 658,591,816 B（43 项，离线齐全）与 clone-20270102-014431.tar.gz 470,684,298 B（15 项，离线齐全）；真机 catalog data_top_level new=0/owner=0、dependencies stale=False pack=repo built_at 2027-01-02T01:40:15+08:00。三条 QuickNote 已通过 POST /api/feedback/<id>/resolve 结单。 【最终部署】7f99ddcd5 → pid 15440 / bundle index-CKd2Jssp.js / built_at 2027-01-02T01:58:35+08:00，health/version/chat 200×3；/api/version backend=frontend=7f99ddcd5512…；autopilot status=done exit=0；session-tasks summary open=0；catalog data_new=0 owner=0 deps stale=False pack=repo；三条 QuickNote POST resolve 均 200 success。 另 2027-01-02 01:06:47 新到 QuickNote e8253bfd「云枢能够产出图像和视频吗？」已 POST resolve 200：结论 = 目前不能直接产出 AIGC 图像/视频（Seedream 无实现模块、Seedance 仅骨架 NotImplementedError，两者 call_count=0 且不在 engineering preview 64；真实 Seedance 实现只在草稿 ing_c97eb320946cee67；.env 无 ARK_API_KEY 等凭据）；现有图像相关能力为 read_image/OCR/截图/arch_diagram（HTML+SVG）。feedback.db pending=0 / resolved=167。 最终 head 7f99ddcd5 主 CI run 53176735068 success 30/30（2027-01-01T18:23:12Z）。"
+  },
+  {
+   "id": "ui-navstore-import-cycle-blank-20270102",
+   "status": "done",
+   "priority": "P0",
+   "title": "云枢整页空白事故：会话页静态 import navStore 循环依赖（activeKey=undefined）——已修复上线",
+   "criteria": "Owner 2027-01-02 10:06 报「怎么现在云枢打不开？」；后端 200 但页面 rootLen=0。",
+   "next": "根因：a169704dc 给 WorkbenchChatPage 静态 import navStore；hubNav 静态 import WorkbenchChatPage、navStore import hubNav ⇒ 循环依赖，生产 bundle 的 DEFAULT_NAV_KEY 未初始化 ⇒ ContentPanel activeKey.startsWith TypeError。修复 e58119e2a：点击时动态 import navStore；新增守卫 e7ed323d0。测试 62 passed + 守卫 1 passed + ui:check 绿；部署 pid 18476 / bundle index-w6mZ-rzD.js / built_at 2027-01-02T10:10:58；headless Edge 真机渲染 rootLen=190977 无异常（仅无令牌 401）。详见口径 §238。"
   }
  ]
 }
