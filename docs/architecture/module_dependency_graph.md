@@ -3489,6 +3489,7 @@ flowchart LR
     agent_tools_file_tools_reg -.-> agent_policy_taint
     agent_tools_file_tools_reg -.-> agent_context_spill
     agent_tools_file_tools_reg -.-> agent_subagent_readonly_policy
+    agent_tools_file_tools_reg --> agent_tools_file_tools
     agent_tools_git_tools --> agent
     agent_tools_git_tools -.-> agent_utils
     agent_tools_goal_tools --> agent_tools
@@ -3545,6 +3546,7 @@ flowchart LR
     agent_tools_schedule_tools -.-> agent_agent_prompt_tasks
     agent_tools_search_tools --> agent
     agent_tools_search_tools -.-> agent_sandbox_fs_fence
+    agent_tools_search_tools --> agent_tools_file_tools
     agent_tools_session_message_tools --> agent
     agent_tools_session_message_tools --> agent
     agent_tools_session_message_tools -.-> agent_context
@@ -3744,7 +3746,7 @@ flowchart LR
 ## 统计信息
 - 扫描文件数: 934
 - 模块节点数: 800
-- 依赖边数: 2798
+- 依赖边数: 2800
 - 跨层调用数: 1797
 - 违规调用数: 0
 - 动态 import 数: 1
