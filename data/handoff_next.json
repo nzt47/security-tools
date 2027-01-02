@@ -1,5 +1,5 @@
 {
- "updated_at": "2027-01-02T14:37:36+08:00",
+ "updated_at": "2027-01-02T15:03:52+08:00",
  "note": "交接的**机器可读**未完成清单。文档只写判据与决定，条目放这里；scripts/handoff_snapshot.py 会把 status=open 的条目直接打进交接卡。改这里 = 改交接的下一步，不需要再手抄进正文。status 取 open / done / frozen / blocked。 【接手入口】交接文档（仓外 yunshu_session_handoff_20261024.md）文件头写了最新一节与代码/CI/服务读数，文末「独立提示词」一节可直接复制（2026-11-26 起见 docs/handoff/2026-11-26_e2_e13_收口与新会话提示词.md）。",
  "items": [
   {
@@ -2859,6 +2859,22 @@
    "title": "带走包下载反应慢/连点下了几个：下载按钮无进行中状态与防重入，大包取回无进度",
    "criteria": "Owner 2027-01-02 13:5x 报「可以下载了，反应很慢造成我以为下载不了，多点了几下，下了几个」。TakeawayPacks 下载按钮无 busy/disabled；hubDownload 全量 fetch 成 blob 后才交浏览器，470~692 MB 取回期间零反馈 ⇒ 连点 N 次起 N 个下载。",
    "next": "已修（e366324b9，已部署 pid 1568 / index-CYt2Xgmv.js）：hubDownload 新增可选 onProgress 流式进度（150ms 节流，无回调保持 res.blob()）；TakeawayPacks 按 profile 下载中状态 + downloadingRef 同步防重入，按钮立即「下载中…」禁用并显示「已取回 a/b（N%）」，完成提示「已交给浏览器保存」；TakeawayOfflineDeps 同步接进度+防重入。测试：新 ui.hubDownload.test.ts 3 条、两组件连点/进度/解锁各 1 条，相关 4 文件 43 passed；ui:check 全绿；前端全量 2134 passed（literalBold 并发 5s 超时偶发，单跑 5 passed）。真机 headless Edge：同一 task 双击 clone 下载只 1 次网络请求、落盘 1 个文件 470,708,007 B，进度/禁用/完成提示均验证，无异常。顺带修 CI 陈旧断言 a27eca13f（session-tasks 标题改「会话任务台账」）；yunshu-ui 前端测试 run 53257077444 success。 CI（e366324b9）全部 push workflow success：前端测试 53257077444 4/4、云枢系统测试流程 53257077450 30/30、Push on master 53257076714 3/3，其余 push 工作流均 success、无 failure（失败通知类 skipped/cancelled 属正常）。 **2027-01-02 14:33 追加（Owner：母体完整迁移为什么点下载没反应？）**：full 产物 done（full-20270102-131209.tar.gz / 692,636,089 B），带令牌直连下载 200（38ms TTFB、Content-Length=692636089、首块 gzip）；全新 headless Edge 对 full 下载 E2E：点下立即「下载中…」禁用、进度 16.7 MB / 660.5 MB（3%）→ 完成提示「已交给浏览器保存」、仅 1 次下载请求、落盘 1 个文件 692,636,089 B、无异常。服务端日志显示部署后没有来自 Owner 浏览器的 full 下载请求（04/34/35 分出现的请求均为代理核验脚本/headless 测试），旧服务 13:42:37 有 Client disconnected while serving /api/takeaway/full/download。结论：Owner 标签页仍是部署前旧前端（无进度反馈），需 Ctrl+F5 或「服务已更新→立即刷新」加载 index-CYt2Xgmv.js（应用已有 ServiceUpdateNotice）；本轮仅诊断+记录，未改代码。"
+  },
+  {
+   "id": "button-async-busy-rollout-20270102",
+   "status": "done",
+   "priority": "P1",
+   "title": "云枢其他按钮统一「进行中状态 + 防连点锁」：Button 原语自动接管 Promise-returning onClick + 规范 §3·伍",
+   "criteria": "Owner（feedback a282adb0）：「云枢其他按钮也要有进行中状态和有防连点锁，并将 立即反馈/进度/禁用/同步防重入 + 结果提示 写进UI封装规范」。审计：全站 915 Button / 366 处 async 风格 onClick / 73 处无 disabled 或 loading。",
+   "next": "已落地（8358a4cb6，部署 25d11b3de / pid 1044 / bundle index-RgmNC2li.js）：Button 原语对返回 thenable 的 onClick 自动 pending（disabled + aria-busy + data-busy + 无自带 spinner 时补 Loader2，自带 animate-spin 不叠）；pendingRef 同步锁；rejected 解锁并 console.error（不吞错）；同步 onClick 与 loading prop 行为不变。全站 343 处 onClick={() => void …} + 10 处块体 { void … } + 19 处后置 void 改为返回 Promise（多请求 Promise.all 聚合）。规范加 §3·伍 五步（立即反馈→进度→禁用→同步防重入→结果提示）+ 正反例/例外/守卫。守卫 buttonAsyncBusy.guard.test.ts 2 条；Button.test 26；Voice 4；TakeawayPacks 26；全量 vitest 283 文件 2142 passed；ui:check 全绿。真机 headless Edge 限速 2500ms 点 clone 卡片「刷新」→ 250ms 内 disabled/aria-busy/data-busy + 自动 spinner，限速解除自动恢复。剩余 9 处特殊 onClick（菜单触发器顺带加载、手动 busy 的语音按钮、非 Button 的 span×3、scheduler 历史开关、ingestion 预览选择、动态 import navStore 导航）未走自动 pending，属有意保留。"
+  },
+  {
+   "id": "stt-unconfigured-guidance-20270102",
+   "status": "done",
+   "priority": "P2",
+   "title": "语音输入停止后提示「语音识别未配置（需要 CP_STT_BASE_URL 与 CP_STT_API_KEY）」→ 配置指引 + 前端提示补处理办法",
+   "criteria": "Owner（feedback 6bf98034）：语音输入停止后提示语音识别未配置，要如何处理？实况：STT 默认关（CP_STT_ENABLED）；data/ui_settings.json 覆盖层 CP_STT_ENABLED=true（2026-12-02 Owner 授权），但根 .env 没有 CP_STT_BASE_URL / CP_STT_API_KEY，故录制结束后返回 503 stt_unavailable。后端是 OpenAI 兼容 /audio/transcriptions 最小客户端（agent/voice/stt.py），不做内置离线识别。",
+   "next": "处理方式：要用语音 → 在 .env 配 CP_STT_BASE_URL（OpenAI 兼容端点，如 https://api.openai.com/v1 或自建 whisper 兼容服务）与 CP_STT_API_KEY（上游密钥；C 级只读密钥，设置中心只能看是否已配置），可选 CP_STT_MODEL（默认 whisper-1）/CP_STT_LANGUAGE（默认 zh），重启后端（CP_STT_ENABLED 覆盖层已开，也可写 =1）；不用 → 设置中心关闭 CP_STT_ENABLED。前端 VoiceInputButton 对 stt_unavailable/disabled 错误追加可操作说明（配哪两个键并重启 / 或关闭开关）+ 测试；docs/ui/页面说明/workbench-chat.md 边界补 STT 小节。未写任何密钥、未改后端；本轮不改 STT 提供方。"
   }
  ]
 }
