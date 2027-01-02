@@ -43,7 +43,6 @@ import {
 } from '../lib/sessionApi'
 import { ApiError } from '../lib/apiClient'
 import { useLayoutStore } from '../stores/useLayoutStore'
-import { useWorkbenchNav } from './navStore'
 import GenerateRequirementModal from '@/pages/hub/memory/generate-requirement-modal'
 
 /** 最近一次使用的会话（localStorage 记忆，重开页面恢复） */
@@ -648,7 +647,15 @@ export default function WorkbenchChatPage() {
                 任务台账；从会话页也留一个直达入口，免得在导航里找不着。 */}
             <Button
               type="button"
-              onClick={() => useWorkbenchNav.getState().setActiveKey('governance/session-tasks')}
+              // 【2027-01-02 生产事故】不能静态 import navStore：hubNav.tsx 静态 import 本页，
+              // navStore 又 import hubNav ⇒ 循环依赖让 navStore 的 DEFAULT_NAV_KEY 在入口求值成
+              // undefined，ContentPanel 的 activeKey.startsWith 崩溃、整页空白（Vitest 因 ESM
+              // 求值顺序没复现，只有打包产物暴露）。改成点击时动态取 store。
+              onClick={() => {
+                void import('./navStore').then((m) => {
+                  m.useWorkbenchNav.getState().setActiveKey('governance/session-tasks')
+                })
+              }}
               data-testid="session-tasks-ledger-open"
               variant="accent"
               size="toolbar"

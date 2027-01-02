@@ -360,7 +360,9 @@ describe('WorkbenchChatPage · DSH 式会话界面', () => {
     render(<WorkbenchChatPage />);
     const btn = await screen.findByTestId('session-tasks-ledger-open');
     fireEvent.click(btn);
-    expect(useWorkbenchNav.getState().activeKey).toBe('governance/session-tasks');
+    await waitFor(() => {
+      expect(useWorkbenchNav.getState().activeKey).toBe('governance/session-tasks');
+    });
   });
 
   it('正在流式时挂载同一会话 ⇒ 不清空进行中的消息（切面板回来不断会话）', async () => {
