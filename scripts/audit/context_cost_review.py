@@ -147,8 +147,11 @@ def main(argv=None) -> int:
     dw = w['dsh']
     print('DSH 窗口 %s（%s）：自动压缩 %.1f%% · 建议换会话 %.0f%%' % (
         f"{dw['window']:,}", dw['source'], dw['auto_compact_pct'], dw['warn_switch_pct']))
-    print('标准：按窗口占比与真实缓存价目比较（命中价约为未命中价 1/%d）；绝对 token 数不可直接比较。' % (
-        int(round(miss_p / hit_p)) if hit_p else 0))
+    pk = t.get('peak_price_cny_per_1k') or {}
+    hit_unit = float(pk.get('input_hit') or 0)
+    miss_unit = float(pk.get('input_miss') or 0)
+    ratio_n = int(round(miss_unit / hit_unit)) if hit_unit > 0 else 0
+    print('标准：按窗口占比与真实缓存价目比较（命中价约为未命中价 1/%d）；绝对 token 数不可直接比较。' % ratio_n)
     return 0
 
 
