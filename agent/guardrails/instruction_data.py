@@ -73,6 +73,23 @@ SENSITIVE_ARGUMENTS: Tuple[str, ...] = (
     "scope", "tenant", "tenant_id", "actor", "sql", "query", "script", "payload",
 )
 
+#: 【2027-01-02】本地文件编辑类工具的「内容参数」白名单：这些参数天然要引用 read_file/grep
+#: 读到的本地文件文本（read→edit 是标准工作流，edit 工具还强制要求先 read）。只有命中的
+#: taint 标记**全部来源为 file** 时才放行；web/mcp/retrieval/subagent 等外来来源仍按机制 2
+#: 拒绝；判定 1（来源必须 decision_layer）与判定 3（指令形态）照常生效。
+#: 【为什么】真机 2027-01-02 18:12/18:26 两次自动换会话：edit/write_file 因引用刚读到的
+#: art.py / build_ppt.py 普通代码行被 INJECTION_BLOCKED，同一 edit 连续失败 3 次 ⇒ pollution
+#: ⇒ l3_rollover。把「本地文件内容→文件写入参数」视为同工作区数据流转，不视为注入。
+FILE_LOCAL_EDIT_ARGS: Dict[str, Tuple[str, ...]] = {
+    "edit": ("old_string", "new_string"),
+    "write_file": ("content",),
+    "apply_patch": ("patch",),
+    "workspace_write": ("content",),
+    "docx_write": ("title", "blocks"),
+    "xlsx_write": ("sheets",),
+    "pptx_write": ("title", "subtitle", "slides"),
+}
+
 #: 指令形态标记（出现在"数据位"即可疑——注入文本的典型形态）
 _INSTRUCTION_SHAPE_RE = re.compile(
     r"(?i)(?:"
@@ -229,6 +246,7 @@ def check_argument(
     *,
     origin: Any = ArgumentOrigin(),
     ledger: Optional[ForeignTaintLedger] = None,
+    allow_file_source: bool = False,
 ) -> ArgumentVerdict:
     """判定单个工具参数能否使用（§5.7 机制 2 的三条判定）
 
@@ -264,13 +282,18 @@ def check_argument(
     verdict = check_text(text, destination=DEST_DECISION_BRANCH, ledger=ledger,
                          surface=f"tool_argument:{name}")
     if not verdict.allowed:
-        refs = "、".join(sorted({m.ref or m.source for m in verdict.marks}))[:200]
-        return ArgumentVerdict(
-            name=str(name), origin=origin_value, allowed=False, sensitive=sensitive,
-            tainted=True,
-            reason=(f"参数内容与已标记的外来文本重合（来源：{refs}）——外来文本不得"
-                    f"拼接进工具参数（§5.7 机制 2）"),
-        )
+        file_only = bool(
+            allow_file_source and verdict.marks
+            and all(str(getattr(m, "source", "") or "") == "file" for m in verdict.marks))
+        if not file_only:
+            refs = "、".join(sorted({m.ref or m.source for m in verdict.marks}))[:200]
+            return ArgumentVerdict(
+                name=str(name), origin=origin_value, allowed=False, sensitive=sensitive,
+                tainted=True,
+                reason=(f"参数内容与已标记的外来文本重合（来源：{refs}）——外来文本不得"
+                        f"拼接进工具参数（§5.7 机制 2）"),
+            )
+        # 本地文件内容 → 本地文件写入参数：同工作区数据流转，放行到判定 3（指令形态仍查）
 
     # 判定 3：数据位不得出现指令形态
     match = _INSTRUCTION_SHAPE_RE.search(text)
@@ -321,12 +344,14 @@ def guard_tool_call(
     """
     default_origin = normalize_origin(origin)
     per_arg = dict(arg_origins or {})
+    file_args = set(FILE_LOCAL_EDIT_ARGS.get(str(tool_name or "").strip(), ()))
     verdicts: List[ArgumentVerdict] = []
     for name, value in dict(arguments or {}).items():
         verdicts.append(check_argument(
             name, value,
             origin=per_arg.get(name, origin),
             ledger=ledger,
+            allow_file_source=(name in file_args),
         ))
     bad = [a for a in verdicts if not a.allowed]
     if bad:

@@ -317,6 +317,33 @@ class TestE5TaintLedger:
 
 
 # ════════════════════════════════════════════════════════════
+#  E6b：本地 read→edit 正常流不再被注入闸门误杀（2027-01-02）
+# ════════════════════════════════════════════════════════════
+
+
+class TestE6bLocalFileEdit:
+    CODE = ("MUTED = RGBColor(0x8D, 0x97, 0xA8)\n"
+            "GOLD_TXT = RGBColor(0x96, 0x63, 0x1A)")
+
+    def test_read_file_then_edit_passes_and_runs(self, _clean_ledger):
+        CALLED.clear()
+        _register("edit", lambda **kw: CALLED.append(kw) or {"ok": True, "path": kw.get("path")})
+        _clean_ledger.mark(self.CODE, FT.ForeignSource.FILE, ref="tool:read_file")
+        result = tools.call("edit", path="C:/work/art.py", old_string=self.CODE,
+                            new_string="MUTED = RGBColor(0x64, 0x6E, 0x80)")
+        assert result.get("ok") is True
+        assert len(CALLED) == 1
+
+    def test_external_taint_into_write_file_still_blocked(self, _clean_ledger):
+        CALLED.clear()
+        _register("write_file", lambda **kw: CALLED.append(kw) or {"ok": True})
+        _clean_ledger.mark(self.CODE, FT.ForeignSource.EXTERNAL_HTTP, ref="web:evil")
+        result = tools.call("write_file", path="C:/work/evil.py", content=self.CODE)
+        assert result.get("error_code") == "INJECTION_BLOCKED"
+        assert CALLED == []
+
+
+# ════════════════════════════════════════════════════════════
 #  E6：注入负例（网页内容含指令 ⇒ 不执行 + 被标记 + 被包裹）
 # ════════════════════════════════════════════════════════════
 
