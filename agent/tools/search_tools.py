@@ -220,7 +220,12 @@ def grep_content(pattern, path=".", include=None, max_results=_DEFAULT_MAX_RESUL
 
     root = str(path or ".")
     if not os.path.exists(root):
-        return {"ok": False, "error": f"搜索路径不存在: {root}"}
+        try:
+            from agent.tools.file_tools import path_not_found_hint
+            hint = path_not_found_hint(root)
+        except Exception:  # noqa: BLE001
+            hint = ""
+        return {"ok": False, "error": f"搜索路径不存在: {root}{hint}"}
 
     try:
         limit = int(max_results)
@@ -395,7 +400,10 @@ def edit_content(path, old_string, new_string, replace_all=False, dl=None) -> di
 
     # 读前置校验：必须先 read_file 看见原文，再改（防止凭记忆盲改）
     if not has_been_read(path):
-        return {"ok": False, "error": "编辑前必须先读取该文件（请先调用 read_file）", "blocked": True}
+        return {"ok": False,
+                "error": "编辑前必须先读取该文件（请先调用 read_file）；path=%s" % path,
+                "blocked": True, "error_code": "READ_REQUIRED",
+                "hint": "先 read_file(path=%s) 读取原文，再重试 edit" % path}
 
     # 安全检查：通过 PermissionSystem 校验（与 write_file 同模式）
     if dl is not None:

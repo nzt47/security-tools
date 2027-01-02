@@ -422,14 +422,47 @@ def _create_nul_handle() -> Any:
     return handle
 
 
-def _read_capture(path: Path, max_bytes: int = 0) -> str:
+def _fallback_capture_encoding(cmd: Sequence[str]) -> str:
+    """Windows cmd/PowerShell 按本机代码页输出；其余按 UTF-8。"""
+    name = os.path.basename(str(cmd[0] if cmd else "")).lower()
+    if os.name == "nt" and any(k in name for k in ("powershell", "pwsh", "cmd")):
+        try:
+            import ctypes
+            cp = int(ctypes.windll.kernel32.GetConsoleOutputCP() or 0)
+            if cp <= 0:
+                cp = int(ctypes.windll.kernel32.GetOEMCP() or 0)
+            if cp > 0:
+                return "cp%d" % cp
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import locale
+            return locale.getpreferredencoding(False) or "gbk"
+        except Exception:  # noqa: BLE001
+            return "utf-8"
+    return "utf-8"
+
+
+def _read_capture(path: Path, max_bytes: int = 0, fallback: str = "utf-8") -> str:
     try:
         limit = int(max_bytes) if max_bytes else _MAX_OUTPUT_BYTES
         with open(path, "rb") as fh:
             raw = fh.read(max(limit * 4, _READ_LIMIT_BYTES))
     except OSError:
         return ""
-    text = raw.decode("utf-8", errors="replace")
+    candidates = []
+    for enc in ("utf-8", fallback, "cp936", "gbk"):
+        if enc and enc.lower() not in [c.lower() for c in candidates]:
+            candidates.append(enc)
+    text = ""
+    for enc in candidates:
+        try:
+            text = raw.decode(enc)
+            break
+        except (UnicodeDecodeError, LookupError):
+            continue
+    else:
+        text = raw.decode("utf-8", errors="replace")
     limit = int(max_bytes) if max_bytes else _MAX_OUTPUT_BYTES
     encoded = text.encode("utf-8", errors="replace")
     if len(encoded) > limit:
@@ -504,8 +537,9 @@ def spawn_captured(token: RestrictedToken, cmd: Sequence[str], cwd: str, env_blo
                 _kernel32.CloseHandle(handle)
 
     # 句柄都关了再读文件（否则读到的是缓冲中的半截内容）
-    stdout = _read_capture(out_path, max_output_bytes)
-    stderr = _read_capture(err_path, max_output_bytes)
+    _enc = _fallback_capture_encoding(cmd)
+    stdout = _read_capture(out_path, max_output_bytes, _enc)
+    stderr = _read_capture(err_path, max_output_bytes, _enc)
     for path in (out_path, err_path):
         try:
             path.unlink()

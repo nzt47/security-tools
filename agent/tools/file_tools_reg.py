@@ -176,7 +176,8 @@ def register_all(dl):
             # 检查 root_path 是否在有效范围内
             allowed_base = Path(".").resolve()
             if not resolved.exists():
-                return {"ok": False, "error": f"搜索路径不存在: {root_path}"}
+                from agent.tools.file_tools import path_not_found_hint
+                return {"ok": False, "error": f"搜索路径不存在: {root_path}{path_not_found_hint(root_path)}"}
             if allowed_base not in resolved.parents and resolved != allowed_base:
                 return {"ok": False, "error": "搜索路径超出工作目录范围，已拒绝"}
         except Exception as e:

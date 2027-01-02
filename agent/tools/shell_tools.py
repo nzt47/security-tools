@@ -147,6 +147,49 @@ def _capture_limit() -> int:
         return _MAX_OUTPUT_BYTES
 
 
+def _decode_shell_output(data) -> str:
+    """解码 command 输出：先严格 UTF-8，失败按本机代码页（中文 Windows=cp936）。
+
+    cmd/PowerShell 默认按控制台代码页输出（中文报错/内建命令是 GBK），固定 UTF-8 会乱码；
+    该回退只在 UTF-8 严格解码失败时触发，Python 子进程的 UTF-8 输出不受影响。
+    """
+    if isinstance(data, str):
+        return data
+    if not data:
+        return ""
+    candidates = []
+
+    def _add(enc) -> None:
+        if enc and str(enc).lower() not in [str(c).lower() for c in candidates]:
+            candidates.append(str(enc))
+
+    _add("utf-8")
+    if os.name == "nt":
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            cp = int(k.GetOEMCP() or 0)
+            if cp > 0:
+                _add("cp%d" % cp)
+            ocp = int(k.GetConsoleOutputCP() or 0)
+            if ocp > 0:
+                _add("cp%d" % ocp)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import locale
+            _add(locale.getpreferredencoding(False) or "")
+        except Exception:  # noqa: BLE001
+            pass
+    _add("gbk")
+    for enc in candidates:
+        try:
+            return data.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
 def _truncate_output(text: str, max_bytes: int = 0) -> str:
     """截断过长输出，防止爆内存
 
@@ -248,8 +291,8 @@ def _legacy_execute(cmd: list, work_dir: str, timeout: int, shell: str) -> dict:
             timeout=timeout,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
-        stdout = _truncate_output(proc.stdout.decode("utf-8", errors="replace"))
-        stderr = _truncate_output(proc.stderr.decode("utf-8", errors="replace"))
+        stdout = _truncate_output(_decode_shell_output(proc.stdout))
+        stderr = _truncate_output(_decode_shell_output(proc.stderr))
         return {
             "ok": proc.returncode == 0,
             "stdout": stdout,

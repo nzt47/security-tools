@@ -37,6 +37,58 @@ logger = logging.getLogger(__name__)
 _TREE_KILL_GRACE_S = 5.0
 
 
+def _oem_codepage() -> str:
+    """Windows OEM 代码页（中文 Windows=cp936）；非 Windows 回落 gbk 别名。
+
+    注意不能用当前进程的控制台输出码页：父进程可被设成 65001（UTF-8），但子
+    cmd/PowerShell 内建的中文错误仍按 OEM 代码页输出（GBK）。
+    """
+    if os.name == "nt":
+        try:
+            import ctypes
+            cp = int(ctypes.windll.kernel32.GetOEMCP() or 0)
+            if cp > 0:
+                return "cp%d" % cp
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import locale
+            return locale.getpreferredencoding(False) or "gbk"
+        except Exception:  # noqa: BLE001
+            pass
+    return "gbk"
+
+
+def _fallback_output_encoding(argv: list) -> str:
+    """子进程输出回退编码：Windows 的 cmd/PowerShell 默认按 OEM 代码页（中文=cp936）输出。
+
+    bash 与其余程序按 UTF-8。只在 UTF-8 严格解码失败时才用回退编码，混合输出
+    （Python 子进程按 PYTHONIOENCODING=utf-8、cmd 内建按代码页）两条路都能读对。
+    """
+    name = os.path.basename(str(argv[0] if argv else "")).lower()
+    if os.name == "nt" and any(k in name for k in ("powershell", "pwsh", "cmd")):
+        return _oem_codepage()
+    return "utf-8"
+
+
+def _decode_proc_output(data, fallback: str = "utf-8") -> str:
+    """解码子进程输出 bytes：依次尝试 UTF-8 / 回退编码 / OEM 码页，全部失败才 replace。"""
+    if isinstance(data, str):
+        return data
+    if not data:
+        return ""
+    candidates = []
+    for enc in ("utf-8", fallback, _oem_codepage()):
+        if enc and enc.lower() not in [c.lower() for c in candidates]:
+            candidates.append(enc)
+    for enc in candidates:
+        try:
+            return data.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
 # ════════════════════════════════════════════════════════════════════
 #  路径包含判定（TASK-07 第 4 步第 4 项）
 # ════════════════════════════════════════════════════════════════════
@@ -591,14 +643,14 @@ class Sandbox:
                 argv,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
                 cwd=cwd,
                 creationflags=creationflags,
             )
             try:
                 stdout, stderr = proc.communicate(timeout=limits.timeout_s)
+                _enc = _fallback_output_encoding(argv)
+                stdout = _decode_proc_output(stdout, _enc)
+                stderr = _decode_proc_output(stderr, _enc)
             except subprocess.TimeoutExpired:
                 # 【E0-4② · 2026-11-27】超时杀**整棵进程树**，不是只杀直接子进程。
                 #   proc.kill() 只终结 Popen 那一个进程；真实命令常是
@@ -614,6 +666,9 @@ class Sandbox:
                 timed_out = True
                 try:
                     stdout, stderr = proc.communicate(timeout=_TREE_KILL_GRACE_S)
+                    _enc = _fallback_output_encoding(argv)
+                    stdout = _decode_proc_output(stdout, _enc)
+                    stderr = _decode_proc_output(stderr, _enc)
                 except subprocess.TimeoutExpired:
                     # 孙子进程仍握着管道（极少数：清理被拒或刚 fork 出来没枚举到）
                     # ⇒ 不能无限等：如实回"输出不可得"，让调用方按超时处理。

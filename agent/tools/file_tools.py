@@ -682,6 +682,24 @@ def get_file_info(path: str) -> dict:
         return {"ok": False, "error": _PATH_DENIED}
 
 
+def path_not_found_hint(raw_path: str) -> str:
+    """不存在路径的最近存在上级目录 + 子目录名（给模型自纠用；纯只读，失败返回空串）。"""
+    try:
+        from pathlib import Path
+        p = Path(str(raw_path or ""))
+        full = p if p.is_absolute() else (Path.cwd() / p)
+        full = full.resolve()
+        anc = full.parent
+        while anc != anc.parent and not anc.exists():
+            anc = anc.parent
+        if anc.exists():
+            subs = sorted(x.name for x in anc.iterdir() if x.is_dir())[:12]
+            return "；最近存在目录 %s，其下子目录：%s" % (str(anc), "、".join(subs) or "（无）")
+    except Exception:  # noqa: BLE001 提示失败不影响原错误
+        pass
+    return ""
+
+
 def search_files(pattern: str, root_path: str = ".", max_results: int = 200,
                  ignore_case: bool = True) -> dict:
     """按文件名模式搜索文件（支持 glob 通配符）
@@ -705,7 +723,7 @@ def search_files(pattern: str, root_path: str = ".", max_results: int = 200,
 
     if not os.path.exists(safe_root):
         logger.warning(log_dict({'module_name': 'file_tools', 'action': 'safe_root.safe_root', 'msg': f'[search_files] 搜索路径不存在: safe_root={safe_root}'}))
-        return {"ok": False, "error": f"搜索路径不存在: {root_path}"}
+        return {"ok": False, "error": f"搜索路径不存在: {root_path}{path_not_found_hint(root_path)}"}
     if not os.path.isdir(safe_root):
         logger.warning(log_dict({'module_name': 'file_tools', 'action': 'safe_root.safe_root', 'msg': f'[search_files] 搜索路径不是目录: safe_root={safe_root}'}))
         return {"ok": False, "error": f"搜索路径不是目录: {root_path}"}

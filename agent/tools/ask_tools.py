@@ -40,12 +40,20 @@ def _safe_rel_path(raw) -> str:
     if len(text) > MAX_PATH_CHARS:
         raise ValueError("路径过长（>%d 字符）" % MAX_PATH_CHARS)
     if text.startswith("/") or _DRIVE_RE.match(text):
-        raise ValueError("只接受相对路径：%s" % text[:80])
+        raise ValueError(
+            "present 只接受会话工作区内的相对路径（不能是盘符或前导 /）：%s；"
+            "工作区外文件请在回复正文里用绝对路径说明，或先把文件保存到工作区内再 present"
+            % text[:80])
     if any(ord(ch) < 32 for ch in text):
         raise ValueError("路径含控制字符")
     parts = text.split("/")
-    if any(part in ("", ".", "..") for part in parts):
-        raise ValueError("路径不得含空段/./..：%s" % text[:80])
+    if any(part == ".." for part in parts):
+        raise ValueError(
+            "present 只接受会话工作区内的相对路径（不能包含 ..）：%s；"
+            "工作区外文件请在回复正文里用绝对路径说明，或先把文件保存到工作区内再 present"
+            % text[:80])
+    if any(part in ("", ".") for part in parts):
+        raise ValueError("路径不得含空段/./：%s（请用规范的相对路径如 docs/a.md）" % text[:80])
     return text
 
 
