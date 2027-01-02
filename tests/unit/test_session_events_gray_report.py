@@ -99,6 +99,79 @@ def test_主入口_json与退出码(monkeypatch, capsys):
     assert G.main(['--window-days', '7', '--soft']) == 0
 
 
+def _write_session(sessions: Path, events: Path, sid: str, rows=None) -> None:
+    rows = rows or [{'role': 'user', 'content': '你好',
+                     'timestamp': '2026-12-26T18:20:00+08:00'}]
+    d = sessions / sid
+    d.mkdir(parents=True, exist_ok=True)
+    (d / 'messages.jsonl').write_text(
+        ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows), encoding='utf-8')
+    evs = []
+    for i, msg in enumerate(rows, 1):
+        evs.append({'v': 1, 'type': 'message.' + msg['role'], 'sid': sid, 'seq': i,
+                    'id': 'evt_%d' % i, 'ts': msg['timestamp'], 'payload': msg, 'src': 'live'})
+    (events / (sid + '.jsonl')).write_text(
+        ''.join(json.dumps(e, ensure_ascii=False) + '\n' for e in evs), encoding='utf-8')
+
+
+def test_同秒顺序差异按已解释放行(tmp_path):
+    sessions, events, override = _setup(tmp_path)
+    ts = '2026-12-26T18:20:00+08:00'
+    rows = [{'role': 'user', 'content': '在吗', 'timestamp': ts},
+            {'role': 'assistant', 'content': '在', 'timestamp': ts}]
+    (sessions / SID / 'messages.jsonl').write_text(
+        ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows), encoding='utf-8')
+    # 事件文件按 seq 写反：assistant 在前、user 在后（同秒不同行序）
+    evs = [dict(v=1, type='message.assistant', sid=SID, seq=1, id='evt_1', ts=ts,
+                payload=rows[1], src='legacy'),
+           dict(v=1, type='message.user', sid=SID, seq=2, id='evt_2', ts=ts,
+                payload=rows[0], src='legacy')]
+    (events / (SID + '.jsonl')).write_text(
+        ''.join(json.dumps(e, ensure_ascii=False) + '\n' for e in evs), encoding='utf-8')
+    rep = G.build_report(now=datetime(2027, 1, 2, 18, 20, tzinfo=TZ),
+                         sessions_dir=sessions, events_root=events, override_path=override)
+    row = rep['sessions'][0]
+    assert row['ordered_equal'] is False and row['semantic_equal'] is True
+    assert row['order_same_ts_explained'] is True and row['parity_ok'] is True
+    assert row['mismatched'] == 2
+    assert rep['parity_ok'] is True and rep['ready_for_expansion'] is True
+
+
+def test_同秒内容差异不放行(tmp_path):
+    sessions, events, override = _setup(tmp_path)
+    ts = '2026-12-26T18:20:00+08:00'
+    rows = [{'role': 'user', 'content': '在吗', 'timestamp': ts},
+            {'role': 'assistant', 'content': '被改过', 'timestamp': ts}]
+    (sessions / SID / 'messages.jsonl').write_text(
+        ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows), encoding='utf-8')
+    evs = [dict(v=1, type='message.user', sid=SID, seq=1, id='evt_1', ts=ts,
+                payload=rows[0], src='legacy'),
+           dict(v=1, type='message.assistant', sid=SID, seq=2, id='evt_2', ts=ts,
+                payload=dict(rows[1], content='在'), src='legacy')]
+    (events / (SID + '.jsonl')).write_text(
+        ''.join(json.dumps(e, ensure_ascii=False) + '\n' for e in evs), encoding='utf-8')
+    rep = G.build_report(now=datetime(2027, 1, 2, 18, 20, tzinfo=TZ),
+                         sessions_dir=sessions, events_root=events, override_path=override)
+    row = rep['sessions'][0]
+    assert row['semantic_equal'] is False and row['order_same_ts_explained'] is False
+    assert row['parity_ok'] is False
+    assert rep['parity_ok'] is False and rep['ready_for_expansion'] is False
+
+
+def test_白名单文件与配置值合并生效(tmp_path):
+    sessions, events, override = _setup(tmp_path)
+    _write_session(sessions, events, 'sess_gray_probe_002')
+    (events / '_read_whitelist.txt').write_text('sess_gray_probe_002\n', encoding='utf-8')
+    rep = G.build_report(now=datetime(2027, 1, 2, 18, 20, tzinfo=TZ),
+                         sessions_dir=sessions, events_root=events, override_path=override)
+    assert rep['whitelist_count'] == 2
+    assert rep['whitelist_env_count'] == 1 and rep['whitelist_file_count'] == 1
+    assert rep['whitelist_source'].endswith('+file')
+    assert rep['whitelist_file'].endswith('_read_whitelist.txt')
+    assert len(rep['sessions']) == 2 and rep['parity_ok'] is True
+    assert rep['ready_for_expansion'] is True
+
+
 def test_人读输出不崩(capsys):
     rep = {
         'mode': 'events', 'mode_source': 'ui_override',

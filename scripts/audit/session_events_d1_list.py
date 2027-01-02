@@ -29,9 +29,16 @@ D1 名单是「**某一次演练**的事实」：延迟到 30 天时间锁满时
     python scripts/audit/session_events_d1_list.py                    # 用最近一次演练报告，给人看
     python scripts/audit/session_events_d1_list.py --json             # 机器可读（含 env 行）
     python scripts/audit/session_events_d1_list.py --json-out data/x.json
+    python scripts/audit/session_events_d1_list.py --json-out data/x.json \
+        --write-whitelist-file data/session_events/_read_whitelist.txt
     python scripts/audit/session_events_d1_list.py --report <path>     # 指定某次演练报告
 
-退出码：0 = 名单可出（并只在这时打印 env 行）；1 = 拒绝出名单；2 = 环境错误。
+白名单承接（2027-01-02）：名单 >200 后旧上限已不够；运行期新增「白名单文件」承载
+（agent.session_events：默认 <EVENTS_DIR>/_read_whitelist.txt，与 env 合并、上限
+MAX_READ_WHITELIST=5000）。--write-whitelist-file 只在名单可出（verdict.ready）时
+原子写入该文件（每行一个 id），运行期按文件 mtime/size 热生效，不需要重启。
+
+退出码：0 = 名单可出（并只在这时打印 env 行 / 写白名单文件）；1 = 拒绝出名单；2 = 环境错误。
 """
 from __future__ import annotations
 
@@ -212,6 +219,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--sessions-dir", default="", help="会话根目录（默认 data/sessions）")
     parser.add_argument("--json", action="store_true", help="只输出机器可读计划")
     parser.add_argument("--json-out", default="", help="把计划写到指定文件（可选）")
+    parser.add_argument("--write-whitelist-file", default="",
+                        help="名单可出时把会话 id 原子写入该文件（每行一个，运行期白名单文件）")
     args = parser.parse_args(argv)
 
     root = Path(ROOT)
@@ -239,12 +248,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         out = Path(args.json_out)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(plan, ensure_ascii=False, indent=1) + chr(10), encoding="utf-8")
+    written = ""
+    if args.write_whitelist_file and plan["verdict"]["ready"]:
+        ids = [s["sid"] for s in plan["sessions"]]
+        out = Path(args.write_whitelist_file)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + ".tmp")
+        tmp.write_text("\n".join(ids) + "\n", encoding="utf-8")
+        os.replace(tmp, out)
+        written = str(out)
     if args.json:
         print(json.dumps(plan, ensure_ascii=False, indent=1))
     else:
         print_human(plan)
         if args.json_out:
             print("计划            : %s" % args.json_out)
+        if written:
+            print("白名单文件      : %s（%d 条）" % (written, len(ids)))
     return EXIT_OK if plan["verdict"]["ready"] else EXIT_FAIL
 
 

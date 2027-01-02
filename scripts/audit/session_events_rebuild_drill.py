@@ -249,6 +249,10 @@ def rollback_checks() -> Dict[str, Any]:
                        "ok": expected == actual, "note": note})
 
     saved = _set_env({se.READ_ENV: None, se.READ_SESSIONS_ENV: None, se.WRITE_ENV: None})
+    # 白名单文件（2027-01-02 起存在）会与 env 合并；本检查要验证「无白名单」路径，
+    # 临时指向一个不存在的文件，结束还原。
+    saved_wl_file = se.READ_SESSIONS_FILE
+    se.READ_SESSIONS_FILE = (Path(os.environ.get("TEMP") or ".") / "_no_such_p5_whitelist.txt")
     try:
         add("READ 默认 off", "off", se.read_mode())
         _set_env({se.READ_ENV: "shadow"})
@@ -271,6 +275,7 @@ def rollback_checks() -> Dict[str, Any]:
         add("无事件会话派生为空（调用方回落 messages）", [],
             se.messages_from_events("sess_never_had_events", Path(os.environ.get("TEMP") or ".")))
     finally:
+        se.READ_SESSIONS_FILE = saved_wl_file
         _restore_env(saved)
     compat = os.environ.get("CP_SESSION_EVENTS_COMPAT")
     checks.append({"name": "COMPAT=append 回旧写入（D2 开关）", "expected": "append",

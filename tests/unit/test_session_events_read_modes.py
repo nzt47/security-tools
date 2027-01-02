@@ -53,6 +53,41 @@ class TestWhitelist:
         monkeypatch.setenv(session_events.READ_SESSIONS_ENV, "s1,s2,s3,s4")
         assert session_events.read_whitelist() == ("s1", "s2")
 
+    def test_白名单文件与_env_合并去重且过滤非法(self, monkeypatch):
+        monkeypatch.setenv(session_events.READ_SESSIONS_ENV, "sess_a")
+        path = session_events.whitelist_file_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("sess_file1\nsess_file2, ../bad\nsess_a\n\n", encoding="utf-8")
+        assert session_events.read_whitelist() == ("sess_a", "sess_file1", "sess_file2")
+        assert session_events.read_whitelist_file() == ("sess_file1", "sess_file2", "sess_a")
+
+    def test_名单文件热生效_重写或删除即刷新缓存(self, monkeypatch):
+        assert session_events.read_whitelist() == ()
+        path = session_events.whitelist_file_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("s1\n", encoding="utf-8")
+        assert session_events.read_whitelist() == ("s1",)
+        path.write_text("s1\ns2\ns3\n", encoding="utf-8")
+        assert session_events.read_whitelist() == ("s1", "s2", "s3")
+        path.unlink()
+        assert session_events.read_whitelist() == ()
+
+    def test_文件并入后仍受上限约束(self, monkeypatch):
+        monkeypatch.setattr(session_events, "MAX_READ_WHITELIST", 2)
+        monkeypatch.setenv(session_events.READ_SESSIONS_ENV, "e1")
+        path = session_events.whitelist_file_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("s1\ns2\ns3\n", encoding="utf-8")
+        assert session_events.read_whitelist() == ("e1", "s1")
+
+    def test_文件中的会话在_events_档生效(self, monkeypatch):
+        monkeypatch.setenv(session_events.READ_ENV, "events")
+        path = session_events.whitelist_file_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("sess_file_only\n", encoding="utf-8")
+        assert session_events.read_mode_for("sess_file_only") == "events"
+        assert session_events.read_mode_for("sess_other") == "off"
+
 
 class TestModeFor:
     def test_off_与_shadow_原样返回(self, monkeypatch):

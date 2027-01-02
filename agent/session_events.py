@@ -48,8 +48,18 @@ READ_ENV = "CP_SESSION_EVENTS_READ"
 #: events 档的**会话白名单**（逗号分隔；空 = 谁都不读 events）
 READ_SESSIONS_ENV = "CP_SESSION_EVENTS_READ_SESSIONS"
 READ_MODES: Tuple[str, ...] = ("off", "shadow", "events")
-#: 白名单最多认多少个会话（越界只取前 N 个，避免巨大环境变量拖慢每次读）
-MAX_READ_WHITELIST = 200
+#: 白名单最多认多少个会话（越界只取前 N 个）。2027-01-02：12-30 批量导入后可
+#: 比会话增至 1004 个（旧上限 200，D1 生成器据此拒绝出名单）；改为「env + 文件」
+#: 合并并把上限抬到 5000，文件化后不再依赖单个环境变量长度（Windows 单变量 32767 上限）。
+MAX_READ_WHITELIST = 5000
+#: 白名单文件（运行期，不进 git）：每行或逗号分隔一个会话 id，与
+#: CP_SESSION_EVENTS_READ_SESSIONS 环境变量合并（去重、上限同上）。写入/删除即热生效。
+READ_SESSIONS_FILE_NAME = "_read_whitelist.txt"
+#: 测试/演练可覆盖（None = <EVENTS_DIR>/_read_whitelist.txt）
+READ_SESSIONS_FILE: Optional[Path] = None
+#: read_whitelist() 的解析缓存（env 原文 + 文件 mtime/size + 上限）
+_WHITELIST_CACHE: Dict[str, Any] = {"key": None, "ids": ()}
+_WHITELIST_LOCK = threading.Lock()
 #: 「每日零差异报告」文件名与保留天数（30 天窗口的判据载体，多留一倍便于回看）
 SHADOW_DAILY_FILE = "_shadow_daily.json"
 SHADOW_KEEP_DAYS = 60
@@ -93,22 +103,76 @@ def read_mode() -> str:
     return "off"
 
 
-def read_whitelist() -> Tuple[str, ...]:
-    """events 档的会话白名单（逗号分隔；非法 id 丢弃、去重、最多 MAX_READ_WHITELIST 个）
-
-    【为什么白名单要校验字符】名单来自环境变量，若允许 `../` 之类就会变成"任选文件读"。
-    这里与 `events_path` 用同一个 `_SID_RE`：名单里的 id 必须是**能对应事件文件**的合法会话 id。
-    """
-    raw = str(os.environ.get(READ_SESSIONS_ENV, "") or "")
+def _parse_whitelist_ids(raw: Any) -> List[str]:
+    """把逗号/换行分隔的 id 文本解析成合法 id 列表（去重保序）"""
+    text = str(raw or "").replace("\r", "\n").replace("\n", ",")
     out: List[str] = []
-    for part in raw.split(","):
+    seen = set()
+    for part in text.split(","):
         sid = part.strip()
-        if not sid or sid in out or not _SID_RE.match(sid):
+        if not sid or sid in seen or not _SID_RE.match(sid):
             continue
+        seen.add(sid)
         out.append(sid)
-        if len(out) >= MAX_READ_WHITELIST:
-            break
-    return tuple(out)
+    return out
+
+
+def whitelist_file_path() -> Path:
+    """白名单文件路径（默认 <EVENTS_DIR>/_read_whitelist.txt）"""
+    if READ_SESSIONS_FILE:
+        return Path(READ_SESSIONS_FILE)
+    return Path(EVENTS_DIR) / READ_SESSIONS_FILE_NAME
+
+
+def read_whitelist_file(path: Optional[Path] = None) -> Tuple[str, ...]:
+    """只读白名单文件（不存在/读不了 = 空；非法 id 丢弃、去重）"""
+    target = Path(path) if path else whitelist_file_path()
+    try:
+        text = target.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ()
+    return tuple(_parse_whitelist_ids(text))
+
+
+def merge_whitelist(raw: Optional[str] = None,
+                    file_ids: Optional[Tuple[str, ...]] = None) -> Tuple[str, ...]:
+    """env 原文 + 文件 id 合并（env 在前，去重，截到 MAX_READ_WHITELIST）"""
+    raw_env = os.environ.get(READ_SESSIONS_ENV, "") if raw is None else str(raw or "")
+    ids = _parse_whitelist_ids(raw_env)
+    seen = set(ids)
+    for sid in (read_whitelist_file() if file_ids is None else tuple(file_ids)):
+        if sid and sid not in seen and _SID_RE.match(sid):
+            seen.add(sid)
+            ids.append(sid)
+    cap = int(MAX_READ_WHITELIST or 0)
+    return tuple(ids[:cap]) if cap > 0 else ()
+
+
+def read_whitelist() -> Tuple[str, ...]:
+    """events 档的会话白名单（env + 文件；非法 id 丢弃、去重、最多 MAX_READ_WHITELIST 个）
+
+    【为什么白名单要校验字符】名单来自环境变量/文件，若允许 `../` 之类就会变成
+    "任选文件读"。这里与 `events_path` 用同一个 `_SID_RE`：名单里的 id 必须是
+    **能对应事件文件**的合法会话 id。
+    【为什么缓存】1004 个会话的名单每次读都 split+校验太费；按 env 原文 + 文件
+    (mtime_ns, size) 缓存，文件重写/删除或 env 改变即重新解析（热生效）。
+    """
+    raw_env = str(os.environ.get(READ_SESSIONS_ENV, "") or "")
+    path = whitelist_file_path()
+    try:
+        st = path.stat()
+        stat_key: Optional[Tuple[str, int, int]] = (str(path), int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        stat_key = (str(path), -1, -1)
+    key = (raw_env, stat_key, int(MAX_READ_WHITELIST or 0))
+    with _WHITELIST_LOCK:
+        if _WHITELIST_CACHE.get("key") == key:
+            return tuple(_WHITELIST_CACHE.get("ids") or ())
+    ids = merge_whitelist(raw_env)
+    with _WHITELIST_LOCK:
+        _WHITELIST_CACHE["key"] = key
+        _WHITELIST_CACHE["ids"] = ids
+    return ids
 
 
 def read_mode_for(session_id: str) -> str:
@@ -515,15 +579,18 @@ def reset_for_tests() -> None:
         _SHADOW_DIFFS["count"] = 0
         _READ_DENIED["count"] = 0
         _READ_FALLBACKS["count"] = 0
+        _WHITELIST_CACHE["key"] = None
+        _WHITELIST_CACHE["ids"] = ()
 
 
 __all__ = [
     "EVENTS_DIR", "EVENT_VERSION", "MAX_READ_WHITELIST", "READ_ENV", "READ_MODES",
-    "READ_SESSIONS_ENV", "SHADOW_DAILY_FILE", "SHADOW_KEEP_DAYS", "WRITE_ENV",
+    "READ_SESSIONS_ENV", "READ_SESSIONS_FILE", "READ_SESSIONS_FILE_NAME",
+    "SHADOW_DAILY_FILE", "SHADOW_KEEP_DAYS", "WRITE_ENV",
     "append_live_event", "clear_events", "event_id", "event_type", "events_path",
     "events_read_denied_count", "events_read_fallback_count",
-    "messages_from_events", "note_read_fallback",
-    "read_events", "read_mode", "read_mode_for", "read_whitelist", "reset_for_tests",
-    "shadow_compare", "shadow_daily", "shadow_diff_count",
-    "write_enabled", "write_failure_count",
+    "merge_whitelist", "messages_from_events", "note_read_fallback",
+    "read_events", "read_mode", "read_mode_for", "read_whitelist", "read_whitelist_file",
+    "reset_for_tests", "shadow_compare", "shadow_daily", "shadow_diff_count",
+    "whitelist_file_path", "write_enabled", "write_failure_count",
 ]

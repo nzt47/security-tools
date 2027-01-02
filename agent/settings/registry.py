@@ -680,7 +680,9 @@ _REGISTRY_ROWS: List[SettingSpec] = [
             "events": "以 events 为准（仅白名单会话）；事件为空而消息非空时回落 messages 并计数。",
         })),
     _mk("CP_SESSION_EVENTS_READ_SESSIONS", CAT_ORCHESTRATION, "",
-        "events 档的会话白名单（逗号分隔的 sess_* id；空 = 谁都不读 events）。"
+        "events 档的会话白名单（逗号/换行分隔的合法会话 id；空 = 这里不提供）。"
+        "与白名单文件 data/session_events/_read_whitelist.txt（D1 生成器 "
+        "--write-whitelist-file 写入，每行一个 id）合并生效，上限 MAX_READ_WHITELIST=5000；"
         "名单外的会话即使 CP_SESSION_EVENTS_READ=events 也一律回落 messages.jsonl",
         owner="agent/session_events.py",
         validator=Validator("str")),

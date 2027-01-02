@@ -205,6 +205,35 @@ class TestBuildList:
         assert code == 0 and plan["counts"]["total"] == 1
         assert plan["env"]["CP_SESSION_EVENTS_READ_SESSIONS"] == "a"
 
+    def test_写白名单文件只在名单可出时(self, tmp_path, capsys):
+        events, sessions = _prepare(tmp_path, {
+            "a": ([_msg("user", "hi")], [_event("a", 1, "user", "hi")]),
+            "b": ([_msg("user", "yo")], [_event("b", 1, "user", "yo")]),
+        })
+        report_path = tmp_path / "r.json"
+        report_path.write_text(json.dumps(_report(["a", "b"], []), ensure_ascii=False),
+                               encoding="utf-8")
+        target = tmp_path / "session_events" / "_read_whitelist.txt"
+        code = L.main(["--report", str(report_path), "--events-dir", str(events),
+                       "--sessions-dir", str(sessions),
+                       "--write-whitelist-file", str(target)])
+        assert code == 0
+        assert target.read_text(encoding="utf-8") == "a\nb\n"
+
+        events2, sessions2 = _prepare(tmp_path / "refuse", {
+            "a": ([_msg("user", "hi")], [_event("a", 1, "user", "hi")]),
+            "c": ([_msg("user", "原文")], [_event("c", 1, "user", "改过")]),
+        })
+        report2 = tmp_path / "r2.json"
+        report2.write_text(json.dumps(_report(
+            ["a"], [{"sid": "c", "status": "content", "mismatched": 1}]), ensure_ascii=False),
+            encoding="utf-8")
+        target2 = tmp_path / "refuse" / "session_events" / "_read_whitelist.txt"
+        code2 = L.main(["--report", str(report2), "--events-dir", str(events2),
+                        "--sessions-dir", str(sessions2),
+                        "--write-whitelist-file", str(target2)])
+        assert code2 == 1 and not target2.exists()
+
 
 class TestMainGuards:
     def test_报告不存在退出2(self, tmp_path):
